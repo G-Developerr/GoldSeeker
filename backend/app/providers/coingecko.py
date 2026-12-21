@@ -41,6 +41,7 @@ class CoinGecko(HttpProvider):
     key = "coingecko_demo"
     base_url = "https://api.coingecko.com/api/v3"
     requests_per_second = 0.4  # ~24/min, inside the free tier
+    rate_limit_backoff_s = 20.0  # keyless limits reset per minute
 
     def __init__(self, api_key: str | None = None, **kw):  # type: ignore[no-untyped-def]
         self._api_key = api_key

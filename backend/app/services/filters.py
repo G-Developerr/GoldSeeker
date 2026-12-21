@@ -44,7 +44,7 @@ DERIVATIVE_SYMBOL = re.compile(
     r"^(W(BTC|ETH|BNB|SOL|AVAX|MATIC|TRX|BETH|EETH)|STETH|WSTETH|RETH|CBETH|"
     r"WEETH|EZETH|METH|JITOSOL|MSOL|BNSOL|CBBTC|LBTC|SOLVBTC|BTCB|TBTC|STSOL)$"
 )
-STABLE_NAME = re.compile(r"\b(usd|dollar|euro)\b", re.I)
+STABLE_NAME = re.compile(r"\b(usd|dollar|euro|stables?|stablecoin)\b", re.I)
 
 
 @dataclass(frozen=True)
@@ -106,4 +106,7 @@ REASON_EL = {
     "candles_unavailable": "Αποτυχία λήψης ιστορικού τιμών",
     "below_analysis_cap": "Εκτός ορίου βαθιάς ανάλυσης (χαμηλότερος όγκος)",
     "wide_spread": "Μεγάλο spread στο βιβλίο εντολών",
+    "pegged_price": "Σταθερή τιμή: συμπεριφέρεται σαν stablecoin",
+    "below_risk_off_threshold": "Πτωτική αγορά: χρειάζεται τεχνικό σκορ ≥ 75",
+    "listing_sync_failed": "Αποτυχία ενημέρωσης λίστας νομισμάτων",
 }

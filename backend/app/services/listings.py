@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -75,3 +76,26 @@ def summary(db: Session) -> dict[str, dict]:
         if row.updated_at > s["updated_at"]:
             s["updated_at"] = row.updated_at
     return out
+
+
+def refresh_stale(db: Session, providers: object, venue_keys: list[str], max_age: timedelta) -> list[str]:
+    """Re-sync API-backed listings that are missing or older than `max_age`.
+
+    Returns data warnings; a failed sync keeps the previous list (or none).
+    """
+    from app.providers.base import ProviderError
+
+    warnings: list[str] = []
+    info = summary(db)
+    for key in venue_keys:
+        if key not in API_VENUES:
+            continue
+        cur = info.get(key)
+        if cur and utcnow() - cur["updated_at"] < max_age:
+            continue
+        try:
+            sync_from_api(db, key, providers)
+        except (ProviderError, ListingError) as e:
+            db.rollback()
+            warnings.append(f"listing_sync_failed:{key}: {e}")
+    return warnings

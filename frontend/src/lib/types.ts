@@ -192,6 +192,7 @@ export interface MarketSnapshot {
   retrieved_at?: string;
   breadth_pct?: number | null;
   regime?: Regime;
+  candidate_rules?: { min_score: number; max_candidates: number };
 }
 
 export interface ResearchCycle {

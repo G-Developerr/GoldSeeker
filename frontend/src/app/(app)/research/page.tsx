@@ -262,6 +262,15 @@ function CycleView({
         </span>
       </div>
 
+      {(c.market.candidate_rules?.min_score ?? 0) > 0 && (
+        <Alert tone="warning">
+          Η αγορά είναι πτωτική: τα κριτήρια έγιναν αυστηρότερα (τεχνικό σκορ
+          τουλάχιστον {c.market.candidate_rules?.min_score}, έως{" "}
+          {c.market.candidate_rules?.max_candidates} υποψήφια). Σε τέτοιες
+          περιόδους τα μετρητά είναι συχνά η καλύτερη θέση.
+        </Alert>
+      )}
+
       {c.data_warnings.length > 0 && (
         <div className="space-y-2">
           {c.data_warnings.map((w) => (

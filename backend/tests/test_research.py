@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
-from app.models import AssetAssessment, ResearchCycle, SignalLedgerEntry
+from app.models import AssetAssessment, ResearchCycle, SignalLedgerEntry, Venue
 from app.models.market import ImmutableRecordError
 from app.services import listings, research, scheduler
 from app.services.venues import seed_venues
@@ -262,3 +262,63 @@ def test_listing_api(owner_client: TestClient) -> None:
 def test_listing_sync_provider_outage(owner_client: TestClient) -> None:
     c = _api(owner_client, FakeMarket(default_coins(), fail={"binance"}))
     assert c.post("/api/venues/binance/listings/sync").status_code == 502
+
+
+def test_pegged_price_is_treated_as_stablecoin_whatever_its_name(seeded: Session) -> None:
+    coins = [Coin("BTC", "uptrend", 1.5e12, 3e10), Coin("PEG", "pegged", 2e9, 2e8, name="Peg Token")]
+    c = _run(seeded, FakeMarket(coins))
+    a = _assets(seeded, c)
+    assert a["PEG"].stage == "filtered" and a["PEG"].reasons == ["pegged_price"]
+    assert c.candidates == 0
+
+
+def test_name_based_stablecoin_detection() -> None:
+    from dataclasses import replace
+
+    from app.services.filters import reject_reasons
+    from tests.test_filters_technical import CFG, NOW, ROW
+
+    row = replace(ROW, symbol="U", name="United Stables", change_30d_pct=0.1)
+    assert "stablecoin" in reject_reasons(row, NOW, CFG)
+
+
+def test_falling_market_tightens_candidate_rules(seeded: Session) -> None:
+    coins = [Coin("BTC", "downtrend", 1.5e12, 3e10), Coin("ETH", "downtrend", 4e11, 1.5e10)]
+    coins += [Coin(f"D{i}", "downtrend", 2e9, 1e8) for i in range(9)]
+    coins += [Coin(f"P{i}", "pullback", 1e9, 1e8 + i * 1e6) for i in range(7)]
+    c = _run(seeded, FakeMarket(coins), max_deep=40)
+    assert c.market["regime"] == "risk_off"
+    assert c.market["candidate_rules"] == {"min_score": 75, "max_candidates": 5}
+    assert c.candidates == 5
+    assert "αυστηρότερα" in (c.summary_text or "")
+
+
+def test_normal_market_keeps_default_rules(seeded: Session) -> None:
+    c = _run(seeded, FakeMarket(default_coins()))
+    assert c.market["candidate_rules"] == {"min_score": 0, "max_candidates": 10}
+    assert "αυστηρότερα" not in (c.summary_text or "")
+
+
+def test_api_listings_refresh_automatically_when_stale(seeded: Session) -> None:
+    from app.services.venues import set_mode
+
+    kraken = seeded.scalar(select(Venue).where(Venue.key == "kraken"))
+    assert kraken is not None
+    kraken.enabled = True
+    seeded.commit()
+    set_mode(seeded, "cheapest_enabled", user_id=None)  # type: ignore[arg-type]
+    fm = FakeMarket(default_coins())
+    c = _run(seeded, fm)
+    assert listings.get_listed(seeded, "kraken") == {"BTC", "ETH", "SOL"}
+    assert "api.kraken.com/0/public/AssetPairs" in fm.calls
+    a = _assets(seeded, c)
+    assert a["SOL"].venue_available is True  # buyable on Kraken
+    # Not on Kraken, but Revolut X's list is unknown: "unknown", never assumed unavailable.
+    assert a["ADA"].venue_available is None
+    fm.calls.clear()
+    listings.set_owner_listings(seeded, "revolut_x", "BTC ETH", user_id=None)  # type: ignore[arg-type]
+    c2 = _run(seeded, fm)
+    assert "api.kraken.com/0/public/AssetPairs" not in fm.calls  # fresh: not re-fetched
+    a2 = _assets(seeded, c2)
+    assert a2["ADA"].venue_available is False  # every enabled venue's list is known now
+    assert a2["SOL"].venue_available is True

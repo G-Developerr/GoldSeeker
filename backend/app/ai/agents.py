@@ -52,6 +52,12 @@ def deterministic_summary(
         f"Σαρώθηκαν {counts['universe']} νομίσματα, πέρασαν τα φίλτρα {counts['passed']}, "
         f"αναλύθηκαν σε βάθος {counts['analysed']}.",
     ]
+    if (market.get("candidate_rules") or {}).get("min_score"):
+        rules = market["candidate_rules"]
+        lines.append(
+            f"Η αγορά είναι πτωτική, γι' αυτό τα κριτήρια είναι αυστηρότερα: τεχνικό σκορ τουλάχιστον "
+            f"{rules['min_score']} και έως {rules['max_candidates']} υποψήφια."
+        )
     if candidates:
         names = ", ".join(f"{c['symbol']} ({c['technical_score']})" for c in candidates[:5])
         lines.append(f"Υποψήφια για περαιτέρω έρευνα (τεχνικό σκορ): {names}.")

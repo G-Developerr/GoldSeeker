@@ -23,7 +23,7 @@ DAY_MS = 86_400_000
 
 
 def series(kind: str, n: int, start: float = 100.0) -> list[float]:
-    """Closing prices. kinds: uptrend, pullback, downtrend, flat, pump."""
+    """Closing prices. kinds: uptrend, pullback, downtrend, flat, pegged, pump."""
     out = []
     p = start
     for i in range(n):
@@ -36,6 +36,8 @@ def series(kind: str, n: int, start: float = 100.0) -> list[float]:
             p *= 1.0 + wave
         elif kind == "pullback":  # healthy uptrend, cooling off over the last days
             p *= (1.0035 + wave) if i < n - 12 else (0.9965 + wave / 3)
+        elif kind == "pegged":  # stablecoin behaviour under an innocent name
+            p = start * (1 + math.sin(i) * 0.0002)
         elif kind == "pump":
             p *= (1.0 + wave) if i < n - 1 else 1.35
         out.append(p)

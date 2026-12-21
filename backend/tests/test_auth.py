@@ -33,8 +33,14 @@ def test_token_stored_hashed(owner_client, db):
 
 
 def test_protected_routes_require_auth(client):
-    for path in ["/api/auth/me", "/api/finance/profile", "/api/finance/summary", "/api/venues",
-                 "/api/spend/overview", "/api/audit"]:
+    for path in [
+        "/api/auth/me",
+        "/api/finance/profile",
+        "/api/finance/summary",
+        "/api/venues",
+        "/api/spend/overview",
+        "/api/audit",
+    ]:
         assert client.get(path).status_code == 401, path
 
 
@@ -65,8 +71,9 @@ def test_unknown_user_generic_error(client):
 
 
 def test_rate_limit(client):
-    codes = [client.post("/api/auth/login", json={"username": "a", "password": "b"}).status_code
-             for _ in range(12)]
+    codes = [
+        client.post("/api/auth/login", json={"username": "a", "password": "b"}).status_code for _ in range(12)
+    ]
     assert 429 in codes
 
 
@@ -99,8 +106,10 @@ def test_password_change_revokes_other_sessions(owner_client, client):
     with TestClient(create_app()) as other:
         other.headers.update({"X-GoldSeeker-CSRF": "1"})
         assert other.post("/api/auth/login", json=OWNER).status_code == 200
-        r = owner_client.post("/api/auth/password", json={
-            "current_password": OWNER["password"], "new_password": "New-Strong-Pass-42"})
+        r = owner_client.post(
+            "/api/auth/password",
+            json={"current_password": OWNER["password"], "new_password": "New-Strong-Pass-42"},
+        )
         assert r.status_code == 200
         assert other.get("/api/auth/me").status_code == 401
         assert owner_client.get("/api/auth/me").status_code == 200

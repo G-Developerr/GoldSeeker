@@ -70,6 +70,8 @@ class HttpProvider:
     base_url: str = ""
     requests_per_second: float = 5.0
     max_retries: int = 3
+    # Wait after a rate-limit answer without Retry-After: base * 2**attempt seconds (max 60).
+    rate_limit_backoff_s: float = 2.0
     timeout_s: float = 15.0
     user_agent = "GoldSeeker/0.2 (self-hosted research tool)"
 
@@ -109,6 +111,7 @@ class HttpProvider:
         started = time.monotonic()
         last_error = "unknown error"
         for attempt in range(self.max_retries + 1):
+            rate_limited = False
             self._throttle.wait()
             try:
                 resp = self._client.get(path, params=params)
@@ -125,6 +128,7 @@ class HttpProvider:
                     return Fetched(data, utcnow(), self.key, str(resp.request.url))
                 if resp.status_code in (429, 418) or resp.status_code >= 500:
                     last_error = f"HTTP {resp.status_code}"
+                    rate_limited = resp.status_code in (429, 418)
                     retry_after = resp.headers.get("Retry-After")
                     if retry_after and retry_after.isdigit() and attempt < self.max_retries:
                         self._sleep(min(float(retry_after), 60.0))
@@ -135,7 +139,10 @@ class HttpProvider:
                     self._report(False, msg, started)
                     raise ProviderUnavailable(msg)
             if attempt < self.max_retries:
-                self._sleep(min(2**attempt, 10))
+                if rate_limited:
+                    self._sleep(min(self.rate_limit_backoff_s * 2**attempt, 60.0))
+                else:
+                    self._sleep(min(2**attempt, 10))
         msg = f"{self.key}: {last_error} after {self.max_retries + 1} attempts"
         self._report(False, msg, started)
         raise ProviderUnavailable(msg)
