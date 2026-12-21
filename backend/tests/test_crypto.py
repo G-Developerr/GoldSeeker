@@ -7,9 +7,9 @@ from app.models import FinancialProfileVersion, User
 
 def test_roundtrip_and_nonce_uniqueness():
     c = Cipher.from_config(generate_key())
-    a, b = c.encrypt("salary=800"), c.encrypt("salary=800")
+    a, b = c.encrypt("salary=2000"), c.encrypt("salary=2000")
     assert a != b
-    assert c.decrypt(a) == "salary=800"
+    assert c.decrypt(a) == "salary=2000"
 
 
 def test_tamper_detected():
@@ -40,9 +40,9 @@ def test_profile_is_encrypted_at_rest(db):
     u = User(username="u", password_hash="x")
     db.add(u)
     db.flush()
-    db.add(FinancialProfileVersion(user_id=u.id, version=1, data={"income": "800-secret"}))
+    db.add(FinancialProfileVersion(user_id=u.id, version=1, data={"income": "2000-secret"}))
     db.commit()
     raw = db.execute(text("SELECT data FROM financial_profile_versions")).scalar_one()
-    assert "800-secret" not in raw
+    assert "2000-secret" not in raw
     assert raw.startswith("gs1:")
-    assert db.query(FinancialProfileVersion).one().data == {"income": "800-secret"}
+    assert db.query(FinancialProfileVersion).one().data == {"income": "2000-secret"}
