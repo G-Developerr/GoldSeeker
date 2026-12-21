@@ -76,7 +76,7 @@ class HttpProvider:
     # Wait after a rate-limit answer without Retry-After: base * 2**attempt seconds (max 60).
     rate_limit_backoff_s: float = 2.0
     timeout_s: float = 15.0
-    user_agent = "GoldSeeker/0.2 (self-hosted research tool)"
+    user_agent = "GoldSeeker/0.3 (self-hosted research tool)"
 
     def __init__(
         self,
@@ -116,6 +116,29 @@ class HttpProvider:
 
     def get_json(self, path: str, params: dict[str, Any] | None = None) -> Fetched:
         started = time.monotonic()
+        resp = self._get_ok(path, params, started)
+        try:
+            data = resp.json()
+        except ValueError:
+            self._report(False, "invalid JSON", started)
+            raise ProviderDataError(f"{self.key}: invalid JSON") from None
+        self._report(True, None, started)
+        return Fetched(data, utcnow(), self.key, str(resp.request.url))
+
+    def get_bytes(
+        self, path: str, params: dict[str, Any] | None = None, max_bytes: int = 5_000_000
+    ) -> Fetched:
+        """Raw body (e.g. an RSS feed). Bodies larger than max_bytes are refused, not truncated."""
+        started = time.monotonic()
+        resp = self._get_ok(path, params, started)
+        if len(resp.content) > max_bytes:
+            self._report(False, "response too large", started)
+            raise ProviderDataError(f"{self.key}: response larger than {max_bytes} bytes")
+        self._report(True, None, started)
+        return Fetched(resp.content, utcnow(), self.key, str(resp.request.url))
+
+    def _get_ok(self, path: str, params: dict[str, Any] | None, started: float) -> httpx.Response:
+        """GET with throttling and retries; returns only a 200 response, otherwise raises."""
         last_error = "unknown error"
         for attempt in range(self.max_retries + 1):
             rate_limited = False
@@ -126,13 +149,7 @@ class HttpProvider:
                 last_error = f"network error: {type(exc).__name__}"
             else:
                 if resp.status_code == 200:
-                    try:
-                        data = resp.json()
-                    except ValueError:
-                        self._report(False, "invalid JSON", started)
-                        raise ProviderDataError(f"{self.key}: invalid JSON") from None
-                    self._report(True, None, started)
-                    return Fetched(data, utcnow(), self.key, str(resp.request.url))
+                    return resp
                 if resp.status_code in (429, 418) or resp.status_code >= 500:
                     last_error = f"HTTP {resp.status_code}"
                     rate_limited = resp.status_code in (429, 418)

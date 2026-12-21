@@ -131,6 +131,8 @@ class FakeMarket:
                             "price_change_percentage_7d_in_currency": 3.0,
                             "price_change_percentage_30d_in_currency": 8.0,
                             "last_updated": now,
+                            "circulating_supply": 1_000_000.0,
+                            "sparkline_in_7d": {"price": series(c.kind, 168)},
                         }
                         for i, c in enumerate(self.coins)
                     ]

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { changeTone, StatusBadge } from "@/components/market";
 import {
@@ -365,8 +366,10 @@ function CycleView({
               {[...c.candidates_list, ...c.analysed_list].map((a) => (
                 <tr key={a.coingecko_id} className="border-t border-ink-800">
                   <td className="py-1.5">
-                    <span className="font-medium">{a.symbol}</span>{" "}
-                    <span className="text-xs text-ink-400">{a.name}</span>
+                    <Link href={`/asset?id=${a.coingecko_id}`} className="group">
+                      <span className="font-medium group-hover:text-gold-300">{a.symbol}</span>{" "}
+                      <span className="text-xs text-ink-400">{a.name}</span>
+                    </Link>
                   </td>
                   <td className="text-right tabular-nums">
                     {price(a.price_eur)}
@@ -456,7 +459,9 @@ function CandidateCard({ a }: { a: AssetRow }) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs text-ink-400">#{a.rank_in_cycle}</span>
-            <span className="text-lg font-semibold">{a.symbol}</span>
+            <Link href={`/asset?id=${a.coingecko_id}`} className="text-lg font-semibold hover:text-gold-300">
+              {a.symbol}
+            </Link>
             <span className="text-sm text-ink-400">{a.name}</span>
             <StatusBadge s={a.status} />
             {a.venue_available === null && (
@@ -551,6 +556,12 @@ function CandidateCard({ a }: { a: AssetRow }) {
         πλατφόρμα σου μπορεί να διαφέρει. Η «ακύρωση» είναι το σημείο όπου το
         τεχνικό σενάριο παύει να ισχύει, όχι έτοιμο stop-loss.
       </p>
+      <Link
+        href={`/asset?id=${a.coingecko_id}`}
+        className="mt-3 inline-block rounded-lg border border-gold-600/50 px-3 py-1.5 text-xs text-gold-300 hover:bg-gold-500/10"
+      >
+        Γράφημα, θεμελιώδη και ειδήσεις →
+      </Link>
     </div>
   );
 }

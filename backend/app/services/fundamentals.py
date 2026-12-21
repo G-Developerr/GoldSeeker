@@ -1,0 +1,307 @@
+"""Fundamentals of one asset (Phase 3): tokenomics, DeFi activity, code activity, red flags.
+
+Everything comes from free public sources and is cached in `asset_fundamentals` for a day.
+A value a source does not provide stays None and is shown as "—": never estimated.
+Red flags are informative in Phase 3; the multi-factor score that weighs them is Phase 4.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.db import utcnow
+from app.models import AssetAssessment, AssetFundamentals, AssetSparkline, SupplySnapshot
+from app.providers.base import ProviderError
+from app.providers.coingecko import CoinGecko, MarketRow
+from app.providers.defillama import DefiEntity, DefiLlama
+from app.providers.github import GitHub, parse_repo
+from app.providers.registry import record_status
+from app.services import news
+
+FRESH_FOR = timedelta(hours=24)
+LLAMA_INDEX_TTL_S = 12 * 3600
+
+# Red-flag thresholds (documented in docs/RESEARCH.md).
+FDV_DILUTION_WARN = 3.0  # FDV more than 3x market cap: most coins not yet in circulation
+SUPPLY_INFLATION_WARN_PCT = 3.0  # circulating supply +3% in 30 days
+TVL_DROP_WARN_PCT = -30.0
+TVL_DROP_CRITICAL_PCT = -50.0
+CODE_STALE_DAYS = 180
+
+
+@dataclass
+class Phase3Providers:
+    coingecko: CoinGecko
+    defillama: DefiLlama
+    github: GitHub
+
+    def close(self) -> None:
+        for p in (self.coingecko, self.defillama, self.github):
+            p.close()
+
+
+Phase3Factory = Callable[[], Phase3Providers]
+
+
+def default_phase3() -> Phase3Providers:
+    from app.core.config import get_settings
+
+    s = get_settings()
+    return Phase3Providers(
+        coingecko=CoinGecko(api_key=s.coingecko_api_key or None, on_status=record_status),
+        defillama=DefiLlama(on_status=record_status),
+        github=GitHub(on_status=record_status),
+    )
+
+
+_llama_lock = threading.Lock()
+_llama: tuple[float, dict[str, DefiEntity]] | None = None
+
+
+def clear_cache() -> None:
+    global _llama
+    with _llama_lock:
+        _llama = None
+
+
+def llama_index(provider: DefiLlama) -> dict[str, DefiEntity]:
+    global _llama
+    with _llama_lock:
+        if _llama and time.monotonic() - _llama[0] < LLAMA_INDEX_TTL_S:
+            return _llama[1]
+    index = provider.build_index()
+    with _llama_lock:
+        _llama = (time.monotonic(), index)
+    return index
+
+
+def _pct(new: float | None, old: float | None) -> float | None:
+    if new is None or not old:
+        return None
+    return round((new / old - 1) * 100, 2)
+
+
+def supply_change(db: Session, coingecko_id: str) -> tuple[float | None, int]:
+    """30-day change of circulating supply from our own daily snapshots, and days of history."""
+    rows = db.scalars(
+        select(SupplySnapshot)
+        .where(SupplySnapshot.coingecko_id == coingecko_id)
+        .order_by(SupplySnapshot.day.desc())
+        .limit(40)
+    ).all()
+    rows = [r for r in rows if r.circulating]
+    if len(rows) < 2:
+        return None, len(rows)
+    latest = rows[0]
+    span = (latest.day - rows[-1].day).days
+    if span < 28:
+        return None, span
+    base = next((r for r in rows if (latest.day - r.day).days >= 30), rows[-1])
+    return _pct(latest.circulating, base.circulating), span
+
+
+def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamentals:
+    data: dict[str, Any] = {"defi": None, "github": None, "detail": None}
+    errors: list[str] = []
+    try:
+        detail = p.coingecko.coin_detail(coingecko_id)
+        data["detail"] = asdict(detail)
+    except ProviderError:
+        detail = None
+        errors.append("CoinGecko")
+    try:
+        entity = llama_index(p.defillama).get(coingecko_id)
+        if entity is not None:
+            data["defi"] = {
+                "kind": entity.kind,
+                "name": entity.name,
+                "url": entity.url,
+                "tvl_usd": entity.tvl,
+                "tvl_change_7d_pct": _pct(entity.tvl, entity.tvl_prev_week),
+                "tvl_change_30d_pct": _pct(entity.tvl, entity.tvl_prev_month),
+                "fees_30d_usd": entity.fees_30d,
+                "revenue_30d_usd": entity.revenue_30d,
+            }
+    except ProviderError:
+        errors.append("DeFiLlama")
+    repo = next((parse_repo(u) for u in (detail.github_repos if detail else ()) if parse_repo(u)), None)
+    data["github_repo"] = f"{repo[0]}/{repo[1]}" if repo else None
+    if repo:
+        try:
+            act = p.github.activity(*repo)
+            data["github"] = {
+                **asdict(act),
+                "pushed_at": act.pushed_at.isoformat() if act.pushed_at else None,
+            }
+        except ProviderError:
+            errors.append("GitHub")
+
+    row = db.get(AssetFundamentals, coingecko_id)
+    if row is None:
+        row = AssetFundamentals(coingecko_id=coingecko_id)
+        db.add(row)
+    elif errors:
+        # Keep the last good value of a source that failed this time.
+        pairs = (
+            ("detail", "CoinGecko"),
+            ("defi", "DeFiLlama"),
+            ("github", "GitHub"),
+            ("github_repo", "CoinGecko"),
+        )
+        for key, src in pairs:
+            if src in errors and data.get(key) is None and (row.data or {}).get(key) is not None:
+                data[key] = row.data[key]
+    row.data, row.errors, row.retrieved_at = data, errors, utcnow()
+    db.commit()
+    return row
+
+
+def get_or_refresh(
+    db: Session, coingecko_id: str, factory: Phase3Factory, force: bool = False
+) -> AssetFundamentals:
+    row = db.get(AssetFundamentals, coingecko_id)
+    if row is not None and not force and utcnow() - row.retrieved_at < FRESH_FOR:
+        return row
+    p = factory()
+    try:
+        return collect(db, coingecko_id, p)
+    finally:
+        p.close()
+
+
+def red_flags(view: dict[str, Any], news_risk: list[str]) -> list[dict[str, str]]:
+    flags: list[dict[str, str]] = []
+
+    def add(code: str, label: str, severity: str = "warning") -> None:
+        flags.append({"code": code, "label": label, "severity": severity})
+
+    for code in sorted(set(news_risk), key=lambda c: news.RISK_SEVERITY.get(c) != "critical"):
+        add(
+            f"news_{code}",
+            f"Είδηση τελευταίων 72 ωρών: {news.RISK_LABEL.get(code, code)}",
+            news.RISK_SEVERITY.get(code, "warning"),
+        )
+    t = view["tokenomics"]
+    if t["fdv_to_mcap"] is not None and t["fdv_to_mcap"] >= FDV_DILUTION_WARN:
+        add(
+            "dilution",
+            f"Κυκλοφορεί μόνο το {100 / t['fdv_to_mcap']:.0f}% της συνολικής προσφοράς: "
+            "πιθανή μελλοντική πίεση πώλησης",
+        )
+    if t["supply_change_30d_pct"] is not None and t["supply_change_30d_pct"] >= SUPPLY_INFLATION_WARN_PCT:
+        add("inflation", f"Η κυκλοφορούσα προσφορά αυξήθηκε {t['supply_change_30d_pct']:.1f}% σε 30 ημέρες")
+    d = view["defi"]
+    if d and d["tvl_change_30d_pct"] is not None:
+        if d["tvl_change_30d_pct"] <= TVL_DROP_CRITICAL_PCT:
+            add(
+                "tvl_collapse",
+                f"Η κλειδωμένη αξία (TVL) έπεσε {d['tvl_change_30d_pct']:.0f}% σε 30 ημέρες",
+                "critical",
+            )
+        elif d["tvl_change_30d_pct"] <= TVL_DROP_WARN_PCT:
+            add("tvl_drop", f"Η κλειδωμένη αξία (TVL) έπεσε {d['tvl_change_30d_pct']:.0f}% σε 30 ημέρες")
+    g = view["github"]
+    if g:
+        if g["archived"]:
+            add("code_archived", "Το αποθετήριο κώδικα είναι αρχειοθετημένο")
+        elif g["pushed_at"] and utcnow() - _parse(g["pushed_at"]) > timedelta(days=CODE_STALE_DAYS):
+            add("code_stale", f"Καμία αλλαγή στον κώδικα για πάνω από {CODE_STALE_DAYS} ημέρες")
+    return flags
+
+
+def _parse(iso: str) -> datetime:
+    return datetime.fromisoformat(iso)
+
+
+def view(db: Session, row: AssetFundamentals) -> dict[str, Any]:
+    """API shape: cached source data + values computed now (supply history, red flags)."""
+    data = row.data or {}
+    detail = data.get("detail") or {}
+    latest = db.scalar(
+        select(AssetAssessment)
+        .where(AssetAssessment.coingecko_id == row.coingecko_id)
+        .order_by(AssetAssessment.cycle_id.desc())
+        .limit(1)
+    )
+    circulating, total, max_supply = (detail.get(k) for k in ("circulating", "total", "max_supply"))
+    mcap = detail.get("market_cap_eur") or (latest.market_cap_eur if latest else None)
+    fdv = detail.get("fdv_eur")
+    change_30d, days = supply_change(db, row.coingecko_id)
+    out: dict[str, Any] = {
+        "coingecko_id": row.coingecko_id,
+        "retrieved_at": row.retrieved_at,
+        "stale": utcnow() - row.retrieved_at > FRESH_FOR,
+        "description": detail.get("description"),
+        "categories": detail.get("categories") or [],
+        "homepage": detail.get("homepage"),
+        "defi": data.get("defi"),
+        "github": data.get("github"),
+        "github_repo": data.get("github_repo"),
+        "tokenomics": {
+            "circulating": circulating,
+            "total": total,
+            "max": max_supply,
+            "market_cap_eur": mcap,
+            "fdv_eur": fdv,
+            "fdv_to_mcap": round(fdv / mcap, 2) if fdv and mcap else None,
+            "circulating_pct_of_max": round(circulating / max_supply * 100, 1)
+            if circulating and max_supply
+            else None,
+            "supply_change_30d_pct": change_30d,
+            "supply_history_days": days,
+        },
+        "errors": list(row.errors or []),
+    }
+    symbol = latest.symbol if latest else None
+    risk = [code for code, _ in news.recent_risk(db, symbol)] if symbol else []
+    out["red_flags"] = red_flags(out, risk)
+    return out
+
+
+def record_market_rows(db: Session, rows: list[MarketRow]) -> None:
+    """Called by each research cycle: daily supply snapshot + latest 7-day sparkline per coin.
+
+    Only flushes: the caller commits (the research cycle wraps it in a savepoint)."""
+    now = utcnow()
+    today = now.date()
+    ids = [r.coingecko_id for r in rows]
+    have_today = set(
+        db.scalars(
+            select(SupplySnapshot.coingecko_id).where(
+                SupplySnapshot.day == today, SupplySnapshot.coingecko_id.in_(ids)
+            )
+        ).all()
+    )
+    lines = {
+        s.coingecko_id: s
+        for s in db.scalars(select(AssetSparkline).where(AssetSparkline.coingecko_id.in_(ids)))
+    }
+    for r in rows:
+        if r.circulating_supply and r.coingecko_id not in have_today:
+            have_today.add(r.coingecko_id)
+            db.add(
+                SupplySnapshot(
+                    coingecko_id=r.coingecko_id,
+                    day=today,
+                    circulating=r.circulating_supply,
+                    total=r.total_supply,
+                    max_supply=r.max_supply,
+                    captured_at=now,
+                )
+            )
+        if r.sparkline_7d:
+            line = lines.get(r.coingecko_id)
+            if line is None:
+                line = AssetSparkline(coingecko_id=r.coingecko_id)
+                db.add(line)
+                lines[r.coingecko_id] = line
+            line.points, line.retrieved_at = [round(v, 8) for v in r.sparkline_7d], now
+    db.flush()
