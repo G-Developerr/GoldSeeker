@@ -1,0 +1,251 @@
+"""Trading venues (Πλατφόρμες Αγοράς): fee profiles, active venue, fee estimates.
+
+Seed fees come from the venues' public fee pages (see `fees_source_url`) and are
+marked unverified until the owner confirms them in their own account. Unknown
+fees are NULL: the calculator refuses to estimate instead of guessing.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import ROUND_UP, Decimal
+from typing import Literal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import Venue
+from app.services import audit
+from app.services.app_settings import get_setting, set_setting
+
+VenueMode = Literal["active_only", "cheapest_enabled"]
+
+UNKNOWN_FEES_NOTE = "Άγνωστες χρεώσεις μέχρι να τις περάσεις από τον πίνακα χρεώσεων του λογαριασμού σου."
+
+SEED_VENUES: list[dict] = [
+    {
+        "key": "revolut_x",
+        "name": "Revolut X",
+        "fee_model": "maker_taker",
+        "maker_fee_pct": Decimal("0"),
+        "taker_fee_pct": Decimal("0.09"),
+        "supports_limit_orders": True,
+        "enabled": True,
+        "is_active": True,
+        "fees_source_url": "https://www.revolut.com/legal/crypto-exchange-fees/",
+        "notes": "Βασικές χρεώσεις από τη δημόσια σελίδα της Revolut. Επιβεβαίωσέ τες στον λογαριασμό σου.",
+    },
+    {
+        "key": "revolut_app",
+        "name": "Revolut app (Standard)",
+        "fee_model": "flat",
+        "flat_fee_pct": Decimal("1.49"),
+        "supports_limit_orders": False,
+        "enabled": False,
+        "fees_source_url": (
+            "https://www.revolut.com/en-DK/legal/exchangingcryptocurrenciespersonalfees/"
+        ),
+        "notes": (
+            "Οι δημόσιες σελίδες δείχνουν 1,49% ή 0,99% ανάλογα με τη χώρα, συν ελάχιστη χρέωση. "
+            "Δες την ανάλυση χρέωσης στο app και ενημέρωσε την τιμή."
+        ),
+    },
+    {
+        "key": "crypto_com",
+        "name": "Crypto.com",
+        "fee_model": "maker_taker",
+        "supports_limit_orders": True,
+        "notes": UNKNOWN_FEES_NOTE,
+    },
+    {
+        "key": "binance",
+        "name": "Binance",
+        "fee_model": "maker_taker",
+        "supports_limit_orders": True,
+        "notes": UNKNOWN_FEES_NOTE,
+    },
+    {
+        "key": "kraken",
+        "name": "Kraken",
+        "fee_model": "maker_taker",
+        "supports_limit_orders": True,
+        "notes": UNKNOWN_FEES_NOTE,
+    },
+]
+
+EDITABLE_FIELDS = {
+    "name",
+    "fee_model",
+    "maker_fee_pct",
+    "taker_fee_pct",
+    "flat_fee_pct",
+    "min_fee_eur",
+    "spread_estimate_pct",
+    "supports_limit_orders",
+    "mica_status",
+    "fees_source_url",
+    "notes",
+}
+
+
+class VenueError(Exception):
+    pass
+
+
+def seed_venues(db: Session) -> int:
+    existing = set(db.scalars(select(Venue.key)).all())
+    added = 0
+    for spec in SEED_VENUES:
+        if spec["key"] not in existing:
+            db.add(Venue(**spec))
+            added += 1
+    if added:
+        db.commit()
+    return added
+
+
+def list_venues(db: Session) -> list[Venue]:
+    return list(db.scalars(select(Venue).order_by(Venue.id)).all())
+
+
+def get_venue(db: Session, key: str) -> Venue:
+    v = db.scalar(select(Venue).where(Venue.key == key))
+    if v is None:
+        raise VenueError("Unknown venue")
+    return v
+
+
+def update_venue(db: Session, key: str, changes: dict, user_id: int) -> Venue:
+    v = get_venue(db, key)
+    changes = dict(changes)
+    confirmed = bool(changes.pop("fees_confirmed", False))
+    unknown = set(changes) - EDITABLE_FIELDS
+    if unknown:
+        raise VenueError(f"Fields not editable: {sorted(unknown)}")
+    fee_fields = {"fee_model", "maker_fee_pct", "taker_fee_pct", "flat_fee_pct", "min_fee_eur"}
+    fees_changed = any(f in fee_fields and getattr(v, f) != val for f, val in changes.items())
+    for f, val in changes.items():
+        setattr(v, f, val)
+    # "Verified by you" only when the owner changed a fee or explicitly confirmed them,
+    # never as a side effect of editing notes or MiCA status.
+    if fees_changed or confirmed:
+        from app.core.db import utcnow
+
+        v.fees_verified_at = utcnow()
+    audit.record(db, "venue.updated", user_id=user_id, venue=key, fields=sorted(changes))
+    db.commit()
+    return v
+
+
+def create_venue(db: Session, key: str, name: str, user_id: int) -> Venue:
+    if db.scalar(select(Venue).where(Venue.key == key)):
+        raise VenueError("Venue key already exists")
+    v = Venue(key=key, name=name, enabled=False)
+    db.add(v)
+    audit.record(db, "venue.created", user_id=user_id, venue=key)
+    db.commit()
+    return v
+
+
+def set_enabled(db: Session, key: str, enabled: bool, user_id: int) -> Venue:
+    v = get_venue(db, key)
+    if not enabled and v.is_active:
+        raise VenueError("Cannot disable the active venue. Activate another one first.")
+    v.enabled = enabled
+    audit.record(db, "venue.enabled" if enabled else "venue.disabled", user_id=user_id, venue=key)
+    db.commit()
+    return v
+
+
+def activate(db: Session, key: str, user_id: int) -> Venue:
+    target = get_venue(db, key)
+    for v in list_venues(db):
+        v.is_active = v.key == key
+    target.enabled = True
+    audit.record(db, "venue.activated", user_id=user_id, venue=key)
+    db.commit()
+    return target
+
+
+def get_mode(db: Session) -> VenueMode:
+    return get_setting(db, "venue_mode", "active_only")
+
+
+def set_mode(db: Session, mode: VenueMode, user_id: int) -> None:
+    if mode not in ("active_only", "cheapest_enabled"):
+        raise VenueError("Invalid venue mode")
+    set_setting(db, "venue_mode", mode)
+    audit.record(db, "venue.mode_changed", user_id=user_id, mode=mode)
+    db.commit()
+
+
+@dataclass
+class FeeEstimate:
+    venue_key: str
+    known: bool
+    buy_fee_eur: Decimal | None
+    sell_fee_eur: Decimal | None
+    spread_cost_eur: Decimal | None
+    round_trip_eur: Decimal | None
+    round_trip_pct: Decimal | None
+    reason: str | None = None
+
+
+def _one_side(v: Venue, amount: Decimal, order_type: str) -> Decimal | None:
+    if v.fee_model == "flat":
+        pct = v.flat_fee_pct
+    else:
+        pct = v.maker_fee_pct if order_type == "limit" else v.taker_fee_pct
+    if pct is None:
+        return None
+    fee = amount * pct / 100
+    if v.min_fee_eur is not None:
+        fee = max(fee, v.min_fee_eur)
+    return fee
+
+
+def estimate_round_trip(v: Venue, amount_eur: Decimal, order_type: str = "limit") -> FeeEstimate:
+    """Cost of buying `amount_eur` and later selling the same value, in EUR."""
+    if amount_eur <= 0:
+        raise VenueError("Amount must be positive")
+    if order_type == "limit" and not v.supports_limit_orders:
+        order_type = "market"
+    buy = _one_side(v, amount_eur, order_type)
+    sell = _one_side(v, amount_eur, order_type)
+    if buy is None or sell is None:
+        return FeeEstimate(v.key, False, None, None, None, None, None, reason="fees_unknown")
+    # Costs are rounded UP to the cent: we never under-estimate what the owner pays.
+    q = Decimal("0.01")
+    buy = buy.quantize(q, rounding=ROUND_UP)
+    sell = sell.quantize(q, rounding=ROUND_UP)
+    spread = (amount_eur * (v.spread_estimate_pct or Decimal("0")) / 100).quantize(
+        q, rounding=ROUND_UP
+    )
+    total = buy + sell + spread
+    return FeeEstimate(
+        venue_key=v.key,
+        known=True,
+        buy_fee_eur=buy,
+        sell_fee_eur=sell,
+        spread_cost_eur=spread,
+        round_trip_eur=total,
+        round_trip_pct=(total / amount_eur * 100).quantize(Decimal("0.0001"), rounding=ROUND_UP),
+        reason=None if v.spread_estimate_pct is not None else "spread_not_included",
+    )
+
+
+def compare_fees(db: Session, amount_eur: Decimal, order_type: str = "limit") -> list[FeeEstimate]:
+    """Fee estimates for enabled venues, cheapest first.
+
+    Complete estimates (fees and spread known) rank first, then those without a spread
+    estimate (their total is a lower bound), then unknown fees.
+    """
+    estimates = [estimate_round_trip(v, amount_eur, order_type) for v in list_venues(db) if v.enabled]
+    return sorted(
+        estimates,
+        key=lambda e: (
+            not e.known,
+            e.reason == "spread_not_included",
+            e.round_trip_eur if e.round_trip_eur is not None else Decimal("Infinity"),
+        ),
+    )

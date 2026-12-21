@@ -1,0 +1,110 @@
+"""CoinGecko market data. Works without a key (strict limits) or with a free Demo key."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+
+from app.providers.base import HttpProvider, require, to_float
+
+
+@dataclass(frozen=True)
+class MarketRow:
+    coingecko_id: str
+    symbol: str
+    name: str
+    price_eur: float | None
+    market_cap_eur: float | None
+    volume_24h_eur: float | None
+    change_24h_pct: float | None
+    change_7d_pct: float | None
+    change_30d_pct: float | None
+    ath_change_pct: float | None
+    circulating_supply: float | None
+    total_supply: float | None
+    max_supply: float | None
+    last_updated: str | None
+    rank: int | None
+
+
+@dataclass(frozen=True)
+class GlobalMarket:
+    total_market_cap_eur: float | None
+    total_volume_eur: float | None
+    btc_dominance_pct: float | None
+    eth_dominance_pct: float | None
+    market_cap_change_24h_pct: float | None
+    retrieved_at: datetime
+
+
+class CoinGecko(HttpProvider):
+    key = "coingecko_demo"
+    base_url = "https://api.coingecko.com/api/v3"
+    requests_per_second = 0.4  # ~24/min, inside the free tier
+    rate_limit_backoff_s = 20.0  # keyless limits reset per minute
+
+    def __init__(self, api_key: str | None = None, **kw):  # type: ignore[no-untyped-def]
+        self._api_key = api_key
+        super().__init__(**kw)
+
+    def extra_headers(self) -> dict[str, str]:
+        return {"x-cg-demo-api-key": self._api_key} if self._api_key else {}
+
+    def markets(self, pages: int = 1, per_page: int = 250) -> tuple[list[MarketRow], datetime]:
+        rows: list[MarketRow] = []
+        retrieved = None
+        for page in range(1, pages + 1):
+            f = self.get_json(
+                "/coins/markets",
+                {
+                    "vs_currency": "eur",
+                    "order": "market_cap_desc",
+                    "per_page": per_page,
+                    "page": page,
+                    "price_change_percentage": "24h,7d,30d",
+                },
+            )
+            retrieved = f.retrieved_at
+            require(isinstance(f.data, list), self.key, "markets list")
+            for c in f.data:
+                if not isinstance(c, dict) or not c.get("id") or not c.get("symbol"):
+                    continue
+                rank = c.get("market_cap_rank")
+                rows.append(
+                    MarketRow(
+                        coingecko_id=str(c["id"]),
+                        symbol=str(c["symbol"]).upper(),
+                        name=str(c.get("name") or c["id"])[:120],
+                        price_eur=to_float(c.get("current_price")),
+                        market_cap_eur=to_float(c.get("market_cap")),
+                        volume_24h_eur=to_float(c.get("total_volume")),
+                        change_24h_pct=to_float(c.get("price_change_percentage_24h_in_currency")),
+                        change_7d_pct=to_float(c.get("price_change_percentage_7d_in_currency")),
+                        change_30d_pct=to_float(c.get("price_change_percentage_30d_in_currency")),
+                        ath_change_pct=to_float(c.get("ath_change_percentage")),
+                        circulating_supply=to_float(c.get("circulating_supply")),
+                        total_supply=to_float(c.get("total_supply")),
+                        max_supply=to_float(c.get("max_supply")),
+                        last_updated=str(c["last_updated"]) if c.get("last_updated") else None,
+                        rank=rank if isinstance(rank, int) else None,
+                    )
+                )
+            if len(f.data) < per_page:
+                break
+        assert retrieved is not None
+        return rows, retrieved
+
+    def global_market(self) -> GlobalMarket:
+        f = self.get_json("/global")
+        d = f.data.get("data") if isinstance(f.data, dict) else None
+        require(isinstance(d, dict), self.key, "global data")
+        mc, vol, dom = (d.get(k) for k in ("total_market_cap", "total_volume", "market_cap_percentage"))
+        mc, vol, dom = (x if isinstance(x, dict) else {} for x in (mc, vol, dom))
+        return GlobalMarket(
+            total_market_cap_eur=to_float(mc.get("eur")),
+            total_volume_eur=to_float(vol.get("eur")),
+            btc_dominance_pct=to_float(dom.get("btc")),
+            eth_dominance_pct=to_float(dom.get("eth")),
+            market_cap_change_24h_pct=to_float(d.get("market_cap_change_percentage_24h_usd")),
+            retrieved_at=f.retrieved_at,
+        )

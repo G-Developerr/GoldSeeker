@@ -1,0 +1,132 @@
+# GoldSeeker — Technical Architecture
+
+GoldSeeker is a self-hosted, single-owner (multi-user ready) crypto research and
+personal finance platform. Guiding principles, in priority order:
+
+1. **Capital preservation first.** Hard limits live in code, never in prompts.
+2. **Rule #1: no money is spent without the owner's explicit approval.**
+3. **No fabricated data.** Unknown values stay unknown and are shown as such.
+4. **Numbers come from deterministic code; AI interprets, it does not calculate.**
+5. **Self-hostable and portable.** No dependency on a proprietary hosted platform.
+
+## System overview
+
+```
+ Browser ──► Next.js (frontend, :3000)
+               │  /api/* proxied (same-origin, SameSite=Strict cookie)
+               ▼
+            FastAPI (backend, :8000) ──► PostgreSQL (TimescaleDB later for candles)
+               │
+               ├─ services/finance_engine   deterministic money math (Phase 1)
+               ├─ services/protection       hard capital-protection limits (Phase 1)
+               ├─ services/spend_guard      Rule #1 enforcement (Phase 1)
+               ├─ services/venues           trading venues + fee estimates (Phase 1)
+               ├─ providers/*               free data adapters: CoinGecko, Binance, Kraken, Crypto.com (Phase 2)
+               ├─ services/research         funnel scan, filters, technicals, signal ledger (Phase 2)
+               ├─ services/scheduler        3-hour cycle, DB lock, stale-cycle recovery (Phase 2)
+               └─ ai/*                      optional local LLM narrative; agents B–H (Phase 3–4)
+```
+
+## Components
+
+| Layer | Technology | Notes |
+|---|---|---|
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4 | Greek-first UI, dark/gold theme, responsive |
+| API | FastAPI, Pydantic v2 | Typed schemas, strict validation (`extra="forbid"`) |
+| Persistence | SQLAlchemy 2, Alembic | PostgreSQL in production; SQLite for tests/lite mode |
+| Security | Argon2id, AES-256-GCM, TOTP | See [SECURITY.md](SECURITY.md) |
+| Jobs | In-process asyncio scheduler + DB cycle lock with heartbeat | No overlapping cycles; a cycle silent for 30 min is marked failed |
+| AI (Phase 2) | Provider-independent LLM interface | Local Ollama by default (free); paid models only via Rule #1 |
+| Packaging | Docker Compose; desktop wrapper in Phase 8 | |
+
+### Why the research numbers are not produced by the LLM
+
+Indicators, scores, risk, position size, fees and probabilities are computed by
+tested Python code. LLM agents summarise evidence, look for contradictions and
+explain. Every agent output is structured (JSON schema) and cites sources. This
+keeps the system reproducible and stops a model from "inventing" a probability.
+
+## Backend layout
+
+```
+backend/
+  app/
+    core/       config, encryption, database types, password/TOTP helpers
+    models/     SQLAlchemy models (one file per domain)
+    schemas/    Pydantic payloads (financial profile, summaries)
+    services/   business logic (pure where possible)
+    api/        HTTP routers (thin: validation + calling services)
+  alembic/      migrations (checked against the models in tests and CI)
+  tests/        pytest suite (runs on SQLite and PostgreSQL)
+```
+
+## Key flows
+
+**Financial profile approval.** `PUT /api/finance/profile/draft` stores a new
+encrypted version with status `draft`. The UI shows a field-level diff and a
+preview of the resulting limits. Only `POST /api/finance/profile/approve` makes
+it `active`; the previous version becomes `superseded`. Nothing reads drafts for
+calculations.
+
+**Capital protection.** `finance_engine.compute_summary` derives: disposable
+income, emergency-reserve target and gap, phase (`deficit` / `build_reserve` /
+`invest`), monthly crypto cap, max monthly loss, exposure headroom. While the
+reserve is incomplete the real-money cap is €0 (paper trading only). Limits are
+rounded down; costs are rounded up.
+
+**Rule #1.** Any code path that may cost money must call
+`spend_guard.authorize_spend()` first and `record_spend()` after. Without an
+active owner-approved budget with remaining room, authorisation raises
+`SpendNotApproved`. Unanswered requests expire and count as rejections. The
+ledger always records the real cost; overruns are audited and block further use.
+
+**Venues.** Each venue has a fee model (maker/taker or flat), optional minimum
+fee and spread estimate, limit-order support and MiCA status. One venue is
+active; mode `active_only` or `cheapest_enabled` drives where recommendations
+are priced (Phase 4). Unknown fees are `NULL` and fee estimates refuse to guess.
+
+## Research engine — funnel design
+
+Implemented in Phase 2 (`services/research.py`):
+
+1. **Universe**: top 250 assets by market cap from CoinGecko (EUR prices).
+2. **Filters** (`services/filters.py`): stablecoins, wrapped/staked derivatives,
+   market cap < €50M, volume < €5M, volume/market-cap outside 0.002–1.5, |24h| > 40 %,
+   price older than 60 min, not listed on the owner's venue(s).
+3. **Deep analysis** of at most 40 survivors (highest volume; BTC/ETH always, for
+   the market regime): 365 daily + 200 4h Binance candles → deterministic
+   technical score 0–100 (trend 30, momentum 25, structure 20, risk 25) and red flags.
+   Assets whose annualised volatility is below 5 % are pegged (stablecoins under
+   any name) and are dropped.
+   Candles are in the pair's quote currency (usually USDT). The median ratio of
+   CoinGecko EUR price to Binance price across all analysed assets is the market
+   FX rate; levels (support, resistance, invalidation) are converted to EUR with
+   it. An asset whose own ratio is more than 8 % away is dropped as
+   `price_mismatch` (a different coin behind the same ticker, or stale data).
+   Without a rate (fewer than 3 samples) EUR levels stay unknown and no candidate
+   is published.
+4. **Market regime** from BTC's trend and breadth (share of analysed assets above
+   their EMA50). In a falling market (risk-off) candidates need a technical score
+   of at least 75 and at most 5 are published.
+5. **Spread check** on the live order book; > 0.5 % → HIGH RISK.
+6. **Output**: at most 10 WAIT FOR CONFIRMATION candidates; zero is valid.
+   Every asset's outcome is stored (`asset_assessments`, immutable) and every
+   candidate is written to `signal_ledger`.
+
+Missing sources become `data_warnings` and lower the data-quality score; the
+cycle fails openly when the universe cannot be fetched. Venue availability is
+`NULL` (unknown) when no listing exists, never assumed: an asset counts as
+unavailable only when every venue in scope has a known list. API-backed lists
+(Binance, Kraken, Crypto.com) refresh automatically when older than 24 hours.
+
+Phase 4 adds fundamentals, risk vetoes, position sizing and the validator
+(agent H) on top of these candidates; only then can STRONG RESEARCH CANDIDATE
+or POTENTIAL OPPORTUNITY be assigned.
+
+Every cycle and recommendation is written to an immutable signal ledger from
+day one, so calibration (Brier score) has data as early as possible.
+
+## Time
+
+All timestamps are stored in UTC (`UTCDateTime` rejects naive datetimes) and
+displayed in Europe/Athens.
