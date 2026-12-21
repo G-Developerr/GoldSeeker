@@ -112,7 +112,17 @@ export const ASSET_STATUS: Record<string, { label: string; tone: Tone; text: str
   "WAIT FOR CONFIRMATION": {
     label: "Αναμονή επιβεβαίωσης",
     tone: "gold",
-    text: "Καλή τεχνική εικόνα. Χρειάζεται έλεγχος θεμελιωδών και ρίσκου (Φάση 4) πριν από οποιαδήποτε αγορά.",
+    text: "Καλή τεχνική εικόνα, αλλά ακόμη χωρίς αρκετά στοιχεία από θεμελιώδη, ειδήσεις ή ρίσκο για αναβάθμιση.",
+  },
+  "POTENTIAL OPPORTUNITY": {
+    label: "Πιθανή ευκαιρία",
+    tone: "gain",
+    text: "Περνά το σκορ πολλών παραγόντων χωρίς veto ρίσκου. Είναι αποτέλεσμα έρευνας, όχι εντολή αγοράς.",
+  },
+  "STRONG RESEARCH CANDIDATE": {
+    label: "Ισχυρός υποψήφιος",
+    tone: "gain",
+    text: "Όλοι οι παράγοντες γνωστοί και ισχυροί, χωρίς veto. Ακόμα και τότε: έρευνα, όχι εντολή αγοράς.",
   },
   "HOLD / MONITOR": { label: "Παρακολούθηση", tone: "default", text: "Ούτε αγορά ούτε αποφυγή: δεν υπάρχει καθαρή ευκαιρία τώρα." },
   AVOID: { label: "Αποφυγή", tone: "loss", text: "Πτωτική τάση ή αδύναμη εικόνα." },
@@ -139,6 +149,20 @@ export const COMPONENT_LABEL: Record<string, { label: string; max: number }> = {
   momentum: { label: "Ορμή", max: 25 },
   structure: { label: "Δομή", max: 20 },
   risk: { label: "Ρίσκο", max: 25 },
+};
+
+export const VERDICT_TONE: Record<string, "gain" | "loss" | "warn" | "default"> = {
+  pass: "gain",
+  veto: "loss",
+  blocked: "warn",
+  wait: "default",
+};
+
+export const RISK_STATE: Record<string, { label: string; tone: "gain" | "warn" | "loss" | "default" }> = {
+  ok: { label: "Εντάξει", tone: "gain" },
+  warn: { label: "Κοντά στο όριο", tone: "warn" },
+  blocked: { label: "Στο όριο", tone: "loss" },
+  unknown: { label: "Άγνωστο", tone: "default" },
 };
 
 export function warningLabel(w: string): string {

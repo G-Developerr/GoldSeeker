@@ -87,11 +87,22 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
       over the cap; which brain answered and the cost are shown on every answer
 - [x] Chat history stored locally; can be cleared
 
-## Phase 4 — Investment intelligence
+## Phase 4 — Investment intelligence (0.5.0) ✅
 
-Scoring model with configurable weights and risk vetoes, agent G (position
-sizing with venue fees), agent H (validator with veto), scenario simulation
-(€50…€1,000 and custom), portfolio, Opportunity Fund, correlation limits.
+- [x] Multi-factor score (technical, liquidity, fundamentals, news, market climate) with
+      owner-configurable weights; composite over known factors with recorded coverage
+- [x] Risk vetoes that override any score; POTENTIAL OPPORTUNITY / STRONG RESEARCH CANDIDATE only
+      with fundamentals and news known; the evaluation is stored with the immutable assessment
+      and in the signal ledger
+- [x] Agent G: position size from the limits, the stop and the venue's fees (unknown fees → none),
+      with concentration (40 %) and correlated-exposure (60 %) caps
+- [x] Agent H: validator with veto (stale price, stop distance, reward/risk after fees, limits,
+      evidence)
+- [x] Scenarios for €50…€1,000 and a custom amount, after fees, marking losses above the risk limit
+- [x] Watchlist (encrypted notes, price alerts, score history), portfolio (hand-recorded buys and
+      sells, encrypted), P&L after fees (average cost) with CSV export, drawdown tracking
+- [x] Opportunity Fund: unused monthly budget, hard cap of 3 monthly caps, per-use owner approval
+- [x] Risk page: every limit and how close the owner is, correlations, scoring weights
 
 ## Phase 5 — Automation
 

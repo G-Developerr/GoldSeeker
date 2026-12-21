@@ -110,6 +110,9 @@ class AssetAssessment(Base):
     technical_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
     data_quality: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Phase 4: multi-factor score (0-100) and its full breakdown (factors, weights, vetoes).
+    composite_score: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    evaluation: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     rank_in_cycle: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
