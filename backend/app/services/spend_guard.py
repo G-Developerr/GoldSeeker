@@ -1,0 +1,192 @@
+"""Rule #1 enforcement: no money is spent without the owner's explicit OK.
+
+Every code path that could cost money (paid API call, paid AI model, ...) must call
+`authorize_spend` *before* doing it and `record_spend` after. Without an active
+owner-approved budget with enough remaining room, `authorize_spend` raises
+SpendNotApproved and the caller must fall back to a free path or skip.
+
+Requests the owner never answers expire and count as rejected.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.db import utcnow
+from app.models import ProviderBudget, SpendLedgerEntry, SpendRequest
+from app.services import audit
+from app.services.providers import get_provider
+
+REQUEST_TTL_DAYS = 7
+
+
+class SpendNotApproved(Exception):
+    pass
+
+
+class SpendError(Exception):
+    pass
+
+
+def month_start(now: datetime | None = None) -> datetime:
+    now = now or utcnow()
+    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def active_budget(db: Session, provider_key: str) -> ProviderBudget | None:
+    return db.scalar(
+        select(ProviderBudget)
+        .where(ProviderBudget.provider_key == provider_key, ProviderBudget.status == "active")
+        .order_by(ProviderBudget.approved_at.desc())
+    )
+
+
+def spent_this_month(db: Session, provider_key: str) -> Decimal:
+    total = db.scalar(
+        select(func.coalesce(func.sum(SpendLedgerEntry.amount_eur), 0)).where(
+            SpendLedgerEntry.provider_key == provider_key,
+            SpendLedgerEntry.created_at >= month_start(),
+        )
+    )
+    return Decimal(str(total or 0))
+
+
+def remaining(db: Session, provider_key: str) -> Decimal:
+    b = active_budget(db, provider_key)
+    if b is None:
+        return Decimal("0")
+    return max(Decimal("0"), Decimal(b.monthly_cap_eur) - spent_this_month(db, provider_key))
+
+
+def authorize_spend(db: Session, provider_key: str, estimated_eur: Decimal) -> ProviderBudget:
+    """Raise SpendNotApproved unless an approved budget covers the estimated cost."""
+    if estimated_eur < 0:
+        raise SpendError("Negative cost")
+    if get_provider(provider_key) is None:
+        raise SpendError("Unknown provider")
+    b = active_budget(db, provider_key)
+    if b is None:
+        raise SpendNotApproved(f"No approved budget for {provider_key} (Rule #1)")
+    if estimated_eur > remaining(db, provider_key):
+        raise SpendNotApproved(f"Monthly budget for {provider_key} would be exceeded (Rule #1)")
+    return b
+
+
+def record_spend(db: Session, provider_key: str, amount_eur: Decimal, description: str) -> None:
+    """Record an actual cost. Always recorded (the ledger must be truthful), even if the
+    real cost turned out higher than authorised; an overrun is audited and leaves no
+    remaining budget, so further spending is blocked until the owner decides."""
+    if amount_eur < 0:
+        raise SpendError("Negative cost")
+    b = active_budget(db, provider_key)
+    over = b is None or amount_eur > remaining(db, provider_key)
+    db.add(
+        SpendLedgerEntry(
+            provider_key=provider_key,
+            budget_id=b.id if b else None,
+            amount_eur=amount_eur,
+            description=description[:255],
+        )
+    )
+    if over:
+        audit.record(db, "spend.overrun", provider=provider_key, amount=str(amount_eur))
+    db.commit()
+
+
+def create_request(db: Session, provider_key: str, monthly_amount: Decimal, reason: str) -> SpendRequest:
+    if get_provider(provider_key) is None:
+        raise SpendError("Unknown provider")
+    if monthly_amount <= 0:
+        raise SpendError("Amount must be positive")
+    req = SpendRequest(
+        provider_key=provider_key,
+        monthly_amount_eur=monthly_amount,
+        reason=reason[:2000],
+        expires_at=utcnow() + timedelta(days=REQUEST_TTL_DAYS),
+    )
+    db.add(req)
+    audit.record(db, "spend.requested", provider=provider_key, amount=str(monthly_amount))
+    db.commit()
+    return req
+
+
+def expire_stale_requests(db: Session) -> int:
+    now = utcnow()
+    stale = db.scalars(
+        select(SpendRequest).where(SpendRequest.status == "pending", SpendRequest.expires_at <= now)
+    ).all()
+    for r in stale:
+        r.status = "expired"
+        r.decided_at = now
+    if stale:
+        db.commit()
+    return len(stale)
+
+
+def _revoke_existing(db: Session, provider_key: str) -> None:
+    for b in db.scalars(
+        select(ProviderBudget).where(
+            ProviderBudget.provider_key == provider_key, ProviderBudget.status == "active"
+        )
+    ):
+        b.status = "revoked"
+        b.revoked_at = utcnow()
+
+
+def decide_request(db: Session, request_id: int, approve: bool, user_id: int) -> SpendRequest:
+    expire_stale_requests(db)
+    req = db.get(SpendRequest, request_id)
+    if req is None or req.status != "pending":
+        raise SpendError("Request is not pending")
+    req.status = "approved" if approve else "rejected"
+    req.decided_at = utcnow()
+    req.decided_by = user_id
+    if approve:
+        _revoke_existing(db, req.provider_key)
+        db.add(
+            ProviderBudget(
+                provider_key=req.provider_key,
+                monthly_cap_eur=req.monthly_amount_eur,
+                approved_by=user_id,
+                note=f"Approved request #{req.id}",
+            )
+        )
+    audit.record(
+        db, "spend.approved" if approve else "spend.rejected", user_id=user_id,
+        provider=req.provider_key, request_id=req.id,
+    )
+    db.commit()
+    return req
+
+
+def set_budget(db: Session, provider_key: str, monthly_cap: Decimal, user_id: int) -> ProviderBudget:
+    """Owner directly approves a budget (from the dashboard)."""
+    if get_provider(provider_key) is None:
+        raise SpendError("Unknown provider")
+    if monthly_cap <= 0:
+        raise SpendError("Budget must be positive; revoke instead of setting 0")
+    _revoke_existing(db, provider_key)
+    b = ProviderBudget(provider_key=provider_key, monthly_cap_eur=monthly_cap, approved_by=user_id)
+    db.add(b)
+    audit.record(db, "spend.budget_set", user_id=user_id, provider=provider_key, cap=str(monthly_cap))
+    db.commit()
+    return b
+
+
+def revoke_budget(db: Session, provider_key: str, user_id: int) -> None:
+    _revoke_existing(db, provider_key)
+    audit.record(db, "spend.budget_revoked", user_id=user_id, provider=provider_key)
+    db.commit()
+
+
+def total_spent_this_month(db: Session) -> Decimal:
+    total = db.scalar(
+        select(func.coalesce(func.sum(SpendLedgerEntry.amount_eur), 0)).where(
+            SpendLedgerEntry.created_at >= month_start()
+        )
+    )
+    return Decimal(str(total or 0))
