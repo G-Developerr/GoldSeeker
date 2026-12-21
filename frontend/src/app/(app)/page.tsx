@@ -4,14 +4,15 @@ import Link from "next/link";
 import { Alert, Badge, Card, PageHeader, ProgressBar, Spinner, Stat } from "@/components/ui";
 import { athens, money, percent } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import { CAP_REASON, PHASE_LABEL, PROTECTION_LABEL } from "@/lib/labels";
-import type { FinanceSummary, Health, SpendOverview, Venue } from "@/lib/types";
+import { CAP_REASON, CYCLE_STATUS, PHASE_LABEL, PROTECTION_LABEL, REGIME_LABEL } from "@/lib/labels";
+import type { CycleDetail, FinanceSummary, ResearchSchedule, SpendOverview, Venue } from "@/lib/types";
 
 export default function OverviewPage() {
   const summary = useApi<FinanceSummary | null>("/api/finance/summary");
   const venues = useApi<{ mode: string; venues: Venue[] }>("/api/venues");
   const spend = useApi<SpendOverview>("/api/spend/overview");
-  const health = useApi<Health>("/api/health");
+  const latest = useApi<CycleDetail | null>("/api/research/cycles/latest");
+  const schedule = useApi<ResearchSchedule>("/api/research/schedule");
 
   if (summary.loading) {
     return (
@@ -123,12 +124,24 @@ export default function OverviewPage() {
           </p>
         </Card>
 
-        <Card title="Κύκλος έρευνας">
-          <div className="text-lg font-semibold">Κάθε {health.data?.research_interval_hours ?? 3} ώρες</div>
-          <p className="mt-1 text-xs text-ink-400">
-            Η μηχανή έρευνας έρχεται στη Φάση 2 και ο αυτόματος κύκλος στη Φάση 5. Μέχρι τότε δεν εμφανίζονται
-            προτάσεις. Ώρα server: {athens(health.data?.server_time_utc)}
-          </p>
+        <Card title="Κύκλος έρευνας" actions={<Link href="/research" className="text-xs text-gold-400 hover:underline">Άνοιγμα</Link>}>
+          {latest.data ? (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-lg font-semibold tabular-nums">{latest.data.candidates} υποψήφια</span>
+                <Badge tone={CYCLE_STATUS[latest.data.status]?.tone}>{CYCLE_STATUS[latest.data.status]?.label}</Badge>
+              </div>
+              <p className="mt-1 text-xs text-ink-400">
+                {REGIME_LABEL[latest.data.market.regime ?? "unknown"].label} · σάρωση {athens(latest.data.started_at)}
+                {schedule.data?.enabled && <> · επόμενη {athens(schedule.data.next_run_at)}</>}
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="text-lg font-semibold">Κάθε {schedule.data?.interval_hours ?? 3} ώρες</div>
+              <p className="mt-1 text-xs text-ink-400">Δεν έχει γίνει ακόμη σάρωση. Ξεκίνα μία από το Κέντρο Έρευνας.</p>
+            </>
+          )}
         </Card>
       </div>
     </>

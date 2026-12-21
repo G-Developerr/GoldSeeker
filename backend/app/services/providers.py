@@ -2,7 +2,7 @@
 
 `paid=True` providers are locked by Rule #1: they can only be used when the owner
 has approved a monthly budget (see spend_guard) AND configured an API key.
-Phase 2+ adapters register here; nothing in Phase 1 calls external services.
+Phase 2+ adapters register here under the same key they report health with.
 """
 
 from __future__ import annotations
@@ -29,15 +29,17 @@ PROVIDERS: tuple[ProviderInfo, ...] = (
                  "https://developers.binance.com/docs/binance-spot-api-docs"),
     ProviderInfo("kraken_public", "Kraken public market data", "market", False, 2,
                  "https://docs.kraken.com/api/"),
-    ProviderInfo("binance_data_archive", "Binance historical data archive", "market", False, 2,
+    ProviderInfo("cryptocom_public", "Crypto.com Exchange public data", "market", False, 2,
+                 "https://exchange-docs.crypto.com/", "Listings only."),
+    ProviderInfo("binance_data_archive", "Binance historical data archive", "market", False, 6,
                  "https://data.binance.vision/", "Bulk historical candles for backtesting."),
-    ProviderInfo("defillama", "DeFiLlama", "fundamentals", False, 2,
+    ProviderInfo("defillama", "DeFiLlama", "fundamentals", False, 3,
                  "https://defillama.com/docs/api"),
-    ProviderInfo("github_public", "GitHub public API", "fundamentals", False, 2,
+    ProviderInfo("github_public", "GitHub public API", "fundamentals", False, 3,
                  "https://docs.github.com/rest", "Developer activity."),
     ProviderInfo("etherscan_free", "Etherscan (free tier)", "onchain", False, 3,
                  "https://docs.etherscan.io/"),
-    ProviderInfo("rss_news", "Official RSS feeds", "news", False, 2, ""),
+    ProviderInfo("rss_news", "Official RSS feeds", "news", False, 3, ""),
     ProviderInfo("ollama_local", "Local LLM via Ollama", "ai", False, 2,
                  "https://ollama.com/", "Runs on your machine; needs enough RAM."),
     # Paid — locked unless the owner approves a budget

@@ -35,6 +35,19 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:3000"
 
+    # --- Research engine (Phase 2) ---
+    # Free CoinGecko Demo key (optional; works without, with stricter limits).
+    coingecko_api_key: str = Field(default="", repr=False)
+    research_universe_pages: int = 1  # x250 assets by market cap
+    research_max_deep_analysis: int = 40
+    research_max_candidates: int = 10
+    # In-process scheduler that starts a cycle every `research_interval_hours`.
+    research_scheduler_enabled: bool = True
+
+    # --- Local AI (free). Empty model = AI narratives disabled. ---
+    ollama_url: str = "http://localhost:11434"
+    ollama_model: str = ""
+
     @field_validator("research_interval_hours")
     @classmethod
     def _interval_positive(cls, v: int) -> int:

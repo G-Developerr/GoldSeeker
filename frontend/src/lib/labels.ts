@@ -103,3 +103,57 @@ export function fieldLabel(path: string): string {
     })
     .join(" · ");
 }
+
+// ---------------- Phase 2 ----------------
+
+type Tone = "default" | "gold" | "gain" | "loss" | "warn";
+
+export const ASSET_STATUS: Record<string, { label: string; tone: Tone; text: string }> = {
+  "WAIT FOR CONFIRMATION": {
+    label: "Αναμονή επιβεβαίωσης",
+    tone: "gold",
+    text: "Καλή τεχνική εικόνα. Χρειάζεται έλεγχος θεμελιωδών και ρίσκου (Φάση 4) πριν από οποιαδήποτε αγορά.",
+  },
+  "HOLD / MONITOR": { label: "Παρακολούθηση", tone: "default", text: "Ούτε αγορά ούτε αποφυγή: δεν υπάρχει καθαρή ευκαιρία τώρα." },
+  AVOID: { label: "Αποφυγή", tone: "loss", text: "Πτωτική τάση ή αδύναμη εικόνα." },
+  "HIGH RISK": { label: "Υψηλό ρίσκο", tone: "warn", text: "Απότομη άνοδος, υπερβολική απόσταση από τον μέσο όρο, ακραία μεταβλητότητα ή μεγάλο spread." },
+  "INSUFFICIENT DATA": { label: "Ανεπαρκή δεδομένα", tone: "default", text: "Λιγότερες από 120 ημέρες ιστορικού: δεν βαθμολογείται." },
+};
+
+export const REGIME_LABEL: Record<string, { label: string; tone: Tone }> = {
+  risk_on: { label: "Θετικό κλίμα (risk-on)", tone: "gain" },
+  neutral: { label: "Ουδέτερο κλίμα", tone: "default" },
+  risk_off: { label: "Αρνητικό κλίμα (risk-off)", tone: "loss" },
+  unknown: { label: "Άγνωστο κλίμα", tone: "warn" },
+};
+
+export const CYCLE_STATUS: Record<string, { label: string; tone: Tone }> = {
+  running: { label: "Τρέχει", tone: "gold" },
+  completed: { label: "Ολοκληρώθηκε", tone: "gain" },
+  partial: { label: "Μερικά δεδομένα", tone: "warn" },
+  failed: { label: "Απέτυχε", tone: "loss" },
+};
+
+export const FLAG_LABEL: Record<string, string> = {
+  overbought: "Υπεραγορασμένο (RSI > 75)",
+  pump: "Απότομη άνοδος",
+  overextended: "Πολύ πάνω από τον EMA50",
+  downtrend: "Πτωτική τάση",
+  extreme_volatility: "Ακραία μεταβλητότητα",
+};
+
+export const COMPONENT_LABEL: Record<string, { label: string; max: number }> = {
+  trend: { label: "Τάση", max: 30 },
+  momentum: { label: "Ορμή", max: 25 },
+  structure: { label: "Δομή", max: 20 },
+  risk: { label: "Ρίσκο", max: 25 },
+};
+
+export function warningLabel(w: string): string {
+  if (w.startsWith("venue_listing_unknown:")) {
+    return `Δεν ξέρουμε ποια νομίσματα έχει η πλατφόρμα σου (${w.split(":")[1]}). Συμπλήρωσε τη λίστα στις Πλατφόρμες Αγοράς.`;
+  }
+  if (w.startsWith("global_market_unavailable")) return "Δεν ήρθαν τα συνολικά στοιχεία αγοράς (κεφαλαιοποίηση, κυριαρχία BTC).";
+  if (w.startsWith("binance_pairs_unavailable")) return "Δεν ήρθε το ιστορικό τιμών από τη Binance: δεν έγινε τεχνική ανάλυση.";
+  return w;
+}

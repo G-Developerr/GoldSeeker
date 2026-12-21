@@ -11,3 +11,4 @@ argon2-cffi==25.1.0
 PyOTP==2.12.5
 qrcode==8.3.1
 python-multipart==0.0.37
+httpx==0.29.0

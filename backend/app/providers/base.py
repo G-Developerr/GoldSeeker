@@ -1,0 +1,154 @@
+"""Common machinery for external data providers.
+
+Every adapter:
+- stamps what it returns with the retrieval time (UTC);
+- respects a per-provider request rate (client-side throttle) and HTTP 429 Retry-After;
+- retries transient failures (timeouts, 5xx, 429) with exponential backoff;
+- validates payload shape and raises ProviderDataError instead of returning junk;
+- reports success/failure so the dashboard can show outages and data freshness.
+
+External payloads are untrusted data. Nothing from them is ever executed or used
+as an instruction for the AI agents.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+import httpx
+
+from app.core.db import utcnow
+
+
+class ProviderError(Exception):
+    """Base class; message is safe to show in the dashboard."""
+
+
+class ProviderUnavailable(ProviderError):
+    """Network failure, timeout, 5xx or rate limit after all retries."""
+
+
+class ProviderDataError(ProviderError):
+    """The provider answered but the payload is not what we expect."""
+
+
+@dataclass(frozen=True)
+class Fetched:
+    data: Any
+    retrieved_at: datetime
+    provider: str
+    url: str
+
+
+StatusCallback = Callable[[str, bool, str | None, float], None]
+
+
+class Throttle:
+    """Minimum interval between requests (thread-safe)."""
+
+    def __init__(self, per_second: float) -> None:
+        self.interval = 1.0 / per_second if per_second > 0 else 0.0
+        self._lock = threading.Lock()
+        self._next = 0.0
+
+    def wait(self) -> None:
+        with self._lock:
+            now = time.monotonic()
+            delay = self._next - now
+            self._next = max(now, self._next) + self.interval
+        if delay > 0:
+            time.sleep(delay)
+
+
+class HttpProvider:
+    key: str = "base"
+    base_url: str = ""
+    requests_per_second: float = 5.0
+    max_retries: int = 3
+    timeout_s: float = 15.0
+    user_agent = "GoldSeeker/0.2 (self-hosted research tool)"
+
+    def __init__(
+        self,
+        transport: httpx.BaseTransport | None = None,
+        on_status: StatusCallback | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        base_url: str | None = None,
+        requests_per_second: float | None = None,
+    ) -> None:
+        self.base_url = base_url or self.base_url
+        if requests_per_second is not None:
+            self.requests_per_second = requests_per_second
+        self._client = httpx.Client(
+            base_url=self.base_url,
+            timeout=self.timeout_s,
+            transport=transport,
+            headers={"User-Agent": self.user_agent, **self.extra_headers()},
+            follow_redirects=False,
+        )
+        self._throttle = Throttle(self.requests_per_second)
+        self._on_status = on_status
+        self._sleep = sleep
+
+    def extra_headers(self) -> dict[str, str]:
+        return {}
+
+    def close(self) -> None:
+        self._client.close()
+
+    def _report(self, ok: bool, error: str | None, started: float) -> None:
+        if self._on_status:
+            self._on_status(self.key, ok, error, (time.monotonic() - started) * 1000)
+
+    def get_json(self, path: str, params: dict[str, Any] | None = None) -> Fetched:
+        started = time.monotonic()
+        last_error = "unknown error"
+        for attempt in range(self.max_retries + 1):
+            self._throttle.wait()
+            try:
+                resp = self._client.get(path, params=params)
+            except httpx.HTTPError as exc:
+                last_error = f"network error: {type(exc).__name__}"
+            else:
+                if resp.status_code == 200:
+                    try:
+                        data = resp.json()
+                    except ValueError:
+                        self._report(False, "invalid JSON", started)
+                        raise ProviderDataError(f"{self.key}: invalid JSON") from None
+                    self._report(True, None, started)
+                    return Fetched(data, utcnow(), self.key, str(resp.request.url))
+                if resp.status_code in (429, 418) or resp.status_code >= 500:
+                    last_error = f"HTTP {resp.status_code}"
+                    retry_after = resp.headers.get("Retry-After")
+                    if retry_after and retry_after.isdigit() and attempt < self.max_retries:
+                        self._sleep(min(float(retry_after), 60.0))
+                        continue
+                else:
+                    # 4xx other than rate limits: our request is wrong; retrying won't help.
+                    msg = f"{self.key}: HTTP {resp.status_code}"
+                    self._report(False, msg, started)
+                    raise ProviderUnavailable(msg)
+            if attempt < self.max_retries:
+                self._sleep(min(2**attempt, 10))
+        msg = f"{self.key}: {last_error} after {self.max_retries + 1} attempts"
+        self._report(False, msg, started)
+        raise ProviderUnavailable(msg)
+
+
+def require(cond: bool, provider: str, what: str) -> None:
+    if not cond:
+        raise ProviderDataError(f"{provider}: unexpected payload ({what})")
+
+
+def to_float(v: Any) -> float | None:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if f == f and f not in (float("inf"), float("-inf")) else None

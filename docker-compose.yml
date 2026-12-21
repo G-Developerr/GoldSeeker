@@ -22,6 +22,9 @@ services:
     build: ./backend
     restart: unless-stopped
     env_file: .env
+    # Lets the backend reach an optional local Ollama on the host (free AI narrative).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy

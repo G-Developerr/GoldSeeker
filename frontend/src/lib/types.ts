@@ -178,3 +178,140 @@ export interface Health {
   research_engine: string;
   scheduler: string;
 }
+
+// ---------------- Phase 2: market intelligence ----------------
+
+export type CycleStatus = "running" | "completed" | "partial" | "failed";
+export type Regime = "risk_on" | "neutral" | "risk_off" | "unknown";
+
+export interface MarketSnapshot {
+  total_market_cap_eur?: number | null;
+  btc_dominance_pct?: number | null;
+  eth_dominance_pct?: number | null;
+  market_cap_change_24h_pct?: number | null;
+  retrieved_at?: string;
+  breadth_pct?: number | null;
+  regime?: Regime;
+}
+
+export interface ResearchCycle {
+  id: number;
+  trigger: "manual" | "scheduled";
+  status: CycleStatus;
+  started_at: string;
+  finished_at: string | null;
+  venue_key: string | null;
+  venue_mode: string | null;
+  engine_version: string;
+  universe_size: number;
+  passed_filters: number;
+  analysed: number;
+  candidates: number;
+  market: MarketSnapshot;
+  data_warnings: string[];
+  summary_text: string | null;
+  summary_source: string | null;
+  error: string | null;
+}
+
+export interface Technical {
+  sufficient_data: boolean;
+  candles_daily: number;
+  price: number | null;
+  rsi_14: number | null;
+  ema_20: number | null;
+  ema_50: number | null;
+  ema_200: number | null;
+  atr_pct: number | null;
+  volatility_annual_pct: number | null;
+  max_drawdown_90d_pct: number | null;
+  change_30d_pct: number | null;
+  change_90d_pct: number | null;
+  volume_trend: number | null;
+  trend_4h_up: boolean | null;
+  support: number | null;
+  resistance: number | null;
+  invalidation: number | null;
+  score: number;
+  components: Record<string, number>;
+  flags: string[];
+  notes: string[];
+  spread_pct?: number;
+}
+
+export interface AssetRow {
+  symbol: string;
+  name: string;
+  coingecko_id: string;
+  rank: number | null;
+  stage: "filtered" | "analysed" | "candidate";
+  reasons: string[];
+  reasons_el: string[];
+  price_eur: number | null;
+  market_cap_eur: number | null;
+  volume_24h_eur: number | null;
+  change_24h_pct: number | null;
+  change_7d_pct: number | null;
+  price_retrieved_at: string | null;
+  venue_available: boolean | null;
+  candle_pair: string | null;
+  technical: Technical | null;
+  technical_score: number | null;
+  data_quality: number | null;
+  status: string | null;
+  rank_in_cycle: number | null;
+}
+
+export interface CycleDetail extends ResearchCycle {
+  candidates_list: AssetRow[];
+  analysed_list: AssetRow[];
+  rejections: { reason: string; label: string; count: number }[];
+  filtered_list: { symbol: string; name: string; rank: number | null; reasons_el: string[] }[];
+}
+
+export interface LedgerRow {
+  id: number;
+  cycle_id: number;
+  created_at: string;
+  symbol: string;
+  venue_key: string | null;
+  status: string;
+  price_eur_at_publication: number;
+  price_retrieved_at: string;
+  technical_score: number;
+  support: number | null;
+  resistance: number | null;
+  invalidation: number | null;
+  engine_version: string;
+}
+
+export interface ResearchSchedule {
+  enabled: boolean;
+  interval_hours: number;
+  next_run_at: string | null;
+  running_cycle_id: number | null;
+  ai_narrative: boolean;
+}
+
+export interface ProviderHealth {
+  key: string;
+  name: string;
+  category: string;
+  paid: boolean;
+  phase: number;
+  docs_url: string;
+  notes: string;
+  in_use: boolean;
+  last_success_at: string | null;
+  last_failure_at: string | null;
+  last_error: string | null;
+  consecutive_failures: number;
+  total_calls: number;
+  total_failures: number;
+  last_latency_ms: number | null;
+}
+
+export interface ListingSummary {
+  api_venues: string[];
+  venues: Record<string, { count: number; source: "api" | "owner"; updated_at: string }>;
+}

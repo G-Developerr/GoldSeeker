@@ -1,0 +1,264 @@
+from __future__ import annotations
+
+from datetime import timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.db import utcnow
+from app.models import AssetAssessment, ResearchCycle, SignalLedgerEntry
+from app.models.market import ImmutableRecordError
+from app.services import listings, research, scheduler
+from app.services.venues import seed_venues
+from tests.market_fakes import Coin, FakeMarket, default_coins
+
+
+@pytest.fixture
+def seeded(db: Session) -> Session:
+    seed_venues(db)
+    return db
+
+
+def _run(db: Session, fm: FakeMarket, **cfg) -> ResearchCycle:  # type: ignore[no-untyped-def]
+    p = fm.providers()
+    try:
+        return research.run_cycle(db, p, cfg=research.CycleConfig(**cfg))
+    finally:
+        p.close()
+
+
+def _assets(db: Session, cycle: ResearchCycle) -> dict[str, AssetAssessment]:
+    rows = db.scalars(select(AssetAssessment).where(AssetAssessment.cycle_id == cycle.id)).all()
+    return {a.symbol: a for a in rows}
+
+
+def test_full_cycle_with_unknown_venue_listings(seeded: Session) -> None:
+    c = _run(seeded, FakeMarket(default_coins()))
+    assert c.status == "partial"  # Revolut X listing unknown -> data warning, not a guess
+    assert any(w.startswith("venue_listing_unknown:revolut_x") for w in c.data_warnings)
+    assert c.universe_size == 11
+    a = _assets(seeded, c)
+    assert len(a) == 11  # every asset's outcome is recorded
+    assert a["USDT"].reasons == ["stablecoin"]
+    assert "wrapped_or_derivative" in a["WBTC"].reasons
+    assert "market_cap_too_small" in a["TINY"].reasons
+    assert a["NOBN"].reasons == ["no_candle_source"]
+    assert a["NEWC"].status == "INSUFFICIENT DATA"
+    assert a["DOWN"].status == "AVOID"
+    assert a["PUMP"].status == "HIGH RISK" or "extreme_24h_move" in a["PUMP"].reasons
+    assert a["BTC"].status == "HOLD / MONITOR"  # overbought: no chasing
+    cands = sorted((x for x in a.values() if x.stage == "candidate"), key=lambda x: x.rank_in_cycle or 0)
+    assert {x.symbol for x in cands} == {"SOL", "ADA"}
+    assert all(x.status == "WAIT FOR CONFIRMATION" and x.venue_available is None for x in cands)
+    assert all(x.data_quality is not None and x.data_quality <= 70 for x in cands)  # unknown venue lowers it
+    assert c.candidates == 2
+    ledger = seeded.scalars(select(SignalLedgerEntry)).all()
+    assert {e.symbol for e in ledger} == {"SOL", "ADA"}
+    assert all(e.venue_key == "revolut_x" and e.price_eur_at_publication > 0 for e in ledger)
+    assert c.market["regime"] in ("risk_on", "neutral")
+    assert c.market["btc_dominance_pct"] == 56.4
+    assert "Υποψήφια" in (c.summary_text or "") and "δεν είναι πρόταση αγοράς" in (c.summary_text or "")
+    assert c.summary_source == "deterministic"
+
+
+def test_owner_listing_restricts_to_buyable_assets(seeded: Session) -> None:
+    listings.set_owner_listings(seeded, "revolut_x", "btc, eth, ada", user_id=None)  # type: ignore[arg-type]
+    c = _run(seeded, FakeMarket(default_coins()))
+    assert c.status == "completed" and c.data_warnings == []
+    a = _assets(seeded, c)
+    assert "not_on_venue" in a["SOL"].reasons and a["SOL"].venue_available is False
+    assert a["BTC"].stage == "analysed"  # always analysed for the market regime
+    assert [x.symbol for x in a.values() if x.stage == "candidate"] == ["ADA"]
+    assert a["ADA"].venue_available is True and a["ADA"].data_quality == 100
+
+
+def test_zero_candidates_is_a_valid_result(seeded: Session) -> None:
+    coins = [Coin("BTC", "uptrend", 1.5e12, 3e10), Coin("DOWN", "downtrend")]
+    c = _run(seeded, FakeMarket(coins))
+    assert c.candidates == 0
+    assert "κράτα μετρητά" in (c.summary_text or "")
+    assert seeded.scalars(select(SignalLedgerEntry)).all() == []
+
+
+def test_universe_failure_fails_openly(seeded: Session) -> None:
+    c = _run(seeded, FakeMarket(default_coins(), fail={"coingecko"}))
+    assert c.status == "failed" and "universe unavailable" in (c.error or "")
+    assert c.finished_at is not None
+    assert seeded.scalars(select(AssetAssessment)).all() == []
+
+
+def test_partial_sources_degrade_but_do_not_invent(seeded: Session) -> None:
+    c = _run(seeded, FakeMarket(default_coins(), fail={"global", "klines:ADAUSDT"}))
+    assert c.status == "partial"
+    assert any(w.startswith("global_market_unavailable") for w in c.data_warnings)
+    assert "btc_dominance_pct" not in c.market
+    a = _assets(seeded, c)
+    assert a["ADA"].reasons == ["candles_unavailable"] and a["ADA"].technical is None
+
+
+def test_binance_down_means_no_analysis(seeded: Session) -> None:
+    c = _run(seeded, FakeMarket(default_coins(), fail={"binance"}))
+    assert c.status == "partial" and c.analysed == 0 and c.candidates == 0
+    assert c.market["regime"] == "unknown"
+
+
+def test_wide_spread_blocks_candidate(seeded: Session) -> None:
+    c = _run(seeded, FakeMarket(default_coins(), spreads={"SOLUSDT": 1.2}))
+    a = _assets(seeded, c)
+    assert a["SOL"].status == "HIGH RISK" and "wide_spread" in a["SOL"].reasons
+    assert [x.symbol for x in a.values() if x.stage == "candidate"] == ["ADA"]
+
+
+def test_caps_on_analysis_and_candidates(seeded: Session) -> None:
+    coins = [Coin("BTC", "uptrend", 1.5e12, 3e10)] + [
+        Coin(f"C{i}", "pullback", 1e9 + i, 1e8 + i * 1e6) for i in range(6)
+    ]
+    c = _run(seeded, FakeMarket(coins), max_deep=4, max_candidates=2)
+    a = _assets(seeded, c)
+    assert c.analysed == 4 and c.candidates == 2
+    assert sum(1 for x in a.values() if x.reasons == ["below_analysis_cap"]) == 3
+    assert "C0" not in {x.symbol for x in a.values() if x.stage == "candidate"}  # lowest volume cut first
+
+
+def test_cycle_lock_and_stale_release(seeded: Session) -> None:
+    c = research.start_cycle(seeded, "manual")
+    with pytest.raises(research.CycleAlreadyRunning):
+        research.start_cycle(seeded, "manual")
+    c.heartbeat_at = utcnow() - timedelta(minutes=31)
+    seeded.commit()
+    c2 = research.start_cycle(seeded, "scheduled")
+    seeded.refresh(c)
+    assert c.status == "failed" and "heartbeat" in (c.error or "")
+    assert c2.status == "running"
+
+
+def test_records_are_immutable(seeded: Session) -> None:
+    _run(seeded, FakeMarket(default_coins()))
+    entry = seeded.scalars(select(SignalLedgerEntry)).first()
+    assert entry is not None
+    entry.price_eur_at_publication = 1.0
+    with pytest.raises(ImmutableRecordError):
+        seeded.commit()
+    seeded.rollback()
+    with pytest.raises(ImmutableRecordError):
+        seeded.delete(entry)
+        seeded.commit()
+    seeded.rollback()
+    asset = seeded.scalars(select(AssetAssessment)).first()
+    assert asset is not None
+    asset.status = "STRONG RESEARCH CANDIDATE"
+    with pytest.raises(ImmutableRecordError):
+        seeded.commit()
+    seeded.rollback()
+
+
+def test_llm_narrative_is_optional_and_appended(seeded: Session) -> None:
+    from app.ai.llm import LLMResult, LLMUnavailable
+
+    class FakeLLM:
+        def complete(self, system: str, user: str) -> LLMResult:
+            assert "ΜΟΝΟ τα δεδομένα" in system and "SOL" in user
+            return LLMResult(text="Η αγορά είναι ήρεμη.", model="test-model", provider="ollama")
+
+    class DownLLM:
+        def complete(self, system: str, user: str) -> LLMResult:
+            raise LLMUnavailable("offline")
+
+    p = FakeMarket(default_coins()).providers()
+    c = research.run_cycle(seeded, p, llm=FakeLLM())
+    assert c.summary_source == "deterministic+ollama:test-model"
+    assert "Η αγορά είναι ήρεμη." in (c.summary_text or "")
+    c2 = research.run_cycle(seeded, p, llm=DownLLM())
+    assert c2.summary_source == "deterministic" and c2.status != "failed"
+
+
+def test_scheduler_runs_only_when_due(seeded: Session) -> None:
+    fm = FakeMarket(default_coins())
+    first = scheduler.run_if_due(fm.factory(), lambda: None)
+    assert first is not None
+    assert scheduler.run_if_due(fm.factory(), lambda: None) is None  # next one in 3 hours
+    c = seeded.get(ResearchCycle, first)
+    assert c is not None and c.trigger == "scheduled" and c.status in ("completed", "partial")
+    assert scheduler.next_run_at(seeded) - c.started_at == timedelta(hours=3)
+
+
+# ---------------- API ----------------
+
+
+def _api(owner_client: TestClient, fm: FakeMarket) -> TestClient:
+    from app.api import research as research_api
+    from app.api import venues as venues_api
+
+    app = owner_client.app
+    app.dependency_overrides[research_api.get_runner] = lambda: fm.factory(record=True)  # type: ignore[attr-defined]
+    app.dependency_overrides[research_api.get_llm_factory] = lambda: lambda: None  # type: ignore[attr-defined]
+    app.dependency_overrides[venues_api.get_listing_providers] = lambda: fm.factory()  # type: ignore[attr-defined]
+    return owner_client
+
+
+def test_research_api_flow(owner_client: TestClient) -> None:
+    c = _api(owner_client, FakeMarket(default_coins()))
+    assert c.get("/api/research/cycles/latest").json() is None
+    assert c.get("/api/market/overview").json() == {"cycle": None, "assets": []}
+    r = c.post("/api/research/run")
+    assert r.status_code == 200, r.text
+    cid = r.json()["cycle_id"]
+    latest = c.get("/api/research/cycles/latest").json()
+    assert latest["id"] == cid and latest["status"] == "partial"
+    assert [x["symbol"] for x in latest["candidates_list"]] in (["SOL", "ADA"], ["ADA", "SOL"])
+    reasons = {x["reason"]: x["count"] for x in latest["rejections"]}
+    assert reasons["stablecoin"] == 1
+    assert any("Stablecoin" in x["label"] for x in latest["rejections"])
+    assert len(c.get("/api/research/cycles").json()) == 1
+    assert c.get(f"/api/research/cycles/{cid}").json()["id"] == cid
+    assert c.get("/api/research/cycles/999").status_code == 404
+    assert len(c.get("/api/research/ledger").json()) == 2
+    overview = c.get("/api/market/overview").json()
+    assert overview["cycle"]["id"] == cid and overview["assets"][0]["symbol"] == "BTC"
+    status = {p["key"]: p for p in c.get("/api/providers/status").json()}
+    assert status["coingecko_demo"]["in_use"] and status["coingecko_demo"]["total_calls"] >= 2
+    assert status["binance_public"]["last_success_at"] is not None
+    assert status["anthropic"]["paid"] is True and not status["anthropic"]["in_use"]
+    sched = c.get("/api/research/schedule").json()
+    assert sched["interval_hours"] == 3 and sched["running_cycle_id"] is None
+    assert c.get("/api/health").json()["research_engine"] == research.ENGINE_VERSION
+
+
+def test_run_conflict_when_already_running(owner_client: TestClient, db: Session) -> None:
+    c = _api(owner_client, FakeMarket(default_coins()))
+    research.start_cycle(db, "scheduled")
+    r = c.post("/api/research/run")
+    assert r.status_code == 409
+
+
+def test_research_requires_login(client: TestClient) -> None:
+    assert client.get("/api/research/cycles").status_code == 401
+    assert client.post("/api/research/run").status_code == 401
+
+
+def test_listing_api(owner_client: TestClient) -> None:
+    c = _api(owner_client, FakeMarket(default_coins()))
+    r = c.put("/api/venues/revolut_x/listings", json={"symbols": "btc eth, sol;ada"})
+    assert r.status_code == 200 and r.json()["count"] == 4
+    assert c.get("/api/venues/revolut_x/listings").json() == {
+        "venue_key": "revolut_x",
+        "known": True,
+        "symbols": ["ADA", "BTC", "ETH", "SOL"],
+    }
+    assert c.put("/api/venues/revolut_x/listings", json={"symbols": "BTC, <script>"}).status_code == 400
+    assert c.put("/api/venues/kraken/listings", json={"symbols": "BTC"}).status_code == 400  # API-synced
+    assert c.put("/api/venues/nope/listings", json={"symbols": "BTC"}).status_code == 400
+    r = c.post("/api/venues/kraken/listings/sync")
+    assert r.status_code == 200 and r.json()["count"] == 3
+    assert c.post("/api/venues/revolut_x/listings/sync").status_code == 400
+    summary = c.get("/api/venues/listings/summary").json()
+    assert summary["venues"]["kraken"]["count"] == 3 and summary["venues"]["revolut_x"]["source"] == "owner"
+    actions = [a["action"] for a in c.get("/api/audit").json()]
+    assert "venue.listings_set" in actions and "venue.listings_synced" in actions
+
+
+def test_listing_sync_provider_outage(owner_client: TestClient) -> None:
+    c = _api(owner_client, FakeMarket(default_coins(), fail={"binance"}))
+    assert c.post("/api/venues/binance/listings/sync").status_code == 502

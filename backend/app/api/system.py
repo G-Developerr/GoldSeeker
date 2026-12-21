@@ -15,12 +15,12 @@ from app.models import (
     SpendLedgerEntry,
     User,
 )
-from app.services import audit
+from app.services import audit, research
 from app.services import venues as venue_svc
 
 router = APIRouter(prefix="/api", tags=["system"])
 
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
 
 
 @router.get("/health")
@@ -38,8 +38,8 @@ def health(db: Session = Depends(get_db)) -> dict:
         "server_time_utc": utcnow(),
         "display_timezone": s.display_timezone,
         "research_interval_hours": s.research_interval_hours,
-        "research_engine": "not_implemented_phase_2",
-        "scheduler": "not_implemented_phase_5",
+        "research_engine": research.ENGINE_VERSION,
+        "scheduler": "enabled" if s.research_scheduler_enabled else "disabled",
     }
 
 

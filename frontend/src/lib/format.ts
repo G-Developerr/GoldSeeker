@@ -24,3 +24,30 @@ export function athens(iso: string | null | undefined): string {
   if (!iso) return "—";
   return dt.format(new Date(iso));
 }
+
+const big = new Intl.NumberFormat("el-GR", { style: "currency", currency: "EUR", notation: "compact", maximumFractionDigits: 2 });
+const small = new Intl.NumberFormat("el-GR", { style: "currency", currency: "EUR", maximumSignificantDigits: 4 });
+const num1 = new Intl.NumberFormat("el-GR", { maximumFractionDigits: 1 });
+
+/** Asset prices: enough precision for small-cap coins (0,0001234 €). */
+export function price(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  return Math.abs(v) >= 1 ? eur.format(v) : small.format(v);
+}
+
+/** Market caps and volumes: 1,5 τρισ. € */
+export function compactMoney(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  return big.format(v);
+}
+
+/** Signed change: +3,2% */
+export function change(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  return `${v > 0 ? "+" : ""}${num1.format(v)}%`;
+}
+
+export function number1(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
+  return num1.format(v);
+}
