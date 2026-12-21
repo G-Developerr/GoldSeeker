@@ -31,7 +31,10 @@ python desktop/build.py        # -> dist/GoldSeeker/ and dist/GoldSeeker-<versio
 python desktop/smoke_test.py   # starts the build on a temporary data folder and checks it
 ```
 
-Publish a release: push a tag, e.g. `git tag v0.2.1 && git push origin v0.2.1`.
+Publish a release: push a tag (`git tag v0.2.1 && git push origin v0.2.1`), or on
+github.com open Releases → Draft a new release → choose a new tag such as `v0.2.1`
+→ Publish. The workflow then builds the three zips and attaches them (a few minutes).
+Every run also keeps the zips as downloadable artifacts on its Actions page.
 
 ## Option A — Docker Compose (server, 24/7)
 
