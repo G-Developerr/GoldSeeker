@@ -4,7 +4,26 @@ import type { NextConfig } from "next";
 // FastAPI backend so the session cookie stays first-party (SameSite=Strict).
 const backend = process.env.GOLDSEEKER_BACKEND_URL ?? "http://localhost:8000";
 
-const nextConfig: NextConfig = {
+// Desktop build: plain static files served by the bundled Python server on the same
+// origin (no Node.js at runtime). Rewrites, headers and cache components need a
+// Next.js server, so they are left out; the Python server sets the security headers.
+const desktop = process.env.GOLDSEEKER_DESKTOP === "1";
+
+const desktopConfig: NextConfig = {
+  output: "export",
+  poweredByHeader: false,
+  images: { unoptimized: true },
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+};
+
+const serverConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   cacheComponents: true,
@@ -35,4 +54,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default desktop ? desktopConfig : serverConfig;
