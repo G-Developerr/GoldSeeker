@@ -1,7 +1,7 @@
 PROFILE = {
-    "income": [{"label": "Salary", "kind": "salary", "monthly_amount": "800"}],
-    "expenses": [{"label": "Living", "category": "other", "monthly_amount": "300"}],
-    "emergency_savings": "400",
+    "income": [{"label": "Salary", "kind": "salary", "monthly_amount": "2000"}],
+    "expenses": [{"label": "Living", "category": "other", "monthly_amount": "750"}],
+    "emergency_savings": "1000",
     "objectives": {"protection_profile": "conservative"},
 }
 
@@ -25,20 +25,20 @@ def test_draft_does_not_take_effect_until_approved(owner_client):
 
     assert _approve(owner_client, 1).status_code == 200
     s = owner_client.get("/api/finance/summary").json()
-    assert s["disposable_income"] == "500.00"
-    assert s["reserve_contribution_monthly"] == "250.00"
+    assert s["disposable_income"] == "1250.00"
+    assert s["reserve_contribution_monthly"] == "625.00"
 
 
 def test_second_version_supersedes_and_diff(owner_client):
     owner_client.put("/api/finance/profile/draft", json=PROFILE)
     _approve(owner_client, 1)
-    owner_client.put("/api/finance/profile/draft", json={**PROFILE, "emergency_savings": "900"})
+    owner_client.put("/api/finance/profile/draft", json={**PROFILE, "emergency_savings": "2250"})
     changes = owner_client.get("/api/finance/profile").json()["draft"]["changes"]
-    assert changes == [{"field": "emergency_savings", "before": "400", "after": "900"}]
+    assert changes == [{"field": "emergency_savings", "before": "1000", "after": "2250"}]
     _approve(owner_client, 2)
     hist = owner_client.get("/api/finance/profile/history").json()
     assert [(h["version"], h["status"]) for h in hist] == [(2, "active"), (1, "superseded")]
-    assert owner_client.get("/api/finance/summary").json()["crypto_monthly_cap"] == "150.00"
+    assert owner_client.get("/api/finance/summary").json()["crypto_monthly_cap"] == "375.00"
 
 
 def test_reject_draft(owner_client):
@@ -62,7 +62,7 @@ def test_export_and_delete(owner_client):
     _approve(owner_client, 1)
     r = owner_client.get("/api/privacy/export")
     assert r.status_code == 200
-    assert r.json()["financial_profile_versions"][0]["data"]["emergency_savings"] == "400"
+    assert r.json()["financial_profile_versions"][0]["data"]["emergency_savings"] == "1000"
     bad = owner_client.post(
         "/api/privacy/delete-financial-data", json={"password": "wrong", "confirm": "DELETE"}
     )
