@@ -44,6 +44,8 @@ class DefiLlama(HttpProvider):
         require(isinstance(lite, dict) and isinstance(lite.get("protocols"), list), self.key, "protocols")
         by_gecko: dict[str, DefiEntity] = {}
         by_llama: dict[str, DefiEntity] = {}
+        incomplete_week: set[str] = set()
+        incomplete_month: set[str] = set()
 
         for p in lite.get("parentProtocols") or []:
             if isinstance(p, dict) and p.get("gecko_id") and p.get("id"):
@@ -61,6 +63,13 @@ class DefiLlama(HttpProvider):
                 parent.tvl = _add(parent.tvl, tvl)
                 parent.tvl_prev_week = _add(parent.tvl_prev_week, week)
                 parent.tvl_prev_month = _add(parent.tvl_prev_month, month)
+                # A child with TVL but no history (e.g. launched this month) would make the
+                # parent's change look like growth (or hide a drop): then the change is unknown.
+                if tvl:
+                    if week is None:
+                        incomplete_week.add(parent.llama_id)
+                    if month is None:
+                        incomplete_month.add(parent.llama_id)
                 parent.children.append(str(p["defillamaId"]))
                 by_llama[str(p["defillamaId"])] = parent
             elif p.get("geckoId"):
@@ -68,6 +77,12 @@ class DefiLlama(HttpProvider):
                                _url(p.get("url")), tvl, week, month)
                 by_gecko.setdefault(str(p["geckoId"]), e)
                 by_llama[e.llama_id] = e
+
+        for e in by_llama.values():
+            if e.llama_id in incomplete_week:
+                e.tvl_prev_week = None
+            if e.llama_id in incomplete_month:
+                e.tvl_prev_month = None
 
         chains = self.get_json("/v2/chains").data
         if isinstance(chains, list):

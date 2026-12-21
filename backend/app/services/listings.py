@@ -40,7 +40,7 @@ def replace_listings(db: Session, venue_key: str, symbols: set[str], source: str
 
 def set_owner_listings(db: Session, venue_key: str, raw: str, user_id: int) -> int:
     if venue_key in API_VENUES:
-        raise ListingError("This venue's listings are synced automatically")
+        raise ListingError("Η λίστα νομισμάτων αυτής της πλατφόρμας ενημερώνεται αυτόματα")
     symbols = {s for s in re.split(r"[\s,;]+", raw.upper()) if s}
     bad = [s for s in symbols if not SYMBOL_RE.match(s)]
     if bad:
@@ -62,9 +62,9 @@ def sync_from_api(db: Session, venue_key: str, providers: object) -> int:
     elif venue_key == "crypto_com":
         symbols = p.cryptocom.listed_bases()  # type: ignore[attr-defined]
     else:
-        raise ListingError("No public listing source for this venue")
+        raise ListingError("Δεν υπάρχει δημόσια πηγή λίστας για αυτή την πλατφόρμα")
     if not symbols:
-        raise ListingError("Provider returned no listings; keeping previous data")
+        raise ListingError("Η πηγή δεν επέστρεψε νομίσματα· κρατάω τα προηγούμενα δεδομένα")
     return replace_listings(db, venue_key, symbols, "api")
 
 

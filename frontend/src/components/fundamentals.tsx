@@ -62,11 +62,17 @@ export function FundamentalsView({ f }: { f: Fundamentals }) {
             <Row k="Μέγιστη προσφορά" v={t.max == null ? "Χωρίς όριο / άγνωστη" : fmt.qty(t.max)} />
             <Row k="Κεφαλαιοποίηση" v={fmt.eur(t.market_cap_eur)} />
             <Row k="Πλήρως αραιωμένη αξία (FDV)" v={fmt.eur(t.fdv_eur)} hint="Αξία αν κυκλοφορούσαν όλα τα νομίσματα" />
-            <Row k="FDV / Κεφαλαιοποίηση" v={t.fdv_to_mcap == null ? "—" : `${number1(t.fdv_to_mcap)}×`} hint="Πάνω από 2× σημαίνει πολλά νομίσματα που θα κυκλοφορήσουν αργότερα" />
+            <Row k="FDV / Κεφαλαιοποίηση" v={t.fdv_to_mcap == null ? "—" : `${number1(t.fdv_to_mcap)}×`} hint="Από 3× και πάνω: πολλά νομίσματα θα κυκλοφορήσουν αργότερα (κόκκινη σημαία)" />
             <Row k="Κυκλοφορεί από το μέγιστο" v={t.circulating_pct_of_max == null ? "—" : `${number1(t.circulating_pct_of_max)}%`} />
             <Row
               k="Μεταβολή προσφοράς 30 ημ."
-              v={t.supply_change_30d_pct == null ? `Χρειάζεται ιστορικό (${t.supply_history_days}/30 ημ.)` : change(t.supply_change_30d_pct)}
+              v={
+                t.supply_change_30d_pct != null
+                  ? change(t.supply_change_30d_pct)
+                  : t.supply_history_days >= 28
+                    ? "Λείπει μέτρηση πριν από ~30 ημ."
+                    : `Χρειάζεται ιστορικό (${t.supply_history_days}/30 ημ.)`
+              }
               hint="Από δικές μας ημερήσιες μετρήσεις"
             />
           </dl>

@@ -1,0 +1,363 @@
+"use client";
+
+import Link from "next/link";
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { AGENT_RENAMED, AgentAvatar, BRAIN_LABEL } from "@/components/agent";
+import { Alert, Badge, Button, Card, cx, Field, Input, Select, Spinner } from "@/components/ui";
+import { del, post, put } from "@/lib/api";
+import { athens, money } from "@/lib/format";
+import { useAction, useApi } from "@/lib/hooks";
+import type { AgentBrain, AgentMessage, AgentStatus } from "@/lib/types";
+
+const SUGGESTIONS = [
+  "Τι βρήκες στην τελευταία σάρωση;",
+  "Πες μου για το BTC",
+  "Τι ειδήσεις υπάρχουν;",
+  "Πόσα μπορώ να επενδύσω αυτόν τον μήνα;",
+  "Πώς ενεργοποιώ το Claude;",
+];
+
+const BRAIN_OPTIONS: { value: AgentBrain; label: string }[] = [
+  { value: "auto", label: "Αυτόματα (Claude αν έχει εγκεκριμένο όριο, αλλιώς δωρεάν)" },
+  { value: "local", label: "Μόνο δωρεάν απαντήσεις" },
+  { value: "ollama", label: "Ollama (τοπικό μοντέλο στον υπολογιστή σου)" },
+  { value: "claude", label: "Claude (μόνο με κλειδί και όριο στον Κανόνα #1)" },
+];
+
+function brainTone(b: AgentMessage["brain"]): "gold" | "gain" | "default" {
+  return b === "claude" ? "gold" : b === "ollama" ? "gain" : "default";
+}
+
+function Bubble({ m, name }: { m: AgentMessage; name: string }) {
+  if (m.role === "user") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gold-500/15 px-4 py-2.5 text-sm text-ink-100">
+          {m.content}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-start gap-3">
+      <AgentAvatar size={32} />
+      <div className="min-w-0 max-w-[85%]">
+        <div className="whitespace-pre-wrap break-words rounded-2xl rounded-tl-md border border-ink-700 bg-ink-850 px-4 py-2.5 text-sm leading-relaxed text-ink-100">
+          {m.content}
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-2 px-1 text-[11px] text-ink-400">
+          <span>{name}</span>
+          {m.brain && <Badge tone={brainTone(m.brain)}>{BRAIN_LABEL[m.brain] ?? m.brain}</Badge>}
+          {m.cost_eur && Number(m.cost_eur) > 0 && <span>κόστος {money(m.cost_eur)}</span>}
+          {m.created_at && <span>{athens(m.created_at)}</span>}
+        </div>
+        {m.note && <div className="mt-1 px-1 text-[11px] text-warn">{m.note}</div>}
+      </div>
+    </div>
+  );
+}
+
+function Settings({ status, onChanged }: { status: AgentStatus; onChanged: () => void }) {
+  const [name, setName] = useState(status.name);
+  const [key, setKey] = useState("");
+  const [saved, setSaved] = useState<string | null>(null);
+  const action = useAction();
+  const c = status.claude;
+
+  async function saveName(e: FormEvent) {
+    e.preventDefault();
+    const r = await action.run(() => put<{ name: string }>("/api/agent/settings", { name }));
+    if (r) {
+      window.dispatchEvent(new CustomEvent(AGENT_RENAMED, { detail: r.name }));
+      setSaved("Το όνομα αποθηκεύτηκε.");
+      onChanged();
+    }
+  }
+
+  async function saveBrain(brain: AgentBrain) {
+    if (await action.run(() => put("/api/agent/settings", { brain }))) onChanged();
+  }
+
+  async function saveKey(e: FormEvent) {
+    e.preventDefault();
+    if (await action.run(() => put("/api/agent/claude-key", { api_key: key.trim() }))) {
+      setKey("");
+      setSaved("Το κλειδί αποθηκεύτηκε κρυπτογραφημένο.");
+      onChanged();
+    }
+  }
+
+  async function removeKey() {
+    if (!confirm("Να διαγραφεί το κλειδί του Claude API;")) return;
+    if (await action.run(() => del("/api/agent/claude-key"))) onChanged();
+  }
+
+  async function clearHistory() {
+    if (!confirm("Να διαγραφεί όλη η συνομιλία;")) return;
+    if (await action.run(() => del("/api/agent/messages"))) onChanged();
+  }
+
+  return (
+    <div className="space-y-4">
+      {action.error && <Alert tone="critical">{action.error}</Alert>}
+      {saved && <Alert tone="success">{saved}</Alert>}
+      <Card title="Όνομα και τρόπος απάντησης">
+        <form onSubmit={saveName} className="flex flex-wrap items-end gap-3">
+          <div className="min-w-48 flex-1">
+            <Field label="Όνομα βοηθού" hint={`Προεπιλογή: ${status.default_name}`}>
+              <Input value={name} maxLength={24} onChange={(e) => setName(e.target.value)} />
+            </Field>
+          </div>
+          <Button type="submit" disabled={action.busy || !name.trim() || name.trim() === status.name}>
+            Αποθήκευση
+          </Button>
+        </form>
+        <div className="mt-4">
+          <Field label="Ποιος απαντάει">
+            <Select value={status.brain} onChange={(e) => void saveBrain(e.target.value as AgentBrain)} disabled={action.busy}>
+              {BRAIN_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <p className="mt-2 text-xs text-ink-400">
+            Ollama: {status.ollama.configured ? `ρυθμισμένο (${status.ollama.model})` : "δεν έχει ρυθμιστεί"}.
+          </p>
+        </div>
+      </Card>
+
+      <Card title="Σύνδεση με Claude" subtitle="Πληρωμή ανά χρήση · μόνο με το δικό σου ΟΚ (Κανόνας #1)">
+        <div className="space-y-2 text-sm text-ink-300">
+          <p>
+            Για ελεύθερη συζήτηση ο βοηθός μπορεί να ρωτάει το Claude. Χρειάζονται δύο πράγματα, και τα δύο από εσένα:
+          </p>
+          <ol className="ml-5 list-decimal space-y-1">
+            <li>
+              Κλειδί <b>Claude API</b> από το console.anthropic.com (λογαριασμός Console, χωριστός από το claude.ai). Η
+              συνδρομή claude.ai δεν μπορεί να χρησιμοποιηθεί από εφαρμογές.
+            </li>
+            <li>
+              Μηνιαίο όριο για το «Claude API» στη σελίδα{" "}
+              <Link href="/rule-1" className="text-gold-300 underline">
+                Κανόνας #1
+              </Link>
+              . Χωρίς όριο δεν γίνεται καμία κλήση. Με όριο, δεν ξεπερνιέται ποτέ.
+            </li>
+          </ol>
+          <p className="text-xs text-ink-400">
+            Ένα μήνυμα κοστίζει συνήθως λίγα λεπτά του ευρώ. Πριν από κάθε κλήση δεσμεύεται το χειρότερο δυνατό κόστος,
+            οπότε στο τέλος του ορίου σταματάει λίγο νωρίτερα. Στο Claude στέλνονται μόνο τα δεδομένα έρευνας και τα
+            υπολογισμένα όριά σου, ποτέ μισθός, έξοδα ή αποταμιεύσεις.
+          </p>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-lg border border-ink-700 p-3 text-sm">
+            <div className="text-xs text-ink-400">Κλειδί</div>
+            <div className={c.key_saved ? "text-gain" : "text-ink-300"}>{c.key_saved ? "Αποθηκευμένο" : "Δεν υπάρχει"}</div>
+          </div>
+          <div className="rounded-lg border border-ink-700 p-3 text-sm">
+            <div className="text-xs text-ink-400">Μηνιαίο όριο</div>
+            <div className={c.budget_eur ? "text-ink-100" : "text-warn"}>{c.budget_eur ? money(c.budget_eur) : "Κλειδωμένο"}</div>
+          </div>
+          <div className="rounded-lg border border-ink-700 p-3 text-sm">
+            <div className="text-xs text-ink-400">Ξοδεύτηκαν αυτόν τον μήνα</div>
+            <div className="text-ink-100">
+              {money(c.spent_this_month_eur)}
+              {c.remaining_eur !== null && <span className="text-xs text-ink-400"> · απομένουν {money(c.remaining_eur)}</span>}
+            </div>
+          </div>
+        </div>
+        <form onSubmit={saveKey} className="mt-4 flex flex-wrap items-end gap-3">
+          <div className="min-w-56 flex-1">
+            <Field label={c.key_saved ? "Αντικατάσταση κλειδιού" : "Κλειδί Claude API"} hint="Ξεκινάει με sk-ant-. Αποθηκεύεται κρυπτογραφημένο και δεν εμφανίζεται ξανά.">
+              <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-..." />
+            </Field>
+          </div>
+          <Button type="submit" disabled={action.busy || !key.trim().startsWith("sk-ant-")}>
+            Αποθήκευση κλειδιού
+          </Button>
+          {c.key_saved && (
+            <Button type="button" variant="danger" onClick={() => void removeKey()} disabled={action.busy}>
+              Διαγραφή
+            </Button>
+          )}
+        </form>
+        <p className="mt-3 text-xs text-ink-400">
+          Κατάσταση: {status.claude_ready ? "έτοιμο — το Claude απαντάει μέσα στο όριο που ενέκρινες." : "ανενεργό — απαντάω δωρεάν με τα δεδομένα της εφαρμογής."}
+        </p>
+      </Card>
+
+      <Card title="Ιστορικό">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-ink-300">
+          <span>Μηνύματα: {status.message_count}</span>
+          <Button variant="danger" onClick={() => void clearHistory()} disabled={action.busy || status.message_count === 0}>
+            Διαγραφή συνομιλίας
+          </Button>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+export default function AgentPage() {
+  const status = useApi<AgentStatus>("/api/agent");
+  const history = useApi<AgentMessage[]>("/api/agent/messages?limit=200");
+  const [text, setText] = useState("");
+  const [pending, setPending] = useState<string | null>(null);
+  const [tab, setTab] = useState<"chat" | "settings">("chat");
+  const action = useAction();
+  const endRef = useRef<HTMLDivElement>(null);
+  const name = status.data?.name ?? "Άργος";
+  const messages = history.data ?? [];
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages.length, pending]);
+
+  async function send(question: string) {
+    const q = question.trim();
+    if (!q || pending) return;
+    setText("");
+    setPending(q);
+    const r = await action.run(() => post<{ question: AgentMessage; answer: AgentMessage }>("/api/agent/chat", { message: q }));
+    setPending(null);
+    if (r) {
+      history.setData([...(history.data ?? []), r.question, r.answer]);
+    } else {
+      setText(q); // keep the question so it can be re-sent
+    }
+  }
+
+  function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void send(text);
+    }
+  }
+
+  function refreshAll() {
+    void status.reload();
+    void history.reload();
+  }
+
+  const brainNow = status.data
+    ? status.data.brain === "local"
+      ? "Δωρεάν απαντήσεις"
+      : status.data.claude_ready && (status.data.brain === "auto" || status.data.brain === "claude")
+        ? "Claude (μέσα στο όριό σου)"
+        : status.data.ollama.configured && status.data.brain !== "claude"
+          ? "Ollama (τοπικό)"
+          : "Δωρεάν απαντήσεις"
+    : "";
+
+  return (
+    <div className="flex flex-col">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <AgentAvatar size={48} pulse />
+          <div>
+            <h1 className="text-xl font-semibold text-ink-100">{name}</h1>
+            <p className="text-sm text-ink-400">Ο βοηθός έρευνας του GoldSeeker{brainNow && ` · απαντάει: ${brainNow}`}</p>
+          </div>
+        </div>
+        <div className="flex rounded-lg border border-ink-700 p-0.5 text-sm">
+          {(["chat", "settings"] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={cx("rounded-md px-3 py-1.5", tab === t ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}
+            >
+              {t === "chat" ? "Συνομιλία" : "Ρυθμίσεις"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {status.error && <Alert tone="critical">{status.error}</Alert>}
+
+      {tab === "settings" && status.data && <Settings status={status.data} onChanged={refreshAll} />}
+
+      {tab === "chat" && (
+        <Card className="flex min-h-[60vh] flex-col p-0">
+          <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5" style={{ maxHeight: "65vh" }}>
+            {(history.loading || status.loading) && !history.data && (
+              <div className="grid place-items-center py-10">
+                <Spinner />
+              </div>
+            )}
+            {history.error && <Alert tone="critical">{history.error}</Alert>}
+            {status.data && history.data && (
+              <div className="flex items-start gap-3">
+                <AgentAvatar size={32} />
+                <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tl-md border border-ink-700 bg-ink-850 px-4 py-2.5 text-sm leading-relaxed text-ink-100">
+                  {status.data.welcome}
+                </div>
+              </div>
+            )}
+            {messages.map((m) => (
+              <Bubble key={m.id} m={m} name={name} />
+            ))}
+            {pending && (
+              <>
+                <div className="flex justify-end">
+                  <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gold-500/15 px-4 py-2.5 text-sm text-ink-100">{pending}</div>
+                </div>
+                <div className="flex items-center gap-3 text-sm text-ink-400">
+                  <AgentAvatar size={32} />
+                  <span className="animate-pulse">{name}: ψάχνω τα δεδομένα…</span>
+                </div>
+              </>
+            )}
+            <div ref={endRef} />
+          </div>
+
+          <div className="border-t border-ink-800 p-3 sm:p-4">
+            {action.error && (
+              <div className="mb-2">
+                <Alert tone="critical">{action.error}</Alert>
+              </div>
+            )}
+            {messages.length === 0 && !pending && (
+              <div className="mb-3 flex flex-wrap gap-2">
+                {SUGGESTIONS.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => void send(s)}
+                    className="rounded-full border border-ink-700 px-3 py-1 text-xs text-ink-300 hover:border-gold-500 hover:text-gold-300"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send(text);
+              }}
+              className="flex items-end gap-2"
+            >
+              <textarea
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={onKey}
+                rows={2}
+                maxLength={2000}
+                placeholder="Γράψε την ερώτησή σου… (Enter για αποστολή, Shift+Enter για νέα γραμμή)"
+                className="min-h-[44px] flex-1 resize-none rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-ink-100 placeholder:text-ink-400 focus:border-gold-500 focus:outline-none"
+              />
+              <Button type="submit" disabled={!text.trim() || !!pending}>
+                Αποστολή
+              </Button>
+            </form>
+            <p className="mt-2 text-[11px] text-ink-400">
+              Ο βοηθός εξηγεί την έρευνα της εφαρμογής· δεν δίνει εντολές αγοράς και δεν αγοράζει ποτέ μόνος του.
+            </p>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

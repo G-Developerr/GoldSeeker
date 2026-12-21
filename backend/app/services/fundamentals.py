@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
@@ -27,6 +28,7 @@ from app.providers.registry import record_status
 from app.services import news
 
 FRESH_FOR = timedelta(hours=24)
+RETRY_FAILED_AFTER = timedelta(minutes=30)
 LLAMA_INDEX_TTL_S = 12 * 3600
 
 # Red-flag thresholds (documented in docs/RESEARCH.md).
@@ -104,7 +106,12 @@ def supply_change(db: Session, coingecko_id: str) -> tuple[float | None, int]:
     span = (latest.day - rows[-1].day).days
     if span < 28:
         return None, span
-    base = next((r for r in rows if (latest.day - r.day).days >= 30), rows[-1])
+    # Snapshots are taken only while the app runs, so there can be gaps: compare with a snapshot
+    # 28-40 days old (closest to 30), never with an older one labelled as "30 days".
+    window = [r for r in rows if 28 <= (latest.day - r.day).days <= 40]
+    if not window:
+        return None, span
+    base = min(window, key=lambda r: abs((latest.day - r.day).days - 30))
     return _pct(latest.circulating, base.circulating), span
 
 
@@ -144,10 +151,13 @@ def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamen
         except ProviderError:
             errors.append("GitHub")
 
+    now = utcnow()
+    data["attempted_at"] = now.isoformat()
     row = db.get(AssetFundamentals, coingecko_id)
     if row is None:
         row = AssetFundamentals(coingecko_id=coingecko_id)
         db.add(row)
+        row.retrieved_at = now  # failed sources show as missing (errors) and are retried soon
     elif errors:
         # Keep the last good value of a source that failed this time.
         pairs = (
@@ -159,22 +169,45 @@ def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamen
         for key, src in pairs:
             if src in errors and data.get(key) is None and (row.data or {}).get(key) is not None:
                 data[key] = row.data[key]
-    row.data, row.errors, row.retrieved_at = data, errors, utcnow()
-    db.commit()
+    else:
+        row.retrieved_at = now  # an update with a failed source keeps that source's older value
+    row.data, row.errors = data, errors
+    try:
+        db.commit()
+    except IntegrityError:  # another thread stored this coin meanwhile
+        db.rollback()
+        return db.get(AssetFundamentals, coingecko_id) or row
     return row
+
+
+def _fresh(row: AssetFundamentals) -> bool:
+    now = utcnow()
+    if row.errors:
+        attempted = (row.data or {}).get("attempted_at")
+        return bool(attempted) and now - datetime.fromisoformat(attempted) < RETRY_FAILED_AFTER
+    return now - row.retrieved_at < FRESH_FOR
+
+
+_collect_lock = threading.Lock()
 
 
 def get_or_refresh(
     db: Session, coingecko_id: str, factory: Phase3Factory, force: bool = False
 ) -> AssetFundamentals:
     row = db.get(AssetFundamentals, coingecko_id)
-    if row is not None and not force and utcnow() - row.retrieved_at < FRESH_FOR:
+    if row is not None and not force and _fresh(row):
         return row
-    p = factory()
-    try:
-        return collect(db, coingecko_id, p)
-    finally:
-        p.close()
+    with _collect_lock:
+        if not force:
+            db.expire_all()
+            row = db.get(AssetFundamentals, coingecko_id)
+            if row is not None and _fresh(row):  # fetched by another request while we waited
+                return row
+        p = factory()
+        try:
+            return collect(db, coingecko_id, p)
+        finally:
+            p.close()
 
 
 def red_flags(view: dict[str, Any], news_risk: list[str]) -> list[dict[str, str]]:

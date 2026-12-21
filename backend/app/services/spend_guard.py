@@ -76,9 +76,9 @@ def authorize_spend(db: Session, provider_key: str, estimated_eur: Decimal) -> P
     """Raise SpendNotApproved unless an approved budget covers the estimated cost
     (on top of what in-flight calls have already reserved)."""
     if estimated_eur < 0:
-        raise SpendError("Negative cost")
+        raise SpendError("Αρνητικό κόστος")
     if get_provider(provider_key) is None:
-        raise SpendError("Unknown provider")
+        raise SpendError("Άγνωστη υπηρεσία")
     b = active_budget(db, provider_key)
     if b is None:
         raise SpendNotApproved(f"No approved budget for {provider_key} (Rule #1)")
@@ -112,7 +112,7 @@ def record_spend(db: Session, provider_key: str, amount_eur: Decimal, descriptio
     real cost turned out higher than authorised; an overrun is audited and leaves no
     remaining budget, so further spending is blocked until the owner decides."""
     if amount_eur < 0:
-        raise SpendError("Negative cost")
+        raise SpendError("Αρνητικό κόστος")
     b = active_budget(db, provider_key)
     over = b is None or amount_eur > remaining(db, provider_key)
     db.add(
@@ -130,9 +130,9 @@ def record_spend(db: Session, provider_key: str, amount_eur: Decimal, descriptio
 
 def create_request(db: Session, provider_key: str, monthly_amount: Decimal, reason: str) -> SpendRequest:
     if get_provider(provider_key) is None:
-        raise SpendError("Unknown provider")
+        raise SpendError("Άγνωστη υπηρεσία")
     if monthly_amount <= 0:
-        raise SpendError("Amount must be positive")
+        raise SpendError("Το ποσό πρέπει να είναι θετικό")
     req = SpendRequest(
         provider_key=provider_key,
         monthly_amount_eur=monthly_amount,
@@ -172,7 +172,7 @@ def decide_request(db: Session, request_id: int, approve: bool, user_id: int) ->
     expire_stale_requests(db)
     req = db.get(SpendRequest, request_id)
     if req is None or req.status != "pending":
-        raise SpendError("Request is not pending")
+        raise SpendError("Το αίτημα δεν εκκρεμεί πια")
     req.status = "approved" if approve else "rejected"
     req.decided_at = utcnow()
     req.decided_by = user_id
@@ -197,9 +197,9 @@ def decide_request(db: Session, request_id: int, approve: bool, user_id: int) ->
 def set_budget(db: Session, provider_key: str, monthly_cap: Decimal, user_id: int) -> ProviderBudget:
     """Owner directly approves a budget (from the dashboard)."""
     if get_provider(provider_key) is None:
-        raise SpendError("Unknown provider")
+        raise SpendError("Άγνωστη υπηρεσία")
     if monthly_cap <= 0:
-        raise SpendError("Budget must be positive; revoke instead of setting 0")
+        raise SpendError("Το όριο πρέπει να είναι θετικό· για μηδέν, ανακάλεσέ το")
     _revoke_existing(db, provider_key)
     b = ProviderBudget(provider_key=provider_key, monthly_cap_eur=monthly_cap, approved_by=user_id)
     db.add(b)
