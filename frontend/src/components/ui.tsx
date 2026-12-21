@@ -1,0 +1,160 @@
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+
+export function cx(...c: (string | false | null | undefined)[]) {
+  return c.filter(Boolean).join(" ");
+}
+
+export function Card({
+  title,
+  subtitle,
+  actions,
+  children,
+  className,
+}: {
+  title?: ReactNode;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={cx("rounded-xl border border-ink-700 bg-ink-900/80 p-5", className)}>
+      {(title || actions) && (
+        <header className="mb-4 flex items-start justify-between gap-4">
+          <div>
+            {title && <h2 className="text-sm font-semibold tracking-wide text-ink-100">{title}</h2>}
+            {subtitle && <p className="mt-0.5 text-xs text-ink-400">{subtitle}</p>}
+          </div>
+          {actions}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function Stat({
+  label,
+  value,
+  hint,
+  tone = "default",
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  tone?: "default" | "gold" | "gain" | "loss" | "warn";
+}) {
+  const color = {
+    default: "text-ink-100",
+    gold: "text-gold-400",
+    gain: "text-gain",
+    loss: "text-loss",
+    warn: "text-warn",
+  }[tone];
+  return (
+    <div className="rounded-xl border border-ink-700 bg-ink-900/80 p-4">
+      <div className="text-xs uppercase tracking-wider text-ink-400">{label}</div>
+      <div className={cx("mt-1.5 text-2xl font-semibold tabular-nums", color)}>{value}</div>
+      {hint && <div className="mt-1 text-xs text-ink-400">{hint}</div>}
+    </div>
+  );
+}
+
+export function Button({
+  variant = "primary",
+  className,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" }) {
+  const styles = {
+    primary: "bg-gold-500 text-ink-950 hover:bg-gold-400 disabled:bg-ink-700 disabled:text-ink-400",
+    ghost: "border border-ink-600 text-ink-100 hover:border-gold-500 hover:text-gold-300",
+    danger: "border border-loss/60 text-loss hover:bg-loss/10",
+  }[variant];
+  return (
+    <button
+      {...props}
+      className={cx(
+        "inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed",
+        styles,
+        className,
+      )}
+    />
+  );
+}
+
+const fieldBase =
+  "w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-ink-100 placeholder:text-ink-400 focus:border-gold-500 focus:outline-none";
+
+export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+  return <input {...props} className={cx(fieldBase, props.className)} />;
+}
+
+export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select {...props} className={cx(fieldBase, props.className)} />;
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-xs font-medium text-ink-300">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-ink-400">{hint}</span>}
+    </label>
+  );
+}
+
+export function Badge({
+  children,
+  tone = "default",
+}: {
+  children: ReactNode;
+  tone?: "default" | "gold" | "gain" | "loss" | "warn";
+}) {
+  const styles = {
+    default: "border-ink-600 text-ink-300",
+    gold: "border-gold-600 text-gold-300",
+    gain: "border-gain/50 text-gain",
+    loss: "border-loss/50 text-loss",
+    warn: "border-warn/50 text-warn",
+  }[tone];
+  return (
+    <span className={cx("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium", styles)}>
+      {children}
+    </span>
+  );
+}
+
+export function Alert({ tone, children }: { tone: "info" | "warning" | "critical" | "success"; children: ReactNode }) {
+  const styles = {
+    info: "border-ink-600 bg-ink-850 text-ink-200",
+    warning: "border-warn/40 bg-warn/5 text-warn",
+    critical: "border-loss/40 bg-loss/5 text-loss",
+    success: "border-gain/40 bg-gain/5 text-gain",
+  }[tone];
+  return <div className={cx("rounded-lg border px-3.5 py-2.5 text-sm", styles)}>{children}</div>;
+}
+
+export function ProgressBar({ value, max }: { value: number; max: number }) {
+  const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
+  return (
+    <div className="h-2 w-full overflow-hidden rounded-full bg-ink-700" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-full rounded-full bg-gold-500" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="text-xl font-semibold text-ink-100">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-ink-400">{subtitle}</p>}
+      </div>
+      {actions}
+    </div>
+  );
+}
+
+export function Spinner() {
+  return <div className="h-5 w-5 animate-spin rounded-full border-2 border-ink-600 border-t-gold-500" aria-label="Φόρτωση" />;
+}

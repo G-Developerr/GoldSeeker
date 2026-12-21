@@ -1,0 +1,81 @@
+# Development roadmap
+
+Each phase ends with: automated tests passing (SQLite + PostgreSQL), lint and
+type checks, dependency audit, documentation update, and a pushed commit.
+A feature is listed as done only when it is implemented **and** tested.
+
+## Phase 1 — Foundation ✅
+
+- [x] Architecture, database design, security architecture, rulebook (docs/)
+- [x] FastAPI backend, PostgreSQL + Alembic migrations (verified up/down)
+- [x] Owner setup, login, lockout, rate limiting, sessions, TOTP 2FA, audit log
+- [x] AES-256-GCM encryption with key rotation
+- [x] Financial profile with draft → approve/reject versioning and diff
+- [x] Finance engine and capital protection profiles
+- [x] Trading venues (Revolut X active, Revolut app, Crypto.com, Binance, Kraken), fee comparison
+- [x] Rule #1 spend guard, budgets, requests, ledger
+- [x] GDPR export and financial-data deletion
+- [x] Next.js dashboard (Greek), responsive, honest "planned" markers
+- [x] Docker Compose stack, encrypted backup/restore scripts (tested)
+- [x] GitHub Actions CI (tests, lint, types, build, audits, Docker build, gitleaks)
+
+## Phase 2 — Market intelligence ✅
+
+- [x] Provider framework: retrieval timestamps, client-side throttling, retries with
+      backoff and `Retry-After`, payload validation, `provider_status` health table
+- [x] Free adapters: CoinGecko (Demo key optional), Binance public market data,
+      Kraken and Crypto.com listings
+- [x] Per-venue listings: synced from public APIs (Binance, Kraken, Crypto.com) or
+      maintained by the owner (Revolut X / Revolut app have no public listing endpoint)
+- [x] Funnel scan of the top 250 assets: stablecoin, wrapped/derivative, size,
+      liquidity, wash-trading, extreme move, stale data and venue filters
+- [x] Deterministic technical analysis (EMA 20/50/100/200, RSI, MACD, Bollinger,
+      ATR, volatility, drawdown, swing support/resistance, 4h trend) with tests
+- [x] Live spread check from the order book for candidates
+- [x] Research cycle every 3 hours (in-process scheduler, DB lock, stale-cycle
+      recovery) plus manual runs
+- [x] Immutable signal ledger (ORM guard + PostgreSQL trigger) from the first run
+- [x] Greek deterministic summary; optional local Ollama narrative that only
+      rephrases computed facts
+- [x] Dashboard: Research Center, Market, Data Sources, listing editor
+
+Moved on purpose (so Phase 2 shows no half-built screens):
+DeFiLlama, GitHub activity, tokenomics and RSS news → Phase 3; agents B/F/G/H
+and STRONG / POTENTIAL statuses → Phase 4; Binance data archive and outcome
+tracking → Phase 6.
+
+## Phase 3 — Smart money & fundamentals (next)
+
+DeFiLlama (TVL, fees, revenue), GitHub developer activity, token unlocks and
+supply inflation, official RSS news (treated as untrusted data).
+
+Public explorers (Etherscan-compatible, Solana RPC), exchange flow heuristics,
+transfer vs purchase classification, holder concentration. Paid sources
+(Nansen, Arkham, Glassnode, CryptoQuant, Santiment) as locked adapters.
+
+## Phase 4 — Investment intelligence
+
+Scoring model with configurable weights and risk vetoes, agent G (position
+sizing with venue fees), agent H (validator with veto), scenario simulation
+(€50…€1,000 and custom), portfolio, Opportunity Fund, correlation limits.
+
+## Phase 5 — Automation
+
+Daily
+report with diff vs previous report, Telegram/email/in-app notifications with
+deduplication, quiet hours.
+
+## Phase 6 — Learning
+
+Immutable signal ledger outcomes (1/7/30/90/180 days), MAE/MFE, benchmarks
+(BTC, ETH, cash), walk-forward backtesting lab, paper trading, Brier score and
+calibration curves.
+
+## Phase 7 — ERP completion
+
+Historical reports, system health (provider freshness, job failures, AI cost),
+scheduled encrypted backups, restore drill.
+
+## Phase 8 — Distribution
+
+Desktop wrapper, Windows/macOS/Linux builds, GitHub releases, upgrade guide.
