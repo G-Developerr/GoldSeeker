@@ -104,11 +104,18 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
 - [x] Opportunity Fund: unused monthly budget, hard cap of 3 monthly caps, per-use owner approval
 - [x] Risk page: every limit and how close the owner is, correlations, scoring weights
 
-## Phase 5 — Automation
+## Phase 5 — Automation (0.6.0) ✅
 
-Daily
-report with diff vs previous report, Telegram/email/in-app notifications with
-deduplication, quiet hours.
+- [x] Daily report once per Europe/Athens day (hour configurable) from the latest finished cycle,
+      with a diff vs the previous report: new/dropped candidates, status and score changes,
+      invalidations, regime change, red-flag headlines, failed cycles, stale data warning
+- [x] In-app notifications with unread badge; Telegram and email with the owner's own bot/mailbox
+      (free), test message, credentials encrypted
+- [x] Deduplication per event and window; quiet hours with a morning digest; optional immediate
+      critical alerts
+- [x] Events: upgraded candidates, watchlist price/invalidation alerts, held assets below
+      invalidation, critical headlines, risk limits, Rule #1 requests, failed cycles
+- [x] External messages never contain amounts from the financial profile or the portfolio
 
 ## Phase 6 — Learning
 

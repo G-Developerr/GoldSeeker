@@ -4,6 +4,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, get } from "./api";
 
+/** Fired after notifications are read, so the sidebar badge updates at once. */
+export const NOTIFICATIONS_CHANGED = "gs:notifications-changed";
+
 /** Load JSON from the API; redirects to /login on 401.
  *
  * Only the latest request may update state: a slow response for an older path (e.g. the

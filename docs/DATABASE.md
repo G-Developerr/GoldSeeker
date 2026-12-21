@@ -71,11 +71,21 @@ The assistant's name and brain preference are `app_settings` rows (`agent.name`,
 
 Scoring weights are the `app_settings` row `scoring.weights`; each cycle records the weights it used.
 
+## Phase 5 tables (migration 0007)
+
+| Table | Purpose |
+|---|---|
+| `daily_reports` | One per Europe/Athens day: market facts from the latest finished cycle (candidates, scores, prices, invalidation levels, red-flag headlines, cycles of the last 24 h) and the diff against the previous report. No personal data; written once |
+| `notifications` | Per user: kind, severity, `dedup_key` (same event not repeated within its window), encrypted `title`/`body`, link, read time and per-channel delivery state (`off`, `held` during quiet hours, `sent`, `failed`) |
+
+Telegram and email credentials are encrypted rows in `provider_secrets` (`notify_telegram`,
+`notify_email`); notification preferences are the `app_settings` row `notifications:<user id>`,
+the report hour `daily_report_hour`.
+
 ## Planned tables
 
 | Phase | Tables |
 |---|---|
 | 3 | on-chain flows and holder concentration (when a labelled-wallet source exists) |
 | 5 | `agent_runs` (model, version, prompt hash, cost) |
-| 5 | `jobs` / `job_locks`, `notifications` (dedupe key), `reports` |
 | 6 | `candles` (history for backtesting), `signal_outcomes` (1/7/30/90/180 days), `backtests`, `paper_trades`, `calibration_metrics` |

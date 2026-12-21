@@ -699,3 +699,117 @@ export interface RiskOverview {
   capital_eur?: Money;
   max_risk_per_position_eur?: Money;
 }
+
+// ---- Phase 5: daily report and notifications ----
+
+export interface ReportCandidate {
+  coingecko_id: string;
+  symbol: string;
+  name: string;
+  status: string | null;
+  composite_score: number | null;
+  technical_score: number | null;
+  price_eur: number | null;
+  change_24h_pct: number | null;
+  change_7d_pct: number | null;
+  support_eur: number | null;
+  resistance_eur: number | null;
+  invalidation_eur: number | null;
+  coverage: number | null;
+  warnings_el: string[];
+}
+
+export interface RedFlag {
+  id: number;
+  title: string;
+  source: string;
+  url: string;
+  published_at: string | null;
+  symbols: string[];
+  flags: string[];
+  flags_el: string[];
+  severity: "critical" | "warning";
+}
+
+type Ref = { symbol: string; coingecko_id: string };
+
+export interface ReportDiff {
+  first: boolean;
+  new?: (Ref & { status: string | null; composite_score: number | null })[];
+  dropped?: (Ref & { last_status: string | null; now_stage: string | null; now_status: string | null })[];
+  status_changes?: (Ref & { from: string | null; to: string | null })[];
+  score_changes?: (Ref & { from: number; to: number; delta: number })[];
+  price_moves?: (Ref & { from: number; to: number; pct: number })[];
+  invalidated?: (Ref & { invalidation_eur: number; price_eur: number })[];
+  regime?: { from: string | null; to: string | null } | null;
+  new_red_flags?: number;
+}
+
+export interface DailyReport {
+  id: number;
+  day: string;
+  created_at: string;
+  cycle_id: number | null;
+  engine_version: string;
+  cycle: {
+    id: number;
+    started_at: string | null;
+    finished_at: string | null;
+    status: string;
+    venue_key: string | null;
+    universe_size: number;
+    analysed: number;
+    candidates: number;
+    regime: string | null;
+    breadth_pct: number | null;
+    data_warnings: string[];
+    stale: boolean;
+  };
+  cycles_24h: { total: number; completed: number; partial: number; failed: number };
+  candidates: ReportCandidate[];
+  statuses: Record<string, number>;
+  vetoed: (Ref & { vetoes_el: string[] })[];
+  red_flags: RedFlag[];
+  headlines: string[];
+  diff: ReportDiff;
+  status_labels: Record<string, string>;
+}
+
+export interface DailyResponse {
+  report: DailyReport | null;
+  days: string[];
+  today: string;
+  report_hour: number;
+  next_at: string;
+  personal: { lines: string[]; phase: string | null; real_money_allowed: boolean; checks: RiskCheck[] } | null;
+}
+
+export type Delivery = "off" | "held" | "sent" | "failed";
+
+export interface NotificationItem {
+  id: number;
+  kind: string;
+  kind_el: string;
+  severity: "info" | "warning" | "critical";
+  title: string;
+  body: string;
+  link: string | null;
+  created_at: string;
+  read: boolean;
+  deliveries: Record<string, Delivery>;
+  delivery_error: string | null;
+}
+
+export interface NotificationSettings {
+  kinds: Record<string, boolean>;
+  channels: Record<"telegram" | "email", boolean>;
+  quiet: { enabled: boolean; start: string; end: string };
+  critical_during_quiet: boolean;
+  kind_labels: Record<string, string>;
+  channel_state: {
+    telegram: { configured: boolean; chat: string | null };
+    email: { configured: boolean; to: string | null; host: string | null };
+  };
+  in_quiet_hours: boolean;
+  daily_report_hour: number;
+}
