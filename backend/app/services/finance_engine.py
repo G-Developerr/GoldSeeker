@@ -198,9 +198,9 @@ def position_size_for_stop(
     smaller: size = (max_loss - 2 * min_fee) / loss_fraction, never below 0.
     """
     if entry <= 0 or stop <= 0 or stop >= entry:
-        raise ValueError("Stop must be positive and below entry for a long position")
+        raise ValueError("Το stop πρέπει να είναι θετικό και κάτω από την τιμή εισόδου")
     if min_fee_eur < 0:
-        raise ValueError("Minimum fee cannot be negative")
+        raise ValueError("Η ελάχιστη χρέωση δεν μπορεί να είναι αρνητική")
     budget = max_loss_eur - 2 * min_fee_eur
     if budget <= 0:
         return _money(Decimal("0"))  # fixed fees alone would exceed the allowed loss

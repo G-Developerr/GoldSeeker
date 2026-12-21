@@ -21,7 +21,8 @@ Health is shown on the Data Sources page.
 | Etherscan-compatible explorers | on-chain | free tier | free key | 3 | Transfers, holders |
 | Solana public RPC | on-chain | free (rate-limited) | no | 3 | |
 | Ollama (local LLM) | AI | free | no | 2 | Needs enough RAM on the host |
-| Claude API / OpenAI-compatible | AI | paid | yes | 2 | Locked by Rule #1 |
+| Claude API (Anthropic) | AI | paid per use | yes (Console API key) | 0.4 | Assistant chat only. Needs an API key saved in the app **and** an approved monthly budget for `anthropic`; every call reserves its worst-case cost first (`guarded_spend`) and records the real cost (`record_spend`). Model `claude-opus-5-5`, fallback `claude-opus-4-8` on refusal; priced conservatively (highest rate of both, USD = EUR). A claude.ai subscription cannot be used by apps |
+| OpenAI-compatible | AI | paid | yes | 2 | Locked by Rule #1 |
 | Nansen, Arkham, Glassnode, CryptoQuant, Santiment | smart money / on-chain | paid | yes | 3 | Locked by Rule #1 |
 | Messari, Token Terminal, Artemis | fundamentals | paid | yes | 2–4 | Locked by Rule #1 |
 | CoinGlass | derivatives | paid | yes | 3 | Funding, OI, liquidations |

@@ -38,7 +38,7 @@ def user_count(db: Session) -> int:
 def create_owner(db: Session, username: str, password: str, ip: str | None = None) -> User:
     """First-run setup. Only possible while no user exists."""
     if user_count(db) > 0:
-        raise SetupClosedError("Setup already completed")
+        raise SetupClosedError("Ο λογαριασμός έχει ήδη δημιουργηθεί")
     security.validate_password_strength(password)
     user = User(username=username.strip().lower(), password_hash=security.hash_password(password))
     db.add(user)
@@ -72,12 +72,15 @@ def login(
         security.verify_password(security.DUMMY_HASH, password)  # equalise timing
         audit.record(db, "auth.login_failed", ip=ip, reason="unknown_user")
         db.commit()
-        raise AuthError("Invalid credentials")
+        raise AuthError("Λάθος όνομα χρήστη ή κωδικός")
 
     if user.locked_until and user.locked_until > now:
         audit.record(db, "auth.login_locked", user_id=user.id, ip=ip)
         db.commit()
-        raise LockedError("Account temporarily locked. Try again later.")
+        raise LockedError(
+            "Ο λογαριασμός κλειδώθηκε προσωρινά μετά από πολλές αποτυχημένες προσπάθειες. "
+            "Δοκίμασε ξανά σε 15 λεπτά."
+        )
 
     def fail(reason: str) -> None:
         # Password and 2FA failures share one counter and one lockout.
@@ -91,14 +94,14 @@ def login(
 
     if not security.verify_password(user.password_hash, password):
         fail("bad_password")
-        raise AuthError("Invalid credentials")
+        raise AuthError("Λάθος όνομα χρήστη ή κωδικός")
 
     if user.totp_enabled:
         if not totp_code:
-            raise TotpRequiredError("Two-factor code required")
+            raise TotpRequiredError("Χρειάζεται ο κωδικός 2FA")
         if not user.totp_secret or not security.verify_totp(user.totp_secret, totp_code):
             fail("bad_totp")
-            raise AuthError("Invalid two-factor code")
+            raise AuthError("Λάθος κωδικός 2FA")
 
     user.failed_logins = 0
     user.locked_until = None
@@ -155,7 +158,7 @@ def revoke_all_sessions(db: Session, user: User, except_token: str | None = None
 
 def change_password(db: Session, user: User, current: str, new: str, token: str) -> None:
     if not security.verify_password(user.password_hash, current):
-        raise AuthError("Current password is incorrect")
+        raise AuthError("Ο τρέχων κωδικός είναι λάθος")
     security.validate_password_strength(new)
     user.password_hash = security.hash_password(new)
     revoked = revoke_all_sessions(db, user, except_token=token)
@@ -166,7 +169,7 @@ def change_password(db: Session, user: User, current: str, new: str, token: str)
 def totp_begin(db: Session, user: User) -> str:
     """Generate a new (not yet enabled) TOTP secret. Returns the otpauth:// URI."""
     if user.totp_enabled:
-        raise AuthError("Two-factor authentication is already enabled")
+        raise AuthError("Το 2FA είναι ήδη ενεργό")
     secret = security.new_totp_secret()
     user.totp_secret = secret
     db.commit()
@@ -175,7 +178,7 @@ def totp_begin(db: Session, user: User) -> str:
 
 def totp_confirm(db: Session, user: User, code: str) -> None:
     if not user.totp_secret or not security.verify_totp(user.totp_secret, code):
-        raise AuthError("Invalid two-factor code")
+        raise AuthError("Λάθος κωδικός 2FA")
     user.totp_enabled = True
     audit.record(db, "auth.totp_enabled", user_id=user.id)
     db.commit()
@@ -183,9 +186,9 @@ def totp_confirm(db: Session, user: User, code: str) -> None:
 
 def totp_disable(db: Session, user: User, password: str, code: str) -> None:
     if not security.verify_password(user.password_hash, password):
-        raise AuthError("Password is incorrect")
+        raise AuthError("Ο κωδικός είναι λάθος")
     if not user.totp_secret or not security.verify_totp(user.totp_secret, code):
-        raise AuthError("Invalid two-factor code")
+        raise AuthError("Λάθος κωδικός 2FA")
     user.totp_enabled = False
     user.totp_secret = None
     audit.record(db, "auth.totp_disabled", user_id=user.id)

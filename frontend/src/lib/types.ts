@@ -407,3 +407,34 @@ export interface NewsResponse {
   refreshed_at: string | null;
   sources: { key: string; label: string; ok: boolean | null; last_error: string | null }[];
 }
+
+// ---- Assistant (named agent)
+export type AgentBrain = "auto" | "local" | "ollama" | "claude";
+
+export interface AgentStatus {
+  name: string;
+  default_name: string;
+  brain: AgentBrain;
+  welcome: string;
+  claude_ready: boolean;
+  claude: {
+    key_saved: boolean;
+    budget_eur: string | null;
+    spent_this_month_eur: string;
+    remaining_eur: string | null;
+    model: string;
+  };
+  ollama: { configured: boolean; model: string | null };
+  message_count: number;
+}
+
+export interface AgentMessage {
+  id: number;
+  role: "user" | "agent";
+  content: string;
+  brain: "local" | "ollama" | "claude" | null;
+  model: string | null;
+  cost_eur: string | null;
+  note: string | null;
+  created_at: string;
+}

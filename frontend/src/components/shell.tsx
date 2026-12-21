@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, Suspense, useEffect, useState } from "react";
 import { get, post } from "@/lib/api";
-import type { Me } from "@/lib/types";
+import type { AgentStatus, Me } from "@/lib/types";
+import { AGENT_RENAMED, AgentAvatar } from "./agent";
 import { cx, Spinner } from "./ui";
 
 type NavItem = { href: string; label: string; phase?: number };
@@ -103,15 +104,47 @@ function Logo() {
   );
 }
 
+/** The named assistant in the sidebar: always one click away. */
+function AgentCard({ name, onNavigate }: { name: string; onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const active = pathname === "/agent";
+  return (
+    <Link
+      href="/agent"
+      onClick={onNavigate}
+      className={cx(
+        "mx-2 mt-5 flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors",
+        active ? "border-gold-500/60 bg-gold-500/10" : "border-ink-700 bg-ink-850/60 hover:border-gold-500/50",
+      )}
+    >
+      <AgentAvatar size={34} pulse />
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-semibold text-ink-100">{name}</span>
+        <span className="block truncate text-[11px] text-ink-400">Ο βοηθός σου · Μίλα μου</span>
+      </span>
+    </Link>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
+  const [agentName, setAgentName] = useState("Άργος");
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
     get<Me>("/api/auth/me")
-      .then(setMe)
+      .then((m) => {
+        setMe(m);
+        // The name is cosmetic: if it cannot load, keep the default.
+        get<AgentStatus>("/api/agent")
+          .then((a) => setAgentName(a.name))
+          .catch(() => undefined);
+      })
       .catch(() => router.replace("/login"));
+    const onRename = (e: Event) => setAgentName((e as CustomEvent<string>).detail);
+    window.addEventListener(AGENT_RENAMED, onRename);
+    return () => window.removeEventListener(AGENT_RENAMED, onRename);
   }, [router]);
 
   async function logout() {
@@ -137,7 +170,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       >
         <Logo />
-        <div className="mt-6 px-2">
+        <AgentCard name={agentName} onNavigate={() => setOpen(false)} />
+        <div className="mt-5 px-2">
           <Suspense fallback={null}>
             <NavLinks onNavigate={() => setOpen(false)} />
           </Suspense>
@@ -154,6 +188,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
           <div className="hidden text-xs text-ink-400 lg:block">Πρώτα η προστασία του κεφαλαίου · Καμία πληρωμή χωρίς το δικό σου ΟΚ</div>
           <div className="flex items-center gap-3 text-sm">
+            <Link
+              href="/agent"
+              className="flex items-center gap-2 rounded-full border border-gold-600/60 py-0.5 pl-0.5 pr-3 text-xs text-gold-300 hover:bg-gold-500/10"
+              title="Κάνε μια ερώτηση στον βοηθό σου"
+            >
+              <AgentAvatar size={24} />
+              <span>{agentName}</span>
+              <span className="hidden text-gold-300/70 sm:inline">· Ρώτα με</span>
+            </Link>
             {!me.totp_enabled && (
               <Link href="/security" className="hidden rounded-full border border-warn/40 px-2.5 py-0.5 text-xs text-warn sm:inline">
                 Ενεργοποίησε 2FA

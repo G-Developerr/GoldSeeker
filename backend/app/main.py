@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
-from app.api import auth, finance, news, research, spend, system, venues
+from app.api import agent, auth, finance, news, research, spend, system, venues
 from app.core.config import get_settings
 from app.core.crypto import get_cipher
 from app.core.db import session_factory
@@ -61,7 +61,7 @@ def create_app() -> FastAPI:
         # carry a custom header, which cross-site forms cannot send.
         if request.method not in SAFE_METHODS and request.url.path.startswith("/api/"):
             if request.headers.get(CSRF_HEADER) != "1":
-                return JSONResponse({"detail": "Missing CSRF header"}, status_code=403)
+                return JSONResponse({"detail": "Λείπει η κεφαλίδα ασφαλείας (CSRF)"}, status_code=403)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -69,8 +69,8 @@ def create_app() -> FastAPI:
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    routers = (auth.router, finance.router, venues.router, spend.router, research.router, news.router,
-               system.router)
+    routers = (auth.router, agent.router, finance.router, venues.router, spend.router, research.router,
+               news.router, system.router)
     for r in routers:
         app.include_router(r)
     if s.frontend_dir:
