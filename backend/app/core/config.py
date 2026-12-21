@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     encryption_keys: str = Field(default="", repr=False)
 
     session_ttl_hours: int = 12
+    # "Remember me on this computer": a longer session the owner chooses at login.
+    remember_me_days: int = 30
     session_cookie_name: str = "gs_session"
     cookie_secure: bool = True
 
@@ -43,6 +45,8 @@ class Settings(BaseSettings):
     research_max_candidates: int = 10
     # In-process scheduler that starts a cycle every `research_interval_hours`.
     research_scheduler_enabled: bool = True
+    # After each cycle: refresh news and the fundamentals of the candidates (free sources).
+    research_enrich_after_cycle: bool = True
 
     # Built static dashboard to serve from this process (desktop app). Empty = API only.
     frontend_dir: str = ""

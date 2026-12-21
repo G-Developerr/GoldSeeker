@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import html
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -25,6 +27,40 @@ class MarketRow:
     max_supply: float | None
     last_updated: str | None
     rank: int | None
+    sparkline_7d: tuple[float, ...] | None = None  # CoinGecko returns it in USD: shape only
+
+
+@dataclass(frozen=True)
+class CoinDetail:
+    coingecko_id: str
+    description: str | None
+    categories: tuple[str, ...]
+    homepage: str | None
+    github_repos: tuple[str, ...]
+    circulating: float | None
+    total: float | None
+    max_supply: float | None
+    market_cap_eur: float | None
+    fdv_eur: float | None
+
+
+def _downsample(values: list[float], points: int = 42) -> tuple[float, ...] | None:
+    clean = [v for v in values if isinstance(v, (int, float)) and v > 0]
+    if len(clean) < 8:
+        return None
+    if len(clean) <= points:
+        return tuple(float(v) for v in clean)
+    step = (len(clean) - 1) / (points - 1)
+    return tuple(float(clean[round(i * step)]) for i in range(points))
+
+
+def _https(url: object) -> str | None:
+    return url if isinstance(url, str) and url.startswith("https://") and len(url) < 500 else None
+
+
+def _plain(text: str) -> str:
+    """CoinGecko descriptions contain HTML links: keep the words only."""
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", text))).strip()
 
 
 @dataclass(frozen=True)
@@ -62,6 +98,7 @@ class CoinGecko(HttpProvider):
                     "per_page": per_page,
                     "page": page,
                     "price_change_percentage": "24h,7d,30d",
+                    "sparkline": "true",
                 },
             )
             retrieved = f.retrieved_at
@@ -87,12 +124,48 @@ class CoinGecko(HttpProvider):
                         max_supply=to_float(c.get("max_supply")),
                         last_updated=str(c["last_updated"]) if c.get("last_updated") else None,
                         rank=rank if isinstance(rank, int) else None,
+                        sparkline_7d=_downsample(
+                            (c.get("sparkline_in_7d") or {}).get("price") or []
+                            if isinstance(c.get("sparkline_in_7d"), dict) else []
+                        ),
                     )
                 )
             if len(f.data) < per_page:
                 break
         assert retrieved is not None
         return rows, retrieved
+
+    def coin_detail(self, coingecko_id: str) -> CoinDetail:
+        f = self.get_json(
+            f"/coins/{coingecko_id}",
+            {"localization": "false", "tickers": "false", "market_data": "true",
+             "community_data": "false", "developer_data": "false", "sparkline": "false"},
+        )
+        d = f.data
+        require(isinstance(d, dict) and d.get("id") == coingecko_id, self.key, "coin detail")
+        links = d.get("links") if isinstance(d.get("links"), dict) else {}
+        repos = links.get("repos_url") if isinstance(links.get("repos_url"), dict) else {}
+        md = d.get("market_data") if isinstance(d.get("market_data"), dict) else {}
+
+        def eur(key: str) -> float | None:
+            v = md.get(key)
+            return to_float(v.get("eur")) if isinstance(v, dict) else None
+
+        desc = (d.get("description") or {}).get("en") if isinstance(d.get("description"), dict) else None
+        homepages = [h for h in links.get("homepage") or [] if _https(h)]
+        cats = [str(c)[:60] for c in d.get("categories") or [] if c]
+        return CoinDetail(
+            coingecko_id=coingecko_id,
+            description=_plain(desc)[:1200] if desc else None,
+            categories=tuple(cats[:12]),
+            homepage=homepages[0] if homepages else None,
+            github_repos=tuple(r for r in (repos.get("github") or []) if _https(r))[:10],
+            circulating=to_float(md.get("circulating_supply")),
+            total=to_float(md.get("total_supply")),
+            max_supply=to_float(md.get("max_supply")),
+            market_cap_eur=eur("market_cap"),
+            fdv_eur=eur("fully_diluted_valuation"),
+        )
 
     def global_market(self) -> GlobalMarket:
         f = self.get_json("/global")

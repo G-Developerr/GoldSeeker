@@ -15,7 +15,7 @@ injection), secrets leaking into Git, and unintended spending.
 | Passwords | Argon2id; minimum 12 chars with 3 character classes; constant-ish timing for unknown users. |
 | Login abuse | Lockout after 5 failures (15 min), shared by wrong passwords and wrong 2FA codes; rate limit on auth endpoints; generic error messages; all attempts audited. The rate limiter keys on the TCP peer address and deliberately ignores `X-Forwarded-For`: behind the bundled Next.js proxy every request shares one peer, so the limit acts as a global login limit. That is intended for a single-owner app. Trusting a forwarded header would let an attacker pick a fresh "IP" on every request and bypass the limit. |
 | 2FA | TOTP (RFC 6238) with QR enrolment; disabling requires password + current code. |
-| Sessions | Random 256-bit token in an `httpOnly`, `SameSite=Strict`, `Secure` (configurable for local http) cookie; only its SHA-256 is stored; 12 h expiry; revocation; password change revokes other sessions. |
+| Sessions | Random 256-bit token in an `httpOnly`, `SameSite=Strict`, `Secure` (configurable for local http) cookie; only its SHA-256 is stored; 12 h expiry, or 30 days when the owner ticks "remember me" at login; revocation; password change revokes other sessions. |
 | CSRF | SameSite=Strict plus a mandatory custom header (`X-GoldSeeker-CSRF`) on every state-changing request; CORS limited to configured origins. |
 | Headers | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on API responses. API docs disabled in production. |
 | Validation | Pydantic schemas with `extra="forbid"` and bounds on every numeric input. |
@@ -43,6 +43,14 @@ tracking will use public addresses or read-only API keys only.
 * A compromised data provider can at worst produce a bad *suggestion*; it cannot
   move money (nothing can), and the validator plus cross-source checks lower
   confidence when sources disagree.
+
+* RSS feeds are parsed with `defusedxml` (no entity expansion, no external entities); all
+  HTML is stripped, only `https://` links are kept, bodies over 3 MB are refused. Headlines
+  are rendered as plain text links (`rel="noopener noreferrer nofollow"`) and are never given
+  to an AI model.
+* The desktop window keeps its own browser profile (cookies, optional saved login) in
+  `<data folder>/window`; deleting the data folder removes it. The app itself never stores the
+  password: only the username is remembered for the login form.
 
 ## Operational guidance
 

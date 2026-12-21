@@ -14,6 +14,7 @@ the data-quality score; without a universe the cycle fails openly.
 
 from __future__ import annotations
 
+import logging
 import statistics
 from dataclasses import dataclass
 from datetime import timedelta
@@ -30,10 +31,13 @@ from app.models import AssetAssessment, ResearchCycle, SignalLedgerEntry, Venue
 from app.providers.base import ProviderError
 from app.providers.coingecko import MarketRow
 from app.providers.registry import Providers
+from app.services import fundamentals as fundamentals_svc
 from app.services import listings as listing_svc
 from app.services.filters import FilterConfig, reject_reasons
 from app.services.technical import TechnicalAssessment, analyse, technical_status
 from app.services.venues import get_mode
+
+log = logging.getLogger(__name__)
 
 ENGINE_VERSION = "2.2.0"
 STALE_LOCK = timedelta(minutes=30)
@@ -247,6 +251,11 @@ def run_cycle(
             db.commit()
             return cycle
         cycle.universe_size = len(rows)
+        try:  # Phase 3 side data (supply history, sparklines): never blocks the cycle
+            with db.begin_nested():
+                fundamentals_svc.record_market_rows(db, rows)
+        except Exception:  # noqa: BLE001
+            log.warning("Could not record supply snapshots / sparklines", exc_info=True)
         beat()
 
         warnings += listing_svc.refresh_stale(db, providers, cycle_venue_keys(db, cycle), LISTING_MAX_AGE)

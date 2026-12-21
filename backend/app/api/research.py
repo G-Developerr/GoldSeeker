@@ -3,15 +3,16 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user, owner_user
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.models import AssetAssessment, ProviderStatus, ResearchCycle, SignalLedgerEntry, User
-from app.services import research, scheduler
+from app.models import AssetAssessment, AssetSparkline, ProviderStatus, ResearchCycle, SignalLedgerEntry, User
+from app.providers.base import ProviderError
+from app.services import charts, fundamentals, research, scheduler
 from app.services.filters import REASON_EL
 from app.services.providers import PROVIDERS
 
@@ -21,6 +22,11 @@ router = APIRouter(prefix="/api", tags=["research"])
 def get_runner() -> scheduler.ProvidersFactory:
     """Overridable in tests to inject mocked providers."""
     return scheduler.default_providers
+
+
+def get_phase3() -> fundamentals.Phase3Factory:
+    """Overridable in tests (CoinGecko details, DeFiLlama, GitHub)."""
+    return fundamentals.default_phase3
 
 
 def get_llm_factory() -> scheduler.LLMFactory:
@@ -178,6 +184,116 @@ def ledger(limit: int = 100, _: User = Depends(current_user), db: Session = Depe
     ]
 
 
+COINGECKO_ID = Path(pattern=r"^[a-z0-9][a-z0-9-]{0,119}$")
+
+
+def _latest_assessment(db: Session, coingecko_id: str) -> AssetAssessment | None:
+    return db.scalar(
+        select(AssetAssessment)
+        .join(ResearchCycle, ResearchCycle.id == AssetAssessment.cycle_id)
+        .where(AssetAssessment.coingecko_id == coingecko_id,
+               ResearchCycle.status.in_(("completed", "partial")))
+        .order_by(AssetAssessment.cycle_id.desc())
+        .limit(1)
+    )
+
+
+@router.get("/research/assets/{coingecko_id}")
+def asset_detail(
+    coingecko_id: str = COINGECKO_ID,
+    _: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    latest = _latest_assessment(db, coingecko_id)
+    if latest is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν υπάρχει έρευνα για αυτό το νόμισμα ακόμα")
+    rows = db.execute(
+        select(AssetAssessment, ResearchCycle.started_at)
+        .join(ResearchCycle, ResearchCycle.id == AssetAssessment.cycle_id)
+        .where(AssetAssessment.coingecko_id == coingecko_id,
+               ResearchCycle.status.in_(("completed", "partial")))
+        .order_by(AssetAssessment.cycle_id.desc())
+        .limit(60)
+    ).all()
+    cycle = db.get(ResearchCycle, latest.cycle_id)
+    return {
+        **_asset_out(latest),
+        "cycle_id": latest.cycle_id,
+        "cycle_started_at": cycle.started_at if cycle else None,
+        "history": [
+            {
+                "cycle_id": a.cycle_id,
+                "at": started,
+                "stage": a.stage,
+                "status": a.status,
+                "technical_score": a.technical_score,
+                "price_eur": a.price_eur,
+            }
+            for a, started in reversed(rows)
+        ],
+    }
+
+
+@router.get("/research/assets/{coingecko_id}/chart")
+def asset_chart(
+    coingecko_id: str = COINGECKO_ID,
+    interval: str = Query("1d", pattern=r"^(4h|1d|1w)$"),
+    _: User = Depends(current_user),
+    db: Session = Depends(get_db),
+    providers_factory: scheduler.ProvidersFactory = Depends(get_runner),
+) -> dict:
+    latest = _latest_assessment(db, coingecko_id)
+    if latest is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν υπάρχει έρευνα για αυτό το νόμισμα ακόμα")
+    tech = latest.technical or {}
+    pair, rate = latest.candle_pair, tech.get("eur_per_quote")
+    if tech.get("quote") == "EUR":
+        rate = 1.0
+    base = {"interval": interval, "pair": pair, "quote": tech.get("quote"), "eur_per_quote": rate}
+    if not pair or not rate:
+        return {**base, "available": False, "candles": [],
+                "reason": "Δεν υπάρχει αξιόπιστη πηγή κεριών ή ισοτιμίας για αυτό το νόμισμα."}
+    providers = providers_factory()
+    try:
+        candles = charts.fetch_candles(providers.binance, pair, interval)
+    except ProviderError as e:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            "Η πηγή τιμών (Binance) δεν απαντά τώρα. Δοκίμασε σε λίγο.") from e
+    finally:
+        providers.close()
+    return {
+        **base,
+        "available": bool(candles),
+        **charts.build_chart(candles, float(rate)),
+        "levels": {k: tech.get(f"{k}_eur") for k in ("support", "resistance", "invalidation")},
+        "reason": None if candles else "Η πηγή δεν επέστρεψε κεριά.",
+    }
+
+
+@router.get("/research/assets/{coingecko_id}/fundamentals")
+def asset_fundamentals(
+    coingecko_id: str = COINGECKO_ID,
+    _: User = Depends(current_user),
+    db: Session = Depends(get_db),
+    factory: fundamentals.Phase3Factory = Depends(get_phase3),
+) -> dict:
+    if _latest_assessment(db, coingecko_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν υπάρχει έρευνα για αυτό το νόμισμα ακόμα")
+    return fundamentals.view(db, fundamentals.get_or_refresh(db, coingecko_id, factory))
+
+
+@router.post("/research/assets/{coingecko_id}/fundamentals/refresh")
+def refresh_fundamentals(
+    coingecko_id: str = COINGECKO_ID,
+    _: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+    factory: fundamentals.Phase3Factory = Depends(get_phase3),
+) -> dict:
+    if _latest_assessment(db, coingecko_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν υπάρχει έρευνα για αυτό το νόμισμα ακόμα")
+    return fundamentals.view(db, fundamentals.get_or_refresh(db, coingecko_id, factory, force=True))
+
+
 @router.get("/market/overview")
 def market_overview(_: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     c = db.scalar(
@@ -190,7 +306,13 @@ def market_overview(_: User = Depends(current_user), db: Session = Depends(get_d
         return {"cycle": None, "assets": []}
     assets = db.scalars(select(AssetAssessment).where(AssetAssessment.cycle_id == c.id)).all()
     top = sorted(assets, key=lambda a: a.rank or 10**6)[:100]
-    return {"cycle": _cycle_out(c), "assets": [_asset_out(a) for a in top]}
+    ids = [a.coingecko_id for a in top]
+    lines = db.scalars(select(AssetSparkline).where(AssetSparkline.coingecko_id.in_(ids))).all()
+    return {
+        "cycle": _cycle_out(c),
+        "assets": [_asset_out(a) for a in top],
+        "sparklines": {s.coingecko_id: s.points for s in lines},
+    }
 
 
 @router.get("/providers/status")

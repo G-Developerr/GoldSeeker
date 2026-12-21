@@ -36,11 +36,24 @@ indexes, logs or the audit trail.
 | `asset_assessments` | Every asset's outcome in a cycle (stage, reasons, prices, technicals, score, status). Immutable |
 | `signal_ledger` | Every published candidate with the price at publication. Append-only: ORM guard plus a PostgreSQL trigger refusing UPDATE/DELETE |
 
+## Phase 3 tables (migration 0004)
+
+Caches of public data: refreshed or pruned, unlike assessments and the ledger.
+
+| Table | Purpose |
+|---|---|
+| `asset_fundamentals` | Per coin: CoinGecko details, DeFiLlama and GitHub figures as last fetched, sources that failed, fetch time (fresh for 24 h) |
+| `supply_snapshots` | One circulating/total/max supply reading per coin per day, from each cycle's market data: our own inflation history |
+| `asset_sparklines` | Latest 7-day price shape per coin (42 points) |
+| `news_items` | RSS headlines (unique URL, sanitised title/summary, tagged coins, risk flags); kept 90 days |
+
+Migration 0004 also indexes `asset_assessments.coingecko_id` for the asset page.
+
 ## Planned tables
 
 | Phase | Tables |
 |---|---|
-| 3 | `sources` (publisher, URL, published/retrieved time, reliability, verification status), fundamentals snapshots |
+| 3 | on-chain flows and holder concentration (when a labelled-wallet source exists) |
 | 3–4 | `agent_runs` (model, version, prompt hash, cost), `scores`, `vetoes` |
 | 4 | `portfolio_positions` (venue, entry, fees), `transactions`, `opportunity_fund_ledger` |
 | 5 | `jobs` / `job_locks`, `notifications` (dedupe key), `reports` |

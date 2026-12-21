@@ -9,8 +9,8 @@ import { cx, Spinner } from "./ui";
 
 type NavItem = { href: string; label: string; phase?: number };
 
-// Everything from the product spec is listed. Items with `phase` are not built yet
-// and link to the roadmap instead of showing fake screens.
+// Everything from the product spec is listed. Items with `phase` are not built yet: their page
+// explains what is coming and when (components/coming-soon.tsx), never fake screens.
 const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: "Κύρια",
@@ -21,8 +21,8 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/opportunities", label: "Κορυφαίες Ευκαιρίες", phase: 4 },
       { href: "/research", label: "Κέντρο Έρευνας AI" },
       { href: "/smart-money", label: "Smart Money", phase: 3 },
-      { href: "/news", label: "Ειδήσεις", phase: 3 },
-      { href: "/watchlist", label: "Λίστα Παρακολούθησης", phase: 4 },
+      { href: "/news", label: "Ειδήσεις" },
+      { href: "/watchlist", label: "Παρακολούθηση", phase: 4 },
     ],
   },
   {
@@ -65,20 +65,22 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
           <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-400">{g.group}</div>
           <ul className="space-y-0.5">
             {g.items.map((it) => {
-              const href = it.phase ? `/roadmap#phase-${it.phase}` : it.href;
-              const active = !it.phase && pathname === it.href;
+              const active = pathname === it.href || (it.href !== "/" && pathname.startsWith(`${it.href}/`));
               return (
                 <li key={it.href}>
                   <Link
-                    href={href}
+                    href={it.href}
                     onClick={onNavigate}
+                    title={it.phase ? `Έρχεται στη Φάση ${it.phase}: πάτα για να δεις τι θα κάνει` : undefined}
                     className={cx(
                       "flex items-center justify-between rounded-lg px-3 py-1.5 text-sm transition-colors",
-                      active ? "bg-gold-500/10 text-gold-300" : it.phase ? "text-ink-400 hover:text-ink-300" : "text-ink-200 hover:bg-ink-800",
+                      active ? "bg-gold-500/10 text-gold-300" : it.phase ? "text-ink-300 hover:bg-ink-800 hover:text-ink-100" : "text-ink-200 hover:bg-ink-800",
                     )}
                   >
-                    <span>{it.label}</span>
-                    {it.phase && <span className="text-[10px] text-ink-400">Φ{it.phase}</span>}
+                    <span className="truncate">{it.label}</span>
+                    {it.phase && (
+                      <span className="ml-2 shrink-0 rounded border border-ink-700 px-1.5 py-px text-[10px] text-ink-400">Σύντομα</span>
+                    )}
                   </Link>
                 </li>
               );
