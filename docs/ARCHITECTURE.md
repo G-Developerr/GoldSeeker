@@ -21,9 +21,10 @@ personal finance platform. Guiding principles, in priority order:
                ├─ services/protection       hard capital-protection limits (Phase 1)
                ├─ services/spend_guard      Rule #1 enforcement (Phase 1)
                ├─ services/venues           trading venues + fee estimates (Phase 1)
-               ├─ providers/*               data adapters (Phase 2+)
-               ├─ research/agents/*         A–H research agents (Phase 2–4)
-               └─ worker + scheduler        3-hour research cycle (Phase 5)
+               ├─ providers/*               free data adapters: CoinGecko, Binance, Kraken, Crypto.com (Phase 2)
+               ├─ services/research         funnel scan, filters, technicals, signal ledger (Phase 2)
+               ├─ services/scheduler        3-hour cycle, DB lock, stale-cycle recovery (Phase 2)
+               └─ ai/*                      optional local LLM narrative; agents B–H (Phase 3–4)
 ```
 
 ## Components
@@ -34,7 +35,7 @@ personal finance platform. Guiding principles, in priority order:
 | API | FastAPI, Pydantic v2 | Typed schemas, strict validation (`extra="forbid"`) |
 | Persistence | SQLAlchemy 2, Alembic | PostgreSQL in production; SQLite for tests/lite mode |
 | Security | Argon2id, AES-256-GCM, TOTP | See [SECURITY.md](SECURITY.md) |
-| Jobs (Phase 5) | Persistent scheduler + worker with DB job locks | No overlapping cycles; recovery after restart |
+| Jobs | In-process asyncio scheduler + DB cycle lock with heartbeat | No overlapping cycles; a cycle silent for 30 min is marked failed |
 | AI (Phase 2) | Provider-independent LLM interface | Local Ollama by default (free); paid models only via Rule #1 |
 | Packaging | Docker Compose; desktop wrapper in Phase 8 | |
 
@@ -84,13 +85,29 @@ fee and spread estimate, limit-order support and MiCA status. One venue is
 active; mode `active_only` or `cheapest_enabled` drives where recommendations
 are priced (Phase 4). Unknown fees are `NULL` and fee estimates refuse to guess.
 
-## Research engine (Phase 2+) — funnel design
+## Research engine — funnel design
 
-1. **Scan** every listed asset with cheap, free bulk endpoints (deterministic).
-2. **Filter** out insufficient data, illiquid markets, scam/security red flags.
-3. **Deep analysis** of ~15–25 survivors by agents A–G.
-4. **Validator (agent H)** searches for contradicting evidence and can veto.
-5. **Output** 0–10 ranked candidates, buyable on the active venue; zero is valid.
+Implemented in Phase 2 (`services/research.py`):
+
+1. **Universe**: top 250 assets by market cap from CoinGecko (EUR prices).
+2. **Filters** (`services/filters.py`): stablecoins, wrapped/staked derivatives,
+   market cap < €50M, volume < €5M, volume/market-cap outside 0.002–1.5, |24h| > 40 %,
+   price older than 60 min, not listed on the owner's venue(s).
+3. **Deep analysis** of at most 40 survivors (highest volume; BTC/ETH always, for
+   the market regime): 365 daily + 200 4h Binance candles → deterministic
+   technical score 0–100 (trend 30, momentum 25, structure 20, risk 25) and red flags.
+4. **Spread check** on the live order book; > 0.5 % → HIGH RISK.
+5. **Output**: at most 10 WAIT FOR CONFIRMATION candidates; zero is valid.
+   Every asset's outcome is stored (`asset_assessments`, immutable) and every
+   candidate is written to `signal_ledger`.
+
+Missing sources become `data_warnings` and lower the data-quality score; the
+cycle fails openly when the universe cannot be fetched. Venue availability is
+`NULL` (unknown) when no listing exists, never assumed.
+
+Phase 4 adds fundamentals, risk vetoes, position sizing and the validator
+(agent H) on top of these candidates; only then can STRONG RESEARCH CANDIDATE
+or POTENTIAL OPPORTUNITY be assigned.
 
 Every cycle and recommendation is written to an immutable signal ledger from
 day one, so calibration (Brier score) has data as early as possible.

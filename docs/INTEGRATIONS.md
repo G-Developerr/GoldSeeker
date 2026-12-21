@@ -2,17 +2,20 @@
 
 Status legend: **free** = usable at €0 (default); **paid** = locked by Rule #1
 until the owner approves a monthly budget *and* adds an API key.
-No integration is active in Phase 1; adapters arrive from Phase 2.
+Active since Phase 2: CoinGecko, Binance public data, Kraken and Crypto.com listings
+(all free, no key needed). Health is shown on the Data Sources page.
 
 | Provider | Category | Cost | Key needed | Phase | Notes |
 |---|---|---|---|---|---|
 | CoinGecko Demo API | market data | free | free key | 2 | Rate-limited; good for the asset universe and metadata |
 | Binance public REST | market data | free | no | 2 | Prices, 24h tickers, order-book depth, klines |
-| Binance data archive (data.binance.vision) | history | free | no | 2 | Bulk candles for backtesting |
-| Kraken public REST | market data | free | no | 2 | Cross-check prices, EUR pairs |
-| DeFiLlama | fundamentals | free | no | 2 | TVL, fees, revenue, chains |
-| GitHub REST | development activity | free | optional token | 2 | Commits, contributors, releases |
-| Official RSS / blogs | news | free | no | 2 | Treated as untrusted data |
+| Binance data archive (data.binance.vision) | history | free | no | 6 | Bulk candles for backtesting |
+| Kraken public REST | market data | free | no | 2 | Listings (EUR/USD/USDT pairs) |
+| Crypto.com Exchange public REST | market data | free | no | 2 | Listings |
+| Revolut X / Revolut app | venue | free | — | 2 | No public listing endpoint used: the owner enters the coin list |
+| DeFiLlama | fundamentals | free | no | 3 | TVL, fees, revenue, chains |
+| GitHub REST | development activity | free | optional token | 3 | Commits, contributors, releases |
+| Official RSS / blogs | news | free | no | 3 | Treated as untrusted data |
 | Etherscan-compatible explorers | on-chain | free tier | free key | 3 | Transfers, holders |
 | Solana public RPC | on-chain | free (rate-limited) | no | 3 | |
 | Ollama (local LLM) | AI | free | no | 2 | Needs enough RAM on the host |
@@ -24,12 +27,19 @@ No integration is active in Phase 1; adapters arrive from Phase 2.
 | SMTP | notifications | depends | credentials | 5 | |
 | X / Reddit APIs | social | paid or restricted | yes | 2+ | Only where terms allow; no scraping of restricted services |
 
-## Adapter contract (Phase 2)
+## Adapter contract
 
-Every adapter will: declare `paid`, rate limits and terms; stamp data with
-source and retrieval time; validate responses against schemas; cache with
-explicit freshness; report outages to `provider_status`; never bypass access
-controls; and call `spend_guard.authorize_spend` before any billable request.
+Every adapter (`backend/app/providers/`) subclasses `HttpProvider`, which:
+throttles requests client-side (CoinGecko 0.4/s, Binance 8/s, Kraken 1/s);
+retries timeouts, 429/418 and 5xx with exponential backoff and honours
+`Retry-After`; never retries other 4xx; validates payload shape and raises
+`ProviderDataError` instead of returning junk; stamps data with the retrieval
+time; and reports every call to `provider_status`. Paid adapters must also call
+`spend_guard.authorize_spend` before any billable request.
+
+Network hosts used: `api.coingecko.com`, `data-api.binance.vision`,
+`api.kraken.com`, `api.crypto.com`. Optional: a free CoinGecko Demo key in
+`GOLDSEEKER_COINGECKO_API_KEY`.
 
 ## Trading venues
 

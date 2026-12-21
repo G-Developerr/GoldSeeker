@@ -8,6 +8,7 @@ os.environ.setdefault("GOLDSEEKER_ENV", "test")
 os.environ["GOLDSEEKER_ENCRYPTION_KEYS"] = generate_key()
 os.environ.setdefault("GOLDSEEKER_DATABASE_URL", "sqlite://")
 os.environ["GOLDSEEKER_COOKIE_SECURE"] = "false"
+os.environ["GOLDSEEKER_RESEARCH_SCHEDULER_ENABLED"] = "false"
 
 from collections.abc import Iterator  # noqa: E402
 

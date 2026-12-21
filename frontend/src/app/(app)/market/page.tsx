@@ -1,0 +1,122 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { changeTone, StatusBadge } from "@/components/market";
+import { Alert, Badge, Card, Input, PageHeader, Spinner, Stat, cx } from "@/components/ui";
+import { athens, change, compactMoney, price } from "@/lib/format";
+import { useApi } from "@/lib/hooks";
+import { REGIME_LABEL } from "@/lib/labels";
+import type { AssetRow, ResearchCycle } from "@/lib/types";
+
+type SortKey = "rank" | "change_24h_pct" | "change_7d_pct" | "volume_24h_eur";
+
+export default function MarketPage() {
+  const { data, loading, error } = useApi<{ cycle: ResearchCycle | null; assets: AssetRow[] }>("/api/market/overview");
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState<SortKey>("rank");
+
+  const rows = useMemo(() => {
+    const list = (data?.assets ?? []).filter(
+      (a) => !q || a.symbol.toLowerCase().includes(q.toLowerCase()) || a.name.toLowerCase().includes(q.toLowerCase()),
+    );
+    const val = (a: AssetRow) => (sort === "rank" ? -(a.rank ?? 1e9) : (a[sort] ?? -1e18));
+    return [...list].sort((x, y) => val(y) - val(x));
+  }, [data, q, sort]);
+
+  if (loading && !data) {
+    return (
+      <div className="flex justify-center py-20">
+        <Spinner />
+      </div>
+    );
+  }
+  if (error) return <Alert tone="critical">{error}</Alert>;
+
+  const c = data?.cycle;
+  if (!c) {
+    return (
+      <>
+        <PageHeader title="Αγορά" subtitle="Εικόνα της αγοράς από την τελευταία σάρωση." />
+        <Card title="Δεν υπάρχουν ακόμη δεδομένα">
+          <p className="text-sm text-ink-300">
+            Τα στοιχεία αγοράς έρχονται με κάθε σάρωση. Ξεκίνα μία από το{" "}
+            <Link href="/research" className="text-gold-400 hover:underline">
+              Κέντρο Έρευνας
+            </Link>
+            .
+          </p>
+        </Card>
+      </>
+    );
+  }
+
+  const m = c.market;
+  const regime = REGIME_LABEL[m.regime ?? "unknown"];
+  const sortBtn = (k: SortKey, label: string) => (
+    <button onClick={() => setSort(k)} className={cx("hover:text-gold-300", sort === k && "text-gold-400")}>
+      {label}
+    </button>
+  );
+
+  return (
+    <>
+      <PageHeader
+        title="Αγορά"
+        subtitle={`Στοιχεία της σάρωσης ${athens(c.started_at)}. Ανανεώνονται με κάθε κύκλο έρευνας (κάθε 3 ώρες ή χειροκίνητα).`}
+      />
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Badge tone={regime.tone}>{regime.label}</Badge>
+        {c.status === "partial" && <Badge tone="warn">Μερικά δεδομένα</Badge>}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Συνολική κεφαλαιοποίηση" value={compactMoney(m.total_market_cap_eur)} hint={<span className={changeTone(m.market_cap_change_24h_pct)}>{change(m.market_cap_change_24h_pct)} σε 24ω (USD)</span>} />
+        <Stat label="Κυριαρχία BTC" value={m.btc_dominance_pct != null ? `${m.btc_dominance_pct.toFixed(1).replace(".", ",")}%` : "—"} hint="μερίδιο του Bitcoin στη συνολική αγορά" />
+        <Stat label="Εύρος αγοράς" value={m.breadth_pct != null ? `${Math.round(m.breadth_pct)}%` : "—"} hint="αναλυμένα νομίσματα πάνω από τον EMA50" />
+        <Stat label="Κυριαρχία ETH" value={m.eth_dominance_pct != null ? `${m.eth_dominance_pct.toFixed(1).replace(".", ",")}%` : "—"} />
+      </div>
+
+      <Card
+        className="mt-6"
+        title="Κορυφαία 100 νομίσματα"
+        subtitle="Τιμές σε ευρώ (CoinGecko). Η στήλη «Αποτέλεσμα» δείχνει τι αποφάσισε η σάρωση για κάθε νόμισμα."
+        actions={<Input placeholder="Αναζήτηση…" value={q} onChange={(e) => setQ(e.target.value)} className="w-40" />}
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] text-sm">
+            <thead className="text-left text-xs text-ink-400">
+              <tr>
+                <th className="py-1.5">{sortBtn("rank", "#")}</th>
+                <th>Νόμισμα</th>
+                <th className="text-right">Τιμή</th>
+                <th className="text-right">{sortBtn("change_24h_pct", "24ω")}</th>
+                <th className="text-right">{sortBtn("change_7d_pct", "7ημ.")}</th>
+                <th className="text-right">Κεφαλαιοποίηση</th>
+                <th className="text-right">{sortBtn("volume_24h_eur", "Όγκος 24ω")}</th>
+                <th className="pl-4">Αποτέλεσμα</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((a) => (
+                <tr key={a.coingecko_id} className="border-t border-ink-800">
+                  <td className="py-1.5 text-xs text-ink-400 tabular-nums">{a.rank ?? "—"}</td>
+                  <td>
+                    <span className="font-medium">{a.symbol}</span> <span className="text-xs text-ink-400">{a.name}</span>
+                  </td>
+                  <td className="text-right tabular-nums">{price(a.price_eur)}</td>
+                  <td className={cx("text-right tabular-nums", changeTone(a.change_24h_pct))}>{change(a.change_24h_pct)}</td>
+                  <td className={cx("text-right tabular-nums", changeTone(a.change_7d_pct))}>{change(a.change_7d_pct)}</td>
+                  <td className="text-right tabular-nums">{compactMoney(a.market_cap_eur)}</td>
+                  <td className="text-right tabular-nums">{compactMoney(a.volume_24h_eur)}</td>
+                  <td className="pl-4 text-xs">
+                    {a.stage === "filtered" ? <span className="text-ink-400">{a.reasons_el[0] ?? "Φιλτραρίστηκε"}</span> : <StatusBadge s={a.status} />}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </>
+  );
+}

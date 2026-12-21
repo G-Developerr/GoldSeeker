@@ -19,23 +19,35 @@ A feature is listed as done only when it is implemented **and** tested.
 - [x] Docker Compose stack, encrypted backup/restore scripts (tested)
 - [x] GitHub Actions CI (tests, lint, types, build, audits, Docker build, gitleaks)
 
-## Phase 2 — Market intelligence (next)
+## Phase 2 — Market intelligence ✅
 
-1. Provider framework: adapter interface, timestamps, rate-limit tracking,
-   caching, outage detection, response validation, `provider_status` table.
-2. Free adapters: CoinGecko (Demo), Binance public, Kraken public, Revolut X
-   public market data (if available), DeFiLlama, GitHub, RSS.
-3. Historical candles from the Binance data archive (incl. delisted pairs to
-   avoid survivorship bias) into TimescaleDB/PostgreSQL.
-4. Asset universe + per-venue listings (only buyable assets are recommended).
-5. Deterministic technical analysis (RSI, MACD, EMA 20/50/100/200, Bollinger,
-   ATR, support/resistance, multi-timeframe) with unit tests on known series.
-6. Scam/liquidity filters (volume, depth, holder concentration where available).
-7. LLM interface + local Ollama provider; agents A (market), B (fundamentals),
-   D (technical), F (risk) with structured outputs and citations.
-8. Signal ledger starts recording from the first research run.
+- [x] Provider framework: retrieval timestamps, client-side throttling, retries with
+      backoff and `Retry-After`, payload validation, `provider_status` health table
+- [x] Free adapters: CoinGecko (Demo key optional), Binance public market data,
+      Kraken and Crypto.com listings
+- [x] Per-venue listings: synced from public APIs (Binance, Kraken, Crypto.com) or
+      maintained by the owner (Revolut X / Revolut app have no public listing endpoint)
+- [x] Funnel scan of the top 250 assets: stablecoin, wrapped/derivative, size,
+      liquidity, wash-trading, extreme move, stale data and venue filters
+- [x] Deterministic technical analysis (EMA 20/50/100/200, RSI, MACD, Bollinger,
+      ATR, volatility, drawdown, swing support/resistance, 4h trend) with tests
+- [x] Live spread check from the order book for candidates
+- [x] Research cycle every 3 hours (in-process scheduler, DB lock, stale-cycle
+      recovery) plus manual runs
+- [x] Immutable signal ledger (ORM guard + PostgreSQL trigger) from the first run
+- [x] Greek deterministic summary; optional local Ollama narrative that only
+      rephrases computed facts
+- [x] Dashboard: Research Center, Market, Data Sources, listing editor
 
-## Phase 3 — Smart money
+Moved on purpose (so Phase 2 shows no half-built screens):
+DeFiLlama, GitHub activity, tokenomics and RSS news → Phase 3; agents B/F/G/H
+and STRONG / POTENTIAL statuses → Phase 4; Binance data archive and outcome
+tracking → Phase 6.
+
+## Phase 3 — Smart money & fundamentals (next)
+
+DeFiLlama (TVL, fees, revenue), GitHub developer activity, token unlocks and
+supply inflation, official RSS news (treated as untrusted data).
 
 Public explorers (Etherscan-compatible, Solana RPC), exchange flow heuristics,
 transfer vs purchase classification, holder concentration. Paid sources
@@ -49,7 +61,7 @@ sizing with venue fees), agent H (validator with veto), scenario simulation
 
 ## Phase 5 — Automation
 
-Persistent scheduler, 3-hour cycle with job locking and restart recovery, daily
+Daily
 report with diff vs previous report, Telegram/email/in-app notifications with
 deduplication, quiet hours.
 

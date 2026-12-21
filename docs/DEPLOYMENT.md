@@ -52,7 +52,7 @@ scripts/restore.sh backups/<file>.enc   # asks for the passphrase and confirmati
 A restore needs the backup, its passphrase **and** the same
 `GOLDSEEKER_ENCRYPTION_KEYS`. Store copies of all three separately.
 
-## Running 24/7 (needed for the 3-hour research cycle, Phase 5)
+## Running 24/7 (needed for the 3-hour research cycle)
 
 The cycle only runs while the stack is running. Options: an always-on home PC
 or mini PC / Raspberry Pi 5, or a small VPS. Rule #1 applies: choosing paid

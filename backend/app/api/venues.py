@@ -11,6 +11,9 @@ from sqlalchemy.orm import Session
 from app.api.deps import current_user, owner_user
 from app.core.db import get_db
 from app.models import User
+from app.providers.base import ProviderError
+from app.services import audit
+from app.services import listings as listing_svc
 from app.services import venues as svc
 
 router = APIRouter(prefix="/api/venues", tags=["venues"])
@@ -125,3 +128,58 @@ def compare(amount: Decimal, order_type: Literal["limit", "market"] = "limit",
     if amount <= 0 or amount > Decimal("1000000"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid amount")
     return [e.__dict__ for e in svc.compare_fees(db, amount, order_type)]
+
+
+# --- Listings: which coins can actually be bought on each venue (Phase 2) ---
+
+
+class OwnerListingsIn(BaseModel):
+    symbols: str = Field(max_length=20000, description="Comma/space separated base symbols, e.g. BTC, ETH")
+
+
+def get_listing_providers():  # type: ignore[no-untyped-def]
+    """Overridable in tests."""
+    from app.providers.registry import default_providers
+
+    return default_providers
+
+
+@router.get("/listings/summary")
+def listings_summary(_: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return {"api_venues": sorted(listing_svc.API_VENUES), "venues": listing_svc.summary(db)}
+
+
+@router.get("/{key}/listings")
+def get_listings(key: str, _: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    listed = listing_svc.get_listed(db, key)
+    return {"venue_key": key, "known": listed is not None, "symbols": sorted(listed or [])}
+
+
+@router.put("/{key}/listings")
+def put_listings(key: str, body: OwnerListingsIn, user: User = Depends(owner_user),
+                 db: Session = Depends(get_db)) -> dict:
+    try:
+        svc.get_venue(db, key)
+        n = listing_svc.set_owner_listings(db, key, body.symbols, user.id)
+    except (svc.VenueError, listing_svc.ListingError) as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
+    return {"venue_key": key, "count": n}
+
+
+@router.post("/{key}/listings/sync")
+def sync_listings(key: str, user: User = Depends(owner_user), db: Session = Depends(get_db),
+                  factory=Depends(get_listing_providers)) -> dict:  # type: ignore[no-untyped-def]
+    if key not in listing_svc.API_VENUES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Αυτό το ανταλλακτήριο ενημερώνεται χειροκίνητα")
+    providers = factory()
+    try:
+        n = listing_svc.sync_from_api(db, key, providers)
+    except listing_svc.ListingError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
+    except ProviderError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Η πηγή δεν απάντησε: {e}") from e
+    finally:
+        providers.close()
+    audit.record(db, "venue.listings_synced", user_id=user.id, venue=key, count=n)
+    db.commit()
+    return {"venue_key": key, "count": n}

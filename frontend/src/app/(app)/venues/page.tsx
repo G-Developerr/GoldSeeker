@@ -6,7 +6,7 @@ import { get, patch, post, put } from "@/lib/api";
 import { athens, money, percent } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { MICA_LABEL } from "@/lib/labels";
-import type { FeeEstimate, Venue } from "@/lib/types";
+import type { FeeEstimate, ListingSummary, Venue } from "@/lib/types";
 
 type VenueForm = Pick<Venue, "fee_model" | "maker_fee_pct" | "taker_fee_pct" | "flat_fee_pct" | "min_fee_eur" | "spread_estimate_pct" | "supports_limit_orders" | "mica_status" | "notes">;
 
@@ -164,6 +164,8 @@ export default function VenuesPage() {
         })}
       </div>
 
+      <ListingsCard venues={data.venues} />
+
       <Card title="Σύγκριση χρεώσεων" subtitle="Κόστος αγοράς και πώλησης ίδιου ποσού, στις ενεργοποιημένες πλατφόρμες. Στρογγυλοποίηση προς τα πάνω." className="mt-6">
         <div className="flex flex-wrap items-end gap-3">
           <Field label="Ποσό €"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-32" /></Field>
@@ -201,5 +203,99 @@ export default function VenuesPage() {
         )}
       </Card>
     </>
+  );
+}
+
+function ListingsCard({ venues }: { venues: Venue[] }) {
+  const summary = useApi<ListingSummary>("/api/venues/listings/summary");
+  const act = useAction();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [saved, setSaved] = useState<string | null>(null);
+
+  async function openEditor(key: string) {
+    const r = await act.run(() => get<{ symbols: string[] }>(`/api/venues/${key}/listings`));
+    if (r) {
+      setText(r.symbols.join(", "));
+      setEditing(key);
+      setSaved(null);
+    }
+  }
+
+  async function save() {
+    if (!editing) return;
+    const r = await act.run(() => put<{ count: number }>(`/api/venues/${editing}/listings`, { symbols: text }));
+    if (r) {
+      setSaved(`Αποθηκεύτηκαν ${r.count} νομίσματα.`);
+      setEditing(null);
+      await summary.reload();
+    }
+  }
+
+  async function sync(key: string) {
+    const r = await act.run(() => post<{ count: number }>(`/api/venues/${key}/listings/sync`));
+    if (r) {
+      setSaved(`Ενημερώθηκαν ${r.count} νομίσματα από το δημόσιο API.`);
+      await summary.reload();
+    }
+  }
+
+  const api = new Set(summary.data?.api_venues ?? []);
+  return (
+    <Card
+      title="Ποια νομίσματα έχει κάθε πλατφόρμα"
+      subtitle="Η έρευνα προτείνει μόνο ό,τι μπορείς να αγοράσεις. Χωρίς λίστα, η διαθεσιμότητα δείχνεται ως «άγνωστη» και δεν θεωρείται δεδομένη."
+      className="mt-6"
+    >
+      {act.error && <div className="mb-3"><Alert tone="critical">{act.error}</Alert></div>}
+      {saved && <div className="mb-3"><Alert tone="success">{saved}</Alert></div>}
+      <div className="space-y-2">
+        {venues.filter((v) => v.enabled || v.is_active).map((v) => {
+          const info = summary.data?.venues[v.key];
+          return (
+            <div key={v.key} className="rounded-lg border border-ink-800 px-3 py-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="text-sm">
+                  <span className="font-medium">{v.name}</span>{" "}
+                  {info ? (
+                    <span className="text-xs text-ink-400">
+                      · {info.count} νομίσματα · {info.source === "api" ? "από δημόσιο API" : "από εσένα"} · {athens(info.updated_at)}
+                    </span>
+                  ) : (
+                    <Badge tone="warn">Άγνωστη λίστα</Badge>
+                  )}
+                </div>
+                {api.has(v.key) ? (
+                  <Button variant="ghost" onClick={() => sync(v.key)} disabled={act.busy}>Ενημέρωση από API</Button>
+                ) : (
+                  <Button variant="ghost" onClick={() => (editing === v.key ? setEditing(null) : openEditor(v.key))} disabled={act.busy}>
+                    {info ? "Επεξεργασία λίστας" : "Συμπλήρωση λίστας"}
+                  </Button>
+                )}
+              </div>
+              {editing === v.key && (
+                <div className="mt-3 space-y-2">
+                  <p className="text-xs text-ink-400">
+                    Γράψε τα σύμβολα που βλέπεις στην εφαρμογή (π.χ. BTC, ETH, SOL), χωρισμένα με κόμμα ή κενό. Η {v.name} δεν
+                    δίνει δημόσια λίστα, γι&apos; αυτό τη συμπληρώνεις εσύ.
+                  </p>
+                  <textarea
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    rows={4}
+                    className="w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 font-mono text-sm text-ink-100 focus:border-gold-500 focus:outline-none"
+                    placeholder="BTC, ETH, SOL, ADA, XRP, ..."
+                  />
+                  <div className="flex gap-2">
+                    <Button onClick={save} disabled={act.busy}>Αποθήκευση</Button>
+                    <Button variant="ghost" onClick={() => setEditing(null)}>Άκυρο</Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Card>
   );
 }
