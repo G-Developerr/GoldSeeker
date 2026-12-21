@@ -5,10 +5,15 @@
 One program, no Docker/Python/Node needed. Download the zip for your system from
 the repository's **Releases** page (built by `.github/workflows/desktop.yml` for
 Windows x64, macOS Apple Silicon and Linux x64 whenever a `v*` tag is pushed),
-unzip it and start `GoldSeeker` (`GoldSeeker.exe` on Windows).
+On Windows run `GoldSeeker-Setup-<version>.exe` (per-user install, desktop and
+Start-menu shortcuts, uninstaller; built with Inno Setup). On macOS move
+`GoldSeeker.app` to Applications. On Linux unzip and run `./GoldSeeker`.
 
 * The bundled Python server serves the API **and** the dashboard (a static
-  Next.js export) on `http://127.0.0.1:8765` only, and opens the browser.
+  Next.js export) on `http://127.0.0.1:8765` only. Windows and macOS show it in
+  the app's own window (pywebview: Edge WebView2 / WebKit, private mode, no
+  console); closing the window stops the app. If the window cannot open, or on
+  Linux, the browser is used instead. Errors are shown in a dialog and logged.
 * Data folder: `%LOCALAPPDATA%\GoldSeeker` (Windows),
   `~/Library/Application Support/GoldSeeker` (macOS), `~/.local/share/goldseeker`
   (Linux); override with `GOLDSEEKER_DATA_DIR`. It holds `goldseeker.db` (SQLite,
@@ -27,7 +32,7 @@ Build it yourself on the target system:
 ```bash
 npm ci --prefix frontend
 pip install -r backend/requirements.txt -r desktop/requirements.txt
-python desktop/build.py        # -> dist/GoldSeeker/ and dist/GoldSeeker-<version>-<os>.zip
+python desktop/build.py        # -> installer (Windows, needs Inno Setup 6), .app (macOS) or zip
 python desktop/smoke_test.py   # starts the build on a temporary data folder and checks it
 ```
 
