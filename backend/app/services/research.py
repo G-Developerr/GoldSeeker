@@ -33,11 +33,17 @@ from app.services.filters import FilterConfig, reject_reasons
 from app.services.technical import analyse, technical_status
 from app.services.venues import get_mode
 
-ENGINE_VERSION = "2.0.0"
+ENGINE_VERSION = "2.1.0"
 STALE_LOCK = timedelta(minutes=30)
 PAIR_QUOTES = ("USDT", "USDC", "FDUSD", "EUR")
 MAX_SPREAD_PCT = 0.5
 ALWAYS_ANALYSE = {"BTC", "ETH"}  # needed for the market regime
+# Annualised volatility below this means the price is pegged (a stablecoin under any name).
+PEGGED_MAX_VOLATILITY_PCT = 5.0
+# In a falling market (risk-off) candidates must clear a higher bar, and fewer are published.
+RISK_OFF_MIN_SCORE = 75
+RISK_OFF_MAX_CANDIDATES = 5
+LISTING_MAX_AGE = timedelta(hours=24)
 
 
 class CycleAlreadyRunning(Exception):
@@ -79,13 +85,32 @@ def start_cycle(db: Session, trigger: str) -> ResearchCycle:
     return c
 
 
-def _target_listing(db: Session, cycle: ResearchCycle) -> tuple[set[str] | None, list[str]]:
-    """Symbols buyable on the owner's venue(s); None if unknown."""
-    warnings: list[str] = []
+def cycle_venue_keys(db: Session, cycle: ResearchCycle) -> list[str]:
+    """Venues the owner may buy on in this cycle (per the venue mode)."""
     if cycle.venue_mode == "cheapest_enabled":
-        keys = [v.key for v in db.scalars(select(Venue).where(Venue.enabled.is_(True)))]
-    else:
-        keys = [cycle.venue_key] if cycle.venue_key else []
+        return [v.key for v in db.scalars(select(Venue).where(Venue.enabled.is_(True)))]
+    return [cycle.venue_key] if cycle.venue_key else []
+
+
+class VenueAvailability:
+    """Is an asset buyable on the owner's venue(s)? True / False / None (unknown).
+
+    A symbol in any known list is available. A symbol in none of them is only
+    "unavailable" when every venue's list is known; otherwise it is unknown.
+    """
+
+    def __init__(self, known: set[str], any_unknown: bool) -> None:
+        self.known, self.any_unknown = known, any_unknown
+
+    def __call__(self, symbol: str) -> bool | None:
+        if symbol in self.known:
+            return True
+        return None if self.any_unknown else False
+
+
+def _target_listing(db: Session, cycle: ResearchCycle) -> tuple[VenueAvailability, list[str]]:
+    warnings: list[str] = []
+    keys = cycle_venue_keys(db, cycle)
     union: set[str] = set()
     unknown = []
     for k in keys:
@@ -96,9 +121,7 @@ def _target_listing(db: Session, cycle: ResearchCycle) -> tuple[set[str] | None,
             union |= s
     if unknown:
         warnings.append(f"venue_listing_unknown:{','.join(unknown)}")
-    if not union:
-        return None, warnings
-    return union, warnings
+    return VenueAvailability(union, any_unknown=bool(unknown) or not keys), warnings
 
 
 def _best_pairs(providers: Providers) -> dict[str, str]:
@@ -183,7 +206,8 @@ def run_cycle(
         cycle.universe_size = len(rows)
         beat()
 
-        listed, w = _target_listing(db, cycle)
+        warnings += listing_svc.refresh_stale(db, providers, cycle_venue_keys(db, cycle), LISTING_MAX_AGE)
+        availability, w = _target_listing(db, cycle)
         warnings += w
         try:
             pairs = _best_pairs(providers)
@@ -198,7 +222,7 @@ def run_cycle(
                 continue
             seen.add(row.coingecko_id)
             reasons = reject_reasons(row, retrieved_at, cfg.filters)
-            avail = None if listed is None else row.symbol in listed
+            avail = availability(row.symbol)
             if avail is False:
                 reasons.append("not_on_venue")
             if reasons and not (row.symbol in ALWAYS_ANALYSE and reasons == ["not_on_venue"]):
@@ -231,6 +255,17 @@ def run_cycle(
                 )
                 continue
             ta = analyse(daily, h4)
+            if (
+                ta.sufficient_data
+                and ta.volatility_annual_pct is not None
+                and ta.volatility_annual_pct < PEGGED_MAX_VOLATILITY_PCT
+            ):
+                db.add(
+                    _assessment(
+                        cycle, row, retrieved_at, "filtered", ["pegged_price"], avail, candle_pair=pair
+                    )
+                )
+                continue
             status = technical_status(ta)
             quality = 100
             if avail is None:
@@ -260,6 +295,18 @@ def run_cycle(
             beat()
         cycle.analysed = len(analysed)
 
+        above = [t for t in tech_by_symbol.values() if t.get("sufficient_data") and t.get("ema_50")]
+        breadth = (sum(1 for t in above if t["price"] > t["ema_50"]) / len(above) * 100) if above else None
+        market["breadth_pct"] = breadth
+        market["regime"] = market_regime(tech_by_symbol.get("BTC"), breadth)
+        min_score, max_candidates = 0, cfg.max_candidates
+        if market["regime"] == "risk_off":
+            min_score, max_candidates = RISK_OFF_MIN_SCORE, min(cfg.max_candidates, RISK_OFF_MAX_CANDIDATES)
+        market["candidate_rules"] = {"min_score": min_score, "max_candidates": max_candidates}
+        for a in analysed:
+            if a.status == "WAIT FOR CONFIRMATION" and (a.technical_score or 0) < min_score:
+                a.reasons = [*a.reasons, "below_risk_off_threshold"]
+
         # Live spread check for the best few; wide spreads make quoted prices unreliable.
         ranked = sorted(
             (
@@ -268,12 +315,13 @@ def run_cycle(
                 if a.status == "WAIT FOR CONFIRMATION"
                 and a.venue_available is not False
                 and a.price_eur is not None
+                and (a.technical_score or 0) >= min_score
             ),
             key=lambda a: (-(a.technical_score or 0), -(a.data_quality or 0)),
         )
         final: list[AssetAssessment] = []
         for a in ranked:
-            if len(final) >= cfg.max_candidates:
+            if len(final) >= max_candidates:
                 break
             try:
                 spread = providers.binance.spread_pct(a.candle_pair or "")
@@ -322,11 +370,6 @@ def run_cycle(
                 )
             )
         cycle.candidates = len(final)
-
-        above = [t for t in tech_by_symbol.values() if t.get("sufficient_data") and t.get("ema_50")]
-        breadth = (sum(1 for t in above if t["price"] > t["ema_50"]) / len(above) * 100) if above else None
-        market["breadth_pct"] = breadth
-        market["regime"] = market_regime(tech_by_symbol.get("BTC"), breadth)
         cycle.market = market
 
         cand_dicts = [

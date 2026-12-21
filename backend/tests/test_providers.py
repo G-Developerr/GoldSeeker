@@ -124,3 +124,15 @@ def test_exchange_listings() -> None:
     p = FakeMarket(default_coins()).providers()
     assert p.kraken.listed_bases() == {"BTC", "ETH", "SOL"}  # aliases mapped, delisted skipped
     assert p.cryptocom.listed_bases() == {"BTC", "CRO"}  # derivatives ignored
+
+
+def test_rate_limits_without_retry_after_back_off_longer() -> None:
+    calls = {"n": 0}
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(429) if calls["n"] <= 3 else httpx.Response(200, json=[])
+
+    cg, sleeps = _provider(CoinGecko, handler)
+    cg.markets()
+    assert sleeps == [20.0, 40.0, 60.0]

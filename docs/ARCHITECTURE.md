@@ -96,14 +96,21 @@ Implemented in Phase 2 (`services/research.py`):
 3. **Deep analysis** of at most 40 survivors (highest volume; BTC/ETH always, for
    the market regime): 365 daily + 200 4h Binance candles → deterministic
    technical score 0–100 (trend 30, momentum 25, structure 20, risk 25) and red flags.
-4. **Spread check** on the live order book; > 0.5 % → HIGH RISK.
-5. **Output**: at most 10 WAIT FOR CONFIRMATION candidates; zero is valid.
+   Assets whose annualised volatility is below 5 % are pegged (stablecoins under
+   any name) and are dropped.
+4. **Market regime** from BTC's trend and breadth (share of analysed assets above
+   their EMA50). In a falling market (risk-off) candidates need a technical score
+   of at least 75 and at most 5 are published.
+5. **Spread check** on the live order book; > 0.5 % → HIGH RISK.
+6. **Output**: at most 10 WAIT FOR CONFIRMATION candidates; zero is valid.
    Every asset's outcome is stored (`asset_assessments`, immutable) and every
    candidate is written to `signal_ledger`.
 
 Missing sources become `data_warnings` and lower the data-quality score; the
 cycle fails openly when the universe cannot be fetched. Venue availability is
-`NULL` (unknown) when no listing exists, never assumed.
+`NULL` (unknown) when no listing exists, never assumed: an asset counts as
+unavailable only when every venue in scope has a known list. API-backed lists
+(Binance, Kraken, Crypto.com) refresh automatically when older than 24 hours.
 
 Phase 4 adds fundamentals, risk vetoes, position sizing and the validator
 (agent H) on top of these candidates; only then can STRONG RESEARCH CANDIDATE

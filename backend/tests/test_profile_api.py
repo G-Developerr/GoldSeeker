@@ -45,8 +45,10 @@ def test_reject_draft(owner_client):
 def test_validation_rejects_negative_and_unknown_fields(owner_client):
     bad = {**PROFILE, "emergency_savings": "-5"}
     assert owner_client.put("/api/finance/profile/draft", json=bad).status_code == 422
-    assert owner_client.put("/api/finance/profile/draft",
-                            json={**PROFILE, "seed_phrase": "x"}).status_code == 422
+    assert (
+        owner_client.put("/api/finance/profile/draft", json={**PROFILE, "seed_phrase": "x"}).status_code
+        == 422
+    )
 
 
 def test_export_and_delete(owner_client):
@@ -55,18 +57,22 @@ def test_export_and_delete(owner_client):
     r = owner_client.get("/api/privacy/export")
     assert r.status_code == 200
     assert r.json()["financial_profile_versions"][0]["data"]["emergency_savings"] == "400"
-    bad = owner_client.post("/api/privacy/delete-financial-data",
-                            json={"password": "wrong", "confirm": "DELETE"})
+    bad = owner_client.post(
+        "/api/privacy/delete-financial-data", json={"password": "wrong", "confirm": "DELETE"}
+    )
     assert bad.status_code == 400
     from tests.conftest import OWNER
 
-    ok = owner_client.post("/api/privacy/delete-financial-data",
-                           json={"password": OWNER["password"], "confirm": "DELETE"})
+    ok = owner_client.post(
+        "/api/privacy/delete-financial-data", json={"password": OWNER["password"], "confirm": "DELETE"}
+    )
     assert ok.json() == {"deleted_versions": 1}
     assert owner_client.get("/api/finance/summary").json() is None
 
 
 def test_position_size_endpoint(owner_client):
-    r = owner_client.post("/api/finance/position-size", json={
-        "max_loss_eur": "4", "entry": "100", "stop": "95", "round_trip_fee_pct": "0.2"})
+    r = owner_client.post(
+        "/api/finance/position-size",
+        json={"max_loss_eur": "4", "entry": "100", "stop": "95", "round_trip_fee_pct": "0.2"},
+    )
     assert r.json() == {"position_size_eur": "76.92"}

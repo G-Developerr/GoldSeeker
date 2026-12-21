@@ -53,6 +53,7 @@ def test_venue_update_rejects_unknown_fields(owner_client):
 
 # ---------------- Rule #1 ----------------
 
+
 def test_paid_providers_locked_by_default(owner_client):
     ov = owner_client.get("/api/spend/overview").json()
     paid = [p for p in ov["providers"] if p["paid"]]
