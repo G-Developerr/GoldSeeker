@@ -1,6 +1,39 @@
 # Deployment
 
-## Option A — Docker Compose (recommended)
+## Option 0 — Desktop app (simplest, one computer)
+
+One program, no Docker/Python/Node needed. Download the zip for your system from
+the repository's **Releases** page (built by `.github/workflows/desktop.yml` for
+Windows x64, macOS Apple Silicon and Linux x64 whenever a `v*` tag is pushed),
+unzip it and start `GoldSeeker` (`GoldSeeker.exe` on Windows).
+
+* The bundled Python server serves the API **and** the dashboard (a static
+  Next.js export) on `http://127.0.0.1:8765` only, and opens the browser.
+* Data folder: `%LOCALAPPDATA%\GoldSeeker` (Windows),
+  `~/Library/Application Support/GoldSeeker` (macOS), `~/.local/share/goldseeker`
+  (Linux); override with `GOLDSEEKER_DATA_DIR`. It holds `goldseeker.db` (SQLite,
+  WAL mode), `encryption.key` (created on first start, owner-only permissions)
+  and `goldseeker.log`.
+* **Back up `goldseeker.db` and `encryption.key` together**, with the program
+  closed. The key sits on the same disk as the data, so use full-disk encryption
+  (BitLocker / FileVault) to protect it at rest.
+* Migrations run automatically at start. Port: `GOLDSEEKER_PORT` (default 8765).
+  Starting it twice just opens the browser on the running instance.
+* The builds are not code-signed (that costs money: Rule #1), so Windows
+  SmartScreen and macOS Gatekeeper warn on first start; `ΔΙΑΒΑΣΕ-ΜΕ.txt` explains.
+
+Build it yourself on the target system:
+
+```bash
+npm ci --prefix frontend
+pip install -r backend/requirements.txt -r desktop/requirements.txt
+python desktop/build.py        # -> dist/GoldSeeker/ and dist/GoldSeeker-<version>-<os>.zip
+python desktop/smoke_test.py   # starts the build on a temporary data folder and checks it
+```
+
+Publish a release: push a tag, e.g. `git tag v0.2.1 && git push origin v0.2.1`.
+
+## Option A — Docker Compose (server, 24/7)
 
 Requirements: Docker Desktop (Windows/macOS) or Docker Engine + Compose plugin (Linux).
 
@@ -54,8 +87,11 @@ A restore needs the backup, its passphrase **and** the same
 
 ## Running 24/7 (needed for the 3-hour research cycle)
 
-The cycle only runs while the stack is running. Options: an always-on home PC
-or mini PC / Raspberry Pi 5, or a small VPS. Rule #1 applies: choosing paid
+The cycle only runs while the stack (or the desktop app) is running. Options: an
+always-on home PC or mini PC / Raspberry Pi 5, or a small VPS. Free "sleeping"
+hosts (e.g. Render's free web services) stop after a few idle minutes, so the
+3-hour cycle would not run there; Vercel can host only the dashboard, not the
+Python server and its scheduler. Rule #1 applies: choosing paid
 hosting is the owner's decision.
 
 When exposing the app beyond `localhost`, put it behind HTTPS (e.g. Caddy or a

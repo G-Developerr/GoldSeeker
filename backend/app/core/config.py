@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     # In-process scheduler that starts a cycle every `research_interval_hours`.
     research_scheduler_enabled: bool = True
 
+    # Built static dashboard to serve from this process (desktop app). Empty = API only.
+    frontend_dir: str = ""
+
     # --- Local AI (free). Empty model = AI narratives disabled. ---
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = ""

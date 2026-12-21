@@ -1,0 +1,2 @@
+# Desktop packaging only (not needed to run the server or the tests).
+pyinstaller==6.22.3

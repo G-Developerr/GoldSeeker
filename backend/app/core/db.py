@@ -94,10 +94,17 @@ def _make_engine(url: str) -> Engine:
     engine = create_engine(url, **kwargs)
     if url.startswith("sqlite"):
 
+        file_db = url not in ("sqlite://", "sqlite:///:memory:")
+
         @event.listens_for(engine, "connect")
-        def _fk_on(dbapi_conn: Any, _: Any) -> None:
+        def _sqlite_pragmas(dbapi_conn: Any, _: Any) -> None:
             cur = dbapi_conn.cursor()
             cur.execute("PRAGMA foreign_keys=ON")
+            # The research cycle writes from a worker thread while the dashboard reads:
+            # wait for a lock instead of failing at once, and let readers run beside writers.
+            cur.execute("PRAGMA busy_timeout=10000")
+            if file_db:
+                cur.execute("PRAGMA journal_mode=WAL")
             cur.close()
 
     return engine

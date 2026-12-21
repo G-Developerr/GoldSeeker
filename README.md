@@ -36,7 +36,19 @@ system. Capital preservation first, intelligent growth second.
 Η Φάση 2 δίνει **υποψήφια για έρευνα, όχι προτάσεις αγοράς**. Οι προτάσεις με ποσό, είσοδο, stop και χειρότερο σενάριο
 σε € έρχονται στη Φάση 4. Τι έρχεται μετά: [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Γρήγορη εκκίνηση με Docker
+## Εφαρμογή για τον υπολογιστή σου (το πιο απλό)
+
+1. Στο GitHub άνοιξε **Releases** (δεξιά στη σελίδα του repo) και κατέβασε το zip για τον υπολογιστή σου
+   (Windows, Mac Apple Silicon ή Linux).
+2. Αποσυμπίεσέ το και τρέξε το `GoldSeeker` (Windows: `GoldSeeker.exe`).
+3. Ανοίγει ο browser στο http://127.0.0.1:8765. Φτιάξε τον λογαριασμό σου και ενεργοποίησε το 2FA.
+
+Δεν χρειάζεται Docker, Python ή Node. Τα δεδομένα μένουν μόνο στον υπολογιστή σου· αντίγραφα ασφαλείας και
+προειδοποιήσεις Windows/macOS εξηγούνται στο `ΔΙΑΒΑΣΕ-ΜΕ.txt` μέσα στον φάκελο. Η έρευνα τρέχει κάθε 3 ώρες
+όσο το πρόγραμμα είναι ανοιχτό. Για να το χτίσεις μόνος σου: `python desktop/build.py`
+(λεπτομέρειες στο [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
+
+## Εγκατάσταση με Docker (server, 24/7)
 
 Χρειάζεσαι [Docker Desktop](https://www.docker.com/products/docker-desktop/) (Windows/macOS) ή Docker Engine (Linux).
 
