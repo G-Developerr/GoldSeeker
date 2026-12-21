@@ -20,6 +20,8 @@ from app.services.app_settings import get_setting, set_setting
 
 VenueMode = Literal["active_only", "cheapest_enabled"]
 
+UNKNOWN_FEES_NOTE = "Άγνωστες χρεώσεις μέχρι να τις περάσεις από τον πίνακα χρεώσεων του λογαριασμού σου."
+
 SEED_VENUES: list[dict] = [
     {
         "key": "revolut_x",
@@ -31,7 +33,7 @@ SEED_VENUES: list[dict] = [
         "enabled": True,
         "is_active": True,
         "fees_source_url": "https://www.revolut.com/legal/crypto-exchange-fees/",
-        "notes": "Base schedule from Revolut's public page. Verify in your account.",
+        "notes": "Βασικές χρεώσεις από τη δημόσια σελίδα της Revolut. Επιβεβαίωσέ τες στον λογαριασμό σου.",
     },
     {
         "key": "revolut_app",
@@ -44,8 +46,8 @@ SEED_VENUES: list[dict] = [
             "https://www.revolut.com/en-DK/legal/exchangingcryptocurrenciespersonalfees/"
         ),
         "notes": (
-            "Public pages show 1.49% or 0.99% depending on country, plus a minimum fee. "
-            "Check the fee breakdown in the app and update this value."
+            "Οι δημόσιες σελίδες δείχνουν 1,49% ή 0,99% ανάλογα με τη χώρα, συν ελάχιστη χρέωση. "
+            "Δες την ανάλυση χρέωσης στο app και ενημέρωσε την τιμή."
         ),
     },
     {
@@ -53,21 +55,21 @@ SEED_VENUES: list[dict] = [
         "name": "Crypto.com",
         "fee_model": "maker_taker",
         "supports_limit_orders": True,
-        "notes": "Fees unknown until entered from your account's fee schedule.",
+        "notes": UNKNOWN_FEES_NOTE,
     },
     {
         "key": "binance",
         "name": "Binance",
         "fee_model": "maker_taker",
         "supports_limit_orders": True,
-        "notes": "Fees unknown until entered from your account's fee schedule.",
+        "notes": UNKNOWN_FEES_NOTE,
     },
     {
         "key": "kraken",
         "name": "Kraken",
         "fee_model": "maker_taker",
         "supports_limit_orders": True,
-        "notes": "Fees unknown until entered from your account's fee schedule.",
+        "notes": UNKNOWN_FEES_NOTE,
     },
 ]
 

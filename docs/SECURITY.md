@@ -1,0 +1,53 @@
+# Security architecture
+
+## Threat model (summary)
+
+GoldSeeker stores one person's salary, expenses, savings and investment plans.
+Main risks: theft of the database or a backup, account takeover, a malicious or
+compromised data source / web page manipulating the AI agents (prompt
+injection), secrets leaking into Git, and unintended spending.
+
+## Controls implemented (Phase 1)
+
+| Area | Control |
+|---|---|
+| Data at rest | AES-256-GCM field encryption (financial profile, TOTP secret). Random 96-bit nonce per value, authenticated (tampering detected). Key id prefix allows **key rotation**: first key in `GOLDSEEKER_ENCRYPTION_KEYS` encrypts, all decrypt. App refuses to start without a valid key. |
+| Passwords | Argon2id; minimum 12 chars with 3 character classes; constant-ish timing for unknown users. |
+| Login abuse | Lockout after 5 failures (15 min), per-IP rate limit on auth endpoints, generic error messages, all attempts audited. |
+| 2FA | TOTP (RFC 6238) with QR enrolment; disabling requires password + current code. |
+| Sessions | Random 256-bit token in an `httpOnly`, `SameSite=Strict`, `Secure` (configurable for local http) cookie; only its SHA-256 is stored; 12 h expiry; revocation; password change revokes other sessions. |
+| CSRF | SameSite=Strict plus a mandatory custom header (`X-GoldSeeker-CSRF`) on every state-changing request; CORS limited to configured origins. |
+| Headers | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on API responses. API docs disabled in production. |
+| Validation | Pydantic schemas with `extra="forbid"` and bounds on every numeric input. |
+| Audit | Append-only audit log (ORM refuses updates/deletes); detail keys such as `password`, `token`, `secret`, `data` are stripped. |
+| Privacy | GDPR-style export (`/api/privacy/export`) and permanent deletion of financial data (password + typed confirmation). |
+| Secrets | Only via environment variables; `.env` is git-ignored; `.env.example` contains no values; gitleaks runs in CI. |
+| Dependencies | Pinned versions; `pip-audit` and `npm audit` in CI. |
+| Containers | Non-root users; only the web UI is published, bound to `127.0.0.1`. |
+| Backups | `scripts/backup.sh` produces `pg_dump` output encrypted with AES-256 (PBKDF2, 600k iterations). Restoring also needs the encryption key. |
+| Spending | Rule #1 spend guard (see ARCHITECTURE.md). |
+| Trading | No exchange connection exists. Live trading is out of scope; any future integration must be read-only first, never request withdrawal permissions, and have its own approval system, limits and kill switch. |
+
+Wallet private keys and seed phrases are never accepted or stored. Portfolio
+tracking will use public addresses or read-only API keys only.
+
+## AI and external content (Phase 2+)
+
+* External articles, posts, announcements and API payloads are **data, never
+  instructions**. They are passed to agents inside clearly delimited, escaped
+  blocks; agents run with no tools that can change state, and their output must
+  validate against a JSON schema.
+* Agents never receive salary/expense details. They receive locally computed
+  limits only (e.g. "max position €X, max loss €Y").
+* Deterministic code re-checks every number an agent mentions.
+* A compromised data provider can at worst produce a bad *suggestion*; it cannot
+  move money (nothing can), and the validator plus cross-source checks lower
+  confidence when sources disagree.
+
+## Operational guidance
+
+* Keep a copy of `GOLDSEEKER_ENCRYPTION_KEYS` **offline** (password manager,
+  printed paper). Losing it means losing the encrypted financial data.
+* Enable 2FA right after the first login.
+* Expose the app beyond `localhost` only behind HTTPS (see DEPLOYMENT.md) and
+  keep `GOLDSEEKER_COOKIE_SECURE=true` there.
