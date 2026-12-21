@@ -9,14 +9,18 @@ on:
     tags: ["v*"]
   release:
     types: [published]
+  # Every app pull request builds the Windows installer only. macOS minutes count ten
+  # times and Windows twice on a private repository, so the full three-system build runs
+  # only for a release or by hand (Actions > Desktop app > Run workflow).
   pull_request:
-    paths:
-      - "desktop/**"
-      - "backend/app/desktop.py"
-      - "backend/app/main.py"
-      - "frontend/next.config.ts"
-      - ".github/workflows/desktop.yml"
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -26,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest", "ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
