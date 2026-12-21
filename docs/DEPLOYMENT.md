@@ -36,6 +36,14 @@ python desktop/build.py        # -> installer (Windows, needs Inno Setup 6), .ap
 python desktop/smoke_test.py   # starts the build on a temporary data folder and checks it
 ```
 
+On Windows, `desktop\build-windows.bat` (double-click) does all of this in a local
+`.build-venv` and prints where the Setup.exe is. It needs Python 3.13, Node.js 22 and, for the
+installer, Inno Setup 6 (`winget install JRSoftware.InnoSetup`); it uses no GitHub Actions minutes.
+
+Actions minutes: on a private repository macOS minutes count ten times and Windows twice.
+Pull requests therefore run CI once and build only the Windows installer; the three-system
+build runs for a release or by hand (Actions → Desktop app → Run workflow).
+
 Publish a release: push a tag (`git tag v0.2.1 && git push origin v0.2.1`), or on
 github.com open Releases → Draft a new release → choose a new tag such as `v0.2.1`
 → Publish. The workflow then builds the three zips and attaches them (a few minutes).
