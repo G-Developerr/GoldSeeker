@@ -1,9 +1,18 @@
 name: CI
 
+# Runs once per pull request (not again on the push and again on the merge), and skips
+# pull requests that only change docs, to save Actions minutes. Run it by hand from the
+# Actions tab when needed.
 on:
-  push:
-    branches: [main, "claude/**"]
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
