@@ -60,6 +60,8 @@ function AssetView() {
   }
 
   const t = a.technical;
+  // Cycles where the coin was filtered have no score: they are left out, never drawn as 0.
+  const scores = a.history.map((h) => h.technical_score).filter((v): v is number => v != null);
   return (
     <>
       <div className="mb-2 text-xs">
@@ -111,10 +113,10 @@ function AssetView() {
                 </div>
               ))}
             </div>
-            {a.history.length > 1 && (
+            {scores.length > 1 && (
               <div className="mt-4">
-                <div className="mb-1 text-[11px] text-ink-400">Σκορ στις τελευταίες {a.history.length} σαρώσεις</div>
-                <Sparkline points={a.history.map((h) => h.technical_score ?? 0)} width={260} height={40} />
+                <div className="mb-1 text-[11px] text-ink-400">Σκορ στις τελευταίες {scores.length} σαρώσεις με ανάλυση</div>
+                <Sparkline points={scores} width={260} height={40} />
               </div>
             )}
           </Card>

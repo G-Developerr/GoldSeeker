@@ -24,13 +24,13 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     token = session_token(request)
     user = auth.resolve_session(db, token) if token else None
     if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Δεν έχεις συνδεθεί")
     return user
 
 
 def owner_user(user: User = Depends(current_user)) -> User:
     if user.role != "owner":
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Owner access required")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Μόνο ο ιδιοκτήτης μπορεί να το κάνει αυτό")
     return user
 
 
@@ -49,7 +49,7 @@ class RateLimiter:
         while q and now - q[0] > self.window:
             q.popleft()
         if len(q) >= self.limit:
-            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many attempts, slow down")
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Πάρα πολλές προσπάθειες· περίμενε λίγο")
         q.append(now)
 
     def reset(self) -> None:

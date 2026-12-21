@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
@@ -129,8 +130,23 @@ def feed_state() -> dict[str, dict[str, object]]:
         return {k: dict(v) for k, v in _feed_state.items()}
 
 
+_refresh_lock = threading.Lock()
+
+
 def refresh(db: Session, feeds_factory: FeedsFactory = default_feeds) -> int:
-    """Fetch all feeds; store new headlines. Returns how many were new."""
+    """Fetch all feeds; store new headlines. Returns how many were new.
+
+    Only one refresh runs at a time (post-cycle enrichment, page loads and the refresh button
+    can overlap); a second caller returns at once and reads what is already stored."""
+    if not _refresh_lock.acquire(blocking=False):
+        return 0
+    try:
+        return _refresh(db, feeds_factory)
+    finally:
+        _refresh_lock.release()
+
+
+def _refresh(db: Session, feeds_factory: FeedsFactory) -> int:
     global _last_attempt
     _last_attempt = time.monotonic()
     aliases = coin_aliases(db)
@@ -173,7 +189,11 @@ def refresh(db: Session, feeds_factory: FeedsFactory = default_feeds) -> int:
         )
         new += 1
     db.execute(delete(NewsItem).where(NewsItem.fetched_at < now - KEEP_FOR))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:  # stored meanwhile by another process: nothing is lost
+        db.rollback()
+        return 0
     return new
 
 

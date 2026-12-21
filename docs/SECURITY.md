@@ -46,11 +46,22 @@ tracking will use public addresses or read-only API keys only.
 
 * RSS feeds are parsed with `defusedxml` (no entity expansion, no external entities); all
   HTML is stripped, only `https://` links are kept, bodies over 3 MB are refused. Headlines
-  are rendered as plain text links (`rel="noopener noreferrer nofollow"`) and are never given
-  to an AI model.
+  are rendered as plain text links (`rel="noopener noreferrer nofollow"`). Only headline titles
+  (never article bodies) reach the assistant, inside an `<app_facts>` JSON block that the system
+  prompt declares to be third-party data, not instructions.
 * The desktop window keeps its own browser profile (cookies, optional saved login) in
   `<data folder>/window`; deleting the data folder removes it. The app itself never stores the
   password: only the username is remembered for the login form.
+
+* The assistant ("Άργος") has no tools: it can only answer in text. Its facts are the latest
+  research cycle, one asset's assessment and red flags, recent headlines and the computed limits
+  (crypto cap, max monthly loss, risk per position, drawdown freeze). Income, expenses, savings
+  and debts are never part of it (covered by `tests/test_agent.py`).
+* Claude (paid) is used only with a saved key **and** an approved Rule #1 budget; the key is
+  stored encrypted in `provider_secrets`, passed explicitly to the SDK (no credentials are picked
+  up from the machine) and never returned by the API. Saving or deleting it is audited.
+* Without "remember me" the session cookie has no `Max-Age` (ends with the window); the server
+  ends the session after 12 hours either way. With it, 30 days.
 
 ## Operational guidance
 

@@ -13,3 +13,4 @@ qrcode==8.3.1
 python-multipart==0.0.37
 httpx==0.29.0
 defusedxml==0.7.1
+anthropic==2.23.0

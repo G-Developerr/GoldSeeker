@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pyotp
 from sqlalchemy import select, text
 
@@ -68,7 +70,7 @@ def test_lockout_after_failures(owner_client):
 def test_unknown_user_generic_error(client):
     r = client.post("/api/auth/login", json={"username": "nobody", "password": "x"})
     assert r.status_code == 401
-    assert r.json()["detail"] == "Invalid credentials"
+    assert r.json()["detail"] == "Λάθος όνομα χρήστη ή κωδικός"
 
 
 def test_rate_limit(client):
@@ -153,12 +155,17 @@ def _cookie_max_age(set_cookie: str) -> int:
     raise AssertionError(f"no Max-Age in {set_cookie!r}")
 
 
-def test_default_session_is_short(owner_client):
+def test_default_session_is_short(owner_client, db):
     owner_client.post("/api/auth/logout")
     owner_client.cookies.clear()
     r = owner_client.post("/api/auth/login", json=OWNER)
     assert r.status_code == 200
-    assert _cookie_max_age(r.headers["set-cookie"]) == 12 * 3600
+    # Without "remember me": a session cookie (gone when the window closes) ...
+    assert "max-age" not in r.headers["set-cookie"].lower()
+    # ... and the server still ends the session after 12 hours.
+    rows = db.execute(select(UserSession).where(UserSession.revoked_at.is_(None))).scalars().all()
+    ttl = max(s.expires_at - s.created_at for s in rows)
+    assert timedelta(hours=11, minutes=59) < ttl <= timedelta(hours=12, minutes=1)
 
 
 def test_remember_me_keeps_session_30_days(owner_client, db):

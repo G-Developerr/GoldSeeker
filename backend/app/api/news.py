@@ -59,7 +59,7 @@ def _response(db: Session, symbol: str | None, flagged: bool, limit: int) -> dic
 
 @router.get("/news")
 def list_news(
-    symbol: str | None = Query(None, pattern=r"^[A-Z0-9]{1,20}$"),
+    symbol: str | None = Query(None, pattern=r"^[A-Z0-9._\-]{1,30}$"),
     flagged: bool = False,
     limit: int = Query(50, ge=1, le=200),
     _: User = Depends(current_user),
@@ -72,9 +72,10 @@ def list_news(
 
 @router.post("/news/refresh")
 def refresh_news(
+    limit: int = Query(50, ge=1, le=200),
     _: User = Depends(owner_user),
     db: Session = Depends(get_db),
     feeds: news.FeedsFactory = Depends(get_feeds),
 ) -> dict:
     added = news.refresh(db, feeds)
-    return {"added": added, **_response(db, None, False, 50)}
+    return {"added": added, **_response(db, None, False, limit)}

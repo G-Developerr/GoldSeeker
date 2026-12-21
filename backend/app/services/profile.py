@@ -72,9 +72,9 @@ def content_hash(data: dict[str, Any]) -> str:
 def approve_draft(db: Session, user: User, version: int, expected_hash: str) -> FinancialProfileVersion:
     draft = get_by_status(db, user, "draft")
     if draft is None or draft.version != version:
-        raise ProfileError("No pending draft with that version")
+        raise ProfileError("Δεν υπάρχει πρόχειρο σε εκκρεμότητα με αυτή την έκδοση")
     if not hmac.compare_digest(content_hash(draft.data), expected_hash):
-        raise ProfileError("The draft changed since you reviewed it; review it again")
+        raise ProfileError("Το πρόχειρο άλλαξε από τότε που το έλεγξες· έλεγξέ το ξανά")
     active = get_by_status(db, user, "active")
     now = utcnow()
     if active is not None:
@@ -90,7 +90,7 @@ def approve_draft(db: Session, user: User, version: int, expected_hash: str) -> 
 def reject_draft(db: Session, user: User, version: int) -> None:
     draft = get_by_status(db, user, "draft")
     if draft is None or draft.version != version:
-        raise ProfileError("No pending draft with that version")
+        raise ProfileError("Δεν υπάρχει πρόχειρο σε εκκρεμότητα με αυτή την έκδοση")
     draft.status = "rejected"
     draft.decided_at = utcnow()
     audit.record(db, "profile.rejected", user_id=user.id, version=version)

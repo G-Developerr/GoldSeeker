@@ -49,6 +49,15 @@ Caches of public data: refreshed or pruned, unlike assessments and the ledger.
 
 Migration 0004 also indexes `asset_assessments.coingecko_id` for the asset page.
 
+## Assistant tables (migration 0005)
+
+| Table | Purpose |
+|---|---|
+| `agent_messages` | Chat with the named assistant: role (user/agent), text, which "brain" answered (local / ollama / claude), model, cost in € when paid, a short note (e.g. why Claude was not used) |
+| `provider_secrets` | API keys entered in the app (the Claude API key). `secret` is AES-256-GCM encrypted (`EncryptedText`) and never returned by the API |
+
+The assistant's name and brain preference are `app_settings` rows (`agent.name`, `agent.brain`).
+
 ## Planned tables
 
 | Phase | Tables |
