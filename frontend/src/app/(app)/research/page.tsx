@@ -18,7 +18,6 @@ import { useAction, useApi } from "@/lib/hooks";
 import {
   COMPONENT_LABEL,
   CYCLE_STATUS,
-  FLAG_LABEL,
   REGIME_LABEL,
   warningLabel,
 } from "@/lib/labels";
@@ -324,7 +323,14 @@ function CycleView({
         title="Υποψήφια για βαθύτερη έρευνα"
         subtitle="Τεχνικά υγιή, χωρίς κόκκινες σημαίες, με στενό spread. Η τελική απόφαση θέλει θεμελιώδη, ρίσκο και μέγεθος θέσης με τα όριά σου (Φάση 4)."
       >
-        {c.candidates_list.length === 0 ? (
+        {c.candidates_list.length === 0 && c.analysed === 0 ? (
+          <Alert tone="warning">
+            Η τεχνική ανάλυση δεν μπόρεσε να γίνει σε αυτόν τον κύκλο (π.χ. δεν
+            ήρθαν δεδομένα από τις πηγές). Αυτό δεν σημαίνει ότι η αγορά δεν
+            έχει ευκαιρίες: δες τις προειδοποιήσεις και περίμενε τον επόμενο
+            κύκλο.
+          </Alert>
+        ) : c.candidates_list.length === 0 ? (
           <Alert tone="info">
             Κανένα νόμισμα δεν πέρασε όλους τους ελέγχους. Αυτό είναι αποδεκτό
             αποτέλεσμα: τα μετρητά είναι θέση.
@@ -383,11 +389,7 @@ function CycleView({
                     <StatusBadge s={a.status} />
                   </td>
                   <td className="text-xs text-ink-400">
-                    {(a.technical?.flags ?? [])
-                      .map((f) => FLAG_LABEL[f] ?? f)
-                      .join(", ") ||
-                      a.reasons_el.join(", ") ||
-                      "—"}
+                    {a.reasons_el.join(", ") || "—"}
                   </td>
                 </tr>
               ))}
@@ -506,9 +508,9 @@ function CandidateCard({ a }: { a: AssetRow }) {
             ))}
           </div>
           <dl className="space-y-1 text-xs">
-            <Row k="Στήριξη" v={price(t.support)} />
-            <Row k="Αντίσταση" v={price(t.resistance)} />
-            <Row k="Ακύρωση σεναρίου" v={price(t.invalidation)} strong />
+            <Row k="Στήριξη" v={price(t.support_eur)} />
+            <Row k="Αντίσταση" v={price(t.resistance_eur)} />
+            <Row k="Ακύρωση σεναρίου" v={price(t.invalidation_eur)} strong />
           </dl>
           <dl className="space-y-1 text-xs">
             <Row k="RSI 14" v={number1(t.rsi_14)} />
@@ -529,7 +531,7 @@ function CandidateCard({ a }: { a: AssetRow }) {
               }
             />
             <Row
-              k="Spread τώρα"
+              k="Spread (Binance)"
               v={
                 t.spread_pct != null
                   ? `${t.spread_pct.toFixed(3).replace(".", ",")}%`
@@ -540,8 +542,13 @@ function CandidateCard({ a }: { a: AssetRow }) {
         </div>
       )}
       <p className="mt-3 text-[11px] text-ink-400">
-        Τα επίπεδα υπολογίζονται από τα κεριά {a.candle_pair} της Binance· η
-        τιμή σε ευρώ από το CoinGecko. Η «ακύρωση» είναι το σημείο όπου το
+        Τα επίπεδα υπολογίζονται από τα κεριά {a.candle_pair} της Binance και
+        μετατρέπονται σε ευρώ με ισοτιμία{" "}
+        {t?.eur_per_quote != null
+          ? `1 ${t.quote} = ${t.eur_per_quote.toFixed(4).replace(".", ",")} €`
+          : "άγνωστη"}
+        · η τιμή σε ευρώ από το CoinGecko. Το spread μετρήθηκε στη Binance· στην
+        πλατφόρμα σου μπορεί να διαφέρει. Η «ακύρωση» είναι το σημείο όπου το
         τεχνικό σενάριο παύει να ισχύει, όχι έτοιμο stop-loss.
       </p>
     </div>

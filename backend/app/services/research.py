@@ -14,11 +14,13 @@ the data-quality score; without a universe the cycle fails openly.
 
 from __future__ import annotations
 
+import statistics
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.ai.agents import deterministic_summary, market_regime, narrate
@@ -30,10 +32,10 @@ from app.providers.coingecko import MarketRow
 from app.providers.registry import Providers
 from app.services import listings as listing_svc
 from app.services.filters import FilterConfig, reject_reasons
-from app.services.technical import analyse, technical_status
+from app.services.technical import TechnicalAssessment, analyse, technical_status
 from app.services.venues import get_mode
 
-ENGINE_VERSION = "2.1.0"
+ENGINE_VERSION = "2.2.0"
 STALE_LOCK = timedelta(minutes=30)
 PAIR_QUOTES = ("USDT", "USDC", "FDUSD", "EUR")
 MAX_SPREAD_PCT = 0.5
@@ -44,10 +46,18 @@ PEGGED_MAX_VOLATILITY_PCT = 5.0
 RISK_OFF_MIN_SCORE = 75
 RISK_OFF_MAX_CANDIDATES = 5
 LISTING_MAX_AGE = timedelta(hours=24)
+# CoinGecko EUR price vs Binance price converted at the market FX rate: beyond this
+# relative gap the two sources are not describing the same coin (or one is stale).
+PRICE_MISMATCH_TOLERANCE = 0.08
+FX_MIN_SAMPLES = 3
 
 
 class CycleAlreadyRunning(Exception):
     pass
+
+
+class CycleLostLock(Exception):
+    """Another process marked this cycle as no longer running; stop without writing."""
 
 
 @dataclass
@@ -81,7 +91,11 @@ def start_cycle(db: Session, trigger: str) -> ResearchCycle:
         venue_mode=get_mode(db),
     )
     db.add(c)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as e:  # a concurrent start won the race (one running cycle at most)
+        db.rollback()
+        raise CycleAlreadyRunning("A research cycle is already running") from e
     return c
 
 
@@ -124,17 +138,41 @@ def _target_listing(db: Session, cycle: ResearchCycle) -> tuple[VenueAvailabilit
     return VenueAvailability(union, any_unknown=bool(unknown) or not keys), warnings
 
 
-def _best_pairs(providers: Providers) -> dict[str, str]:
-    """Base symbol -> Binance pair used for candles, preferring the most liquid quotes."""
+def _best_pairs(providers: Providers) -> tuple[dict[str, str], dict[str, str]]:
+    """(base symbol -> Binance pair, pair -> quote), preferring the most liquid quotes."""
     rank = {q: i for i, q in enumerate(PAIR_QUOTES)}
-    best: dict[str, tuple[int, str]] = {}
+    best: dict[str, tuple[int, str, str]] = {}
     for p in providers.binance.exchange_info():
         if not p.trading or p.quote not in rank:
             continue
         cur = best.get(p.base)
         if cur is None or rank[p.quote] < cur[0]:
-            best[p.base] = (rank[p.quote], p.symbol)
-    return {base: sym for base, (_, sym) in best.items()}
+            best[p.base] = (rank[p.quote], p.symbol, p.quote)
+    return {b: sym for b, (_, sym, _) in best.items()}, {sym: q for _, sym, q in best.values()}
+
+
+def _quote_group(quote: str) -> str:
+    return "EUR" if quote == "EUR" else "USD"  # USDT, USDC, FDUSD trade within a fraction of a cent
+
+
+def _fx_reference(
+    fetched: list[tuple[MarketRow, bool | None, str, TechnicalAssessment]], pairs_quote: dict[str, str]
+) -> dict[str, float | None]:
+    """EUR per unit of quote currency, from the median across assets (needs >= 3 samples)."""
+    ratios: dict[str, list[float]] = {"USD": [], "EUR": []}
+    for row, _, pair, ta in fetched:
+        if row.price_eur and ta.price:
+            ratios[_quote_group(pairs_quote[pair])].append(row.price_eur / ta.price)
+    out: dict[str, float | None] = {}
+    for group, vals in ratios.items():
+        out[group] = statistics.median(vals) if len(vals) >= FX_MIN_SAMPLES else None
+    if out["EUR"] is None:
+        out["EUR"] = 1.0  # an EUR pair is already in euros
+    return out
+
+
+def _round_price(v: float) -> float:
+    return round(v, 8 if abs(v) < 1 else 4)
 
 
 def _assessment(
@@ -178,6 +216,10 @@ def run_cycle(
     warnings: list[str] = []
 
     def beat() -> None:
+        """Heartbeat (keeps the lock) and stop if the cycle was released meanwhile."""
+        current = db.scalar(select(ResearchCycle.status).where(ResearchCycle.id == cycle.id))
+        if current != "running":
+            raise CycleLostLock(f"cycle {cycle.id} is {current}")
         cycle.heartbeat_at = utcnow()
         db.commit()
 
@@ -194,6 +236,7 @@ def run_cycle(
             )
         except ProviderError as e:
             warnings.append(f"global_market_unavailable: {e}")
+        beat()
 
         try:
             rows, retrieved_at = providers.coingecko.markets(pages=cfg.universe_pages)
@@ -210,9 +253,9 @@ def run_cycle(
         availability, w = _target_listing(db, cycle)
         warnings += w
         try:
-            pairs = _best_pairs(providers)
+            pairs, pairs_quote = _best_pairs(providers)
         except ProviderError as e:
-            pairs = {}
+            pairs, pairs_quote = {}, {}
             warnings.append(f"binance_pairs_unavailable: {e}")
 
         seen: set[str] = set()
@@ -237,9 +280,10 @@ def run_cycle(
         for row, avail in rest:
             db.add(_assessment(cycle, row, retrieved_at, "filtered", ["below_analysis_cap"], avail))
 
-        analysed: list[AssetAssessment] = []
-        tech_by_symbol: dict[str, dict[str, Any]] = {}
+        # Pass 1: candles + technicals in the pair's quote currency.
+        fetched: list[tuple[MarketRow, bool | None, str, TechnicalAssessment]] = []
         for row, avail in deep:
+            beat()
             pair = pairs.get(row.symbol)
             if not pair:
                 db.add(_assessment(cycle, row, retrieved_at, "filtered", ["no_candle_source"], avail))
@@ -266,6 +310,27 @@ def run_cycle(
                     )
                 )
                 continue
+            fetched.append((row, avail, pair, ta))
+
+        # Pass 2: EUR conversion. The median CoinGecko-EUR / Binance-quote ratio is the
+        # market FX rate; an asset far from it is a different coin behind the same ticker
+        # (or bad data) and is dropped instead of being analysed on the wrong chart.
+        fx = _fx_reference(fetched, pairs_quote)
+        if fx.get("USD") is None:
+            warnings.append("fx_reference_unavailable")
+        analysed: list[AssetAssessment] = []
+        tech_by_symbol: dict[str, dict[str, Any]] = {}
+        for row, avail, pair, ta in fetched:
+            quote = pairs_quote[pair]
+            rate = fx.get(_quote_group(quote))
+            if rate is not None and row.price_eur and ta.price:
+                if abs(row.price_eur / ta.price / rate - 1) > PRICE_MISMATCH_TOLERANCE:
+                    db.add(
+                        _assessment(
+                            cycle, row, retrieved_at, "filtered", ["price_mismatch"], avail, candle_pair=pair
+                        )
+                    )
+                    continue
             status = technical_status(ta)
             quality = 100
             if avail is None:
@@ -276,23 +341,30 @@ def run_cycle(
                 quality -= 10
             if not ta.sufficient_data:
                 quality -= 40
+            if rate is None:
+                quality -= 20
             tech = ta.to_dict()
+            tech["quote"] = quote
+            tech["eur_per_quote"] = round(rate, 6) if rate is not None else None
+            for k in ("support", "resistance", "invalidation"):
+                v = tech.get(k)
+                tech[f"{k}_eur"] = _round_price(v * rate) if v is not None and rate is not None else None
             tech_by_symbol[row.symbol] = tech
-            a = _assessment(
-                cycle,
-                row,
-                retrieved_at,
-                "analysed",
-                list(ta.flags),
-                avail,
-                candle_pair=pair,
-                technical=tech,
-                technical_score=ta.score,
-                data_quality=max(0, quality),
-                status=status,
+            analysed.append(
+                _assessment(
+                    cycle,
+                    row,
+                    retrieved_at,
+                    "analysed",
+                    list(ta.flags) + (["not_on_venue"] if avail is False else []),
+                    avail,
+                    candle_pair=pair,
+                    technical=tech,
+                    technical_score=ta.score,
+                    data_quality=max(0, quality),
+                    status=status,
+                )
             )
-            analysed.append(a)
-            beat()
         cycle.analysed = len(analysed)
 
         above = [t for t in tech_by_symbol.values() if t.get("sufficient_data") and t.get("ema_50")]
@@ -307,33 +379,39 @@ def run_cycle(
             if a.status == "WAIT FOR CONFIRMATION" and (a.technical_score or 0) < min_score:
                 a.reasons = [*a.reasons, "below_risk_off_threshold"]
 
-        # Live spread check for the best few; wide spreads make quoted prices unreliable.
-        ranked = sorted(
-            (
-                a
-                for a in analysed
-                if a.status == "WAIT FOR CONFIRMATION"
-                and a.venue_available is not False
-                and a.price_eur is not None
-                and (a.technical_score or 0) >= min_score
-            ),
-            key=lambda a: (-(a.technical_score or 0), -(a.data_quality or 0)),
-        )
+        # Candidate selection. Every WAIT FOR CONFIRMATION asset that is not published
+        # gets the reason why, and the best few get a live spread check.
         final: list[AssetAssessment] = []
-        for a in ranked:
+        for a in sorted(analysed, key=lambda a: (-(a.technical_score or 0), -(a.data_quality or 0))):
+            if a.status != "WAIT FOR CONFIRMATION":
+                continue
+            t = a.technical or {}
+            if a.venue_available is False:
+                continue  # reason "not_on_venue" already recorded
+            if a.price_eur is None:
+                a.reasons = [*a.reasons, "missing_data"]
+                continue
+            if t.get("eur_per_quote") is None:
+                a.reasons = [*a.reasons, "fx_unavailable"]
+                continue
+            if (a.technical_score or 0) < min_score:
+                continue  # reason "below_risk_off_threshold" already recorded
             if len(final) >= max_candidates:
-                break
+                a.reasons = [*a.reasons, "below_candidate_cap"]
+                continue
+            beat()
             try:
                 spread = providers.binance.spread_pct(a.candle_pair or "")
             except ProviderError:
-                spread = None
-                a.data_quality = max(0, (a.data_quality or 0) - 10)
-            if spread is not None:
-                a.technical = {**(a.technical or {}), "spread_pct": round(spread, 4)}
-                if spread > MAX_SPREAD_PCT:
-                    a.reasons = [*a.reasons, "wide_spread"]
-                    a.status = "HIGH RISK"
-                    continue
+                a.reasons = [*a.reasons, "spread_unknown"]
+                continue  # liquidity unverified: not published
+            if spread is None:  # empty or one-sided order book
+                a.reasons, a.status = [*a.reasons, "empty_order_book"], "HIGH RISK"
+                continue
+            a.technical = {**t, "spread_pct": round(spread, 4)}
+            if spread > MAX_SPREAD_PCT:
+                a.reasons, a.status = [*a.reasons, "wide_spread"], "HIGH RISK"
+                continue
             final.append(a)
 
         for i, a in enumerate(final, start=1):
@@ -354,9 +432,9 @@ def run_cycle(
                     price_eur_at_publication=a.price_eur,
                     price_retrieved_at=a.price_retrieved_at or retrieved_at,
                     technical_score=a.technical_score or 0,
-                    support=t.get("support"),
-                    resistance=t.get("resistance"),
-                    invalidation=t.get("invalidation"),
+                    support=t.get("support_eur"),
+                    resistance=t.get("resistance_eur"),
+                    invalidation=t.get("invalidation_eur"),
                     thesis={
                         "components": t.get("components"),
                         "flags": t.get("flags"),
@@ -365,6 +443,7 @@ def run_cycle(
                         "data_quality": a.data_quality,
                         "price_basis": "coingecko_eur",
                         "levels_basis": f"binance:{a.candle_pair}",
+                        "eur_per_quote": t.get("eur_per_quote"),
                     },
                     engine_version=ENGINE_VERSION,
                 )
@@ -378,15 +457,24 @@ def run_cycle(
         counts = {"universe": cycle.universe_size, "passed": cycle.passed_filters, "analysed": cycle.analysed}
         cycle.summary_text = deterministic_summary(market, cand_dicts, counts)
         cycle.summary_source = "deterministic"
+        beat()
         text, source = narrate(llm, {"market": market, "counts": counts, "candidates": cand_dicts})
         if text:
             cycle.summary_text = f"{cycle.summary_text}\n\n— Σχόλιο AI ({source}) —\n{text}"
             cycle.summary_source = f"deterministic+{source}"
 
         cycle.data_warnings = warnings
+        current = db.scalar(select(ResearchCycle.status).where(ResearchCycle.id == cycle.id))
+        if current != "running":
+            raise CycleLostLock(f"cycle {cycle.id} is {current}")
         cycle.status = "partial" if warnings else "completed"
         cycle.finished_at = utcnow()
         db.commit()
+        return cycle
+    except CycleLostLock:
+        # Released as stale by another process (which recorded why): write nothing more.
+        db.rollback()
+        db.refresh(cycle)
         return cycle
     except Exception as e:  # noqa: BLE001 - record any unexpected failure, then re-raise
         db.rollback()

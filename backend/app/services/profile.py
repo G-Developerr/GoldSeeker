@@ -6,6 +6,9 @@ draft active. Previous versions are kept (superseded) for history.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 from typing import Any
 
 from sqlalchemy import func, select
@@ -60,10 +63,18 @@ def save_draft(db: Session, user: User, profile: FinancialProfile) -> FinancialP
     return draft
 
 
-def approve_draft(db: Session, user: User, version: int) -> FinancialProfileVersion:
+def content_hash(data: dict[str, Any]) -> str:
+    """Fingerprint of a draft's content, so approval covers exactly what the owner saw."""
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def approve_draft(db: Session, user: User, version: int, expected_hash: str) -> FinancialProfileVersion:
     draft = get_by_status(db, user, "draft")
     if draft is None or draft.version != version:
         raise ProfileError("No pending draft with that version")
+    if not hmac.compare_digest(content_hash(draft.data), expected_hash):
+        raise ProfileError("The draft changed since you reviewed it; review it again")
     active = get_by_status(db, user, "active")
     now = utcnow()
     if active is not None:

@@ -53,6 +53,8 @@ class VenueUpdate(BaseModel):
     mica_status: Literal["unverified", "owner_verified", "not_authorised"] | None = None
     fees_source_url: str | None = Field(default=None, max_length=500, pattern=r"^https://")
     notes: str | None = Field(default=None, max_length=2000)
+    # "I checked these fees in my own account" (marks them verified even if unchanged).
+    fees_confirmed: bool | None = None
 
 
 class VenueCreate(BaseModel):

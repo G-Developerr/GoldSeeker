@@ -136,3 +136,11 @@ def test_rate_limits_without_retry_after_back_off_longer() -> None:
     cg, sleeps = _provider(CoinGecko, handler)
     cg.markets()
     assert sleeps == [20.0, 40.0, 60.0]
+
+
+def test_malformed_cryptocom_payload_raises_provider_error() -> None:
+    from app.providers.listings import CryptoCom
+
+    c, _ = _provider(CryptoCom, lambda _r: httpx.Response(200, json={"result": [1, 2]}))
+    with pytest.raises(ProviderDataError):
+        c.listed_bases()

@@ -64,3 +64,10 @@ def test_insufficient_history_is_never_scored() -> None:
 def test_phase2_never_assigns_strong_statuses() -> None:
     for kind in ("pullback", "uptrend", "pump", "downtrend", "flat"):
         assert technical_status(_assess(kind)) not in ("STRONG RESEARCH CANDIDATE", "POTENTIAL OPPORTUNITY")
+
+
+def test_timestamps_must_prove_freshness() -> None:
+    assert "bad_timestamp" in reject_reasons(replace(ROW, last_updated=None), NOW, CFG)
+    assert "bad_timestamp" in reject_reasons(replace(ROW, last_updated="yesterday"), NOW, CFG)
+    naive_fresh = NOW.replace(tzinfo=None).isoformat()  # no timezone: read as UTC
+    assert reject_reasons(replace(ROW, last_updated=naive_fresh), NOW, CFG) == []

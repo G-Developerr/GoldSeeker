@@ -89,9 +89,10 @@ def analyse(daily: list[Candle], h4: list[Candle] | None = None) -> TechnicalAss
     a.change_7d_pct = ind.pct_change(closes, 7)
     a.change_30d_pct = ind.pct_change(closes, 30)
     a.change_90d_pct = ind.pct_change(closes, 90)
-    prev30 = qvol[-37:-7]
+    # Completed days only: today's candle is still filling up and would read low.
+    last7, prev30 = qvol[-8:-1], qvol[-38:-8]
     if len(prev30) == 30 and sum(prev30) > 0:
-        a.volume_trend = (sum(qvol[-7:]) / 7) / (sum(prev30) / 30)
+        a.volume_trend = (sum(last7) / 7) / (sum(prev30) / 30)
 
     if h4 and len(h4) >= 60:
         c4 = [c.close for c in h4]

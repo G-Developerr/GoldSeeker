@@ -117,16 +117,21 @@ def get_venue(db: Session, key: str) -> Venue:
 
 def update_venue(db: Session, key: str, changes: dict, user_id: int) -> Venue:
     v = get_venue(db, key)
+    changes = dict(changes)
+    confirmed = bool(changes.pop("fees_confirmed", False))
     unknown = set(changes) - EDITABLE_FIELDS
     if unknown:
         raise VenueError(f"Fields not editable: {sorted(unknown)}")
+    fee_fields = {"fee_model", "maker_fee_pct", "taker_fee_pct", "flat_fee_pct", "min_fee_eur"}
+    fees_changed = any(f in fee_fields and getattr(v, f) != val for f, val in changes.items())
     for f, val in changes.items():
         setattr(v, f, val)
-    fee_fields = {"maker_fee_pct", "taker_fee_pct", "flat_fee_pct", "min_fee_eur"}
-    if fee_fields & set(changes):
+    # "Verified by you" only when the owner changed a fee or explicitly confirmed them,
+    # never as a side effect of editing notes or MiCA status.
+    if fees_changed or confirmed:
         from app.core.db import utcnow
 
-        v.fees_verified_at = utcnow()  # owner entered fees themselves
+        v.fees_verified_at = utcnow()
     audit.record(db, "venue.updated", user_id=user_id, venue=key, fields=sorted(changes))
     db.commit()
     return v
@@ -224,18 +229,23 @@ def estimate_round_trip(v: Venue, amount_eur: Decimal, order_type: str = "limit"
         sell_fee_eur=sell,
         spread_cost_eur=spread,
         round_trip_eur=total,
-        round_trip_pct=(total / amount_eur * 100).quantize(Decimal("0.0001")),
+        round_trip_pct=(total / amount_eur * 100).quantize(Decimal("0.0001"), rounding=ROUND_UP),
         reason=None if v.spread_estimate_pct is not None else "spread_not_included",
     )
 
 
 def compare_fees(db: Session, amount_eur: Decimal, order_type: str = "limit") -> list[FeeEstimate]:
-    """Fee estimates for enabled venues, cheapest first; unknown-fee venues last."""
+    """Fee estimates for enabled venues, cheapest first.
+
+    Complete estimates (fees and spread known) rank first, then those without a spread
+    estimate (their total is a lower bound), then unknown fees.
+    """
     estimates = [estimate_round_trip(v, amount_eur, order_type) for v in list_venues(db) if v.enabled]
     return sorted(
         estimates,
         key=lambda e: (
             not e.known,
+            e.reason == "spread_not_included",
             e.round_trip_eur if e.round_trip_eur is not None else Decimal("Infinity"),
         ),
     )

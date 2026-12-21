@@ -51,6 +51,37 @@ def test_venue_update_rejects_unknown_fields(owner_client):
     assert r.status_code == 422
 
 
+def test_editing_notes_does_not_mark_fees_verified(owner_client):
+    r = owner_client.patch(
+        "/api/venues/revolut_x",
+        json={
+            "notes": "Σημείωση",
+            "maker_fee_pct": "0",
+            "taker_fee_pct": "0.09",
+            "mica_status": "owner_verified",
+        },
+    )
+    assert r.status_code == 200 and r.json()["fees_verified_at"] is None
+    r = owner_client.patch("/api/venues/revolut_x", json={"fees_confirmed": True})
+    assert r.json()["fees_verified_at"] is not None
+
+
+def test_unknown_spread_never_ranks_above_a_complete_estimate(db):
+    vs.seed_venues(db)
+    k = vs.get_venue(db, "kraken")
+    k.enabled, k.maker_fee_pct, k.taker_fee_pct, k.spread_estimate_pct = True, D("0.1"), D("0.2"), D("0.05")
+    db.commit()
+    rows = vs.compare_fees(db, D("100"))
+    assert [r.venue_key for r in rows][:2] == ["kraken", "revolut_x"]
+    assert rows[1].reason == "spread_not_included"
+
+
+def test_round_trip_pct_rounds_up(db):
+    vs.seed_venues(db)
+    v = vs.get_venue(db, "revolut_app")  # 1.49 % of 61 € = 0.909 -> 0.91 per side; 1.82/61 = 2.98360...%
+    assert vs.estimate_round_trip(v, D("61")).round_trip_pct == D("2.9837")  # half-even would give 2.9836
+
+
 # ---------------- Rule #1 ----------------
 
 
@@ -112,3 +143,16 @@ def test_unanswered_request_expires_as_rejection(db):
 def test_unknown_provider_rejected(owner_client):
     r = owner_client.post("/api/spend/budgets", json={"provider_key": "nope", "monthly_cap_eur": "5"})
     assert r.status_code == 400
+
+
+def test_in_flight_paid_calls_cannot_jointly_exceed_the_cap(db, owner_client):
+    sg.set_budget(db, "anthropic", D("5"), user_id=1)
+    with sg.guarded_spend(db, "anthropic", D("4")):
+        # A second concurrent call would fit the cap on its own, but not together.
+        with pytest.raises(sg.SpendNotApproved):
+            with sg.guarded_spend(db, "anthropic", D("4")):
+                pass
+        sg.record_spend(db, "anthropic", D("4"), "first call")
+    assert sg.remaining(db, "anthropic") == D("1")
+    with sg.guarded_spend(db, "anthropic", D("1")):
+        pass  # reservation released after the first call

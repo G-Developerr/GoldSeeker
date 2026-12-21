@@ -5,12 +5,13 @@ import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner }
 import { get, patch, post, put } from "@/lib/api";
 import { athens, money, percent } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
+import { normaliseAmount } from "@/lib/numbers";
 import { MICA_LABEL } from "@/lib/labels";
 import type { FeeEstimate, ListingSummary, Venue } from "@/lib/types";
 
-type VenueForm = Pick<Venue, "fee_model" | "maker_fee_pct" | "taker_fee_pct" | "flat_fee_pct" | "min_fee_eur" | "spread_estimate_pct" | "supports_limit_orders" | "mica_status" | "notes">;
+type VenueForm = Pick<Venue, "fee_model" | "maker_fee_pct" | "taker_fee_pct" | "flat_fee_pct" | "min_fee_eur" | "spread_estimate_pct" | "supports_limit_orders" | "mica_status" | "notes"> & { fees_confirmed: boolean };
 
-const num = (v: string | null) => (v === null || v.trim() === "" ? null : v.trim().replace(",", "."));
+const num = (v: string | null) => (v === null || v.trim() === "" ? null : normaliseAmount(v));
 
 export default function VenuesPage() {
   const { data, loading, error, reload } = useApi<{ mode: string; venues: Venue[] }>("/api/venues");
@@ -39,7 +40,7 @@ export default function VenuesPage() {
     setForm({
       fee_model: v.fee_model, maker_fee_pct: v.maker_fee_pct, taker_fee_pct: v.taker_fee_pct, flat_fee_pct: v.flat_fee_pct,
       min_fee_eur: v.min_fee_eur, spread_estimate_pct: v.spread_estimate_pct, supports_limit_orders: v.supports_limit_orders,
-      mica_status: v.mica_status, notes: v.notes,
+      mica_status: v.mica_status, notes: v.notes, fees_confirmed: false,
     });
   }
 
@@ -153,6 +154,10 @@ export default function VenuesPage() {
                     <input type="checkbox" checked={form.supports_limit_orders} onChange={(e) => setForm({ ...form, supports_limit_orders: e.target.checked })} className="accent-amber-500" />
                     Limit orders
                   </label>
+                  <label className="flex items-center gap-2 self-end pb-2 text-sm text-ink-300 sm:col-span-2">
+                    <input type="checkbox" checked={form.fees_confirmed} onChange={(e) => setForm({ ...form, fees_confirmed: e.target.checked })} className="accent-amber-500" />
+                    Επιβεβαίωσα τις χρεώσεις στον λογαριασμό μου
+                  </label>
                   <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-4">
                     <Button onClick={saveEdit} disabled={act.busy}>Αποθήκευση</Button>
                     <Button variant="ghost" onClick={() => setEditing(null)}>Άκυρο</Button>
@@ -185,7 +190,7 @@ export default function VenuesPage() {
             <tbody>
               {fees.map((f, i) => (
                 <tr key={f.venue_key} className="border-t border-ink-800">
-                  <td className="py-2">{name(f.venue_key)} {i === 0 && f.known && <Badge tone="gain">φθηνότερη</Badge>}</td>
+                  <td className="py-2">{name(f.venue_key)} {i === 0 && f.known && !f.reason && <Badge tone="gain">φθηνότερη</Badge>}</td>
                   {f.known ? (
                     <>
                       <td className="tabular-nums">{money(f.buy_fee_eur)}</td>

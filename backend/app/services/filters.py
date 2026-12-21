@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.providers.coingecko import MarketRow
 
@@ -80,13 +80,15 @@ def reject_reasons(row: MarketRow, retrieved_at: datetime, cfg: FilterConfig) ->
             reasons.append("suspicious_volume")
     if row.change_24h_pct is not None and abs(row.change_24h_pct) > cfg.max_abs_change_24h_pct:
         reasons.append("extreme_24h_move")
-    if row.last_updated:
-        try:
-            updated = datetime.fromisoformat(row.last_updated.replace("Z", "+00:00"))
-            if retrieved_at - updated > timedelta(minutes=cfg.max_data_age_minutes):
-                reasons.append("stale_price")
-        except ValueError:
-            reasons.append("bad_timestamp")
+    # Freshness must be provable: a missing or unreadable timestamp is not "fresh".
+    try:
+        updated = datetime.fromisoformat((row.last_updated or "").replace("Z", "+00:00"))
+        if updated.tzinfo is None:
+            updated = updated.replace(tzinfo=UTC)
+        if retrieved_at - updated > timedelta(minutes=cfg.max_data_age_minutes):
+            reasons.append("stale_price")
+    except (ValueError, TypeError):
+        reasons.append("bad_timestamp")
     return reasons
 
 
@@ -106,7 +108,17 @@ REASON_EL = {
     "candles_unavailable": "Αποτυχία λήψης ιστορικού τιμών",
     "below_analysis_cap": "Εκτός ορίου βαθιάς ανάλυσης (χαμηλότερος όγκος)",
     "wide_spread": "Μεγάλο spread στο βιβλίο εντολών",
+    "price_mismatch": "Η τιμή δεν ταιριάζει μεταξύ πηγών (πιθανώς άλλο νόμισμα με το ίδιο σύμβολο)",
     "pegged_price": "Σταθερή τιμή: συμπεριφέρεται σαν stablecoin",
     "below_risk_off_threshold": "Πτωτική αγορά: χρειάζεται τεχνικό σκορ ≥ 75",
     "listing_sync_failed": "Αποτυχία ενημέρωσης λίστας νομισμάτων",
+    "fx_unavailable": "Άγνωστη ισοτιμία: τα επίπεδα δεν μετατράπηκαν σε ευρώ",
+    "below_candidate_cap": "Εκτός ορίου υποψηφίων (υπήρχαν καλύτερα)",
+    "spread_unknown": "Δεν ελέγχθηκε η ρευστότητα (το βιβλίο εντολών δεν απάντησε)",
+    "empty_order_book": "Άδειο βιβλίο εντολών (καμία προσφορά αγοράς ή πώλησης)",
+    "overbought": "Υπεραγορασμένο (RSI > 75)",
+    "pump": "Απότομη άνοδος",
+    "overextended": "Πολύ πάνω από τον EMA50",
+    "downtrend": "Πτωτική τάση",
+    "extreme_volatility": "Ακραία μεταβλητότητα",
 }

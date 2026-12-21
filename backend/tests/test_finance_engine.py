@@ -119,3 +119,13 @@ def test_position_size_respects_max_loss_with_fees():
 def test_position_size_rejects_bad_stop():
     with pytest.raises(ValueError):
         position_size_for_stop(D("4"), entry=D("100"), stop=D("100"), round_trip_fee_pct=D("0"))
+
+
+def test_position_size_accounts_for_minimum_fees():
+    # 20 € max loss, 5 % stop, 1.49 % per side, 0.99 € minimum fee per trade.
+    size = position_size_for_stop(
+        D("20"), entry=D("100"), stop=D("95"), round_trip_fee_pct=D("2.98"), min_fee_eur=D("0.99")
+    )
+    worst = size * D("0.05") + 2 * max(size * D("0.0149"), D("0.99"))
+    assert worst <= D("20")
+    assert position_size_for_stop(D("1.5"), D("100"), D("95"), D("0"), min_fee_eur=D("0.99")) == D("0")

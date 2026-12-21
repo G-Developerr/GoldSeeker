@@ -116,11 +116,13 @@ def overview_meta(_: User = Depends(current_user)) -> dict:
             {"key": "venues", "status": "ready", "phase": 1},
             {"key": "rule_1_spend", "status": "ready", "phase": 1},
             {"key": "security", "status": "ready", "phase": 1},
-            {"key": "market_data", "status": "planned", "phase": 2},
-            {"key": "research_agents", "status": "planned", "phase": 2},
-            {"key": "smart_money", "status": "planned", "phase": 3},
+            {"key": "market_data", "status": "ready", "phase": 2},
+            {"key": "research_scan", "status": "ready", "phase": 2},
+            {"key": "research_scheduler", "status": "ready", "phase": 2},
+            {"key": "signal_ledger", "status": "ready", "phase": 2},
+            {"key": "fundamentals_smart_money", "status": "planned", "phase": 3},
             {"key": "scoring_risk", "status": "planned", "phase": 4},
-            {"key": "scheduler_reports", "status": "planned", "phase": 5},
-            {"key": "ledger_backtesting", "status": "planned", "phase": 6},
+            {"key": "reports_notifications", "status": "planned", "phase": 5},
+            {"key": "outcomes_backtesting", "status": "planned", "phase": 6},
         ]
     }

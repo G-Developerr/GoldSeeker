@@ -13,6 +13,7 @@ as an instruction for the AI agents.
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from collections.abc import Callable
@@ -23,6 +24,8 @@ from typing import Any
 import httpx
 
 from app.core.db import utcnow
+
+log = logging.getLogger("goldseeker.providers")
 
 
 class ProviderError(Exception):
@@ -104,8 +107,12 @@ class HttpProvider:
         self._client.close()
 
     def _report(self, ok: bool, error: str | None, started: float) -> None:
-        if self._on_status:
+        if not self._on_status:
+            return
+        try:
             self._on_status(self.key, ok, error, (time.monotonic() - started) * 1000)
+        except Exception:  # noqa: BLE001 - health bookkeeping must never break data fetching
+            log.warning("Could not record status for %s", self.key, exc_info=True)
 
     def get_json(self, path: str, params: dict[str, Any] | None = None) -> Fetched:
         started = time.monotonic()

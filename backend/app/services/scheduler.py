@@ -26,6 +26,7 @@ log = logging.getLogger("goldseeker.scheduler")
 ProvidersFactory = Callable[[], Providers]
 LLMFactory = Callable[[], LLMProvider | None]
 CHECK_EVERY_SECONDS = 60
+RETRY_AFTER_FAILURE = timedelta(minutes=30)
 
 
 def cycle_config() -> research.CycleConfig:
@@ -42,26 +43,39 @@ def run_started_cycle(
     providers_factory: ProvidersFactory = default_providers,
     llm_factory: LLMFactory = default_llm,
 ) -> None:
-    """Execute a cycle created by `research.start_cycle`, in its own session."""
-    providers = providers_factory()
-    try:
-        with session_factory()() as db:
+    """Execute a cycle created by `research.start_cycle`, in its own session.
+
+    Whatever happens, the cycle does not stay "running".
+    """
+    with session_factory()() as db:
+        cycle = db.get(ResearchCycle, cycle_id)
+        if cycle is None or cycle.status != "running":
+            return
+        providers: Providers | None = None
+        try:
+            providers = providers_factory()
+            research.run_cycle(db, providers, cfg=cycle_config(), llm=llm_factory(), cycle=cycle)
+        except Exception as e:  # noqa: BLE001 - recorded on the cycle below
+            log.exception("Research cycle %s failed", cycle_id)
+            db.rollback()
             cycle = db.get(ResearchCycle, cycle_id)
-            if cycle is None or cycle.status != "running":
-                return
-            try:
-                research.run_cycle(db, providers, cfg=cycle_config(), llm=llm_factory(), cycle=cycle)
-            except Exception:  # noqa: BLE001 - already recorded on the cycle
-                log.exception("Research cycle %s failed", cycle_id)
-    finally:
-        providers.close()
+            if cycle is not None and cycle.status == "running":
+                cycle.status, cycle.finished_at = "failed", utcnow()
+                cycle.error = f"Unexpected error: {type(e).__name__}"
+                db.commit()
+        finally:
+            if providers is not None:
+                providers.close()
 
 
 def next_run_at(db: Session) -> datetime:
-    last = db.scalar(select(ResearchCycle.started_at).order_by(ResearchCycle.started_at.desc()).limit(1))
+    """Every `research_interval_hours` after the last start; sooner after a failure."""
+    last = db.scalars(select(ResearchCycle).order_by(ResearchCycle.started_at.desc()).limit(1)).first()
     if last is None:
         return utcnow()
-    return last + timedelta(hours=get_settings().research_interval_hours)
+    if last.status == "failed":
+        return (last.finished_at or last.started_at) + RETRY_AFTER_FAILURE
+    return last.started_at + timedelta(hours=get_settings().research_interval_hours)
 
 
 def run_if_due(

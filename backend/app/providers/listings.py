@@ -57,7 +57,8 @@ class CryptoCom(HttpProvider):
 
     def listed_bases(self) -> set[str]:
         f = self.get_json("/exchange/v1/public/get-instruments")
-        data = (f.data.get("result") or {}).get("data") if isinstance(f.data, dict) else None
+        result = f.data.get("result") if isinstance(f.data, dict) else None
+        data = result.get("data") if isinstance(result, dict) else None
         require(isinstance(data, list), self.key, "instruments")
         bases = set()
         for i in data:

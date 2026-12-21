@@ -105,6 +105,7 @@ export interface ProfileResponse {
   active: { version: number; data: FinancialProfile; approved_at: string } | null;
   draft: {
     version: number;
+    content_hash: string;
     data: FinancialProfile;
     created_at: string;
     changes: ProfileChange[];
@@ -238,6 +239,11 @@ export interface Technical {
   flags: string[];
   notes: string[];
   spread_pct?: number;
+  quote?: string;
+  eur_per_quote?: number | null;
+  support_eur?: number | null;
+  resistance_eur?: number | null;
+  invalidation_eur?: number | null;
 }
 
 export interface AssetRow {

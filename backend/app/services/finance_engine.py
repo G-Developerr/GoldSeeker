@@ -185,13 +185,24 @@ def max_position_risk_eur(crypto_capital: Decimal, risk_pct: Decimal) -> Decimal
 
 
 def position_size_for_stop(
-    max_loss_eur: Decimal, entry: Decimal, stop: Decimal, round_trip_fee_pct: Decimal
+    max_loss_eur: Decimal,
+    entry: Decimal,
+    stop: Decimal,
+    round_trip_fee_pct: Decimal,
+    min_fee_eur: Decimal = Decimal("0"),
 ) -> Decimal:
     """Position size (EUR) such that hitting the stop loses at most `max_loss_eur`, fees included.
 
-    loss_fraction = (entry - stop) / entry + fees. size = max_loss / loss_fraction.
+    loss_fraction = (entry - stop) / entry + fees. With a minimum fee per trade, both
+    minimum fees are also set aside up front (buy + sell), which can only make the size
+    smaller: size = (max_loss - 2 * min_fee) / loss_fraction, never below 0.
     """
     if entry <= 0 or stop <= 0 or stop >= entry:
         raise ValueError("Stop must be positive and below entry for a long position")
+    if min_fee_eur < 0:
+        raise ValueError("Minimum fee cannot be negative")
+    budget = max_loss_eur - 2 * min_fee_eur
+    if budget <= 0:
+        return _money(Decimal("0"))  # fixed fees alone would exceed the allowed loss
     loss_fraction = (entry - stop) / entry + round_trip_fee_pct / 100
-    return _money(max_loss_eur / loss_fraction)
+    return _money(budget / loss_fraction)
