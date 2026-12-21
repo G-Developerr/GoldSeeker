@@ -1,10 +1,14 @@
 name: Desktop app
 
 # Builds the one-click desktop app for Windows, macOS and Linux, starts each build
-# and checks that it answers (smoke test). A pushed tag v* publishes a GitHub Release.
+# and checks that it answers (smoke test). A pushed tag v* publishes a GitHub Release;
+# a release created on github.com (Releases > Draft a new release > Publish) gets the
+# three zip files attached automatically.
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
   pull_request:
     paths:
       - "desktop/**"
@@ -53,7 +57,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -67,8 +71,13 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref_name }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.zip \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "GoldSeeker $GITHUB_REF_NAME" \
-            --notes-file desktop/RELEASE_NOTES.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" dist/*.zip \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "GoldSeeker $TAG" \
+              --notes-file desktop/RELEASE_NOTES.md
+          fi
