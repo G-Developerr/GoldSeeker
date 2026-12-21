@@ -22,6 +22,8 @@ BASE = f"http://127.0.0.1:{PORT}"
 
 
 def default_exe() -> Path:
+    if sys.platform == "darwin":
+        return ROOT / "dist" / "GoldSeeker.app" / "Contents" / "MacOS" / "GoldSeeker"
     name = "GoldSeeker.exe" if sys.platform == "win32" else "GoldSeeker"
     return ROOT / "dist" / "GoldSeeker" / name
 
@@ -37,8 +39,13 @@ def get(path: str) -> tuple[int, str]:
 def main() -> int:
     exe = Path(sys.argv[1]) if len(sys.argv) > 1 else default_exe()
     data = Path(tempfile.mkdtemp(prefix="gs-smoke-"))
-    env = {**os.environ, "GOLDSEEKER_DATA_DIR": str(data), "GOLDSEEKER_PORT": str(PORT),
-           "GOLDSEEKER_NO_BROWSER": "1", "GOLDSEEKER_RESEARCH_SCHEDULER_ENABLED": "false"}
+    env = {
+        **os.environ,
+        "GOLDSEEKER_DATA_DIR": str(data),
+        "GOLDSEEKER_PORT": str(PORT),
+        "GOLDSEEKER_NO_BROWSER": "1",
+        "GOLDSEEKER_RESEARCH_SCHEDULER_ENABLED": "false",
+    }
     proc = subprocess.Popen([str(exe)], env=env, stdin=subprocess.DEVNULL)
     try:
         deadline = time.monotonic() + 90
@@ -68,7 +75,9 @@ def main() -> int:
             status, body = get(path)
             assert status == want, f"{path}: HTTP {status}, expected {want}"
             assert text in body, f"{path}: expected {text!r} in the response"
-        assert (data / "goldseeker.db").is_file() and (data / "encryption.key").is_file()
+        assert (data / "goldseeker.db").is_file() and (
+            data / "encryption.key"
+        ).is_file()
         print("smoke test passed:", health)
         return 0
     finally:

@@ -45,6 +45,14 @@ def resource_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def web_dir() -> Path:
+    """The built dashboard: bundled next to the app, or frontend/out in a source checkout."""
+    bundled = resource_dir() / "web"
+    if bundled.is_dir():
+        return bundled
+    return resource_dir().parent / "frontend" / "out"
+
+
 def default_data_dir() -> Path:
     override = os.environ.get("GOLDSEEKER_DATA_DIR")
     if override:
@@ -108,16 +116,21 @@ def is_goldseeker(port: int) -> bool:
         return False
 
 
-def open_when_ready(url: str, port: int, timeout_s: float = 60.0) -> None:
+def wait_until_ready(port: int, timeout_s: float = 60.0) -> bool:
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         if is_goldseeker(port):
-            webbrowser.open(url)
-            return
-        time.sleep(0.5)
+            return True
+        time.sleep(0.3)
+    return False
 
 
-def _console_utf8() -> None:
+def _fix_std_streams() -> None:
+    """A windowed build has no console: give Python somewhere harmless to write."""
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115 - lives as long as the app
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
     if sys.platform == "win32":
         import contextlib
         import ctypes
@@ -130,17 +143,78 @@ def _console_utf8() -> None:
             reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
 
-def _wait_before_exit() -> None:
-    # Keep the window open long enough to read the message when started by double-click.
-    if sys.stdin and sys.stdin.isatty():
-        try:
-            input("Πάτησε Enter για κλείσιμο / Press Enter to close...")
-        except EOFError:
-            pass
+def show_message(text: str, error: bool = False) -> None:
+    """A visible message even without a console window."""
+    print(text)
+    try:
+        if sys.platform == "win32":
+            import ctypes
+
+            flags = 0x10 if error else 0x40  # MB_ICONERROR / MB_ICONINFORMATION
+            ctypes.windll.user32.MessageBoxW(None, text, "GoldSeeker", flags)  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            import subprocess
+
+            safe = text.replace("\\", "\\\\").replace('"', "'")
+            subprocess.run(  # noqa: S603 - fixed program; the text is our own message, escaped
+                [
+                    "/usr/bin/osascript",
+                    "-e",
+                    f'display dialog "{safe}" with title "GoldSeeker" buttons {{"OK"}}',
+                ],
+                check=False,
+                timeout=600,
+            )
+    except Exception:  # noqa: BLE001 - the message is also in the log
+        log.warning("Could not show a message box", exc_info=True)
+
+
+def _load_webview():  # type: ignore[no-untyped-def]
+    """The native window library (Windows: Edge WebView2, macOS: WebKit), if available."""
+    if os.environ.get("GOLDSEEKER_BROWSER") == "1":
+        return None
+    try:
+        import webview
+    except Exception:  # noqa: BLE001 - fall back to the browser
+        log.info("Native window not available; using the browser", exc_info=True)
+        return None
+    return webview
+
+
+def open_window(webview, url: str) -> None:  # type: ignore[no-untyped-def]
+    """Blocks until the owner closes the GoldSeeker window."""
+    webview.settings["ALLOW_DOWNLOADS"] = True  # privacy export
+    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+    webview.create_window(
+        "GoldSeeker",
+        url,
+        width=1360,
+        height=880,
+        min_size=(960, 640),
+        maximized=True,
+        text_select=True,
+        zoomable=True,
+        background_color="#0b0d10",
+    )
+    # private_mode: nothing (cookies, cache) is kept by the window between starts.
+    webview.start(private_mode=True)
+
+
+def run_server_in_background(port: int):  # type: ignore[no-untyped-def]
+    import uvicorn
+
+    from app.main import app
+
+    server = uvicorn.Server(
+        uvicorn.Config(app, host=HOST, port=port, log_config=None, log_level="warning", access_log=False)
+    )
+    thread = threading.Thread(target=server.run, name="goldseeker-server", daemon=True)
+    thread.start()
+    return server, thread
 
 
 def main() -> int:
-    _console_utf8()
+    _fix_std_streams()
     data_dir = default_data_dir()
     data_dir.mkdir(parents=True, exist_ok=True)
     if sys.platform != "win32":
@@ -155,44 +229,87 @@ def main() -> int:
     )
     for noisy in ("alembic", "httpx"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    try:
+        return _run(data_dir)
+    except Exception as e:  # noqa: BLE001 - never vanish silently
+        log.exception("GoldSeeker stopped because of an error")
+        show_message(
+            f"Το GoldSeeker σταμάτησε λόγω σφάλματος ({type(e).__name__}).\n\n"
+            f"Λεπτομέρειες στο αρχείο goldseeker.log στον φάκελο:\n{data_dir}",
+            error=True,
+        )
+        return 1
+
+
+def _run(data_dir: Path) -> int:
     port = int(os.environ.get("GOLDSEEKER_PORT", DEFAULT_PORT))
     url = f"http://{HOST}:{port}/"
-    no_browser = os.environ.get("GOLDSEEKER_NO_BROWSER") == "1"
+    # Server only, no window (tests, or running it as a background service).
+    headless = os.environ.get("GOLDSEEKER_NO_BROWSER") == "1"
+    webview = None if headless else _load_webview()
 
     if port_in_use(port):
-        if is_goldseeker(port):
-            print(f"Το GoldSeeker τρέχει ήδη: {url}")
-            if not no_browser:
+        if is_goldseeker(port):  # already running: just show it again
+            log.info("GoldSeeker is already running on %s", url)
+            if webview is not None:
+                open_window(webview, url)
+            elif not headless:
                 webbrowser.open(url)
             return 0
-        print(f"Η θύρα {port} χρησιμοποιείται από άλλο πρόγραμμα. Όρισε άλλη με GOLDSEEKER_PORT.")
-        _wait_before_exit()
+        show_message(
+            f"Η θύρα {port} χρησιμοποιείται από άλλο πρόγραμμα.\n"
+            "Κλείσε το άλλο πρόγραμμα ή όρισε άλλη θύρα με τη μεταβλητή GOLDSEEKER_PORT.",
+            error=True,
+        )
         return 1
 
-    web_dir = resource_dir() / "web"
-    configure_environment(data_dir, port, web_dir)
+    configure_environment(data_dir, port, web_dir())
+    migrate(os.environ["GOLDSEEKER_DATABASE_URL"])
+    log.info("Starting GoldSeeker on %s (data: %s)", url, data_dir)
+
+    if headless:
+        import uvicorn
+
+        from app.main import app
+
+        print(f"GoldSeeker: {url}  (δεδομένα: {data_dir})")
+        uvicorn.run(app, host=HOST, port=port, log_config=None, log_level="warning", access_log=False)
+        return 0
+
+    server, thread = run_server_in_background(port)
+    if not wait_until_ready(port):
+        raise RuntimeError("The local server did not start within 60 seconds")
     try:
-        migrate(os.environ["GOLDSEEKER_DATABASE_URL"])
-    except Exception:
-        log.exception("Database upgrade failed")
-        print("Η ενημέρωση της βάσης απέτυχε. Δες το goldseeker.log στον φάκελο:", data_dir)
-        _wait_before_exit()
-        return 1
-
-    import uvicorn
-
-    from app.main import app
-    print()
-    print("  GoldSeeker")
-    print(f"  Άνοιξε στον browser: {url}")
-    print(f"  Δεδομένα: {data_dir}")
-    print("  Κράτα αυτό το παράθυρο ανοιχτό όσο το χρησιμοποιείς (η έρευνα τρέχει κάθε 3 ώρες).")
-    print("  Κλείσιμο: Ctrl+C ή κλείσε το παράθυρο.")
-    print()
-    if not no_browser:
-        threading.Thread(target=open_when_ready, args=(url, port), daemon=True).start()
-    uvicorn.run(app, host=HOST, port=port, log_level="warning", access_log=False)
+        if webview is not None:
+            try:
+                open_window(webview, url)
+            except Exception:  # noqa: BLE001 - e.g. Edge WebView2 missing: use the browser
+                log.warning("Native window failed; falling back to the browser", exc_info=True)
+                _browser_session(url)
+        else:
+            _browser_session(url)
+    finally:
+        server.should_exit = True
+        thread.join(timeout=15)
+    log.info("GoldSeeker closed")
     return 0
+
+
+def _browser_session(url: str) -> None:
+    """Fallback without a native window: the browser shows the app; a dialog keeps it running."""
+    webbrowser.open(url)
+    if sys.platform in ("win32", "darwin"):
+        show_message(
+            f"Το GoldSeeker τρέχει στον browser: {url}\n\n"
+            "Πάτα OK μόνο όταν θέλεις να το κλείσεις (η έρευνα τρέχει όσο είναι ανοιχτό)."
+        )
+        return
+    print(f"GoldSeeker: {url}  —  Ctrl+C για κλείσιμο")
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        pass
 
 
 if __name__ == "__main__":

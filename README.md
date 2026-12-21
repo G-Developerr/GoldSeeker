@@ -38,10 +38,11 @@ system. Capital preservation first, intelligent growth second.
 
 ## Εφαρμογή για τον υπολογιστή σου (το πιο απλό)
 
-1. Στο GitHub άνοιξε **Releases** (δεξιά στη σελίδα του repo) και κατέβασε το zip για τον υπολογιστή σου
-   (Windows, Mac Apple Silicon ή Linux).
-2. Αποσυμπίεσέ το και τρέξε το `GoldSeeker` (Windows: `GoldSeeker.exe`).
-3. Ανοίγει ο browser στο http://127.0.0.1:8765. Φτιάξε τον λογαριασμό σου και ενεργοποίησε το 2FA.
+1. Στο GitHub άνοιξε **Releases** (δεξιά στη σελίδα του repo) και κατέβασε το αρχείο για τον υπολογιστή σου:
+   Windows → `GoldSeeker-Setup-….exe`, Mac Apple Silicon ή Linux → zip.
+2. Windows: τρέξε το Setup (Next → Install → Finish). Mac: σύρε το GoldSeeker στις Εφαρμογές.
+3. Άνοιξε το GoldSeeker από το εικονίδιο. Ανοίγει στο δικό του παράθυρο: φτιάξε τον λογαριασμό σου και
+   ενεργοποίησε το 2FA.
 
 Δεν χρειάζεται Docker, Python ή Node. Τα δεδομένα μένουν μόνο στον υπολογιστή σου· αντίγραφα ασφαλείας και
 προειδοποιήσεις Windows/macOS εξηγούνται στο `ΔΙΑΒΑΣΕ-ΜΕ.txt` μέσα στον φάκελο. Η έρευνα τρέχει κάθε 3 ώρες
