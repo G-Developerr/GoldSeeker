@@ -185,13 +185,22 @@ def _enable_password_saving(window) -> None:  # type: ignore[no-untyped-def]
     """Edge WebView2 keeps saved passwords off unless the app turns them on.
 
     The owner asked to be remembered like in a browser; saved passwords stay in the WebView2
-    profile inside the local data folder (protected by Windows for this user account)."""
+    profile inside the local data folder (protected by Windows for this user account).
+    WebView2 objects may only be touched on the window's UI thread, hence Invoke."""
     try:
-        core = window.native.browser.webview.CoreWebView2
-        core.Settings.IsPasswordAutosaveEnabled = True
-        core.Settings.IsGeneralAutofillEnabled = True
+        from System import Action  # type: ignore[import-not-found]  # pythonnet, Windows only
+
+        form = window.native
+
+        def apply() -> None:
+            settings = form.browser.webview.CoreWebView2.Settings
+            settings.IsPasswordAutosaveEnabled = True
+            settings.IsGeneralAutofillEnabled = True
+
+        form.Invoke(Action(apply))
+        log.info("Password saving enabled in the window")
     except Exception:  # noqa: BLE001 - older runtime or another backend: login still works
-        log.debug("Password autosave not available", exc_info=True)
+        log.info("Password saving not available in this window", exc_info=True)
 
 
 def open_window(webview, url: str, storage_dir: Path) -> None:  # type: ignore[no-untyped-def]
@@ -216,7 +225,16 @@ def open_window(webview, url: str, storage_dir: Path) -> None:  # type: ignore[n
     def check_and_close() -> None:
         """Build check: the window loads the dashboard, reports it, then closes."""
         loaded = window.events.loaded.wait(90)
-        title = window.evaluate_js("document.title") if loaded else None
+        title, href = None, None
+        for _ in range(30):  # the first start creates the window profile: give the page time
+            if not loaded:
+                break
+            title = window.evaluate_js("document.title")
+            href = window.evaluate_js("location.href")
+            if title:
+                break
+            time.sleep(1)
+        log.info("Window self-test: page=%s", href)
         log.info("Window self-test: loaded=%s title=%s", loaded, title)
         log.info("Window storage kept in %s: %s", storage_dir, storage_dir.is_dir())
         time.sleep(2)
