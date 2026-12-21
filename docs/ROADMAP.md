@@ -44,6 +44,17 @@ DeFiLlama, GitHub activity, tokenomics and RSS news → Phase 3; agents B/F/G/H
 and STRONG / POTENTIAL statuses → Phase 4; Binance data archive and outcome
 tracking → Phase 6.
 
+## Desktop app (brought forward from Phase 8) ✅
+
+- [x] One-click app for Windows, macOS (Apple Silicon) and Linux: bundled Python
+      server serves the API and the static dashboard on 127.0.0.1, SQLite in the
+      user's data folder, encryption key created on first start, automatic migrations
+- [x] GitHub Actions builds all three, starts each build (smoke test) and publishes
+      a Release for every `v*` tag
+
+Still in Phase 8: tray icon, start with the computer, code signing (paid: Rule #1),
+auto-update.
+
 ## Phase 3 — Smart money & fundamentals (next)
 
 DeFiLlama (TVL, fees, revenue), GitHub developer activity, token unlocks and

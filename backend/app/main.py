@@ -6,10 +6,11 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
 from app.api import auth, finance, research, spend, system, venues
 from app.core.config import get_settings
@@ -70,7 +71,37 @@ def create_app() -> FastAPI:
 
     for r in (auth.router, finance.router, venues.router, spend.router, research.router, system.router):
         app.include_router(r)
+    if s.frontend_dir:
+        mount_frontend(app, Path(s.frontend_dir))
     return app
+
+
+def mount_frontend(app: FastAPI, root: Path) -> None:
+    """Serve the static dashboard (desktop app) on the same origin as the API.
+
+    Registered after the API routers, so /api/* always reaches the API. Paths are
+    resolved inside `root` only (no traversal), and unknown pages get the 404 page.
+    """
+    root = root.resolve()
+    if not (root / "index.html").is_file():
+        raise RuntimeError(f"Dashboard files not found in {root}")
+
+    @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
+    async def dashboard(path: str) -> Response:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        rel = path.strip("/")
+        for candidate in (root / rel, root / f"{rel}.html", root / rel / "index.html"):
+            try:
+                resolved = candidate.resolve()
+            except (OSError, ValueError):
+                continue
+            if resolved.is_relative_to(root) and resolved.is_file():
+                return FileResponse(resolved)
+        not_found = root / "404.html"
+        if not_found.is_file():
+            return FileResponse(not_found, status_code=404)
+        return PlainTextResponse("Not Found", status_code=404)
 
 
 app = create_app()

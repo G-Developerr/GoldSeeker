@@ -31,3 +31,7 @@ data/
 .DS_Store
 .idea/
 .vscode/
+
+# Desktop packaging output
+/build/
+/dist/
