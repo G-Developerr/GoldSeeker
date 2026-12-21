@@ -19,7 +19,7 @@ from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
 from app.models import AssetAssessment, ResearchCycle
 from app.providers.registry import Providers, default_providers
-from app.services import fundamentals, news, research
+from app.services import automation, fundamentals, news, research
 
 log = logging.getLogger("goldseeker.scheduler")
 
@@ -80,6 +80,8 @@ def run_started_cycle(
                 providers.close()
     if get_settings().research_enrich_after_cycle:
         enrich_after_cycle(cycle_id)
+    # Phase 5: notifications about this cycle (best effort, never affects research).
+    automation.run_after_cycle(cycle_id)
 
 
 def enrich_after_cycle(
@@ -139,4 +141,8 @@ async def scheduler_loop() -> None:
             await asyncio.to_thread(run_if_due)
         except Exception:  # noqa: BLE001 - keep the loop alive
             log.exception("Scheduler tick failed")
+        try:
+            await asyncio.to_thread(automation.tick)
+        except Exception:  # noqa: BLE001
+            log.exception("Automation tick failed")
         await asyncio.sleep(CHECK_EVERY_SECONDS)

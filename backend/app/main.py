@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Res
 from app.api import (
     agent,
     auth,
+    automation,
     finance,
     news,
     opportunities,
@@ -87,6 +88,7 @@ def create_app() -> FastAPI:
         portfolio.router,
         watchlist.router,
         opportunities.router,
+        automation.router,
         finance.router,
         venues.router,
         spend.router,

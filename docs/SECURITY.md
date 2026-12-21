@@ -70,6 +70,14 @@ tracking will use public addresses or read-only API keys only.
 * Position sizing (agent G) and the validator (agent H) are deterministic code. Scoring weights
   are configurable by the owner but cannot switch off a veto, and the Opportunity Fund raises only
   the budget of one approved buy, never a risk limit. Nothing places an order.
+* Notifications (Phase 5) are stored encrypted. Messages sent to Telegram or email say what
+  happened (asset, status, limit reached) and never contain amounts from the financial profile or
+  the portfolio (covered by `tests/test_phase5.py`). Channel credentials are encrypted, never
+  returned by the API and never written to the audit log. Telegram and email use the owner's own
+  bot or mailbox and cost nothing, so they are not Rule #1 providers. Headlines quoted in a message
+  are sent as plain text (no markup is interpreted).
+* The daily report holds market facts only; the owner's reminders on that page are computed when
+  it is opened and are not stored.
 
 ## Operational guidance
 
