@@ -185,7 +185,7 @@ def open_window(webview, url: str) -> None:  # type: ignore[no-untyped-def]
     """Blocks until the owner closes the GoldSeeker window."""
     webview.settings["ALLOW_DOWNLOADS"] = True  # privacy export
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
-    webview.create_window(
+    window = webview.create_window(
         "GoldSeeker",
         url,
         width=1360,
@@ -196,8 +196,18 @@ def open_window(webview, url: str) -> None:  # type: ignore[no-untyped-def]
         zoomable=True,
         background_color="#0b0d10",
     )
+    selftest = os.environ.get("GOLDSEEKER_WINDOW_SELFTEST") == "1"
+
+    def check_and_close() -> None:
+        """Build check: the window loads the dashboard, reports it, then closes."""
+        loaded = window.events.loaded.wait(90)
+        title = window.evaluate_js("document.title") if loaded else None
+        log.info("Window self-test: loaded=%s title=%s", loaded, title)
+        time.sleep(2)
+        window.destroy()
+
     # private_mode: nothing (cookies, cache) is kept by the window between starts.
-    webview.start(private_mode=True)
+    webview.start(check_and_close if selftest else None, private_mode=True)
 
 
 def run_server_in_background(port: int):  # type: ignore[no-untyped-def]

@@ -1,7 +1,9 @@
 """Start the built desktop app and check that the API and the dashboard answer.
 
-Usage: python desktop/smoke_test.py [path to the GoldSeeker executable]
+Usage: python desktop/smoke_test.py [--window] [path to the GoldSeeker executable]
 Uses a temporary data folder and port, never the real ones.
+--window opens the real app window (Windows/macOS), checks that the dashboard
+loaded in it, and lets the app close it.
 """
 
 from __future__ import annotations
@@ -36,8 +38,34 @@ def get(path: str) -> tuple[int, str]:
         return e.code, e.read().decode("utf-8", "replace")
 
 
+def window_test(exe: Path) -> int:
+    data = Path(tempfile.mkdtemp(prefix="gs-window-"))
+    env = {
+        **os.environ,
+        "GOLDSEEKER_DATA_DIR": str(data),
+        "GOLDSEEKER_PORT": str(PORT),
+        "GOLDSEEKER_WINDOW_SELFTEST": "1",
+        "GOLDSEEKER_RESEARCH_SCHEDULER_ENABLED": "false",
+    }
+    proc = subprocess.run(
+        [str(exe)], env=env, stdin=subprocess.DEVNULL, timeout=180, check=False
+    )
+    log = (data / "goldseeker.log").read_text(encoding="utf-8", errors="replace")
+    print(log[-3000:])
+    assert proc.returncode == 0, f"app exited with code {proc.returncode}"
+    assert "Window self-test: loaded=True title=GoldSeeker" in log, (
+        "the window did not load the dashboard"
+    )
+    assert "falling back to the browser" not in log
+    print("window test passed")
+    return 0
+
+
 def main() -> int:
-    exe = Path(sys.argv[1]) if len(sys.argv) > 1 else default_exe()
+    args = [a for a in sys.argv[1:] if a != "--window"]
+    exe = Path(args[0]) if args else default_exe()
+    if "--window" in sys.argv:
+        return window_test(exe)
     data = Path(tempfile.mkdtemp(prefix="gs-smoke-"))
     env = {
         **os.environ,
