@@ -322,3 +322,88 @@ export interface ListingSummary {
   api_venues: string[];
   venues: Record<string, { count: number; source: "api" | "owner"; updated_at: string }>;
 }
+
+// ---------------- Asset page (charts + Phase 3) ----------------
+
+export interface AssetDetail extends AssetRow {
+  cycle_id: number;
+  cycle_started_at: string | null;
+  history: { cycle_id: number; at: string; stage: string; status: string | null; technical_score: number | null; price_eur: number | null }[];
+}
+
+export interface AssetChart {
+  interval: "4h" | "1d" | "1w";
+  pair: string | null;
+  quote: string | null;
+  eur_per_quote: number | null;
+  available: boolean;
+  reason: string | null;
+  candles: import("@/components/price-chart").ChartCandle[];
+  levels?: import("@/components/price-chart").ChartLevels;
+}
+
+export interface RedFlag {
+  code: string;
+  label: string;
+  severity: "critical" | "warning";
+}
+
+export interface Fundamentals {
+  coingecko_id: string;
+  retrieved_at: string | null;
+  stale: boolean;
+  description: string | null;
+  categories: string[];
+  homepage: string | null;
+  defi: {
+    kind: "protocol" | "chain";
+    name: string;
+    url: string | null;
+    tvl_usd: number | null;
+    tvl_change_7d_pct: number | null;
+    tvl_change_30d_pct: number | null;
+    fees_30d_usd: number | null;
+    revenue_30d_usd: number | null;
+  } | null;
+  github: {
+    repo: string;
+    url: string;
+    pushed_at: string | null;
+    stars: number | null;
+    archived: boolean | null;
+    commits_4w: number | null;
+    commits_52w: number | null;
+  } | null;
+  github_repo: string | null;
+  tokenomics: {
+    circulating: number | null;
+    total: number | null;
+    max: number | null;
+    market_cap_eur: number | null;
+    fdv_eur: number | null;
+    fdv_to_mcap: number | null;
+    circulating_pct_of_max: number | null;
+    supply_change_30d_pct: number | null;
+    supply_history_days: number;
+  };
+  red_flags: RedFlag[];
+  errors: string[];
+}
+
+export interface NewsItem {
+  id: number;
+  source: string;
+  source_label: string;
+  title: string;
+  url: string;
+  summary: string | null;
+  published_at: string | null;
+  symbols: string[];
+  flags: { code: string; label: string }[];
+}
+
+export interface NewsResponse {
+  items: NewsItem[];
+  refreshed_at: string | null;
+  sources: { key: string; label: string; ok: boolean | null; last_error: string | null }[];
+}

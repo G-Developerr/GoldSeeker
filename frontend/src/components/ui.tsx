@@ -82,15 +82,17 @@ export function Button({
   );
 }
 
+// Width is separate so a caller's `w-40` wins over the default full width.
+const fieldWidth = (className?: string) => (/(^|\s)w-/.test(className ?? "") ? "" : "w-full");
 const fieldBase =
-  "w-full rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-ink-100 placeholder:text-ink-400 focus:border-gold-500 focus:outline-none";
+  "rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-ink-100 placeholder:text-ink-400 focus:border-gold-500 focus:outline-none";
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={cx(fieldBase, props.className)} />;
+  return <input {...props} className={cx(fieldBase, fieldWidth(props.className), props.className)} />;
 }
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={cx(fieldBase, props.className)} />;
+  return <select {...props} className={cx(fieldBase, fieldWidth(props.className), props.className)} />;
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
@@ -131,7 +133,7 @@ export function Alert({ tone, children }: { tone: "info" | "warning" | "critical
     critical: "border-loss/40 bg-loss/5 text-loss",
     success: "border-gain/40 bg-gain/5 text-gain",
   }[tone];
-  return <div className={cx("rounded-lg border px-3.5 py-2.5 text-sm", styles)}>{children}</div>;
+  return <div className={cx("whitespace-pre-line rounded-lg border px-3.5 py-2.5 text-sm", styles)}>{children}</div>;
 }
 
 export function ProgressBar({ value, max }: { value: number; max: number }) {

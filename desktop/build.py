@@ -51,7 +51,12 @@ def os_label() -> str:
 def build_frontend() -> Path:
     out = FRONTEND / "out"
     shutil.rmtree(out, ignore_errors=True)
-    env = {**os.environ, "GOLDSEEKER_DESKTOP": "1", "NEXT_TELEMETRY_DISABLED": "1"}
+    env = {
+        **os.environ,
+        "GOLDSEEKER_DESKTOP": "1",
+        "NEXT_PUBLIC_GOLDSEEKER_DESKTOP": "1",
+        "NEXT_TELEMETRY_DISABLED": "1",
+    }
     npx = "npx.cmd" if sys.platform == "win32" else "npx"
     subprocess.run([npx, "next", "build"], cwd=FRONTEND, env=env, check=True)
     if not (out / "index.html").is_file():
@@ -99,11 +104,12 @@ def build_app(web: Path) -> Path:
         "--exclude-module",
         "psycopg_binary",
     ]
-    icon = FRONTEND / "src" / "app" / "favicon.ico"
-    if sys.platform == "win32" and icon.is_file():
-        args += ["--icon", str(icon)]
+    icons = ROOT / "desktop" / "icons"
+    if sys.platform == "win32":
+        args += ["--icon", str(icons / "goldseeker.ico")]
     if sys.platform == "darwin":
-        args += ["--osx-bundle-identifier", "app.goldseeker.desktop"]
+        args += ["--icon", str(icons / "goldseeker.icns"), "--osx-bundle-identifier", "app.goldseeker.desktop"]
+    args += ["--add-data", f"{icons / 'goldseeker.png'}{sep}icons"]
     args.append(str(ROOT / "desktop" / "launcher.py"))
     subprocess.run(args, cwd=ROOT, check=True)
     app_dir = DIST / "GoldSeeker"

@@ -1,0 +1,267 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { FundamentalsView, NewsList, RedFlags } from "@/components/fundamentals";
+import { changeTone, StatusBadge } from "@/components/market";
+import { EMA_LEGEND, PriceChart, Sparkline } from "@/components/price-chart";
+import { Alert, Badge, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
+import { athens, change, compactMoney, number1, price } from "@/lib/format";
+import { useApi } from "@/lib/hooks";
+import { COMPONENT_LABEL } from "@/lib/labels";
+import type { AssetChart, AssetDetail, Fundamentals, NewsResponse } from "@/lib/types";
+
+const INTERVALS = [
+  { key: "4h", label: "4 ώρες" },
+  { key: "1d", label: "1 ημέρα" },
+  { key: "1w", label: "1 εβδομάδα" },
+] as const;
+
+export default function AssetPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex justify-center py-20">
+          <Spinner />
+        </div>
+      }
+    >
+      <AssetView />
+    </Suspense>
+  );
+}
+
+function AssetView() {
+  const id = useSearchParams().get("id") ?? "";
+  const valid = /^[a-z0-9][a-z0-9-]{0,119}$/.test(id);
+  const { data: a, error, loading } = useApi<AssetDetail>(valid ? `/api/research/assets/${id}` : null);
+
+  if (!valid) return <Alert tone="warning">Δεν επιλέχθηκε νόμισμα. Διάλεξε ένα από την Αγορά ή το Κέντρο Έρευνας.</Alert>;
+  if (loading && !a) {
+    return (
+      <div className="flex justify-center py-20">
+        <Spinner />
+      </div>
+    );
+  }
+  if (error || !a) {
+    return (
+      <>
+        <PageHeader title="Νόμισμα" />
+        <Alert tone="warning">{error ?? "Δεν βρέθηκε."}</Alert>
+        <p className="mt-4 text-sm">
+          <Link href="/market" className="text-gold-400 hover:underline">
+            ← Πίσω στην Αγορά
+          </Link>
+        </p>
+      </>
+    );
+  }
+
+  const t = a.technical;
+  return (
+    <>
+      <div className="mb-2 text-xs">
+        <Link href="/market" className="text-ink-400 hover:text-gold-300">
+          ← Αγορά
+        </Link>
+      </div>
+      <PageHeader
+        title={`${a.symbol} · ${a.name}`}
+        subtitle={`Από τη σάρωση ${athens(a.cycle_started_at)}${a.rank ? ` · #${a.rank} σε κεφαλαιοποίηση` : ""}`}
+        actions={a.stage === "filtered" ? <Badge>{a.reasons_el[0] ?? "Φιλτραρίστηκε"}</Badge> : <StatusBadge s={a.status} />}
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Τιμή" value={price(a.price_eur)} hint={`CoinGecko · ${athens(a.price_retrieved_at)}`} />
+        <Stat
+          label="Μεταβολή"
+          value={<span className={changeTone(a.change_24h_pct)}>{change(a.change_24h_pct)}</span>}
+          hint={
+            <>
+              24 ώρες · 7 ημέρες <span className={changeTone(a.change_7d_pct)}>{change(a.change_7d_pct)}</span>
+            </>
+          }
+        />
+        <Stat label="Κεφαλαιοποίηση" value={compactMoney(a.market_cap_eur)} hint={`Όγκος 24ω ${compactMoney(a.volume_24h_eur)}`} />
+        <Stat
+          label="Τεχνικό σκορ"
+          tone="gold"
+          value={t?.sufficient_data ? (a.technical_score ?? "—") : "—"}
+          hint={a.data_quality != null ? `ποιότητα δεδομένων ${a.data_quality}%` : "δεν αναλύθηκε"}
+        />
+      </div>
+
+      <ChartCard id={a.coingecko_id} />
+
+      {t && (
+        <div className="mt-6 grid gap-4 lg:grid-cols-3">
+          <Card title="Βαθμολογία" subtitle="Από τι αποτελείται το τεχνικό σκορ">
+            <div className="space-y-2">
+              {Object.entries(COMPONENT_LABEL).map(([k, { label, max }]) => (
+                <div key={k} className="flex items-center gap-2 text-xs">
+                  <span className="w-12 text-ink-400">{label}</span>
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-700">
+                    <div className="h-full rounded-full bg-gold-500" style={{ width: `${((t.components[k] ?? 0) / max) * 100}%` }} />
+                  </div>
+                  <span className="w-10 text-right tabular-nums text-ink-300">
+                    {t.components[k] ?? 0}/{max}
+                  </span>
+                </div>
+              ))}
+            </div>
+            {a.history.length > 1 && (
+              <div className="mt-4">
+                <div className="mb-1 text-[11px] text-ink-400">Σκορ στις τελευταίες {a.history.length} σαρώσεις</div>
+                <Sparkline points={a.history.map((h) => h.technical_score ?? 0)} width={260} height={40} />
+              </div>
+            )}
+          </Card>
+          <Card title="Επίπεδα" subtitle="Σημεία αναφοράς, όχι εντολές">
+            <dl className="space-y-1.5 text-sm">
+              <Level k="Αντίσταση" v={t.resistance_eur} color="bg-warn" />
+              <Level k="Στήριξη" v={t.support_eur} color="bg-gain" />
+              <Level k="Ακύρωση σεναρίου" v={t.invalidation_eur} color="bg-loss" />
+            </dl>
+            <p className="mt-3 text-[11px] text-ink-400">Η «ακύρωση» είναι το σημείο όπου το τεχνικό σενάριο παύει να ισχύει, όχι έτοιμο stop-loss.</p>
+          </Card>
+          <Card title="Δείκτες">
+            <dl className="space-y-1.5 text-sm">
+              <Ind k="RSI 14" v={number1(t.rsi_14)} />
+              <Ind k="Μεταβλητότητα (ετήσια)" v={t.volatility_annual_pct != null ? `${number1(t.volatility_annual_pct)}%` : "—"} />
+              <Ind k="Μέγ. πτώση 90 ημ." v={t.max_drawdown_90d_pct != null ? `${number1(t.max_drawdown_90d_pct)}%` : "—"} />
+              <Ind k="Μεταβολή 30 ημ." v={change(t.change_30d_pct)} />
+              <Ind k="Μεταβολή 90 ημ." v={change(t.change_90d_pct)} />
+              <Ind k="Τάση 4 ωρών" v={t.trend_4h_up == null ? "—" : t.trend_4h_up ? "Ανοδική" : "Πτωτική"} />
+              <Ind k="Spread (Binance)" v={t.spread_pct != null ? `${t.spread_pct.toFixed(3).replace(".", ",")}%` : "—"} />
+            </dl>
+          </Card>
+        </div>
+      )}
+
+      <FundamentalsSection id={a.coingecko_id} />
+      <AssetNews symbol={a.symbol} />
+    </>
+  );
+}
+
+function ChartCard({ id }: { id: string }) {
+  const [interval, setTf] = useState<(typeof INTERVALS)[number]["key"]>("1d");
+  const { data, error, loading } = useApi<AssetChart>(`/api/research/assets/${id}/chart?interval=${interval}`);
+  return (
+    <Card
+      className="mt-6"
+      title="Γράφημα τιμής"
+      subtitle={
+        data?.pair && data.eur_per_quote
+          ? `Κεριά ${data.pair} (Binance) σε €, με ισοτιμία 1 ${data.quote} = ${data.eur_per_quote.toFixed(4).replace(".", ",")} € της τελευταίας σάρωσης · ώρα Ελλάδας`
+          : "Κεριά από τη Binance, σε ευρώ"
+      }
+      actions={
+        <div className="flex rounded-lg border border-ink-700 p-0.5 text-xs">
+          {INTERVALS.map((i) => (
+            <button
+              key={i.key}
+              onClick={() => setTf(i.key)}
+              className={cx("rounded-md px-2.5 py-1", interval === i.key ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}
+            >
+              {i.label}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {error ? (
+        <Alert tone="warning">{error}</Alert>
+      ) : loading && !data ? (
+        <div className="grid h-[420px] place-items-center">
+          <Spinner />
+        </div>
+      ) : data && data.available ? (
+        <>
+          <PriceChart candles={data.candles} levels={data.levels} />
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-400">
+            {EMA_LEGEND.map((e) => (
+              <span key={e.key} className="flex items-center gap-1.5">
+                <span className="h-0.5 w-4 rounded" style={{ background: e.color }} />
+                {e.label}
+              </span>
+            ))}
+            <span className="flex items-center gap-1.5">
+              <span className="h-0 w-4 border-t border-dotted border-gain" />
+              Στήριξη
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-0 w-4 border-t border-dotted border-warn" />
+              Αντίσταση
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-0 w-4 border-t border-dashed border-loss" />
+              Ακύρωση
+            </span>
+            <span>Κάτω: όγκος συναλλαγών</span>
+          </div>
+        </>
+      ) : (
+        <p className="text-sm text-ink-400">{data?.reason ?? "Δεν υπάρχει γράφημα."}</p>
+      )}
+    </Card>
+  );
+}
+
+function FundamentalsSection({ id }: { id: string }) {
+  const { data, error, loading } = useApi<Fundamentals>(`/api/research/assets/${id}/fundamentals`);
+  return (
+    <section className="mt-8">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <h2 className="text-lg font-semibold">Θεμελιώδη</h2>
+        {data && <RedFlags flags={data.red_flags.filter((f) => f.severity === "critical")} />}
+      </div>
+      {error ? (
+        <Alert tone="warning">{error}</Alert>
+      ) : loading && !data ? (
+        <div className="flex items-center gap-3 text-sm text-ink-400">
+          <Spinner /> Συλλογή στοιχείων από CoinGecko, DeFiLlama και GitHub…
+        </div>
+      ) : data ? (
+        <FundamentalsView f={data} />
+      ) : null}
+    </section>
+  );
+}
+
+function AssetNews({ symbol }: { symbol: string }) {
+  const { data, error } = useApi<NewsResponse>(`/api/news?symbol=${encodeURIComponent(symbol)}&limit=10`);
+  return (
+    <Card className="mt-6" title={`Ειδήσεις για ${symbol}`} subtitle="Από επίσημα RSS ειδησεογραφικών sites. Οι τίτλοι είναι στα αγγλικά.">
+      {error ? <Alert tone="warning">{error}</Alert> : data ? <NewsList items={data.items} /> : <Spinner />}
+      <p className="mt-3 text-xs">
+        <Link href="/news" className="text-gold-400 hover:underline">
+          Όλες οι ειδήσεις →
+        </Link>
+      </p>
+    </Card>
+  );
+}
+
+function Level({ k, v, color }: { k: string; v: number | null | undefined; color: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <dt className="flex items-center gap-2 text-ink-400">
+        <span className={cx("h-2 w-2 rounded-full", color)} />
+        {k}
+      </dt>
+      <dd className="tabular-nums">{price(v)}</dd>
+    </div>
+  );
+}
+
+function Ind({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <dt className="text-ink-400">{k}</dt>
+      <dd className="tabular-nums">{v}</dd>
+    </div>
+  );
+}

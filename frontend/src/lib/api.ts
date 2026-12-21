@@ -1,6 +1,8 @@
 // Thin client for the GoldSeeker backend. All calls go through the Next.js
 // /api proxy, so the httpOnly session cookie is sent automatically.
 
+import { validationMessage } from "./errors";
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -17,15 +19,9 @@ function messageFrom(detail: unknown): { message: string; code?: string } {
     const d = detail as { message: string; code?: string };
     return { message: d.message, code: d.code };
   }
-  if (Array.isArray(detail)) {
-    // FastAPI validation errors
-    const first = detail[0] as { loc?: unknown[]; msg?: string } | undefined;
-    if (first?.msg) {
-      const where = Array.isArray(first.loc) ? first.loc.slice(1).join(".") : "";
-      return { message: where ? `${where}: ${first.msg}` : first.msg };
-    }
-  }
-  return { message: "Unexpected error" };
+  const validation = validationMessage(detail);
+  if (validation) return { message: validation, code: "validation" };
+  return { message: "Απρόσμενο σφάλμα. Δοκίμασε ξανά." };
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {

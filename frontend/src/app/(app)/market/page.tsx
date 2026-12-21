@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { changeTone, StatusBadge } from "@/components/market";
+import { Sparkline } from "@/components/price-chart";
 import { Alert, Badge, Card, Input, PageHeader, Spinner, Stat, cx } from "@/components/ui";
 import { athens, change, compactMoney, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -12,7 +13,7 @@ import type { AssetRow, ResearchCycle } from "@/lib/types";
 type SortKey = "rank" | "change_24h_pct" | "change_7d_pct" | "volume_24h_eur";
 
 export default function MarketPage() {
-  const { data, loading, error } = useApi<{ cycle: ResearchCycle | null; assets: AssetRow[] }>("/api/market/overview");
+  const { data, loading, error } = useApi<{ cycle: ResearchCycle | null; assets: AssetRow[]; sparklines?: Record<string, number[]> }>("/api/market/overview");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortKey>("rank");
 
@@ -79,11 +80,15 @@ export default function MarketPage() {
       <Card
         className="mt-6"
         title="Κορυφαία 100 νομίσματα"
-        subtitle="Τιμές σε ευρώ (CoinGecko). Η στήλη «Αποτέλεσμα» δείχνει τι αποφάσισε η σάρωση για κάθε νόμισμα."
-        actions={<Input placeholder="Αναζήτηση…" value={q} onChange={(e) => setQ(e.target.value)} className="w-40" />}
+        subtitle="Τιμές σε ευρώ (CoinGecko). Πάτα ένα νόμισμα για γράφημα, δείκτες και θεμελιώδη. Η στήλη «Αποτέλεσμα» δείχνει τι αποφάσισε η σάρωση."
+        actions={
+          <div className="w-44 shrink-0">
+            <Input placeholder="Αναζήτηση…" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+        }
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
+          <table className="w-full min-w-[860px] text-sm">
             <thead className="text-left text-xs text-ink-400">
               <tr>
                 <th className="py-1.5">{sortBtn("rank", "#")}</th>
@@ -91,7 +96,8 @@ export default function MarketPage() {
                 <th className="text-right">Τιμή</th>
                 <th className="text-right">{sortBtn("change_24h_pct", "24ω")}</th>
                 <th className="text-right">{sortBtn("change_7d_pct", "7ημ.")}</th>
-                <th className="text-right">Κεφαλαιοποίηση</th>
+                <th className="pl-4 text-right">Γράφημα 7ημ.</th>
+                <th className="pl-4 text-right">Κεφαλαιοποίηση</th>
                 <th className="text-right">{sortBtn("volume_24h_eur", "Όγκος 24ω")}</th>
                 <th className="pl-4">Αποτέλεσμα</th>
               </tr>
@@ -101,11 +107,17 @@ export default function MarketPage() {
                 <tr key={a.coingecko_id} className="border-t border-ink-800">
                   <td className="py-1.5 text-xs text-ink-400 tabular-nums">{a.rank ?? "—"}</td>
                   <td>
-                    <span className="font-medium">{a.symbol}</span> <span className="text-xs text-ink-400">{a.name}</span>
+                    <Link href={`/asset?id=${a.coingecko_id}`} className="group">
+                      <span className="font-medium group-hover:text-gold-300">{a.symbol}</span>{" "}
+                      <span className="text-xs text-ink-400">{a.name}</span>
+                    </Link>
                   </td>
                   <td className="text-right tabular-nums">{price(a.price_eur)}</td>
                   <td className={cx("text-right tabular-nums", changeTone(a.change_24h_pct))}>{change(a.change_24h_pct)}</td>
                   <td className={cx("text-right tabular-nums", changeTone(a.change_7d_pct))}>{change(a.change_7d_pct)}</td>
+                  <td className="pl-4 text-right">
+                    <Sparkline points={data?.sparklines?.[a.coingecko_id]} />
+                  </td>
                   <td className="text-right tabular-nums">{compactMoney(a.market_cap_eur)}</td>
                   <td className="text-right tabular-nums">{compactMoney(a.volume_24h_eur)}</td>
                   <td className="pl-4 text-xs">

@@ -5,6 +5,11 @@ import { type FormEvent, useEffect, useState } from "react";
 import { ApiError, get, post } from "@/lib/api";
 import { Alert, Button, Field, Input, Spinner } from "@/components/ui";
 
+// Only the username is remembered in this browser; the password is never stored by the app
+// (the browser's / window's own password manager may offer to save it).
+const USERNAME_KEY = "goldseeker.username";
+const REMEMBER_KEY = "goldseeker.remember";
+
 export default function LoginPage() {
   const [setupRequired, setSetupRequired] = useState<boolean | null>(null);
   const [username, setUsername] = useState("");
@@ -14,13 +19,36 @@ export default function LoginPage() {
   const [needTotp, setNeedTotp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [remember, setRemember] = useState(true);
   const router = useRouter();
 
   useEffect(() => {
-    get<{ setup_required: boolean }>("/api/auth/status")
-      .then((r) => setSetupRequired(r.setup_required))
-      .catch(() => setError("Ο server δεν απαντά. Τρέχει το backend;"));
-  }, []);
+    // Already signed in (remembered session): go straight to the dashboard.
+    get("/api/auth/me")
+      .then(() => router.replace("/"))
+      .catch(() => {
+        try {
+          const saved = window.localStorage.getItem(USERNAME_KEY);
+          if (saved) setUsername((current) => current || saved);
+          if (window.localStorage.getItem(REMEMBER_KEY) === "0") setRemember(false);
+        } catch {
+          // storage disabled: just type the username
+        }
+        get<{ setup_required: boolean }>("/api/auth/status")
+          .then((r) => setSetupRequired(r.setup_required))
+          .catch(() => setError("Ο server δεν απαντά. Τρέχει το backend;"));
+      });
+  }, [router]);
+
+  function rememberChoice() {
+    try {
+      window.localStorage.setItem(REMEMBER_KEY, remember ? "1" : "0");
+      if (remember) window.localStorage.setItem(USERNAME_KEY, username);
+      else window.localStorage.removeItem(USERNAME_KEY);
+    } catch {
+      // ignore
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -32,10 +60,11 @@ export default function LoginPage() {
     setBusy(true);
     try {
       if (setupRequired) {
-        await post("/api/auth/setup", { username, password });
+        await post("/api/auth/setup", { username, password, remember });
       } else {
-        await post("/api/auth/login", { username, password, totp_code: needTotp ? totp : null });
+        await post("/api/auth/login", { username, password, totp_code: needTotp ? totp : null, remember });
       }
+      rememberChoice();
       router.replace("/");
     } catch (err) {
       if (err instanceof ApiError && err.code === "totp_required") {
@@ -72,11 +101,12 @@ export default function LoginPage() {
         ) : (
           <form onSubmit={submit} className="space-y-4 rounded-xl border border-ink-700 bg-ink-900/80 p-6">
             <Field label="Όνομα χρήστη">
-              <Input autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required minLength={3} />
+              <Input autoComplete="username" name="username" value={username} onChange={(e) => setUsername(e.target.value)} required minLength={3} />
             </Field>
             <Field label="Κωδικός" hint={setupRequired ? "Τουλάχιστον 12 χαρακτήρες, με 3 από: πεζά, κεφαλαία, αριθμούς, σύμβολα." : undefined}>
               <Input
                 type="password"
+                name="password"
                 autoComplete={setupRequired ? "new-password" : "current-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -93,13 +123,25 @@ export default function LoginPage() {
                 <Input inputMode="numeric" autoComplete="one-time-code" value={totp} onChange={(e) => setTotp(e.target.value)} maxLength={6} autoFocus required />
               </Field>
             )}
+            <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink-200">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-gold-500"
+                checked={remember}
+                onChange={(e) => setRemember(e.target.checked)}
+              />
+              <span>
+                Να με θυμάσαι σε αυτόν τον υπολογιστή
+                <span className="block text-xs text-ink-400">Μένεις συνδεδεμένος 30 ημέρες. Μην το επιλέγεις σε κοινόχρηστο υπολογιστή.</span>
+              </span>
+            </label>
             {error && <Alert tone="critical">{error}</Alert>}
             <Button type="submit" className="w-full" disabled={busy || setupRequired === null}>
               {busy ? "…" : setupRequired ? "Δημιουργία λογαριασμού" : "Σύνδεση"}
             </Button>
           </form>
         )}
-        <p className="mt-6 text-center text-xs text-ink-400">Όλα τα οικονομικά σου δεδομένα αποθηκεύονται κρυπτογραφημένα στον δικό σου server.</p>
+        <p className="mt-6 text-center text-xs text-ink-400">{process.env.NEXT_PUBLIC_GOLDSEEKER_DESKTOP === "1" ? "Όλα τα οικονομικά σου δεδομένα αποθηκεύονται κρυπτογραφημένα μόνο στον υπολογιστή σου." : "Όλα τα οικονομικά σου δεδομένα αποθηκεύονται κρυπτογραφημένα στον δικό σου server."}</p>
       </div>
     </div>
   );

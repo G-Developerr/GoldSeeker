@@ -91,7 +91,7 @@ class AssetAssessment(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     cycle_id: Mapped[int] = mapped_column(ForeignKey("research_cycles.id", ondelete="CASCADE"), index=True)
-    coingecko_id: Mapped[str] = mapped_column(String(120))
+    coingecko_id: Mapped[str] = mapped_column(String(120), index=True)
     symbol: Mapped[str] = mapped_column(String(24), index=True)
     name: Mapped[str] = mapped_column(String(120))
     rank: Mapped[int | None] = mapped_column(Integer, nullable=True)

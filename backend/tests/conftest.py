@@ -9,6 +9,7 @@ os.environ["GOLDSEEKER_ENCRYPTION_KEYS"] = generate_key()
 os.environ.setdefault("GOLDSEEKER_DATABASE_URL", "sqlite://")
 os.environ["GOLDSEEKER_COOKIE_SECURE"] = "false"
 os.environ["GOLDSEEKER_RESEARCH_SCHEDULER_ENABLED"] = "false"
+os.environ["GOLDSEEKER_RESEARCH_ENRICH_AFTER_CYCLE"] = "false"  # no real network in tests
 
 from collections.abc import Iterator  # noqa: E402
 

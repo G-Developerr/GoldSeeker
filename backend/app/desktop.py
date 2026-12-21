@@ -181,7 +181,29 @@ def _load_webview():  # type: ignore[no-untyped-def]
     return webview
 
 
-def open_window(webview, url: str) -> None:  # type: ignore[no-untyped-def]
+def _enable_password_saving(window) -> None:  # type: ignore[no-untyped-def]
+    """Edge WebView2 keeps saved passwords off unless the app turns them on.
+
+    The owner asked to be remembered like in a browser; saved passwords stay in the WebView2
+    profile inside the local data folder (protected by Windows for this user account).
+    WebView2 objects may only be touched on the window's UI thread, hence Invoke."""
+    try:
+        from System import Action  # type: ignore[import-not-found]  # pythonnet, Windows only
+
+        form = window.native
+
+        def apply() -> None:
+            settings = form.browser.webview.CoreWebView2.Settings
+            settings.IsPasswordAutosaveEnabled = True
+            settings.IsGeneralAutofillEnabled = True
+
+        form.Invoke(Action(apply))
+        log.info("Password saving enabled in the window")
+    except Exception:  # noqa: BLE001 - older runtime or another backend: login still works
+        log.info("Password saving not available in this window", exc_info=True)
+
+
+def open_window(webview, url: str, storage_dir: Path) -> None:  # type: ignore[no-untyped-def]
     """Blocks until the owner closes the GoldSeeker window."""
     webview.settings["ALLOW_DOWNLOADS"] = True  # privacy export
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
@@ -196,18 +218,32 @@ def open_window(webview, url: str) -> None:  # type: ignore[no-untyped-def]
         zoomable=True,
         background_color="#0b0d10",
     )
+    if sys.platform == "win32":
+        window.events.loaded += lambda: _enable_password_saving(window)
     selftest = os.environ.get("GOLDSEEKER_WINDOW_SELFTEST") == "1"
 
     def check_and_close() -> None:
         """Build check: the window loads the dashboard, reports it, then closes."""
         loaded = window.events.loaded.wait(90)
-        title = window.evaluate_js("document.title") if loaded else None
+        title, href = None, None
+        for _ in range(30):  # the first start creates the window profile: give the page time
+            if not loaded:
+                break
+            title = window.evaluate_js("document.title")
+            href = window.evaluate_js("location.href")
+            if title:
+                break
+            time.sleep(1)
+        log.info("Window self-test: page=%s", href)
         log.info("Window self-test: loaded=%s title=%s", loaded, title)
+        log.info("Window storage kept in %s: %s", storage_dir, storage_dir.is_dir())
         time.sleep(2)
         window.destroy()
 
-    # private_mode: nothing (cookies, cache) is kept by the window between starts.
-    webview.start(check_and_close if selftest else None, private_mode=True)
+    # The window keeps its own profile (session cookie, saved login) inside the GoldSeeker data
+    # folder, so "remember me" survives restarts. Deleting the data folder forgets everything.
+    storage_dir.mkdir(parents=True, exist_ok=True)
+    webview.start(check_and_close if selftest else None, private_mode=False, storage_path=str(storage_dir))
 
 
 def run_server_in_background(port: int):  # type: ignore[no-untyped-def]
@@ -262,7 +298,7 @@ def _run(data_dir: Path) -> int:
         if is_goldseeker(port):  # already running: just show it again
             log.info("GoldSeeker is already running on %s", url)
             if webview is not None:
-                open_window(webview, url)
+                open_window(webview, url, data_dir / "window")
             elif not headless:
                 webbrowser.open(url)
             return 0
@@ -292,7 +328,7 @@ def _run(data_dir: Path) -> int:
     try:
         if webview is not None:
             try:
-                open_window(webview, url)
+                open_window(webview, url, data_dir / "window")
             except Exception:  # noqa: BLE001 - e.g. Edge WebView2 missing: use the browser
                 log.warning("Native window failed; falling back to the browser", exc_info=True)
                 _browser_session(url)

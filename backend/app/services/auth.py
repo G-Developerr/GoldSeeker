@@ -52,6 +52,7 @@ def create_owner(db: Session, username: str, password: str, ip: str | None = Non
 class LoginResult:
     user: User
     token: str
+    max_age_s: int
 
 
 def login(
@@ -61,6 +62,7 @@ def login(
     totp_code: str | None,
     ip: str | None,
     user_agent: str | None,
+    remember: bool = False,
 ) -> LoginResult:
     s = get_settings()
     now = utcnow()
@@ -102,18 +104,19 @@ def login(
     user.locked_until = None
     user.last_login_at = now
     token = security.new_session_token()
+    ttl = timedelta(days=s.remember_me_days) if remember else timedelta(hours=s.session_ttl_hours)
     db.add(
         UserSession(
             user_id=user.id,
             token_hash=security.hash_token(token),
-            expires_at=now + timedelta(hours=s.session_ttl_hours),
+            expires_at=now + ttl,
             ip=ip,
             user_agent=(user_agent or "")[:255],
         )
     )
-    audit.record(db, "auth.login", user_id=user.id, ip=ip)
+    audit.record(db, "auth.login", user_id=user.id, ip=ip, remember=remember)
     db.commit()
-    return LoginResult(user=user, token=token)
+    return LoginResult(user=user, token=token, max_age_s=int(ttl.total_seconds()))
 
 
 def resolve_session(db: Session, token: str) -> User | None:
