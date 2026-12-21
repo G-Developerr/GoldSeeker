@@ -43,3 +43,9 @@ def month_start_utc(key: str) -> datetime:
 def next_month(key: str) -> str:
     y, m = (int(x) for x in key.split("-"))
     return f"{y + (m == 12)}-{(m % 12) + 1:02d}"
+
+
+def athens_to_utc(local: datetime) -> datetime:
+    """UTC instant of a naive Athens wall time (an ambiguous autumn hour resolves to summer time)."""
+    guess = local.replace(tzinfo=UTC) - timedelta(hours=2)
+    return local.replace(tzinfo=UTC) - athens_offset(guess - timedelta(hours=1))

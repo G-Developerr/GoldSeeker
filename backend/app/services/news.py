@@ -30,7 +30,7 @@ RISK_WINDOW = timedelta(hours=72)
 # (code, Greek label, severity, pattern). Patterns are case-insensitive except agency acronyms.
 RISK_RULES: tuple[tuple[str, str, str, str], ...] = (
     ("hack", "Hack / κλοπή", "critical",
-     r"(?i)\b(hack(?:ed|s|ers?)?|exploit(?:ed|s)?|drain(?:ed|s)?|stolen|theft|heist|attacker)\b"),
+     r"(?i)\b(hack(?:ed|s)?|exploit(?:ed|s)?|drain(?:ed|s)?|stole|stolen|theft|heist|attacker)\b"),
     ("rug", "Πιθανή απάτη (rug pull)", "critical", r"(?i)\b(rug ?pull(?:ed)?|exit scam|ponzi)\b"),
     ("insolvency", "Αφερεγγυότητα / πτώχευση", "critical",
      r"(?i)\b(insolven(?:t|cy)|bankrupt(?:cy)?|(?:halt|paus)(?:s|es|ed)? withdrawals)\b"),

@@ -139,6 +139,18 @@ reward/risk under 1.5 after fees, owner limits, insufficient evidence.
 Scenarios (`services/scenarios.py`) are "if the price moves X %" tables after
 fees, never probabilities.
 
+Phase 5 (`services/automation.py`): after every cycle the app checks, per owner,
+new upgraded candidates, watchlist alerts, held assets below their invalidation
+level, critical headlines for held/watched/candidate assets, risk limits (warn
+at 75 %, blocked at 100 %) and pending Rule #1 requests, and stores a
+notification for each (`services/notifications.py`). A `dedup_key` and a window
+per kind stop repeats. Telegram/email delivery (`services/channels.py`) follows
+the owner's choices; during quiet hours messages are held and sent afterwards as
+one digest. Every scheduler tick also builds the daily report
+(`services/daily_report.py`) once per Athens day after the chosen hour, from the
+latest finished cycle, with a diff against the previous report. All of it is
+best effort and never affects research.
+
 Every cycle and recommendation is written to an immutable signal ledger from
 day one, so calibration (Brier score) has data as early as possible.
 

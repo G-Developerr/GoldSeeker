@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, Suspense, useEffect, useState } from "react";
 import { get, post } from "@/lib/api";
+import { NOTIFICATIONS_CHANGED } from "@/lib/hooks";
 import type { AgentStatus, Me } from "@/lib/types";
 import { AGENT_RENAMED, AgentAvatar } from "./agent";
 import { cx, Spinner } from "./ui";
@@ -17,7 +18,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: "Κύρια",
     items: [
       { href: "/", label: "Επισκόπηση" },
-      { href: "/intelligence", label: "Ημερήσια Σύνοψη", phase: 5 },
+      { href: "/intelligence", label: "Ημερήσια Σύνοψη" },
       { href: "/market", label: "Αγορά" },
       { href: "/opportunities", label: "Κορυφαίες Ευκαιρίες" },
       { href: "/research", label: "Κέντρο Έρευνας AI" },
@@ -50,14 +51,14 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/rule-1", label: "Κανόνας #1 · Έξοδα" },
       { href: "/security", label: "Ασφάλεια & Δεδομένα" },
       { href: "/roadmap", label: "Οδικός Χάρτης" },
-      { href: "/notifications", label: "Ειδοποιήσεις", phase: 5 },
+      { href: "/notifications", label: "Ειδοποιήσεις" },
       { href: "/data-sources", label: "Πηγές Δεδομένων" },
       { href: "/health", label: "Υγεία Συστήματος", phase: 7 },
     ],
   },
 ];
 
-function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
+function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges?: Record<string, number> }) {
   const pathname = usePathname();
   return (
     <nav className="space-y-5">
@@ -81,6 +82,11 @@ function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
                     <span className="truncate">{it.label}</span>
                     {it.phase && (
                       <span className="ml-2 shrink-0 rounded border border-ink-700 px-1.5 py-px text-[10px] text-ink-400">Σύντομα</span>
+                    )}
+                    {!!badges[it.href] && (
+                      <span className="ml-2 shrink-0 rounded-full bg-gold-500 px-1.5 text-[10px] font-semibold text-ink-950" aria-label={`${badges[it.href]} αδιάβαστες`}>
+                        {badges[it.href] > 99 ? "99+" : badges[it.href]}
+                      </span>
                     )}
                   </Link>
                 </li>
@@ -130,7 +136,26 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [agentName, setAgentName] = useState("Άργος");
   const [open, setOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
   const router = useRouter();
+
+  // Unread notifications: checked every minute and right after the inbox changes.
+  useEffect(() => {
+    if (!me) return;
+    let alive = true;
+    const load = () =>
+      get<{ unread: number }>("/api/notifications/unread-count")
+        .then((r) => alive && setUnread(r.unread))
+        .catch(() => undefined);
+    void load();
+    const timer = window.setInterval(load, 60_000);
+    window.addEventListener(NOTIFICATIONS_CHANGED, load);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener(NOTIFICATIONS_CHANGED, load);
+    };
+  }, [me]);
 
   useEffect(() => {
     get<Me>("/api/auth/me")
@@ -173,7 +198,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <AgentCard name={agentName} onNavigate={() => setOpen(false)} />
         <div className="mt-5 px-2">
           <Suspense fallback={null}>
-            <NavLinks onNavigate={() => setOpen(false)} />
+            <NavLinks onNavigate={() => setOpen(false)} badges={{ "/notifications": unread }} />
           </Suspense>
         </div>
       </aside>
@@ -196,6 +221,21 @@ export function AppShell({ children }: { children: ReactNode }) {
               <AgentAvatar size={24} />
               <span>{agentName}</span>
               <span className="hidden text-gold-300/70 sm:inline">· Ρώτα με</span>
+            </Link>
+            <Link
+              href="/notifications"
+              className="relative rounded-lg p-1.5 text-ink-300 hover:bg-ink-800 hover:text-gold-300"
+              title={unread ? `${unread} αδιάβαστες ειδοποιήσεις` : "Ειδοποιήσεις"}
+              aria-label="Ειδοποιήσεις"
+            >
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <path d="M10 3a5 5 0 0 0-5 5v3l-1.5 3h13L15 11V8a5 5 0 0 0-5-5ZM8 16a2 2 0 0 0 4 0" strokeLinejoin="round" />
+              </svg>
+              {unread > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-gold-500 px-1 text-[9px] font-bold text-ink-950">
+                  {unread > 99 ? "99+" : unread}
+                </span>
+              )}
             </Link>
             {!me.totp_enabled && (
               <Link href="/security" className="hidden rounded-full border border-warn/40 px-2.5 py-0.5 text-xs text-warn sm:inline">

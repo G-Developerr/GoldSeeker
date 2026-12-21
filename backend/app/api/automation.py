@@ -1,0 +1,212 @@
+# ruff: noqa: E501
+"""Phase 5: daily report (Ημερήσια Σύνοψη) and notifications."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import current_user, owner_user
+from app.core.db import get_db, utcnow
+from app.models import DailyReport, User
+from app.services import audit, channels, daily_report, notifications
+
+router = APIRouter(prefix="/api", tags=["automation"])
+
+
+def get_channel_factory() -> channels.ChannelFactory:
+    """Overridable in tests (the test suite never sends a real message)."""
+    return channels.default_factory
+
+
+# ---- daily report ------------------------------------------------------------------------------
+
+@router.get("/intelligence/daily")
+def get_daily(
+    day: date | None = Query(default=None),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    if day is not None:
+        r = db.scalar(select(DailyReport).where(DailyReport.day == day))
+        if r is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν υπάρχει σύνοψη για αυτή την ημέρα")
+    else:
+        r = daily_report.latest(db)
+    now = utcnow()
+    return {
+        "report": daily_report.out(r) if r else None,
+        "days": daily_report.days(db),
+        "today": daily_report.athens_day(now),
+        "report_hour": daily_report.report_hour(db),
+        "next_at": daily_report.next_due_at(db, now),
+        "personal": daily_report.personal(db, user),
+    }
+
+
+@router.post("/intelligence/daily")
+def make_daily(user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    r = daily_report.build(db)
+    if r is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Δεν υπάρχει ολοκληρωμένος κύκλος έρευνας ακόμα: τρέξε πρώτα μια έρευνα"
+        )
+    audit.record(db, "daily_report.built", user_id=user.id, day=r.day.isoformat())
+    db.commit()
+    return daily_report.out(r)
+
+
+# ---- notifications -----------------------------------------------------------------------------
+
+@router.get("/notifications")
+def list_notifications(
+    unread_only: bool = False,
+    limit: int = Query(default=100, ge=1, le=300),
+    user: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return {
+        "items": [notifications.out(n) for n in notifications.items(db, user, limit, unread_only)],
+        "unread": notifications.unread_count(db, user),
+    }
+
+
+@router.get("/notifications/unread-count")
+def unread(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, int]:
+    return {"unread": notifications.unread_count(db, user)}
+
+
+@router.post("/notifications/{notification_id}/read")
+def read_one(notification_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    try:
+        notifications.mark_read(db, user, notification_id)
+    except LookupError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+    return {"ok": True}
+
+
+@router.post("/notifications/read-all")
+def read_all(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return {"marked": notifications.mark_all_read(db, user)}
+
+
+class QuietIn(BaseModel):
+    enabled: bool | None = None
+    start: str | None = Field(default=None, max_length=5)
+    end: str | None = Field(default=None, max_length=5)
+
+
+class PrefsIn(BaseModel):
+    kinds: dict[str, bool] | None = None
+    channels: dict[str, bool] | None = None
+    quiet: QuietIn | None = None
+    critical_during_quiet: bool | None = None
+    daily_report_hour: int | None = Field(default=None, ge=0, le=23)
+
+
+def _settings_out(db: Session, user: User) -> dict[str, Any]:
+    now = utcnow()
+    prefs = notifications.get_prefs(db, user)
+    return {
+        **prefs,
+        "kind_labels": {k: label for k, (label, _) in notifications.KINDS.items()},
+        "channel_state": channels.public_state(db),
+        "in_quiet_hours": notifications.in_quiet_hours(prefs, now),
+        "daily_report_hour": daily_report.report_hour(db),
+    }
+
+
+@router.get("/notifications/settings")
+def get_settings_(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _settings_out(db, user)
+
+
+@router.put("/notifications/settings")
+def put_settings(body: PrefsIn, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    changes = body.model_dump(exclude_none=True)
+    try:
+        if "daily_report_hour" in changes:
+            daily_report.set_report_hour(db, changes.pop("daily_report_hour"))
+        notifications.set_prefs(db, user, changes)
+    except (notifications.PrefsError, ValueError) as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    audit.record(db, "notifications.settings_changed", user_id=user.id, fields=sorted(changes))
+    db.commit()
+    return _settings_out(db, user)
+
+
+class TelegramIn(BaseModel):
+    bot_token: str = Field(min_length=20, max_length=120)
+    chat_id: str = Field(min_length=3, max_length=70)
+
+
+class EmailIn(BaseModel):
+    host: str = Field(min_length=3, max_length=190)
+    port: int = Field(ge=1, le=65535)
+    security: str = Field(pattern="^(starttls|ssl)$")
+    username: str = Field(min_length=1, max_length=254)
+    password: str = Field(min_length=1, max_length=300)
+    from_addr: str = Field(min_length=3, max_length=254)
+    to_addr: str = Field(min_length=3, max_length=254)
+
+
+@router.put("/notifications/channels/telegram")
+def save_telegram(body: TelegramIn, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    try:
+        channels.save_telegram(db, channels.TelegramConfig(body.bot_token.strip(), body.chat_id.strip()))
+    except channels.ChannelError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    notifications.set_prefs(db, user, {"channels": {"telegram": True}})
+    audit.record(db, "notifications.channel_saved", user_id=user.id, channel="telegram")
+    db.commit()
+    return _settings_out(db, user)
+
+
+@router.put("/notifications/channels/email")
+def save_email(body: EmailIn, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    cfg = channels.EmailConfig(
+        host=body.host.strip(), port=body.port, security=body.security, username=body.username.strip(),
+        password=body.password, from_addr=body.from_addr.strip(), to_addr=body.to_addr.strip(),
+    )
+    try:
+        channels.save_email(db, cfg)
+    except channels.ChannelError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    notifications.set_prefs(db, user, {"channels": {"email": True}})
+    audit.record(db, "notifications.channel_saved", user_id=user.id, channel="email")
+    db.commit()
+    return _settings_out(db, user)
+
+
+@router.delete("/notifications/channels/{channel}")
+def delete_channel(channel: str, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    if channel not in channels.CHANNELS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Άγνωστο κανάλι")
+    channels.delete(db, channel)
+    notifications.set_prefs(db, user, {"channels": {channel: False}})
+    audit.record(db, "notifications.channel_deleted", user_id=user.id, channel=channel)
+    db.commit()
+    return _settings_out(db, user)
+
+
+@router.post("/notifications/channels/{channel}/test")
+def test_channel(
+    channel: str,
+    user: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+    factory: channels.ChannelFactory = Depends(get_channel_factory),
+) -> dict:
+    if channel not in channels.CHANNELS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Άγνωστο κανάλι")
+    try:
+        notifications.test_send(db, channel, factory)
+    except channels.ChannelError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    audit.record(db, "notifications.test_sent", user_id=user.id, channel=channel)
+    db.commit()
+    return {"ok": True}

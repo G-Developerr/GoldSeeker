@@ -1,0 +1,211 @@
+# ruff: noqa: E501
+"""Phase 5 automation: turns research results into notifications, builds the daily report.
+
+Runs after every research cycle (`after_cycle`) and every scheduler tick (`tick`). Everything is
+best effort: a failing check or channel never affects research. The bot never buys or sells:
+notifications only tell the owner what to look at.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.db import session_factory, utcnow
+from app.core.format import eur
+from app.core.timeutil import month_key
+from app.models import AssetAssessment, ResearchCycle, SpendRequest, User
+from app.services import channels, daily_report, notifications, watchlist
+from app.services import news as news_svc
+
+log = logging.getLogger("goldseeker.automation")
+
+OPPORTUNITY_WINDOW = timedelta(days=3)
+NEWS_WINDOW = timedelta(days=7)
+SPEND_WINDOW = timedelta(days=365)
+RISK_WINDOW = timedelta(days=32)
+CYCLE_FAILED_WINDOW = timedelta(hours=6)
+OPP_STATUS_EL = {"POTENTIAL OPPORTUNITY": "Πιθανή ευκαιρία", "STRONG RESEARCH CANDIDATE": "Ισχυρός υποψήφιος"}
+WATCH_SEVERITY = {"below": "warning", "invalidated": "warning", "above": "info", "near_invalidation": "info"}
+RISK_TEXT = {
+    ("monthly_loss", "blocked"): ("critical", "Η μηνιαία ζημιά έφτασε το όριο", "Οι νέες αγορές σταματούν μέχρι τον επόμενο μήνα. Αυτό είναι το σχέδιο: προστατεύει το κεφάλαιο."),
+    ("monthly_loss", "warn"): ("warning", "Η μηνιαία ζημιά πλησιάζει το όριο", "Είσαι πάνω από το 75% του ορίου ζημιάς του μήνα. Καμία βιασύνη."),
+    ("drawdown", "blocked"): ("critical", "Πάγωμα νέων αγορών: drawdown στο όριο", "Η πτώση του χαρτοφυλακίου έφτασε το όριο του προφίλ σου. Οι νέες αγορές παγώνουν."),
+    ("drawdown", "warn"): ("warning", "Το drawdown πλησιάζει το όριο", "Η πτώση του χαρτοφυλακίου είναι πάνω από το 75% του ορίου."),
+    ("monthly_budget", "blocked"): ("info", "Ο μηνιαίος προϋπολογισμός κρυπτό εξαντλήθηκε", "Νέες αγορές ξανά τον επόμενο μήνα (ή από το Ταμείο Ευκαιριών με δική σου έγκριση)."),
+}
+
+
+def _owners(db: Session) -> list[User]:
+    return list(db.scalars(select(User).where(User.role == "owner")).all())
+
+
+_eur = eur
+
+
+def check_opportunities(db: Session, user: User, cycle: ResearchCycle, factory: channels.ChannelFactory) -> None:
+    rows = db.scalars(
+        select(AssetAssessment).where(
+            AssetAssessment.cycle_id == cycle.id,
+            AssetAssessment.stage == "candidate",
+            AssetAssessment.status.in_(tuple(OPP_STATUS_EL)),
+        )
+    ).all()
+    for a in rows:
+        inv = (a.technical or {}).get("invalidation_eur")
+        notifications.notify(
+            db, user, "opportunity", f"opp:{a.coingecko_id}:{a.status}",
+            f"{OPP_STATUS_EL[a.status or '']}: {a.symbol}",
+            f"{a.name}: σκορ πολλών παραγόντων {a.composite_score}/100, τιμή {_eur(a.price_eur)}, ακύρωση κάτω από {_eur(inv)}. "
+            "Αποτέλεσμα έρευνας, όχι εντολή αγοράς: δες το μέγεθος θέσης και τον έλεγχο στις Κορυφαίες Ευκαιρίες.",
+            link=f"/asset?id={a.coingecko_id}", window=OPPORTUNITY_WINDOW, factory=factory,
+        )
+
+
+def check_watchlist(db: Session, user: User, factory: channels.ChannelFactory) -> None:
+    for it in watchlist.items(db, user):
+        for al in it["alerts"]:
+            level = {"below": it["alert_below_eur"], "above": it["alert_above_eur"]}.get(al["code"], it["invalidation_eur"])
+            notifications.notify(
+                db, user, "watchlist", f"watch:{al['code']}:{it['coingecko_id']}:{level}",
+                f"{it['symbol']}: {al['label']}",
+                f"Τρέχουσα τιμή {_eur(it['price_eur'])} (από την τελευταία σάρωση).",
+                severity=WATCH_SEVERITY.get(al["code"], "info"), link="/watchlist", factory=factory,
+            )
+
+
+def check_holdings(db: Session, user: User, factory: channels.ChannelFactory) -> set[str]:
+    """Held assets that fell below their invalidation level. Returns the held symbols."""
+    from app.services import portfolio
+
+    held = portfolio.summary(db, user, record_snapshot=False)["holdings"]
+    for h in held:
+        cg = h.get("coingecko_id")
+        if not cg or h.get("price_eur") is None:
+            continue
+        a = db.scalars(
+            select(AssetAssessment).where(AssetAssessment.coingecko_id == cg)
+            .order_by(AssetAssessment.cycle_id.desc()).limit(1)
+        ).first()
+        inv = (a.technical or {}).get("invalidation_eur") if a else None
+        if inv and h["price_eur"] <= inv:
+            notifications.notify(
+                db, user, "holding", f"hold:inv:{cg}:{inv}",
+                f"{h['symbol']}: κάτω από το επίπεδο ακύρωσης",
+                "Ένα νόμισμα που έχεις έπεσε κάτω από το επίπεδο ακύρωσης της τεχνικής εικόνας. "
+                "Το GoldSeeker δεν πουλάει ποτέ μόνο του: δες το στο Χαρτοφυλάκιο και αποφάσισε εσύ.",
+                severity="warning", link="/portfolio", factory=factory,
+            )
+    return {h["symbol"] for h in held}
+
+
+def check_news(db: Session, user: User, symbols: set[str], factory: channels.ChannelFactory) -> None:
+    for sym in sorted(symbols):
+        for flag, n in news_svc.recent_risk(db, sym):
+            if news_svc.RISK_SEVERITY.get(flag) != "critical":
+                continue
+            notifications.notify(
+                db, user, "news", f"news:{n.id}:{flag}",
+                f"{sym}: {news_svc.RISK_LABEL.get(flag, flag)}",
+                f"Είδηση από {n.source}: «{n.title[:220]}». Έλεγξέ το πριν από οποιαδήποτε κίνηση.",
+                severity="critical", link="/news", window=NEWS_WINDOW, factory=factory,
+            )
+
+
+def check_risk(db: Session, user: User, factory: channels.ChannelFactory) -> None:
+    from app.services import risk
+
+    ov = risk.overview(db, user)
+    month = month_key(utcnow())
+    for c in ov["checks"]:
+        spec = RISK_TEXT.get((c["code"], c["state"]))
+        if spec is None:
+            continue
+        severity, title, body = spec
+        notifications.notify(
+            db, user, "risk", f"risk:{c['code']}:{c['state']}:{month}", title, body,
+            severity=severity, link="/risk", window=RISK_WINDOW, factory=factory,
+        )
+
+
+def check_spend_requests(db: Session, user: User, factory: channels.ChannelFactory) -> None:
+    for r in db.scalars(select(SpendRequest).where(SpendRequest.status == "pending")).all():
+        notifications.notify(
+            db, user, "spend", f"spend:{r.id}",
+            "Κανόνας #1: αίτημα έγκρισης εξόδου",
+            f"Η υπηρεσία «{r.provider_key}» ζητά έως {eur(r.monthly_amount_eur)} τον μήνα. "
+            "Χωρίς δική σου απάντηση η απάντηση είναι όχι και δεν πληρώνεται τίποτα.",
+            severity="warning", link="/rule-1", window=SPEND_WINDOW, factory=factory,
+        )
+
+
+def after_cycle(
+    db: Session, cycle_id: int, factory: channels.ChannelFactory = channels.default_factory
+) -> None:
+    cycle = db.get(ResearchCycle, cycle_id)
+    if cycle is None:
+        return
+    for user in _owners(db):
+        if cycle.status == "failed":
+            _safe(notifications.notify, db, user, "system", "cycle_failed", "Ο κύκλος έρευνας απέτυχε",
+                  "Θα ξαναδοκιμάσει αυτόματα σε 30 λεπτά. Αν συνεχίσει, δες τις Πηγές Δεδομένων.",
+                  severity="warning", link="/research", window=CYCLE_FAILED_WINDOW, factory=factory)
+            continue
+        watched = {it.symbol for it in user_watch(db, user)}
+        candidates = set(db.scalars(
+            select(AssetAssessment.symbol).where(AssetAssessment.cycle_id == cycle.id, AssetAssessment.stage == "candidate")
+        ).all())
+        _safe(check_opportunities, db, user, cycle, factory)
+        _safe(check_watchlist, db, user, factory)
+        held = _safe(check_holdings, db, user, factory) or set()
+        _safe(check_news, db, user, held | watched | candidates, factory)
+        _safe(check_risk, db, user, factory)
+        _safe(check_spend_requests, db, user, factory)
+
+
+def user_watch(db: Session, user: User):  # type: ignore[no-untyped-def]
+    from app.models import WatchlistItem
+
+    return db.scalars(select(WatchlistItem).where(WatchlistItem.user_id == user.id)).all()
+
+
+def _safe(fn, db: Session, *args, **kwargs):  # type: ignore[no-untyped-def]
+    try:
+        return fn(db, *args, **kwargs)
+    except Exception:  # noqa: BLE001 - automation must never break research
+        db.rollback()
+        log.warning("Automation step %s failed", getattr(fn, "__name__", fn), exc_info=True)
+        return None
+
+
+def ensure_daily_report(
+    db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory
+) -> None:
+    now = now or utcnow()
+    if not daily_report.is_due(db, now):
+        return
+    r = daily_report.build(db, now)
+    if r is None:
+        return
+    lines = r.data.get("headlines") or []
+    for user in _owners(db):
+        _safe(notifications.notify, db, user, "daily", f"daily:{r.day.isoformat()}",
+              f"Ημερήσια σύνοψη {r.day.strftime('%d/%m')}", "\n".join(lines[:4]) or "Δες τη σύνοψη στην εφαρμογή.",
+              link="/intelligence", window=timedelta(days=2), factory=factory, now=now)
+
+
+def tick(now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory) -> None:
+    """Every scheduler tick: the daily report when due, and messages held during quiet hours."""
+    with session_factory()() as db:
+        _safe(ensure_daily_report, db, now, factory)
+        for user in _owners(db):
+            _safe(notifications.flush_held, db, user, factory, now)
+
+
+def run_after_cycle(cycle_id: int) -> None:
+    with session_factory()() as db:
+        _safe(after_cycle, db, cycle_id)
+        _safe(notifications.prune, db)

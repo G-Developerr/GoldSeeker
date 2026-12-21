@@ -2,6 +2,7 @@
 
 from app.models.agent import AgentMessage, ProviderSecret
 from app.models.audit import AuditLog
+from app.models.automation import DailyReport, Notification
 from app.models.finance import FinancialProfileVersion
 from app.models.market import (
     AssetAssessment,
@@ -42,6 +43,8 @@ __all__ = [
     "SignalLedgerEntry",
     "VenueListing",
     "AuditLog",
+    "DailyReport",
+    "Notification",
     "FinancialProfileVersion",
     "ProviderBudget",
     "SpendLedgerEntry",
