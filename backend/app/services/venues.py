@@ -191,7 +191,8 @@ class FeeEstimate:
     reason: str | None = None
 
 
-def _one_side(v: Venue, amount: Decimal, order_type: str) -> Decimal | None:
+def side_fee(v: Venue, amount: Decimal, order_type: str) -> Decimal | None:
+    """Fee of one buy or one sell of `amount_eur` (None when the fee is unknown)."""
     if v.fee_model == "flat":
         pct = v.flat_fee_pct
     else:
@@ -210,8 +211,8 @@ def estimate_round_trip(v: Venue, amount_eur: Decimal, order_type: str = "limit"
         raise VenueError("Το ποσό πρέπει να είναι θετικό")
     if order_type == "limit" and not v.supports_limit_orders:
         order_type = "market"
-    buy = _one_side(v, amount_eur, order_type)
-    sell = _one_side(v, amount_eur, order_type)
+    buy = side_fee(v, amount_eur, order_type)
+    sell = side_fee(v, amount_eur, order_type)
     if buy is None or sell is None:
         return FeeEstimate(v.key, False, None, None, None, None, None, reason="fees_unknown")
     # Costs are rounded UP to the cent: we never under-estimate what the owner pays.

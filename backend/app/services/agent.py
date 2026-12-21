@@ -39,7 +39,7 @@ from app.models import (
     User,
 )
 from app.providers.rss import FEED_LABEL
-from app.services import audit, news
+from app.services import audit, news, scoring
 from app.services import fundamentals as fundamentals_svc
 from app.services import profile as profile_svc
 from app.services import spend_guard as sg
@@ -65,6 +65,8 @@ STATUS_EL = {
     "AVOID": "απόφυγε",
     "WAIT FOR CONFIRMATION": "περίμενε επιβεβαίωση",
     "HOLD / MONITOR": "παρακολούθηση",
+    "POTENTIAL OPPORTUNITY": "πιθανή ευκαιρία (για έρευνα, όχι εντολή αγοράς)",
+    "STRONG RESEARCH CANDIDATE": "ισχυρός υποψήφιος για έρευνα (όχι εντολή αγοράς)",
 }
 
 
@@ -183,6 +185,8 @@ def _asset_facts(a: AssetAssessment) -> dict[str, Any]:
         "stage": a.stage,
         "status": STATUS_EL.get(a.status or "", a.status),
         "technical_score": a.technical_score,
+        "composite_score": a.composite_score,
+        "vetoes": [scoring.veto_label(v) for v in (a.evaluation or {}).get("vetoes", [])],
         "data_quality": a.data_quality,
         "price_eur": a.price_eur,
         "change_24h_pct": a.change_24h_pct,
@@ -416,6 +420,10 @@ def _asset_text(f: dict[str, Any]) -> str:
             f"Στήριξη {_eur(a['support_eur'])} · αντίσταση {_eur(a['resistance_eur'])} · "
             f"επίπεδο ακύρωσης {_eur(a['invalidation_eur'])}."
         )
+        if a.get("composite_score") is not None:
+            lines.append(f"Σκορ πολλών παραγόντων (Φάση 4): {a['composite_score']}/100.")
+        if a.get("vetoes"):
+            lines.append("Veto ρίσκου: " + "; ".join(a["vetoes"]) + ".")
         if a["stage"] == "candidate":
             lines.append("Είναι στα υποψήφια της τελευταίας σάρωσης.")
         if a["reasons"]:

@@ -10,6 +10,13 @@ from app.models.market import (
     SignalLedgerEntry,
     VenueListing,
 )
+from app.models.portfolio import (
+    AssetPriceHistory,
+    FundApproval,
+    PortfolioSnapshot,
+    PortfolioTransaction,
+    WatchlistItem,
+)
 from app.models.research_data import AssetFundamentals, AssetSparkline, NewsItem, SupplySnapshot
 from app.models.settings import AppSetting
 from app.models.spend import ProviderBudget, SpendLedgerEntry, SpendRequest
@@ -17,6 +24,11 @@ from app.models.user import User, UserSession
 from app.models.venue import Venue
 
 __all__ = [
+    "AssetPriceHistory",
+    "FundApproval",
+    "PortfolioSnapshot",
+    "PortfolioTransaction",
+    "WatchlistItem",
     "AgentMessage",
     "ProviderSecret",
     "AppSetting",
