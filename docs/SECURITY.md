@@ -63,6 +63,14 @@ tracking will use public addresses or read-only API keys only.
 * Without "remember me" the session cookie has no `Max-Age` (ends with the window); the server
   ends the session after 12 hours either way. With it, 30 days.
 
+* Portfolio amounts (quantities, prices paid, fees, notes, fund approvals, daily portfolio value)
+  are encrypted at rest and never sent to any AI provider; the audit log records only the action,
+  the kind and the symbol (covered by `tests/test_phase4.py`). The CSV export neutralises
+  spreadsheet formulas in free text.
+* Position sizing (agent G) and the validator (agent H) are deterministic code. Scoring weights
+  are configurable by the owner but cannot switch off a veto, and the Opportunity Fund raises only
+  the budget of one approved buy, never a risk limit. Nothing places an order.
+
 ## Operational guidance
 
 * Keep a copy of `GOLDSEEKER_ENCRYPTION_KEYS` **offline** (password manager,

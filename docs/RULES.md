@@ -25,7 +25,8 @@ enforced by code and covered by tests; an agent cannot override them.
    derived from the stop distance **including fees**.
 6. Drawdown freeze: no new positions after an 8 / 10 / 15 % portfolio drop.
 7. No signal, however "certain", raises any limit. Extra amounts can only come
-   from the Opportunity Fund (unused monthly budget), with owner approval (Phase 4).
+   from the Opportunity Fund (unused monthly budget), with owner approval per use, at most one
+   monthly cap per approval and three monthly caps in total. The fund never raises a risk limit.
 
 ## Research integrity
 

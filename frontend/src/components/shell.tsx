@@ -19,11 +19,11 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/", label: "Επισκόπηση" },
       { href: "/intelligence", label: "Ημερήσια Σύνοψη", phase: 5 },
       { href: "/market", label: "Αγορά" },
-      { href: "/opportunities", label: "Κορυφαίες Ευκαιρίες", phase: 4 },
+      { href: "/opportunities", label: "Κορυφαίες Ευκαιρίες" },
       { href: "/research", label: "Κέντρο Έρευνας AI" },
       { href: "/smart-money", label: "Smart Money", phase: 3 },
       { href: "/news", label: "Ειδήσεις" },
-      { href: "/watchlist", label: "Παρακολούθηση", phase: 4 },
+      { href: "/watchlist", label: "Παρακολούθηση" },
     ],
   },
   {
@@ -31,9 +31,9 @@ const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { href: "/finance", label: "Οικονομικό Προφίλ" },
       { href: "/venues", label: "Πλατφόρμες Αγοράς" },
-      { href: "/portfolio", label: "Χαρτοφυλάκιο", phase: 4 },
-      { href: "/pnl", label: "Κέρδη / Ζημιές", phase: 4 },
-      { href: "/risk", label: "Διαχείριση Ρίσκου", phase: 4 },
+      { href: "/portfolio", label: "Χαρτοφυλάκιο" },
+      { href: "/pnl", label: "Κέρδη / Ζημιές" },
+      { href: "/risk", label: "Διαχείριση Ρίσκου" },
     ],
   },
   {

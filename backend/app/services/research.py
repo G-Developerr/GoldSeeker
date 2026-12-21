@@ -5,7 +5,10 @@
    availability on the owner's venue(s).
 3. Deep analysis (capped): daily + 4h candles from Binance -> deterministic technicals.
 4. Live spread check for the best few.
-5. Candidates: at most N, only with status WAIT FOR CONFIRMATION; zero is valid.
+5. Multi-factor evaluation (Phase 4): technical, liquidity, fundamentals, news, market climate,
+   with risk vetoes. Only then may an asset become POTENTIAL OPPORTUNITY or STRONG RESEARCH
+   CANDIDATE; a veto removes it from the candidates.
+6. Candidates: at most N; zero is valid.
 Every asset's outcome is stored (immutable). Candidates are written to the signal ledger.
 
 Failures never produce made-up results: missing sources become data warnings and lower
@@ -27,19 +30,30 @@ from sqlalchemy.orm import Session
 from app.ai.agents import deterministic_summary, market_regime, narrate
 from app.ai.llm import LLMProvider
 from app.core.db import utcnow
-from app.models import AssetAssessment, ResearchCycle, SignalLedgerEntry, Venue
+from app.models import (
+    AssetAssessment,
+    AssetFundamentals,
+    AssetPriceHistory,
+    ResearchCycle,
+    SignalLedgerEntry,
+    Venue,
+)
 from app.providers.base import ProviderError
 from app.providers.coingecko import MarketRow
 from app.providers.registry import Providers
 from app.services import fundamentals as fundamentals_svc
 from app.services import listings as listing_svc
+from app.services import news as news_svc
+from app.services import scoring
 from app.services.filters import FilterConfig, reject_reasons
 from app.services.technical import TechnicalAssessment, analyse, technical_status
 from app.services.venues import get_mode
 
 log = logging.getLogger(__name__)
 
-ENGINE_VERSION = "2.2.0"
+ENGINE_VERSION = "3.0.0"
+PRICE_HISTORY_DAYS = 120
+NEWS_FRESH_FOR = timedelta(hours=24)
 STALE_LOCK = timedelta(minutes=30)
 PAIR_QUOTES = ("USDT", "USDC", "FDUSD", "EUR")
 MAX_SPREAD_PCT = 0.5
@@ -207,6 +221,49 @@ def _assessment(
     )
 
 
+def record_price_history(db: Session, hist: dict[str, tuple[str, Any, list[float]]]) -> None:
+    """Replace the cached daily closes of the analysed assets (for correlations). Flush only."""
+    now = utcnow()
+    rows = {
+        r.coingecko_id: r
+        for r in db.scalars(select(AssetPriceHistory).where(AssetPriceHistory.coingecko_id.in_(list(hist))))
+    }
+    for cid, (symbol, last_day, closes) in hist.items():
+        r = rows.get(cid)
+        if r is None:
+            r = AssetPriceHistory(coingecko_id=cid)
+            db.add(r)
+        r.symbol, r.last_day, r.closes, r.updated_at = symbol, last_day, closes, now
+    db.flush()
+
+
+def _fundamental_flags(
+    db: Session, coingecko_id: str, phase3: fundamentals_svc.Phase3Factory | None
+) -> tuple[list[dict[str, str]] | None, list[str]]:
+    """Non-news red flags of an asset, or None when its fundamentals are unknown."""
+    try:
+        if phase3 is not None:
+            row = fundamentals_svc.get_or_refresh(db, coingecko_id, phase3)
+        else:
+            row = db.get(AssetFundamentals, coingecko_id)
+    except Exception:  # noqa: BLE001 - unknown fundamentals, never a crash
+        db.rollback()
+        log.warning("Fundamentals unavailable for %s", coingecko_id, exc_info=True)
+        return None, []
+    if row is None or not (row.data or {}).get("detail"):
+        return None, []
+    v = fundamentals_svc.view(db, row)
+    return [f for f in v["red_flags"] if not f["code"].startswith("news_")], list(row.errors or [])
+
+
+def _news_flags(db: Session, symbol: str) -> list[tuple[str, str]] | None:
+    last = news_svc.last_fetch(db)
+    if last is None or utcnow() - last > NEWS_FRESH_FOR:
+        return None  # headlines not checked recently: unknown, not "no bad news"
+    risk = news_svc.recent_risk(db, symbol)
+    return [(code, news_svc.RISK_SEVERITY.get(code, "warning")) for code, _ in risk]
+
+
 def run_cycle(
     db: Session,
     providers: Providers,
@@ -214,6 +271,7 @@ def run_cycle(
     cfg: CycleConfig | None = None,
     llm: LLMProvider | None = None,
     cycle: ResearchCycle | None = None,
+    phase3: fundamentals_svc.Phase3Factory | None = None,
 ) -> ResearchCycle:
     cfg = cfg or CycleConfig()
     cycle = cycle or start_cycle(db, trigger)
@@ -291,6 +349,7 @@ def run_cycle(
 
         # Pass 1: candles + technicals in the pair's quote currency.
         fetched: list[tuple[MarketRow, bool | None, str, TechnicalAssessment]] = []
+        history: dict[str, tuple[str, Any, list[float]]] = {}
         for row, avail in deep:
             beat()
             pair = pairs.get(row.symbol)
@@ -308,6 +367,13 @@ def run_cycle(
                 )
                 continue
             ta = analyse(daily, h4)
+            done = daily[:-1]  # completed days only
+            if len(done) >= 30:
+                history[row.coingecko_id] = (
+                    row.symbol,
+                    done[-1].open_time.date(),
+                    [c.close for c in done[-PRICE_HISTORY_DAYS:]],
+                )
             if (
                 ta.sufficient_data
                 and ta.volatility_annual_pct is not None
@@ -320,6 +386,13 @@ def run_cycle(
                 )
                 continue
             fetched.append((row, avail, pair, ta))
+
+        if history:
+            try:
+                with db.begin_nested():
+                    record_price_history(db, history)
+            except Exception:  # noqa: BLE001 - side data, never blocks the cycle
+                log.warning("Could not record price history", exc_info=True)
 
         # Pass 2: EUR conversion. The median CoinGecko-EUR / Binance-quote ratio is the
         # market FX rate; an asset far from it is a different coin behind the same ticker
@@ -389,7 +462,10 @@ def run_cycle(
                 a.reasons = [*a.reasons, "below_risk_off_threshold"]
 
         # Candidate selection. Every WAIT FOR CONFIRMATION asset that is not published
-        # gets the reason why, and the best few get a live spread check.
+        # gets the reason why; the best few get a live spread check and the multi-factor
+        # evaluation (a veto drops the asset and frees its slot for the next one).
+        weights = scoring.get_weights(db)
+        market["scoring"] = {"weights": weights, "engine": ENGINE_VERSION}
         final: list[AssetAssessment] = []
         for a in sorted(analysed, key=lambda a: (-(a.technical_score or 0), -(a.data_quality or 0))):
             if a.status != "WAIT FOR CONFIRMATION":
@@ -421,6 +497,27 @@ def run_cycle(
             if spread > MAX_SPREAD_PCT:
                 a.reasons, a.status = [*a.reasons, "wide_spread"], "HIGH RISK"
                 continue
+            f_flags, f_errors = _fundamental_flags(db, a.coingecko_id, phase3)
+            ev = scoring.evaluate(
+                technical_status=a.status,
+                technical_score=a.technical_score,
+                technical_flags=list(t.get("flags") or []),
+                volume_24h_eur=a.volume_24h_eur,
+                spread_pct=spread,
+                data_quality=a.data_quality,
+                venue_available=a.venue_available,
+                regime=market["regime"],
+                fundamentals_flags=f_flags,
+                news_flags=_news_flags(db, a.symbol),
+                weights=weights,
+                max_spread_pct=MAX_SPREAD_PCT,
+            )
+            a.composite_score = ev.composite
+            a.evaluation = {**ev.to_dict(), "fundamentals_errors": f_errors}
+            if ev.vetoes:
+                a.reasons, a.status = [*a.reasons, "risk_veto"], "HIGH RISK"
+                continue
+            a.status = ev.status
             final.append(a)
 
         for i, a in enumerate(final, start=1):
@@ -453,6 +550,8 @@ def run_cycle(
                         "price_basis": "coingecko_eur",
                         "levels_basis": f"binance:{a.candle_pair}",
                         "eur_per_quote": t.get("eur_per_quote"),
+                        "composite_score": a.composite_score,
+                        "evaluation": a.evaluation,
                     },
                     engine_version=ENGINE_VERSION,
                 )

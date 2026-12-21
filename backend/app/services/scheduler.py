@@ -54,7 +54,19 @@ def run_started_cycle(
         providers: Providers | None = None
         try:
             providers = providers_factory()
-            research.run_cycle(db, providers, cfg=cycle_config(), llm=llm_factory(), cycle=cycle)
+            # Fundamentals and recent headlines feed the multi-factor score; without enrichment only
+            # cached ones are used (unknown news = no upgrade, never "no bad news").
+            enrich = get_settings().research_enrich_after_cycle
+            phase3 = fundamentals.default_phase3 if enrich else None
+            if enrich:
+                try:
+                    news.refresh_if_stale(db)
+                except Exception:  # noqa: BLE001 - headlines are best effort
+                    db.rollback()
+                    log.warning("News refresh before the cycle failed", exc_info=True)
+            research.run_cycle(
+                db, providers, cfg=cycle_config(), llm=llm_factory(), cycle=cycle, phase3=phase3
+            )
         except Exception as e:  # noqa: BLE001 - recorded on the cycle below
             log.exception("Research cycle %s failed", cycle_id)
             db.rollback()
