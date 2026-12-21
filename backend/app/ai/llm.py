@@ -42,21 +42,25 @@ class OllamaProvider:
     def __init__(self, url: str, model: str, transport: httpx.BaseTransport | None = None) -> None:
         self.url = url.rstrip("/")
         self.model = model
-        self._client = httpx.Client(timeout=120, transport=transport)
+        self._transport = transport
 
     def complete(self, system: str, user: str, max_chars: int = 1500) -> LLMResult:
         try:
-            r = self._client.post(
-                f"{self.url}/api/chat",
-                json={
-                    "model": self.model,
-                    "stream": False,
-                    "options": {"temperature": 0.2},
-                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                },
-            )
-            r.raise_for_status()
-            text = r.json()["message"]["content"]
+            with httpx.Client(timeout=120, transport=self._transport) as client:
+                r = client.post(
+                    f"{self.url}/api/chat",
+                    json={
+                        "model": self.model,
+                        "stream": False,
+                        "options": {"temperature": 0.2},
+                        "messages": [
+                            {"role": "system", "content": system},
+                            {"role": "user", "content": user},
+                        ],
+                    },
+                )
+                r.raise_for_status()
+                text = r.json()["message"]["content"]
         except (httpx.HTTPError, KeyError, ValueError, TypeError) as exc:
             raise LLMUnavailable(f"Ollama unavailable: {type(exc).__name__}") from exc
         if not isinstance(text, str) or not text.strip():

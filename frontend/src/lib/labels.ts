@@ -134,14 +134,6 @@ export const CYCLE_STATUS: Record<string, { label: string; tone: Tone }> = {
   failed: { label: "Απέτυχε", tone: "loss" },
 };
 
-export const FLAG_LABEL: Record<string, string> = {
-  overbought: "Υπεραγορασμένο (RSI > 75)",
-  pump: "Απότομη άνοδος",
-  overextended: "Πολύ πάνω από τον EMA50",
-  downtrend: "Πτωτική τάση",
-  extreme_volatility: "Ακραία μεταβλητότητα",
-};
-
 export const COMPONENT_LABEL: Record<string, { label: string; max: number }> = {
   trend: { label: "Τάση", max: 30 },
   momentum: { label: "Ορμή", max: 25 },
@@ -154,6 +146,12 @@ export function warningLabel(w: string): string {
     return `Δεν ξέρουμε ποια νομίσματα έχει η πλατφόρμα σου (${w.split(":")[1]}). Συμπλήρωσε τη λίστα στις Πλατφόρμες Αγοράς.`;
   }
   if (w.startsWith("global_market_unavailable")) return "Δεν ήρθαν τα συνολικά στοιχεία αγοράς (κεφαλαιοποίηση, κυριαρχία BTC).";
+  if (w.startsWith("listing_sync_failed:")) {
+    return `Δεν ανανεώθηκε η λίστα νομισμάτων της πλατφόρμας (${w.split(":")[1]}). Χρησιμοποιήθηκε η προηγούμενη, αν υπάρχει.`;
+  }
+  if (w.startsWith("fx_reference_unavailable")) {
+    return "Δεν βρέθηκε αξιόπιστη ισοτιμία USDT→€: τα επίπεδα τιμών δεν μετατράπηκαν και κανένα νόμισμα δεν προτάθηκε.";
+  }
   if (w.startsWith("binance_pairs_unavailable")) return "Δεν ήρθε το ιστορικό τιμών από τη Binance: δεν έγινε τεχνική ανάλυση.";
   return w;
 }

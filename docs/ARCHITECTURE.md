@@ -98,6 +98,13 @@ Implemented in Phase 2 (`services/research.py`):
    technical score 0–100 (trend 30, momentum 25, structure 20, risk 25) and red flags.
    Assets whose annualised volatility is below 5 % are pegged (stablecoins under
    any name) and are dropped.
+   Candles are in the pair's quote currency (usually USDT). The median ratio of
+   CoinGecko EUR price to Binance price across all analysed assets is the market
+   FX rate; levels (support, resistance, invalidation) are converted to EUR with
+   it. An asset whose own ratio is more than 8 % away is dropped as
+   `price_mismatch` (a different coin behind the same ticker, or stale data).
+   Without a rate (fewer than 3 samples) EUR levels stay unknown and no candidate
+   is published.
 4. **Market regime** from BTC's trend and breadth (share of analysed assets above
    their EMA50). In a falling market (risk-off) candidates need a technical score
    of at least 75 and at most 5 are published.

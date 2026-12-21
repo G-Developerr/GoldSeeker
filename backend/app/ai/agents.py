@@ -58,6 +58,13 @@ def deterministic_summary(
             f"Η αγορά είναι πτωτική, γι' αυτό τα κριτήρια είναι αυστηρότερα: τεχνικό σκορ τουλάχιστον "
             f"{rules['min_score']} και έως {rules['max_candidates']} υποψήφια."
         )
+    if counts.get("analysed", 0) == 0:
+        lines.append(
+            "Η τεχνική ανάλυση δεν μπόρεσε να γίνει (λείπουν δεδομένα τιμών). "
+            "Δεν υπάρχει αποτέλεσμα σε αυτή τη σάρωση: δεν σημαίνει ότι η αγορά δεν έχει ευκαιρίες."
+        )
+        lines.append("Μόνο τεχνική ανάλυση και φίλτρα: δεν είναι πρόταση αγοράς.")
+        return "\n".join(lines)
     if candidates:
         names = ", ".join(f"{c['symbol']} ({c['technical_score']})" for c in candidates[:5])
         lines.append(f"Υποψήφια για περαιτέρω έρευνα (τεχνικό σκορ): {names}.")

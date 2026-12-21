@@ -83,6 +83,7 @@ class Coin:
     binance: bool = True
     name: str | None = None
     days: int = 365
+    cg_price_factor: float = 1.0  # != 1: CoinGecko describes a different coin than Binance
 
 
 @dataclass
@@ -91,6 +92,7 @@ class FakeMarket:
     fail: set[str] = field(default_factory=set)  # e.g. {"coingecko", "binance", "global", "klines:SOLUSDT"}
     spreads: dict[str, float] = field(default_factory=dict)  # pair -> spread %
     calls: list[str] = field(default_factory=list)
+    eur_per_usdt: float = 1.0  # CoinGecko prices are in EUR, Binance candles in USDT
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         host, path = request.url.host, request.url.path
@@ -120,7 +122,8 @@ class FakeMarket:
                             "id": c.symbol.lower(),
                             "symbol": c.symbol.lower(),
                             "name": c.name or c.symbol.title(),
-                            "current_price": series(c.kind, c.days)[-1],
+                            "current_price": series(c.kind, c.days)[-1]
+                            * (self.eur_per_usdt * c.cg_price_factor),
                             "market_cap": c.market_cap,
                             "total_volume": c.volume,
                             "market_cap_rank": i + 1,
@@ -166,6 +169,10 @@ class FakeMarket:
                 closes = series(coin.kind, n)
                 return _json(klines_payload(closes, DAY_MS if q["interval"] == "1d" else DAY_MS // 6))
             if path == "/api/v3/ticker/bookTicker":
+                if f"book:{q['symbol']}" in self.fail:
+                    return httpx.Response(400)
+                if f"emptybook:{q['symbol']}" in self.fail:
+                    return _json({"symbol": q["symbol"], "bidPrice": "0.00000000", "askPrice": "1.0"})
                 spread = self.spreads.get(q["symbol"], 0.02) / 100
                 return _json(
                     {

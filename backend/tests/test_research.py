@@ -322,3 +322,151 @@ def test_api_listings_refresh_automatically_when_stale(seeded: Session) -> None:
     a2 = _assets(seeded, c2)
     assert a2["ADA"].venue_available is False  # every enabled venue's list is known now
     assert a2["SOL"].venue_available is True
+
+
+def test_levels_are_converted_from_usdt_to_eur(seeded: Session) -> None:
+    c = _run(seeded, FakeMarket(default_coins(), eur_per_usdt=0.9))
+    a = _assets(seeded, c)["ADA"]
+    t = a.technical or {}
+    assert t["quote"] == "USDT" and t["eur_per_quote"] == pytest.approx(0.9)
+    assert t["support_eur"] == pytest.approx(t["support"] * 0.9, rel=1e-6)
+    assert t["invalidation_eur"] == pytest.approx(t["invalidation"] * 0.9, rel=1e-6)
+    assert a.price_eur == pytest.approx(t["price"] * 0.9, rel=1e-6)
+    entry = seeded.scalar(select(SignalLedgerEntry).where(SignalLedgerEntry.symbol == "ADA"))
+    assert entry is not None
+    assert entry.support == t["support_eur"] and entry.invalidation == t["invalidation_eur"]
+    assert entry.support < entry.price_eur_at_publication  # same currency, comparable
+
+
+def test_ticker_collision_is_rejected(seeded: Session) -> None:
+    coins = default_coins() + [Coin("TWIN", "pullback", 3e9, 2e8, cg_price_factor=3.0)]
+    c = _run(seeded, FakeMarket(coins, eur_per_usdt=0.9))
+    a = _assets(seeded, c)
+    assert a["TWIN"].stage == "filtered" and a["TWIN"].reasons == ["price_mismatch"]
+    assert a["ADA"].stage == "candidate"
+
+
+def test_without_fx_reference_no_candidate_is_published(seeded: Session) -> None:
+    coins = [Coin("BTC", "uptrend", 1.5e12, 3e10), Coin("ADA", "pullback", 2e10, 8e8)]
+    c = _run(seeded, FakeMarket(coins))
+    a = _assets(seeded, c)
+    assert "fx_reference_unavailable" in c.data_warnings
+    assert a["ADA"].status == "WAIT FOR CONFIRMATION" and a["ADA"].stage == "analysed"
+    assert (a["ADA"].technical or {})["support_eur"] is None  # unknown, not guessed
+    assert c.candidates == 0
+
+
+def test_broken_status_callback_does_not_break_a_cycle(seeded: Session) -> None:
+    def broken(*_args: object) -> None:
+        raise RuntimeError("status store down")
+
+    p = FakeMarket(default_coins()).providers(on_status=broken)
+    c = research.run_cycle(seeded, p)
+    assert c.status == "partial" and c.candidates == 2
+
+
+def test_cycle_never_stays_running_when_setup_fails(seeded: Session) -> None:
+    cid = research.start_cycle(seeded, "manual").id
+
+    def boom() -> object:
+        raise RuntimeError("cannot build providers")
+
+    scheduler.run_started_cycle(cid, boom, lambda: None)  # type: ignore[arg-type]
+    seeded.expire_all()
+    c = seeded.get(ResearchCycle, cid)
+    assert c is not None and c.status == "failed" and "RuntimeError" in (c.error or "")
+    assert c.finished_at is not None
+
+
+def test_scheduler_retries_sooner_after_a_failure(seeded: Session) -> None:
+    fm = FakeMarket(default_coins(), fail={"coingecko"})
+    cid = scheduler.run_if_due(fm.factory(), lambda: None)
+    c = seeded.get(ResearchCycle, cid)
+    assert c is not None and c.status == "failed"
+    gap = scheduler.next_run_at(seeded) - (c.finished_at or c.started_at)
+    assert gap == timedelta(minutes=30)
+
+
+def test_unverifiable_or_empty_order_book_is_never_published(seeded: Session) -> None:
+    c = _run(seeded, FakeMarket(default_coins(), fail={"book:SOLUSDT", "emptybook:ADAUSDT"}))
+    a = _assets(seeded, c)
+    assert "spread_unknown" in a["SOL"].reasons and a["SOL"].stage == "analysed"
+    assert a["ADA"].status == "HIGH RISK" and "empty_order_book" in a["ADA"].reasons
+    assert c.candidates == 0
+    assert seeded.scalars(select(SignalLedgerEntry)).all() == []
+
+
+def test_every_unpublished_wait_asset_says_why(seeded: Session) -> None:
+    listings.set_owner_listings(seeded, "revolut_x", "ETH ADA SOL", user_id=None)  # type: ignore[arg-type]
+    coins = [Coin("BTC", "pullback", 1.5e12, 3e10)] + default_coins()[1:]
+    c = _run(seeded, FakeMarket(coins), max_candidates=1)
+    a = _assets(seeded, c)
+    assert a["BTC"].status == "WAIT FOR CONFIRMATION" and "not_on_venue" in a["BTC"].reasons
+    published = [x for x in a.values() if x.stage == "candidate"]
+    assert len(published) == 1
+    other = a["SOL"] if published[0].symbol == "ADA" else a["ADA"]
+    assert "below_candidate_cap" in other.reasons
+
+
+def test_data_outage_is_not_presented_as_a_result(seeded: Session) -> None:
+    c = _run(seeded, FakeMarket(default_coins(), fail={"binance"}))
+    assert c.analysed == 0
+    assert "δεν μπόρεσε να γίνει" in (c.summary_text or "")
+    assert "κράτα μετρητά" not in (c.summary_text or "")
+
+
+def test_cycle_released_by_another_process_stops_without_overwriting(seeded: Session) -> None:
+    from sqlalchemy import update
+
+    cycle = research.start_cycle(seeded, "manual")
+    fm = FakeMarket(default_coins())
+    real = fm.handler
+
+    def handler(req):  # type: ignore[no-untyped-def]
+        if req.url.path == "/api/v3/klines":
+            # Meanwhile another process declares the cycle stale.
+            with scheduler.session_factory()() as other:
+                other.execute(
+                    update(ResearchCycle)
+                    .where(ResearchCycle.id == cycle.id)
+                    .values(status="failed", error="Interrupted (no heartbeat for 30 minutes)")
+                )
+                other.commit()
+        return real(req)
+
+    fm.handler = handler  # type: ignore[method-assign]
+    p = fm.providers()
+    out = research.run_cycle(seeded, p, cycle=cycle)
+    assert out.status == "failed" and "heartbeat" in (out.error or "")
+    assert seeded.scalars(select(SignalLedgerEntry)).all() == []
+
+
+def test_database_allows_only_one_running_cycle(seeded: Session) -> None:
+    seeded.add(ResearchCycle(trigger="manual", engine_version="x"))
+    seeded.commit()
+    seeded.add(ResearchCycle(trigger="manual", engine_version="x"))
+    from sqlalchemy.exc import IntegrityError
+
+    with pytest.raises(IntegrityError):
+        seeded.commit()
+    seeded.rollback()
+    with pytest.raises(research.CycleAlreadyRunning):
+        research.start_cycle(seeded, "scheduled")
+
+
+def test_malformed_global_payload_is_a_warning_not_a_crash(seeded: Session) -> None:
+    import httpx
+
+    fm = FakeMarket(default_coins())
+    real = fm.handler
+
+    def handler(req):  # type: ignore[no-untyped-def]
+        if req.url.path.endswith("/global"):
+            return httpx.Response(
+                200, json={"data": {"total_market_cap": [1, 2], "market_cap_percentage": "x"}}
+            )
+        return real(req)
+
+    fm.handler = handler  # type: ignore[method-assign]
+    c = research.run_cycle(seeded, fm.providers())
+    assert c.status in ("partial", "completed") and c.market.get("btc_dominance_pct") is None

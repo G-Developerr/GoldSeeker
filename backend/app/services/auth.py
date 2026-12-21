@@ -77,23 +77,25 @@ def login(
         db.commit()
         raise LockedError("Account temporarily locked. Try again later.")
 
-    if not security.verify_password(user.password_hash, password):
+    def fail(reason: str) -> None:
+        # Password and 2FA failures share one counter and one lockout.
         user.failed_logins += 1
         if user.failed_logins >= s.login_max_failures:
             user.locked_until = now + timedelta(minutes=s.login_lockout_minutes)
             user.failed_logins = 0
             audit.record(db, "auth.locked", user_id=user.id, ip=ip)
-        audit.record(db, "auth.login_failed", user_id=user.id, ip=ip, reason="bad_password")
+        audit.record(db, "auth.login_failed", user_id=user.id, ip=ip, reason=reason)
         db.commit()
+
+    if not security.verify_password(user.password_hash, password):
+        fail("bad_password")
         raise AuthError("Invalid credentials")
 
     if user.totp_enabled:
         if not totp_code:
             raise TotpRequiredError("Two-factor code required")
         if not user.totp_secret or not security.verify_totp(user.totp_secret, totp_code):
-            user.failed_logins += 1
-            audit.record(db, "auth.login_failed", user_id=user.id, ip=ip, reason="bad_totp")
-            db.commit()
+            fail("bad_totp")
             raise AuthError("Invalid two-factor code")
 
     user.failed_logins = 0

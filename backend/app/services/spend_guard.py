@@ -10,6 +10,9 @@ Requests the owner never answers expire and count as rejected.
 
 from __future__ import annotations
 
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -62,8 +65,16 @@ def remaining(db: Session, provider_key: str) -> Decimal:
     return max(Decimal("0"), Decimal(b.monthly_cap_eur) - spent_this_month(db, provider_key))
 
 
+# Costs of paid calls that are authorised but not yet recorded. Single-process deployment
+# (one uvicorn worker), so an in-process lock is enough to stop concurrent calls from
+# jointly exceeding a cap.
+_reserved: dict[str, Decimal] = {}
+_reserve_lock = threading.Lock()
+
+
 def authorize_spend(db: Session, provider_key: str, estimated_eur: Decimal) -> ProviderBudget:
-    """Raise SpendNotApproved unless an approved budget covers the estimated cost."""
+    """Raise SpendNotApproved unless an approved budget covers the estimated cost
+    (on top of what in-flight calls have already reserved)."""
     if estimated_eur < 0:
         raise SpendError("Negative cost")
     if get_provider(provider_key) is None:
@@ -71,9 +82,29 @@ def authorize_spend(db: Session, provider_key: str, estimated_eur: Decimal) -> P
     b = active_budget(db, provider_key)
     if b is None:
         raise SpendNotApproved(f"No approved budget for {provider_key} (Rule #1)")
-    if estimated_eur > remaining(db, provider_key):
+    if estimated_eur > remaining(db, provider_key) - _reserved.get(provider_key, Decimal("0")):
         raise SpendNotApproved(f"Monthly budget for {provider_key} would be exceeded (Rule #1)")
     return b
+
+
+@contextmanager
+def guarded_spend(db: Session, provider_key: str, estimated_eur: Decimal) -> Iterator[ProviderBudget]:
+    """The way to make a paid call: authorise and reserve, call, then `record_spend`.
+
+        with guarded_spend(db, "anthropic", Decimal("0.02")):
+            result = call_paid_api()
+            record_spend(db, "anthropic", actual_cost, "research summary")
+    """
+    with _reserve_lock:
+        b = authorize_spend(db, provider_key, estimated_eur)
+        _reserved[provider_key] = _reserved.get(provider_key, Decimal("0")) + estimated_eur
+    try:
+        yield b
+    finally:
+        with _reserve_lock:
+            _reserved[provider_key] -= estimated_eur
+            if _reserved[provider_key] <= 0:
+                del _reserved[provider_key]
 
 
 def record_spend(db: Session, provider_key: str, amount_eur: Decimal, description: str) -> None:

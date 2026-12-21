@@ -21,6 +21,10 @@ class VersionIn(BaseModel):
     version: int
 
 
+class ApproveIn(VersionIn):
+    content_hash: str = Field(min_length=64, max_length=64)
+
+
 @router.get("/profile")
 def get_profile(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     active = profile_svc.get_by_status(db, user, "active")
@@ -29,6 +33,7 @@ def get_profile(user: User = Depends(current_user), db: Session = Depends(get_db
         "active": {"version": active.version, "data": active.data,
                    "approved_at": active.decided_at} if active else None,
         "draft": {"version": draft.version, "data": draft.data,
+                  "content_hash": profile_svc.content_hash(draft.data),
                   "created_at": draft.created_at,
                   "changes": profile_svc.diff(active.data if active else None, draft.data),
                   "preview_summary": compute_summary(
@@ -41,13 +46,13 @@ def get_profile(user: User = Depends(current_user), db: Session = Depends(get_db
 def save_draft(body: FinancialProfile, user: User = Depends(owner_user),
                db: Session = Depends(get_db)) -> dict:
     d = profile_svc.save_draft(db, user, body)
-    return {"version": d.version, "status": d.status}
+    return {"version": d.version, "status": d.status, "content_hash": profile_svc.content_hash(d.data)}
 
 
 @router.post("/profile/approve")
-def approve(body: VersionIn, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+def approve(body: ApproveIn, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
     try:
-        v = profile_svc.approve_draft(db, user, body.version)
+        v = profile_svc.approve_draft(db, user, body.version, body.content_hash)
     except profile_svc.ProfileError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
     return {"version": v.version, "status": v.status}
@@ -83,13 +88,14 @@ class PositionSizeIn(BaseModel):
     entry: Decimal = Field(gt=0)
     stop: Decimal = Field(gt=0)
     round_trip_fee_pct: Decimal = Field(ge=0, le=20)
+    min_fee_eur: Decimal = Field(default=Decimal("0"), ge=0, le=100)
 
 
 @router.post("/position-size")
 def position_size(body: PositionSizeIn, _: User = Depends(current_user)) -> dict:
     try:
         size = position_size_for_stop(body.max_loss_eur, body.entry, body.stop,
-                                      body.round_trip_fee_pct)
+                                      body.round_trip_fee_pct, body.min_fee_eur)
     except ValueError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
     return {"position_size_eur": size}

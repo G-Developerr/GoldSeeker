@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, 
 import { post, put } from "@/lib/api";
 import { athens, money } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
+import { normaliseAmount } from "@/lib/numbers";
 import { CAP_REASON, CATEGORY_LABEL, fieldLabel, INCOME_KIND_LABEL, PHASE_LABEL, PROTECTION_LABEL } from "@/lib/labels";
 import type { ExpenseItem, FinancialProfile, IncomeItem, Liability, ProfileResponse, ProtectionKey } from "@/lib/types";
 
@@ -34,8 +35,8 @@ const EMPTY: FinancialProfile = {
 
 // Send "" as 0 for required money fields and as null for optional ones.
 function normalise(p: FinancialProfile): FinancialProfile {
-  const req = (v: string) => (v.trim() === "" ? "0" : v.trim().replace(",", "."));
-  const opt = (v: string | null) => (v === null || v.trim() === "" ? null : v.trim().replace(",", "."));
+  const req = (v: string) => (v.trim() === "" ? "0" : normaliseAmount(v));
+  const opt = (v: string | null) => (v === null || v.trim() === "" ? null : normaliseAmount(v));
   return {
     ...p,
     employment_status: p.employment_status?.trim() || null,
@@ -98,7 +99,7 @@ export default function FinancePage() {
 
   async function approve(approveIt: boolean) {
     if (!draft) return;
-    const ok = await decide.run(() => post(`/api/finance/profile/${approveIt ? "approve" : "reject"}`, { version: draft.version }));
+    const ok = await decide.run(() => post(`/api/finance/profile/${approveIt ? "approve" : "reject"}`, { version: draft.version, content_hash: draft.content_hash }));
     if (ok) {
       setSaved(false);
       if (!approveIt) setForm(prof.data?.active?.data ?? EMPTY);

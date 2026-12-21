@@ -98,9 +98,8 @@ class CoinGecko(HttpProvider):
         f = self.get_json("/global")
         d = f.data.get("data") if isinstance(f.data, dict) else None
         require(isinstance(d, dict), self.key, "global data")
-        mc = d.get("total_market_cap") or {}
-        vol = d.get("total_volume") or {}
-        dom = d.get("market_cap_percentage") or {}
+        mc, vol, dom = (d.get(k) for k in ("total_market_cap", "total_volume", "market_cap_percentage"))
+        mc, vol, dom = (x if isinstance(x, dict) else {} for x in (mc, vol, dom))
         return GlobalMarket(
             total_market_cap_eur=to_float(mc.get("eur")),
             total_volume_eur=to_float(vol.get("eur")),

@@ -127,3 +127,18 @@ def test_audit_log_records_and_is_immutable(owner_client, db):
     entry.action = "tampered"
     with pytest.raises(AuditLogImmutableError):
         db.commit()
+
+
+def test_wrong_totp_codes_lock_the_account(owner_client):
+    r = owner_client.post("/api/auth/totp/begin")
+    secret = pyotp.parse_uri(r.json()["otpauth_uri"]).secret
+    owner_client.post("/api/auth/totp/confirm", json={"code": pyotp.TOTP(secret).now()})
+    owner_client.post("/api/auth/logout")
+    owner_client.cookies.clear()
+    valid = pyotp.TOTP(secret).now()
+    wrong = "000000" if valid != "000000" else "111111"
+    for _ in range(5):
+        assert owner_client.post("/api/auth/login", json={**OWNER, "totp_code": wrong}).status_code == 401
+    # Locked: even the right password and code are refused for now.
+    r = owner_client.post("/api/auth/login", json={**OWNER, "totp_code": pyotp.TOTP(secret).now()})
+    assert r.status_code == 423

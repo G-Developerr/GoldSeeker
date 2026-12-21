@@ -2,12 +2,26 @@
 
 from __future__ import annotations
 
+import re
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
-Money = Decimal
+_MORE_THAN_2_DECIMALS = re.compile(r"\.\d{3,}$")
+
+
+def _strict_money(v: object) -> object:
+    """Refuse "1.200"-style input: in Greek that means 1200, never 1.20 €.
+
+    Pydantic would otherwise normalise "1.200" to 1.2 and pass decimal_places=2.
+    """
+    if isinstance(v, str) and _MORE_THAN_2_DECIMALS.search(v.strip()):
+        raise ValueError("Ποσό με περισσότερα από 2 δεκαδικά: γράψε π.χ. 1200 ή 1200,50")
+    return v
+
+
+Money = Annotated[Decimal, BeforeValidator(_strict_money)]
 NonNeg = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=2)
 
 ProtectionProfileKey = Literal["very_conservative", "conservative", "balanced"]

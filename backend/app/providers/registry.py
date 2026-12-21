@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from sqlalchemy.exc import IntegrityError
+
 from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
 from app.models import ProviderStatus
@@ -14,6 +16,13 @@ from app.providers.listings import CryptoCom, Kraken
 
 def record_status(provider_key: str, ok: bool, error: str | None, latency_ms: float) -> None:
     """Persist provider health in its own short transaction (safe from worker threads)."""
+    try:
+        _record(provider_key, ok, error, latency_ms)
+    except IntegrityError:  # two threads created the row at once: the second one retries
+        _record(provider_key, ok, error, latency_ms)
+
+
+def _record(provider_key: str, ok: bool, error: str | None, latency_ms: float) -> None:
     with session_factory()() as db:
         st = db.get(ProviderStatus, provider_key)
         if st is None:
