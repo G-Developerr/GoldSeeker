@@ -1,0 +1,105 @@
+"""DeFiLlama public API (free, keyless): TVL, fees and revenue.
+
+The whole protocol list is downloaded once and indexed by CoinGecko id, so looking up one coin
+costs nothing extra. Amounts are in US dollars, as DeFiLlama publishes them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from app.providers.base import HttpProvider, require, to_float
+
+
+@dataclass
+class DefiEntity:
+    kind: str  # "protocol" | "chain"
+    llama_id: str  # "parent#aave", "182" or "chain:Ethereum"
+    name: str
+    url: str | None = None
+    tvl: float | None = None
+    tvl_prev_week: float | None = None
+    tvl_prev_month: float | None = None
+    fees_30d: float | None = None
+    revenue_30d: float | None = None
+    children: list[str] = field(default_factory=list)
+
+
+def _add(a: float | None, b: float | None) -> float | None:
+    if b is None:
+        return a
+    return (a or 0.0) + b
+
+
+class DefiLlama(HttpProvider):
+    key = "defillama"
+    base_url = "https://api.llama.fi"
+    requests_per_second = 1.0
+    timeout_s = 60.0  # the protocol lists are several MB
+
+    def build_index(self) -> dict[str, DefiEntity]:
+        """CoinGecko id -> protocol/chain with TVL, plus 30-day fees and revenue where known."""
+        lite = self.get_json("/lite/protocols2", {"b": "2"}).data
+        require(isinstance(lite, dict) and isinstance(lite.get("protocols"), list), self.key, "protocols")
+        by_gecko: dict[str, DefiEntity] = {}
+        by_llama: dict[str, DefiEntity] = {}
+
+        for p in lite.get("parentProtocols") or []:
+            if isinstance(p, dict) and p.get("gecko_id") and p.get("id"):
+                name = str(p.get("name") or p["id"])[:120]
+                e = DefiEntity("protocol", str(p["id"]), name, _url(p.get("url")))
+                by_gecko.setdefault(str(p["gecko_id"]), e)
+                by_llama[e.llama_id] = e
+
+        for p in lite["protocols"]:
+            if not isinstance(p, dict) or not p.get("defillamaId"):
+                continue
+            tvl, week, month = (to_float(p.get(k)) for k in ("tvl", "tvlPrevWeek", "tvlPrevMonth"))
+            parent = by_llama.get(str(p.get("parentProtocol") or ""))
+            if parent is not None:
+                parent.tvl = _add(parent.tvl, tvl)
+                parent.tvl_prev_week = _add(parent.tvl_prev_week, week)
+                parent.tvl_prev_month = _add(parent.tvl_prev_month, month)
+                parent.children.append(str(p["defillamaId"]))
+                by_llama[str(p["defillamaId"])] = parent
+            elif p.get("geckoId"):
+                e = DefiEntity("protocol", str(p["defillamaId"]), str(p.get("name") or "")[:120],
+                               _url(p.get("url")), tvl, week, month)
+                by_gecko.setdefault(str(p["geckoId"]), e)
+                by_llama[e.llama_id] = e
+
+        chains = self.get_json("/v2/chains").data
+        if isinstance(chains, list):
+            for c in chains:
+                if isinstance(c, dict) and c.get("gecko_id") and c.get("name"):
+                    name = str(c["name"])[:120]
+                    e = DefiEntity("chain", f"chain:{name}", name, None, to_float(c.get("tvl")))
+                    by_gecko.setdefault(str(c["gecko_id"]), e)
+
+        for data_type, attr in (("dailyFees", "fees_30d"), ("dailyRevenue", "revenue_30d")):
+            overview = self.get_json(
+                "/overview/fees",
+                {"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true",
+                 "dataType": data_type},
+            ).data
+            if not isinstance(overview, dict) or not isinstance(overview.get("protocols"), list):
+                continue
+            counted: set[tuple[str, str]] = set()
+            for p in overview["protocols"]:
+                if not isinstance(p, dict) or p.get("protocolType") == "chain":
+                    continue
+                total = to_float(p.get("total30d"))
+                target = by_llama.get(str(p.get("parentProtocol") or "")) or by_llama.get(
+                    str(p.get("defillamaId") or "")
+                )
+                key = (attr, str(p.get("defillamaId")))
+                if target is None or total is None or key in counted:
+                    continue
+                counted.add(key)
+                setattr(target, attr, _add(getattr(target, attr), total))
+        return by_gecko
+
+
+def _url(v: Any) -> str | None:
+    return v if isinstance(v, str) and v.startswith("https://") and len(v) < 500 else None

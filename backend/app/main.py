@@ -12,7 +12,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
-from app.api import auth, finance, research, spend, system, venues
+from app.api import auth, finance, news, research, spend, system, venues
 from app.core.config import get_settings
 from app.core.crypto import get_cipher
 from app.core.db import session_factory
@@ -69,7 +69,9 @@ def create_app() -> FastAPI:
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    for r in (auth.router, finance.router, venues.router, spend.router, research.router, system.router):
+    routers = (auth.router, finance.router, venues.router, spend.router, research.router, news.router,
+               system.router)
+    for r in routers:
         app.include_router(r)
     if s.frontend_dir:
         mount_frontend(app, Path(s.frontend_dir))

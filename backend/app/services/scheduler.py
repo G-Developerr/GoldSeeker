@@ -17,9 +17,9 @@ from sqlalchemy.orm import Session
 from app.ai.llm import LLMProvider, default_llm
 from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
-from app.models import ResearchCycle
+from app.models import AssetAssessment, ResearchCycle
 from app.providers.registry import Providers, default_providers
-from app.services import research
+from app.services import fundamentals, news, research
 
 log = logging.getLogger("goldseeker.scheduler")
 
@@ -66,6 +66,33 @@ def run_started_cycle(
         finally:
             if providers is not None:
                 providers.close()
+    if get_settings().research_enrich_after_cycle:
+        enrich_after_cycle(cycle_id)
+
+
+def enrich_after_cycle(
+    cycle_id: int,
+    feeds_factory: news.FeedsFactory = news.default_feeds,
+    phase3_factory: fundamentals.Phase3Factory = fundamentals.default_phase3,
+) -> None:
+    """Best effort, after the cycle is saved: fresh news and the candidates' fundamentals."""
+    with session_factory()() as db:
+        try:
+            news.refresh(db, feeds_factory)
+        except Exception:  # noqa: BLE001 - enrichment must never affect the cycle
+            db.rollback()
+            log.warning("News refresh failed", exc_info=True)
+        ids = db.scalars(
+            select(AssetAssessment.coingecko_id).where(
+                AssetAssessment.cycle_id == cycle_id, AssetAssessment.stage == "candidate"
+            )
+        ).all()
+        for coingecko_id in ids:
+            try:
+                fundamentals.get_or_refresh(db, coingecko_id, phase3_factory)
+            except Exception:  # noqa: BLE001
+                db.rollback()
+                log.warning("Fundamentals refresh failed for %s", coingecko_id, exc_info=True)
 
 
 def next_run_at(db: Session) -> datetime:

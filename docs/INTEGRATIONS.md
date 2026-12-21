@@ -2,8 +2,10 @@
 
 Status legend: **free** = usable at €0 (default); **paid** = locked by Rule #1
 until the owner approves a monthly budget *and* adds an API key.
-Active since Phase 2: CoinGecko, Binance public data, Kraken and Crypto.com listings
-(all free, no key needed). Health is shown on the Data Sources page.
+Active since Phase 2: CoinGecko, Binance public data, Kraken and Crypto.com listings.
+Active since Phase 3: DeFiLlama, GitHub (no token: 60 requests/hour), RSS feeds of CoinDesk,
+Cointelegraph, Decrypt and the Ethereum Foundation blog. All free, no key needed.
+Health is shown on the Data Sources page.
 
 | Provider | Category | Cost | Key needed | Phase | Notes |
 |---|---|---|---|---|---|
@@ -13,8 +15,8 @@ Active since Phase 2: CoinGecko, Binance public data, Kraken and Crypto.com list
 | Kraken public REST | market data | free | no | 2 | Listings (EUR/USD/USDT pairs) |
 | Crypto.com Exchange public REST | market data | free | no | 2 | Listings |
 | Revolut X / Revolut app | venue | free | — | 2 | No public listing endpoint used: the owner enters the coin list |
-| DeFiLlama | fundamentals | free | no | 3 | TVL, fees, revenue, chains |
-| GitHub REST | development activity | free | optional token | 3 | Commits, contributors, releases |
+| DeFiLlama | fundamentals | free | no | 3 | TVL, fees, revenue, chains; the protocol lists (~20 MB) are cached for 12 h |
+| GitHub REST | development activity | free | no | 3 | Last push, weekly commits, stars; only for coins whose CoinGecko page names a repository |
 | Official RSS / blogs | news | free | no | 3 | Treated as untrusted data |
 | Etherscan-compatible explorers | on-chain | free tier | free key | 3 | Transfers, holders |
 | Solana public RPC | on-chain | free (rate-limited) | no | 3 | |

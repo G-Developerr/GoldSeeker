@@ -52,17 +52,32 @@ tracking → Phase 6.
 - [x] GitHub Actions builds all three, starts each build (smoke test) and publishes
       a Release for every `v*` tag
 
+- [x] Own window (Edge WebView2 / WebKit), Windows installer, gold-on-black icon
+- [x] "Remember me" (30-day session) kept in the window's own profile inside the data folder
+
 Still in Phase 8: tray icon, start with the computer, code signing (paid: Rule #1),
 auto-update.
 
-## Phase 3 — Smart money & fundamentals (next)
+## Phase 3 — Fundamentals, news & charts (mostly done)
 
-DeFiLlama (TVL, fees, revenue), GitHub developer activity, token unlocks and
-supply inflation, official RSS news (treated as untrusted data).
+- [x] Asset page: candlestick chart (4h / 1d / 1w) from Binance candles in euro, EMA 20/50/200,
+      volume, support / resistance / invalidation lines; score history; indicators
+- [x] 7-day sparklines on the Market page (CoinGecko, shape only)
+- [x] DeFiLlama: TVL with 7/30-day change, 30-day fees and revenue (protocol families summed);
+      chains by TVL
+- [x] GitHub activity: last push, commits in 4 weeks / 12 months, stars, archived
+- [x] Tokenomics: circulating / total / max supply, FDV, FDV ÷ market cap, own daily supply
+      snapshots for 30-day inflation (needs 28+ days of history before it shows a number)
+- [x] News from official RSS feeds (CoinDesk, Cointelegraph, Decrypt, Ethereum Foundation blog):
+      parsed with defusedxml, sanitised, coins tagged and risk words flagged, kept 90 days
+- [x] Red flags per asset (risk headlines in the last 72 h, dilution, inflation, TVL drop,
+      stale or archived code). Informative only: the score that weighs them is Phase 4
+- [x] After each cycle: news refresh and the candidates' fundamentals, best effort
 
-Public explorers (Etherscan-compatible, Solana RPC), exchange flow heuristics,
-transfer vs purchase classification, holder concentration. Paid sources
-(Nansen, Arkham, Glassnode, CryptoQuant, Santiment) as locked adapters.
+Still open: token unlock schedules (no free reliable source: shown as unknown), public explorers
+(Etherscan-compatible, Solana RPC), exchange flow heuristics, transfer vs purchase
+classification and holder concentration (need labelled wallets), paid sources (Nansen, Arkham,
+Glassnode, CryptoQuant, Santiment) as locked adapters.
 
 ## Phase 4 — Investment intelligence
 

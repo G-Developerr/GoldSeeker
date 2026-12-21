@@ -21,12 +21,14 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 class SetupIn(BaseModel):
     username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$")
     password: str = Field(min_length=1, max_length=256)
+    remember: bool = False
 
 
 class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
     totp_code: str | None = Field(default=None, max_length=10)
+    remember: bool = False
 
 
 class MeOut(BaseModel):
@@ -49,12 +51,12 @@ class TotpDisableIn(BaseModel):
     code: str = Field(max_length=10)
 
 
-def _set_cookie(response: Response, token: str) -> None:
+def _set_cookie(response: Response, token: str, max_age_s: int) -> None:
     s = get_settings()
     response.set_cookie(
         s.session_cookie_name,
         token,
-        max_age=s.session_ttl_hours * 3600,
+        max_age=max_age_s,
         httponly=True,
         secure=s.cookie_secure,
         samesite="strict",
@@ -80,8 +82,8 @@ def setup(body: SetupIn, request: Request, response: Response, db: Session = Dep
     except WeakPasswordError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
     result = auth.login(db, body.username, body.password, None, client_ip(request),
-                        request.headers.get("user-agent"))
-    _set_cookie(response, result.token)
+                        request.headers.get("user-agent"), remember=body.remember)
+    _set_cookie(response, result.token, result.max_age_s)
     return _me(user)
 
 
@@ -89,7 +91,7 @@ def setup(body: SetupIn, request: Request, response: Response, db: Session = Dep
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)) -> MeOut:
     try:
         result = auth.login(db, body.username, body.password, body.totp_code, client_ip(request),
-                            request.headers.get("user-agent"))
+                            request.headers.get("user-agent"), remember=body.remember)
     except auth.TotpRequiredError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, {"code": "totp_required",
                                                            "message": str(e)}) from e
@@ -97,7 +99,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         raise HTTPException(status.HTTP_423_LOCKED, str(e)) from e
     except auth.AuthError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e)) from e
-    _set_cookie(response, result.token)
+    _set_cookie(response, result.token, result.max_age_s)
     return _me(result.user)
 
 

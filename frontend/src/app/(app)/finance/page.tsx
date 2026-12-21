@@ -61,7 +61,21 @@ function normalise(p: FinancialProfile): FinancialProfile {
 }
 
 function MoneyInput({ value, onChange, placeholder }: { value: string | null; onChange: (v: string) => void; placeholder?: string }) {
-  return <Input inputMode="decimal" value={value ?? ""} placeholder={placeholder ?? "0"} onChange={(e) => onChange(e.target.value)} />;
+  const raw = value ?? "";
+  const invalid = raw.trim() !== "" && !/^\d+(\.\d{1,2})?$/.test(normaliseAmount(raw));
+  return (
+    <div>
+      <Input
+        inputMode="decimal"
+        value={raw}
+        placeholder={placeholder ?? "0"}
+        aria-invalid={invalid}
+        className={invalid ? "border-loss/70 focus:border-loss" : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {invalid && <p className="mt-1 text-[11px] text-loss">Μόνο αριθμός, π.χ. 70 ή 70,50</p>}
+    </div>
+  );
 }
 
 export default function FinancePage() {
@@ -163,6 +177,7 @@ export default function FinancePage() {
             items={form.income}
             onChange={(income) => set({ income })}
             blank={{ label: "", kind: "other", monthly_amount: "" } as IncomeItem}
+            headers={[{ label: "Περιγραφή", span: "sm:col-span-5" }, { label: "Είδος", span: "sm:col-span-3" }, { label: "Ποσό / μήνα (€)", span: "sm:col-span-3" }]}
             render={(it: IncomeItem, upd) => (
               <>
                 <Input className="sm:col-span-5" placeholder="Περιγραφή" value={it.label} onChange={(e) => upd({ label: e.target.value })} />
@@ -188,6 +203,7 @@ export default function FinancePage() {
             items={form.expenses}
             onChange={(expenses) => set({ expenses })}
             blank={{ label: "", category: "other", monthly_amount: "", essential: true } as ExpenseItem}
+            headers={[{ label: "Περιγραφή", span: "sm:col-span-4" }, { label: "Κατηγορία", span: "sm:col-span-3" }, { label: "Ποσό / μήνα (€)", span: "sm:col-span-2" }, { label: "Βασικό;", span: "sm:col-span-2" }]}
             render={(it: ExpenseItem, upd) => (
               <>
                 <Input className="sm:col-span-4" placeholder="Περιγραφή" value={it.label} onChange={(e) => upd({ label: e.target.value })} />
@@ -204,11 +220,12 @@ export default function FinancePage() {
           />
         </Card>
 
-        <Card title="Οφειλές" subtitle="Δάνεια, κάρτες, δόσεις. Άφησε κενό αν δεν έχεις.">
+        <Card title="Οφειλές" subtitle="Μόνο ό,τι αποπληρώνεται: δάνεια, κάρτες, αγορές με δόσεις. Ενοίκια και πάγια (π.χ. γκαράζ) πάνε στα Έξοδα. Άφησε κενό αν δεν έχεις.">
           <Rows
             items={form.liabilities}
             onChange={(liabilities) => set({ liabilities })}
             blank={{ label: "", balance: "", monthly_payment: "" }}
+            headers={[{ label: "Περιγραφή", span: "sm:col-span-5" }, { label: "Υπόλοιπο που χρωστάς (€)", span: "sm:col-span-3" }, { label: "Δόση / μήνα (€)", span: "sm:col-span-3" }]}
             render={(it: Liability, upd) => (
               <>
                 <Input className="sm:col-span-5" placeholder="Περιγραφή" value={it.label} onChange={(e) => upd({ label: e.target.value })} />
@@ -280,14 +297,26 @@ function Rows<T>({
   onChange,
   blank,
   render,
+  headers,
 }: {
   items: T[];
   onChange: (items: T[]) => void;
   blank: T;
   render: (item: T, update: (patch: Partial<T>) => void) => React.ReactNode;
+  /** Column titles shown above the rows (labels stay visible after typing). */
+  headers?: { label: string; span: string }[];
 }) {
   return (
     <div className="space-y-2">
+      {headers && items.length > 0 && (
+        <div className="hidden gap-2 text-[11px] font-medium uppercase tracking-wide text-ink-400 sm:grid sm:grid-cols-12">
+          {headers.map((h) => (
+            <div key={h.label} className={h.span}>
+              {h.label}
+            </div>
+          ))}
+        </div>
+      )}
       {items.map((it, idx) => (
         <div key={idx} className="grid gap-2 sm:grid-cols-12 sm:items-center">
           {render(it, (patch) => onChange(items.map((x, i) => (i === idx ? { ...x, ...patch } : x))))}

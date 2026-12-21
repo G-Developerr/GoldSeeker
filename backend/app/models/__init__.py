@@ -9,6 +9,7 @@ from app.models.market import (
     SignalLedgerEntry,
     VenueListing,
 )
+from app.models.research_data import AssetFundamentals, AssetSparkline, NewsItem, SupplySnapshot
 from app.models.settings import AppSetting
 from app.models.spend import ProviderBudget, SpendLedgerEntry, SpendRequest
 from app.models.user import User, UserSession
@@ -16,6 +17,10 @@ from app.models.venue import Venue
 
 __all__ = [
     "AppSetting",
+    "AssetFundamentals",
+    "AssetSparkline",
+    "NewsItem",
+    "SupplySnapshot",
     "AssetAssessment",
     "ProviderStatus",
     "ResearchCycle",

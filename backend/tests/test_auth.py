@@ -1,6 +1,7 @@
 import pyotp
-from sqlalchemy import text
+from sqlalchemy import select, text
 
+from app.models.user import UserSession
 from tests.conftest import OWNER
 
 
@@ -142,3 +143,37 @@ def test_wrong_totp_codes_lock_the_account(owner_client):
     # Locked: even the right password and code are refused for now.
     r = owner_client.post("/api/auth/login", json={**OWNER, "totp_code": pyotp.TOTP(secret).now()})
     assert r.status_code == 423
+
+
+def _cookie_max_age(set_cookie: str) -> int:
+    for part in set_cookie.split(";"):
+        key, _, value = part.strip().partition("=")
+        if key.lower() == "max-age":
+            return int(value)
+    raise AssertionError(f"no Max-Age in {set_cookie!r}")
+
+
+def test_default_session_is_short(owner_client):
+    owner_client.post("/api/auth/logout")
+    owner_client.cookies.clear()
+    r = owner_client.post("/api/auth/login", json=OWNER)
+    assert r.status_code == 200
+    assert _cookie_max_age(r.headers["set-cookie"]) == 12 * 3600
+
+
+def test_remember_me_keeps_session_30_days(owner_client, db):
+    owner_client.post("/api/auth/logout")
+    owner_client.cookies.clear()
+    r = owner_client.post("/api/auth/login", json={**OWNER, "remember": True})
+    assert r.status_code == 200
+    assert _cookie_max_age(r.headers["set-cookie"]) == 30 * 24 * 3600
+    rows = db.execute(select(UserSession).where(UserSession.revoked_at.is_(None))).scalars().all()
+    assert len(rows) == 1
+    assert 29 <= (rows[0].expires_at - rows[0].created_at).days <= 30
+    assert owner_client.get("/api/auth/me").status_code == 200
+
+
+def test_setup_can_remember(client):
+    r = client.post("/api/auth/setup", json={**OWNER, "remember": True})
+    assert r.status_code == 200
+    assert _cookie_max_age(r.headers["set-cookie"]) == 30 * 24 * 3600
