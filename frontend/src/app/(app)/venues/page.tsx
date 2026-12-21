@@ -1,0 +1,205 @@
+"use client";
+
+import { useState } from "react";
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner } from "@/components/ui";
+import { get, patch, post, put } from "@/lib/api";
+import { athens, money, percent } from "@/lib/format";
+import { useAction, useApi } from "@/lib/hooks";
+import { MICA_LABEL } from "@/lib/labels";
+import type { FeeEstimate, Venue } from "@/lib/types";
+
+type VenueForm = Pick<Venue, "fee_model" | "maker_fee_pct" | "taker_fee_pct" | "flat_fee_pct" | "min_fee_eur" | "spread_estimate_pct" | "supports_limit_orders" | "mica_status" | "notes">;
+
+const num = (v: string | null) => (v === null || v.trim() === "" ? null : v.trim().replace(",", "."));
+
+export default function VenuesPage() {
+  const { data, loading, error, reload } = useApi<{ mode: string; venues: Venue[] }>("/api/venues");
+  const act = useAction();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [form, setForm] = useState<VenueForm | null>(null);
+  const [amount, setAmount] = useState("60");
+  const [orderType, setOrderType] = useState<"limit" | "market">("limit");
+  const [fees, setFees] = useState<FeeEstimate[] | null>(null);
+
+  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (error || !data) return <Alert tone="critical">{error}</Alert>;
+
+  const name = (key: string) => data.venues.find((v) => v.key === key)?.name ?? key;
+
+  async function doAct(fn: () => Promise<unknown>) {
+    const ok = await act.run(fn);
+    if (ok !== undefined) {
+      await reload();
+      setFees(null);
+    }
+  }
+
+  function startEdit(v: Venue) {
+    setEditing(v.key);
+    setForm({
+      fee_model: v.fee_model, maker_fee_pct: v.maker_fee_pct, taker_fee_pct: v.taker_fee_pct, flat_fee_pct: v.flat_fee_pct,
+      min_fee_eur: v.min_fee_eur, spread_estimate_pct: v.spread_estimate_pct, supports_limit_orders: v.supports_limit_orders,
+      mica_status: v.mica_status, notes: v.notes,
+    });
+  }
+
+  async function saveEdit() {
+    if (!editing || !form) return;
+    await doAct(() =>
+      patch(`/api/venues/${editing}`, {
+        ...form,
+        maker_fee_pct: num(form.maker_fee_pct),
+        taker_fee_pct: num(form.taker_fee_pct),
+        flat_fee_pct: num(form.flat_fee_pct),
+        min_fee_eur: num(form.min_fee_eur),
+        spread_estimate_pct: num(form.spread_estimate_pct),
+      }),
+    );
+    setEditing(null);
+  }
+
+  async function compare() {
+    const r = await act.run(() => get<FeeEstimate[]>(`/api/venues/fees/compare?amount=${encodeURIComponent(num(amount) ?? "0")}&order_type=${orderType}`));
+    if (r) setFees(r);
+  }
+
+  return (
+    <>
+      <PageHeader title="Πλατφόρμες Αγοράς" subtitle="Από πού αγοράζεις. Οι προτάσεις, οι τιμές και οι χρεώσεις προσαρμόζονται στην ενεργή πλατφόρμα." />
+      {act.error && <div className="mb-4"><Alert tone="critical">{act.error}</Alert></div>}
+
+      <Card title="Λειτουργία" className="mb-6">
+        <div className="flex flex-wrap gap-2">
+          {[
+            ["active_only", "Μόνο η ενεργή πλατφόρμα"],
+            ["cheapest_enabled", "Η φθηνότερη από τις ενεργοποιημένες"],
+          ].map(([k, label]) => (
+            <Button key={k} variant={data.mode === k ? "primary" : "ghost"} onClick={() => doAct(() => put("/api/venues/mode", { mode: k }))}>
+              {label}
+            </Button>
+          ))}
+        </div>
+      </Card>
+
+      <div className="space-y-3">
+        {data.venues.map((v) => {
+          const unknown = v.fee_model === "flat" ? v.flat_fee_pct === null : v.maker_fee_pct === null || v.taker_fee_pct === null;
+          return (
+            <Card key={v.key} className={v.is_active ? "border-gold-600/70" : ""}>
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{v.name}</span>
+                    {v.is_active && <Badge tone="gold">Ενεργή</Badge>}
+                    {v.enabled && !v.is_active && <Badge>Ενεργοποιημένη</Badge>}
+                    <Badge tone={MICA_LABEL[v.mica_status].tone}>{MICA_LABEL[v.mica_status].label}</Badge>
+                  </div>
+                  <div className="mt-1.5 text-sm text-ink-300">
+                    {unknown ? (
+                      <span className="text-warn">Άγνωστες χρεώσεις. Συμπλήρωσέ τες από τον λογαριασμό σου.</span>
+                    ) : v.fee_model === "flat" ? (
+                      <>Χρέωση {percent(v.flat_fee_pct)} ανά συναλλαγή{v.min_fee_eur ? `, ελάχιστη ${money(v.min_fee_eur)}` : ""}</>
+                    ) : (
+                      <>Maker {percent(v.maker_fee_pct)} · Taker {percent(v.taker_fee_pct)}{v.min_fee_eur ? ` · ελάχιστη ${money(v.min_fee_eur)}` : ""}</>
+                    )}
+                    {" · "}
+                    {v.supports_limit_orders ? "υποστηρίζει limit orders" : "χωρίς limit orders"}
+                  </div>
+                  <div className="mt-1 text-xs text-ink-400">
+                    {v.fees_verified_at ? `Χρεώσεις ενημερώθηκαν από σένα: ${athens(v.fees_verified_at)}` : "Χρεώσεις: δεν έχουν επιβεβαιωθεί από σένα"}
+                    {v.fees_source_url && (
+                      <> · <a href={v.fees_source_url} target="_blank" rel="noreferrer noopener" className="text-gold-400 hover:underline">πηγή</a></>
+                    )}
+                  </div>
+                  {v.notes && <p className="mt-1 text-xs text-ink-400">{v.notes}</p>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {!v.is_active && <Button onClick={() => doAct(() => post(`/api/venues/${v.key}/activate`))} disabled={act.busy}>Κάνε ενεργή</Button>}
+                  {!v.is_active && (
+                    <Button variant="ghost" onClick={() => doAct(() => post(`/api/venues/${v.key}/enabled`, { enabled: !v.enabled }))} disabled={act.busy}>
+                      {v.enabled ? "Απενεργοποίηση" : "Ενεργοποίηση"}
+                    </Button>
+                  )}
+                  <Button variant="ghost" onClick={() => (editing === v.key ? setEditing(null) : startEdit(v))}>Χρεώσεις</Button>
+                </div>
+              </div>
+
+              {editing === v.key && form && (
+                <div className="mt-4 grid gap-3 border-t border-ink-700 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <Field label="Μοντέλο χρέωσης">
+                    <Select value={form.fee_model} onChange={(e) => setForm({ ...form, fee_model: e.target.value as Venue["fee_model"] })}>
+                      <option value="maker_taker">Maker / Taker (ανταλλακτήριο)</option>
+                      <option value="flat">Σταθερό % ανά συναλλαγή</option>
+                    </Select>
+                  </Field>
+                  {form.fee_model === "flat" ? (
+                    <Field label="Χρέωση %"><Input inputMode="decimal" value={form.flat_fee_pct ?? ""} onChange={(e) => setForm({ ...form, flat_fee_pct: e.target.value })} /></Field>
+                  ) : (
+                    <>
+                      <Field label="Maker %"><Input inputMode="decimal" value={form.maker_fee_pct ?? ""} onChange={(e) => setForm({ ...form, maker_fee_pct: e.target.value })} /></Field>
+                      <Field label="Taker %"><Input inputMode="decimal" value={form.taker_fee_pct ?? ""} onChange={(e) => setForm({ ...form, taker_fee_pct: e.target.value })} /></Field>
+                    </>
+                  )}
+                  <Field label="Ελάχιστη χρέωση €"><Input inputMode="decimal" value={form.min_fee_eur ?? ""} onChange={(e) => setForm({ ...form, min_fee_eur: e.target.value })} /></Field>
+                  <Field label="Εκτίμηση spread %"><Input inputMode="decimal" value={form.spread_estimate_pct ?? ""} onChange={(e) => setForm({ ...form, spread_estimate_pct: e.target.value })} /></Field>
+                  <Field label="MiCA">
+                    <Select value={form.mica_status} onChange={(e) => setForm({ ...form, mica_status: e.target.value as Venue["mica_status"] })}>
+                      <option value="unverified">Μη επαληθευμένο</option>
+                      <option value="owner_verified">Το επαλήθευσα</option>
+                      <option value="not_authorised">Χωρίς άδεια</option>
+                    </Select>
+                  </Field>
+                  <label className="flex items-center gap-2 self-end pb-2 text-sm text-ink-300">
+                    <input type="checkbox" checked={form.supports_limit_orders} onChange={(e) => setForm({ ...form, supports_limit_orders: e.target.checked })} className="accent-amber-500" />
+                    Limit orders
+                  </label>
+                  <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-4">
+                    <Button onClick={saveEdit} disabled={act.busy}>Αποθήκευση</Button>
+                    <Button variant="ghost" onClick={() => setEditing(null)}>Άκυρο</Button>
+                  </div>
+                </div>
+              )}
+            </Card>
+          );
+        })}
+      </div>
+
+      <Card title="Σύγκριση χρεώσεων" subtitle="Κόστος αγοράς και πώλησης ίδιου ποσού, στις ενεργοποιημένες πλατφόρμες. Στρογγυλοποίηση προς τα πάνω." className="mt-6">
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Ποσό €"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-32" /></Field>
+          <Field label="Τύπος εντολής">
+            <Select value={orderType} onChange={(e) => setOrderType(e.target.value as "limit" | "market")} className="w-40">
+              <option value="limit">Limit (maker)</option>
+              <option value="market">Market (taker)</option>
+            </Select>
+          </Field>
+          <Button onClick={compare} disabled={act.busy}>Υπολογισμός</Button>
+        </div>
+        {fees && (
+          <table className="mt-4 w-full text-sm">
+            <thead className="text-left text-xs text-ink-400">
+              <tr><th className="py-1.5">Πλατφόρμα</th><th>Αγορά</th><th>Πώληση</th><th>Spread</th><th>Σύνολο</th></tr>
+            </thead>
+            <tbody>
+              {fees.map((f, i) => (
+                <tr key={f.venue_key} className="border-t border-ink-800">
+                  <td className="py-2">{name(f.venue_key)} {i === 0 && f.known && <Badge tone="gain">φθηνότερη</Badge>}</td>
+                  {f.known ? (
+                    <>
+                      <td className="tabular-nums">{money(f.buy_fee_eur)}</td>
+                      <td className="tabular-nums">{money(f.sell_fee_eur)}</td>
+                      <td className="tabular-nums">{f.reason === "spread_not_included" ? <span className="text-ink-400">δεν περιλαμβάνεται</span> : money(f.spread_cost_eur)}</td>
+                      <td className="font-semibold tabular-nums">{money(f.round_trip_eur)} <span className="text-xs text-ink-400">({percent(f.round_trip_pct)})</span></td>
+                    </>
+                  ) : (
+                    <td colSpan={4} className="text-warn">Άγνωστες χρεώσεις. Δεν κάνουμε εκτίμηση.</td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </>
+  );
+}
