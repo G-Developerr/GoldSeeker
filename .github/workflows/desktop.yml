@@ -46,14 +46,29 @@ jobs:
         run: |
           npm ci --prefix frontend --no-audit --no-fund
           python -m pip install -r backend/requirements.txt -r desktop/requirements.txt
+      - name: Inno Setup (Windows installer)
+        if: runner.os == 'Windows'
+        run: choco install innosetup -y --no-progress
       - name: Build
         run: python desktop/build.py
       - name: Smoke test (start the built app, check pages and API)
         run: python desktop/smoke_test.py
-      - uses: actions/upload-artifact@v7
+      - name: Window test (the real app window loads the dashboard)
+        if: runner.os != 'Linux'
+        run: python desktop/smoke_test.py --window
+      # Uploaded as plain files (no zip around them): one click downloads the file itself.
+      - name: Upload installer (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
         with:
-          name: GoldSeeker-${{ matrix.os }}
-          path: dist/*.zip
+          path: dist/GoldSeeker-Setup-*.exe
+          archive: false
+          if-no-files-found: error
+      - name: Upload app
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/GoldSeeker-*.zip
+          archive: false
           if-no-files-found: error
 
   release:
@@ -74,9 +89,9 @@ jobs:
           TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref_name }}
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" dist/*.zip \
+            gh release create "$TAG" dist/* \
               --repo "$GITHUB_REPOSITORY" \
               --title "GoldSeeker $TAG" \
               --notes-file desktop/RELEASE_NOTES.md
