@@ -53,7 +53,8 @@ system. Capital preservation first, intelligent growth second.
 
 Δεν χρειάζεται Docker, Python ή Node. Τα δεδομένα μένουν μόνο στον υπολογιστή σου· αντίγραφα ασφαλείας και
 προειδοποιήσεις Windows/macOS εξηγούνται στο `ΔΙΑΒΑΣΕ-ΜΕ.txt` μέσα στον φάκελο. Η έρευνα τρέχει κάθε 3 ώρες
-όσο το πρόγραμμα είναι ανοιχτό. Για να το χτίσεις μόνος σου: `python desktop/build.py`
+όσο το πρόγραμμα είναι ανοιχτό. Για να το χτίσεις μόνος σου: σε Windows διπλό κλικ στο
+`desktop\build-windows.bat` (χωρίς λεπτά GitHub Actions), αλλού `python desktop/build.py`
 (λεπτομέρειες στο [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)).
 
 ## Εγκατάσταση με Docker (server, 24/7)
