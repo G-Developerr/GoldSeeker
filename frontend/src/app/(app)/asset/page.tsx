@@ -6,6 +6,7 @@ import { Suspense, useState } from "react";
 import { FundamentalsView, NewsList, RedFlags } from "@/components/fundamentals";
 import { changeTone, StatusBadge } from "@/components/market";
 import { EMA_LEGEND, PriceChart, Sparkline } from "@/components/price-chart";
+import { WatchButton } from "@/components/phase4";
 import { Alert, Badge, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
 import { athens, change, compactMoney, number1, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -72,7 +73,12 @@ function AssetView() {
       <PageHeader
         title={`${a.symbol} · ${a.name}`}
         subtitle={`Από τη σάρωση ${athens(a.cycle_started_at)}${a.rank ? ` · #${a.rank} σε κεφαλαιοποίηση` : ""}`}
-        actions={a.stage === "filtered" ? <Badge>{a.reasons_el[0] ?? "Φιλτραρίστηκε"}</Badge> : <StatusBadge s={a.status} />}
+        actions={
+          <span className="flex flex-wrap items-center gap-2">
+            <WatchButton coingeckoId={a.coingecko_id} />
+            {a.stage === "filtered" ? <Badge>{a.reasons_el[0] ?? "Φιλτραρίστηκε"}</Badge> : <StatusBadge s={a.status} />}
+          </span>
+        }
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

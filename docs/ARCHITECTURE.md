@@ -119,9 +119,25 @@ cycle fails openly when the universe cannot be fetched. Venue availability is
 unavailable only when every venue in scope has a known list. API-backed lists
 (Binance, Kraken, Crypto.com) refresh automatically when older than 24 hours.
 
-Phase 4 adds fundamentals, risk vetoes, position sizing and the validator
-(agent H) on top of these candidates; only then can STRONG RESEARCH CANDIDATE
-or POTENTIAL OPPORTUNITY be assigned.
+Phase 4 (`services/scoring.py`, engine 3.0.0): every asset that reaches the
+spread check gets a multi-factor evaluation: technical, liquidity (volume +
+spread), fundamentals (deductions for dilution, inflation, TVL drop, stale code),
+news (risk headlines of 72 h) and market climate, weighted by owner-configurable
+weights over the **known** factors only, with the coverage recorded. Vetoes
+(critical news such as hacks, TVL collapse, archived code, technical high risk,
+not on venue, wide spread, low data quality) remove the asset and free its slot.
+POTENTIAL OPPORTUNITY (≥ 62, coverage ≥ 90 %) and STRONG RESEARCH CANDIDATE
+(≥ 75, full coverage, not risk-off, at most one warning) require fundamentals and
+recent news to be known; otherwise the asset stays WAIT FOR CONFIRMATION.
+
+At request time, agent G (`services/sizing.py`) sizes a position from the
+owner's limits: min(risk-to-stop incl. fees, monthly budget left, exposure
+headroom, 40 % per asset, 60 % in correlated assets), with blockers for the
+reserve phase, drawdown freeze, monthly loss, open positions and unknown fees.
+Agent H (`services/validator.py`) can only say no: stale price, stop over 25 %,
+reward/risk under 1.5 after fees, owner limits, insufficient evidence.
+Scenarios (`services/scenarios.py`) are "if the price moves X %" tables after
+fees, never probabilities.
 
 Every cycle and recommendation is written to an immutable signal ledger from
 day one, so calibration (Brier score) has data as early as possible.

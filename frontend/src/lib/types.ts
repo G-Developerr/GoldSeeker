@@ -438,3 +438,264 @@ export interface AgentMessage {
   note: string | null;
   created_at: string;
 }
+
+// ---------------- Phase 4 ----------------
+
+export interface Evaluation {
+  factors: Record<string, number | null>;
+  weights: Record<string, number>;
+  composite: number | null;
+  coverage: number;
+  vetoes: string[];
+  warnings: string[];
+  status: string;
+  status_reason: string;
+  thresholds: Record<string, number>;
+  factor_labels: Record<string, string>;
+  vetoes_el: string[];
+  warnings_el: string[];
+  status_reason_el: string;
+  fundamentals_errors?: string[];
+}
+
+export interface SizingLimit {
+  code: string;
+  label: string;
+  max_eur: Money;
+  binding: boolean;
+}
+
+export interface Sizing {
+  symbol: string;
+  amount_eur: Money;
+  venue_key: string | null;
+  venue_name: string | null;
+  venue_basis: string;
+  limits: SizingLimit[];
+  binding: string | null;
+  blockers: string[];
+  blockers_el: string[];
+  warnings: string[];
+  warnings_el: string[];
+  stop_pct: number | null;
+  loss_at_stop_eur: Money | null;
+  round_trip_fee_pct: string | null;
+  risk_budget_eur: Money | null;
+  capital_eur: Money | null;
+  fund_extra_eur: Money | null;
+  correlated_with?: { symbol: string; correlation: number | null }[];
+}
+
+export interface ValidationCheck {
+  code: string;
+  ok: boolean | null;
+  label: string;
+  kind: "veto" | "warning" | "limit" | "evidence";
+}
+
+export type Verdict = "veto" | "blocked" | "wait" | "pass";
+
+export interface Validation {
+  verdict: Verdict;
+  verdict_el: string;
+  reward_risk: number | null;
+  checks: ValidationCheck[];
+  note: string;
+}
+
+export type ScoredAsset = AssetRow & { composite_score: number | null };
+
+export interface OpportunityItem {
+  asset: ScoredAsset;
+  evaluation: Evaluation | null;
+  sizing: Sizing;
+  validation: Validation;
+}
+
+export interface OpportunitiesResponse {
+  cycle: ResearchCycle | null;
+  items: OpportunityItem[];
+  vetoed: { asset: ScoredAsset; evaluation: Evaluation | null }[];
+  has_profile?: boolean;
+  real_money_allowed?: boolean;
+  phase?: string | null;
+}
+
+export interface ScenarioRow {
+  label: string;
+  move_pct: number;
+  exit_value_eur: Money;
+  fees_eur: Money;
+  net_eur: Money;
+  net_pct: number;
+  exceeds_limit?: boolean;
+}
+
+export interface ScenarioResult {
+  known: boolean;
+  venue_key: string;
+  venue_name: string;
+  order_type?: string;
+  amount_eur: Money;
+  round_trip_cost_eur?: Money;
+  breakeven_move_pct?: number | null;
+  spread_included?: boolean;
+  rows: ScenarioRow[];
+  max_loss_eur?: Money | null;
+  note?: string;
+  reason?: string;
+}
+
+export interface ScenariosResponse {
+  symbol: string | null;
+  entry_eur: number | null;
+  stop_eur: number | null;
+  target_eur: number | null;
+  default_amounts: number[];
+  results: ScenarioResult[];
+}
+
+export interface WatchAlert {
+  code: "below" | "above" | "invalidated" | "near_invalidation";
+  label: string;
+}
+
+export interface WatchItem {
+  id: number;
+  coingecko_id: string;
+  symbol: string;
+  name: string;
+  note: string | null;
+  alert_below_eur: number | null;
+  alert_above_eur: number | null;
+  created_at: string;
+  price_eur: number | null;
+  price_retrieved_at: string | null;
+  change_24h_pct: number | null;
+  status: string | null;
+  stage: string | null;
+  technical_score: number | null;
+  composite_score: number | null;
+  vetoes_el: string[];
+  support_eur: number | null;
+  resistance_eur: number | null;
+  invalidation_eur: number | null;
+  alerts: WatchAlert[];
+  history: { at: string; technical_score: number | null; composite_score: number | null; price_eur: number | null; status: string | null }[];
+}
+
+export interface Holding {
+  symbol: string;
+  coingecko_id: string | null;
+  quantity: string;
+  cost_eur: Money;
+  avg_cost_eur: Money;
+  price_eur: number | null;
+  price_retrieved_at: string | null;
+  price_stale: boolean | null;
+  value_eur: Money | null;
+  est_sell_fee_eur: Money | null;
+  unrealized_eur: Money | null;
+  unrealized_pct: number | null;
+  realized_eur: Money;
+  weight_pct?: number | null;
+}
+
+export interface Drawdown {
+  pct: number | null;
+  index: number | null;
+  peak_index: number | null;
+  known: boolean;
+}
+
+export interface PortfolioSummary {
+  holdings: Holding[];
+  open_positions: number;
+  venue_key: string | null;
+  totals: {
+    cost_eur: Money;
+    value_eur: Money | null;
+    unrealized_eur: Money | null;
+    realized_eur: Money;
+    invested_eur: Money;
+    received_eur: Money;
+  };
+  month: { key: string; invested_eur: Money; fund_used_eur: Money; realized_eur: Money };
+  realized_by_month: { month: string; pnl_eur: Money }[];
+  realized_by_asset: { symbol: string; pnl_eur: Money }[];
+  realized_events: {
+    tx_id: number;
+    symbol: string;
+    at: string;
+    month: string;
+    quantity: string;
+    proceeds_eur: Money;
+    cost_eur: Money;
+    pnl_eur: Money;
+  }[];
+  drawdown: Drawdown;
+}
+
+export interface PortfolioTx {
+  id: number;
+  kind: "buy" | "sell";
+  symbol: string;
+  coingecko_id: string | null;
+  venue_key: string | null;
+  executed_at: string;
+  quantity: string;
+  price_eur: Money;
+  fee_eur: Money;
+  total_eur: Money;
+  note: string | null;
+  from_fund: boolean;
+}
+
+export interface FundApproval {
+  id: number;
+  symbol: string;
+  amount_eur: Money;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface FundState {
+  accrued_eur: Money;
+  used_eur: Money;
+  hard_cap_eur: Money;
+  balance_eur: Money;
+  reserved_eur: Money;
+  max_single_use_eur: Money;
+  frozen: boolean;
+  months: { month: string; cap_eur: Money | null; spent_eur: Money; unused_eur: Money }[];
+  approvals: FundApproval[];
+}
+
+export interface RiskCheck {
+  code: string;
+  label: string;
+  used: number | null;
+  limit: number | null;
+  unit: "eur" | "pct" | "count";
+  state: "ok" | "warn" | "blocked" | "unknown";
+  text: string;
+}
+
+export interface RiskOverview {
+  has_profile: boolean;
+  phase: string | null;
+  real_money_allowed: boolean;
+  limits: ProtectionLimits | null;
+  checks: RiskCheck[];
+  correlations: { a: string; b: string; correlation: number | null }[];
+  fund: FundState | null;
+  weights: Record<string, number>;
+  default_weights: Record<string, number>;
+  factor_labels: Record<string, string>;
+  drawdown: Drawdown;
+  open_positions: number;
+  budget_left_eur?: Money;
+  monthly_loss_left_eur?: Money;
+  capital_eur?: Money;
+  max_risk_per_position_eur?: Money;
+}

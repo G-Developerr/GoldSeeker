@@ -58,12 +58,24 @@ Migration 0004 also indexes `asset_assessments.coingecko_id` for the asset page.
 
 The assistant's name and brain preference are `app_settings` rows (`agent.name`, `agent.brain`).
 
+## Phase 4 tables (migration 0006)
+
+| Table | Purpose |
+|---|---|
+| `asset_assessments` (+2 columns) | `composite_score` (0–100) and `evaluation` (factors, weights, coverage, vetoes, warnings, status reason): written once with the assessment, immutable |
+| `asset_price_history` | Cache: ~120 completed daily closes per analysed asset (replaced every cycle), for correlations |
+| `watchlist_items` | Assets the owner follows; `note` is encrypted (`EncryptedText`); optional price alerts |
+| `portfolio_transactions` | Buys/sells the owner recorded by hand. Quantity, price, fee, note and "from fund" live in encrypted `data` (`EncryptedJSON`); kind, symbol, date stay plain for queries |
+| `portfolio_snapshots` | One encrypted reading per day (performance index, value, money in/out) for the drawdown freeze |
+| `fund_approvals` | The owner's OK to use the Opportunity Fund for one asset: encrypted amount, 7-day expiry, one use, revocable |
+
+Scoring weights are the `app_settings` row `scoring.weights`; each cycle records the weights it used.
+
 ## Planned tables
 
 | Phase | Tables |
 |---|---|
 | 3 | on-chain flows and holder concentration (when a labelled-wallet source exists) |
-| 3–4 | `agent_runs` (model, version, prompt hash, cost), `scores`, `vetoes` |
-| 4 | `portfolio_positions` (venue, entry, fees), `transactions`, `opportunity_fund_ledger` |
+| 5 | `agent_runs` (model, version, prompt hash, cost) |
 | 5 | `jobs` / `job_locks`, `notifications` (dedupe key), `reports` |
 | 6 | `candles` (history for backtesting), `signal_outcomes` (1/7/30/90/180 days), `backtests`, `paper_trades`, `calibration_metrics` |

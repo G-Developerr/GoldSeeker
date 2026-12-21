@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.api.deps import current_user, owner_user
+from app.core.db import get_db
+from app.models import User
+from app.services import opportunity_fund as fund_svc
+from app.services import portfolio as svc
+from app.services import profile as profile_svc
+from app.services.finance_engine import compute_summary
+
+router = APIRouter(prefix="/api/portfolio", tags=["portfolio"])
+
+SYMBOL = r"^[A-Za-z0-9._\-]{1,24}$"
+
+
+class TxIn(BaseModel):
+    kind: Literal["buy", "sell"]
+    symbol: str = Field(pattern=SYMBOL)
+    coingecko_id: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,119}$")
+    venue_key: str | None = Field(default=None, max_length=48)
+    quantity: Decimal = Field(gt=0, le=Decimal("1e15"))
+    price_eur: Decimal = Field(gt=0, le=Decimal("1e9"))
+    fee_eur: Decimal = Field(default=Decimal("0"), ge=0, le=Decimal("1e7"))
+    executed_at: datetime
+    note: str | None = Field(default=None, max_length=300)
+    from_fund: bool = False
+
+
+class ApprovalIn(BaseModel):
+    symbol: str = Field(pattern=SYMBOL)
+    amount_eur: Decimal = Field(gt=0, le=Decimal("1e6"), decimal_places=2)
+
+
+@router.get("")
+def overview(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return svc.public(svc.summary(db, user))
+
+
+@router.get("/transactions")
+def list_transactions(user: User = Depends(current_user), db: Session = Depends(get_db)) -> list[dict]:
+    return [svc.tx_out(t) for t in reversed(svc.transactions(db, user))]
+
+
+@router.post("/transactions")
+def add_transaction(body: TxIn, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    try:
+        row = svc.add_transaction(db, user, **body.model_dump())
+    except svc.PortfolioError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    return {"id": row.id}
+
+
+@router.delete("/transactions/{tx_id}")
+def delete_transaction(tx_id: int, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    try:
+        svc.delete_transaction(db, user, tx_id)
+    except LookupError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+    except svc.PortfolioError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+    return {"ok": True}
+
+
+@router.get("/export.csv")
+def export(user: User = Depends(owner_user), db: Session = Depends(get_db)) -> Response:
+    return Response(
+        svc.export_csv(db, user),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="goldseeker-portfolio.csv"',
+                 "Cache-Control": "no-store"},
+    )
+
+
+def _fund_state(db: Session, user: User) -> dict | None:
+    p = profile_svc.get_active_profile(db, user)
+    if p is None:
+        return None
+    s = compute_summary(p)
+    return fund_svc.state(db, user, svc.transactions(db, user), s.crypto_monthly_cap, s.real_money_allowed)
+
+
+@router.get("/fund")
+def fund(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict | None:
+    return _fund_state(db, user)
+
+
+@router.post("/fund/approvals")
+def approve(body: ApprovalIn, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    st = _fund_state(db, user)
+    if st is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Χρειάζεται πρώτα εγκεκριμένο οικονομικό προφίλ")
+    try:
+        a = fund_svc.approve(db, user, body.symbol, body.amount_eur, st)
+    except fund_svc.FundError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+    return fund_svc.approval_out(a)
+
+
+@router.delete("/fund/approvals/{approval_id}")
+def revoke(approval_id: int, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    try:
+        fund_svc.revoke(db, user, approval_id)
+    except LookupError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+    return {"ok": True}
