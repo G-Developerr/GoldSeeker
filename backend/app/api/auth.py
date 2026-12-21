@@ -51,12 +51,14 @@ class TotpDisableIn(BaseModel):
     code: str = Field(max_length=10)
 
 
-def _set_cookie(response: Response, token: str, max_age_s: int) -> None:
+def _set_cookie(response: Response, token: str, max_age_s: int, persistent: bool) -> None:
+    """With "remember me" the cookie survives closing the app; without it, it is a session cookie
+    (gone when the browser/window closes). The server-side expiry applies in both cases."""
     s = get_settings()
     response.set_cookie(
         s.session_cookie_name,
         token,
-        max_age=max_age_s,
+        max_age=max_age_s if persistent else None,
         httponly=True,
         secure=s.cookie_secure,
         samesite="strict",
@@ -83,7 +85,7 @@ def setup(body: SetupIn, request: Request, response: Response, db: Session = Dep
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
     result = auth.login(db, body.username, body.password, None, client_ip(request),
                         request.headers.get("user-agent"), remember=body.remember)
-    _set_cookie(response, result.token, result.max_age_s)
+    _set_cookie(response, result.token, result.max_age_s, body.remember)
     return _me(user)
 
 
@@ -99,7 +101,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         raise HTTPException(status.HTTP_423_LOCKED, str(e)) from e
     except auth.AuthError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e)) from e
-    _set_cookie(response, result.token, result.max_age_s)
+    _set_cookie(response, result.token, result.max_age_s, body.remember)
     return _me(result.user)
 
 

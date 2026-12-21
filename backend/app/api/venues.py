@@ -128,7 +128,7 @@ def set_mode(body: ModeIn, user: User = Depends(owner_user), db: Session = Depen
 def compare(amount: Decimal, order_type: Literal["limit", "market"] = "limit",
             _: User = Depends(current_user), db: Session = Depends(get_db)) -> list[dict]:
     if amount <= 0 or amount > Decimal("1000000"):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid amount")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Μη έγκυρο ποσό")
     return [e.__dict__ for e in svc.compare_fees(db, amount, order_type)]
 
 

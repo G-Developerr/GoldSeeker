@@ -156,7 +156,7 @@ def latest_cycle(_: User = Depends(current_user), db: Session = Depends(get_db))
 def cycle_detail(cycle_id: int, _: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     c = db.get(ResearchCycle, cycle_id)
     if c is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Cycle not found")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν βρέθηκε η σάρωση")
     return _cycle_detail(db, c)
 
 

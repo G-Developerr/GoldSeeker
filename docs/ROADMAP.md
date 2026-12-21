@@ -79,6 +79,14 @@ Still open: token unlock schedules (no free reliable source: shown as unknown), 
 classification and holder concentration (need labelled wallets), paid sources (Nansen, Arkham,
 Glassnode, CryptoQuant, Santiment) as locked adapters.
 
+## Assistant (0.4.0) ✅
+
+- [x] Named assistant ("Άργος" by default, renamable), in the sidebar and header, with a chat page
+- [x] Free answers grounded in the app's data (cycle, candidates, one asset, news, limits)
+- [x] Optional local Ollama; optional Claude API, only with a key and a Rule #1 budget, never
+      over the cap; which brain answered and the cost are shown on every answer
+- [x] Chat history stored locally; can be cleared
+
 ## Phase 4 — Investment intelligence
 
 Scoring model with configurable weights and risk vetoes, agent G (position

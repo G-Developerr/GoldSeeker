@@ -111,7 +111,7 @@ def list_venues(db: Session) -> list[Venue]:
 def get_venue(db: Session, key: str) -> Venue:
     v = db.scalar(select(Venue).where(Venue.key == key))
     if v is None:
-        raise VenueError("Unknown venue")
+        raise VenueError("Άγνωστη πλατφόρμα")
     return v
 
 
@@ -139,7 +139,7 @@ def update_venue(db: Session, key: str, changes: dict, user_id: int) -> Venue:
 
 def create_venue(db: Session, key: str, name: str, user_id: int) -> Venue:
     if db.scalar(select(Venue).where(Venue.key == key)):
-        raise VenueError("Venue key already exists")
+        raise VenueError("Υπάρχει ήδη πλατφόρμα με αυτό το κλειδί")
     v = Venue(key=key, name=name, enabled=False)
     db.add(v)
     audit.record(db, "venue.created", user_id=user_id, venue=key)
@@ -150,7 +150,7 @@ def create_venue(db: Session, key: str, name: str, user_id: int) -> Venue:
 def set_enabled(db: Session, key: str, enabled: bool, user_id: int) -> Venue:
     v = get_venue(db, key)
     if not enabled and v.is_active:
-        raise VenueError("Cannot disable the active venue. Activate another one first.")
+        raise VenueError("Δεν απενεργοποιείται η ενεργή πλατφόρμα. Ενεργοποίησε πρώτα άλλη.")
     v.enabled = enabled
     audit.record(db, "venue.enabled" if enabled else "venue.disabled", user_id=user_id, venue=key)
     db.commit()
@@ -173,7 +173,7 @@ def get_mode(db: Session) -> VenueMode:
 
 def set_mode(db: Session, mode: VenueMode, user_id: int) -> None:
     if mode not in ("active_only", "cheapest_enabled"):
-        raise VenueError("Invalid venue mode")
+        raise VenueError("Μη έγκυρη λειτουργία πλατφόρμας")
     set_setting(db, "venue_mode", mode)
     audit.record(db, "venue.mode_changed", user_id=user_id, mode=mode)
     db.commit()
@@ -207,7 +207,7 @@ def _one_side(v: Venue, amount: Decimal, order_type: str) -> Decimal | None:
 def estimate_round_trip(v: Venue, amount_eur: Decimal, order_type: str = "limit") -> FeeEstimate:
     """Cost of buying `amount_eur` and later selling the same value, in EUR."""
     if amount_eur <= 0:
-        raise VenueError("Amount must be positive")
+        raise VenueError("Το ποσό πρέπει να είναι θετικό")
     if order_type == "limit" and not v.supports_limit_orders:
         order_type = "market"
     buy = _one_side(v, amount_eur, order_type)

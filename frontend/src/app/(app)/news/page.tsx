@@ -12,14 +12,14 @@ export default function NewsPage() {
   const [flagged, setFlagged] = useState(false);
   const [symbol, setSymbol] = useState("");
   const clean = symbol.trim().toUpperCase();
-  const valid = /^[A-Z0-9]{1,20}$/.test(clean);
-  const path = `/api/news?limit=100${flagged ? "&flagged=true" : ""}${valid ? `&symbol=${clean}` : ""}`;
-  const { data, error, loading, setData } = useApi<NewsResponse>(path);
+  const valid = /^[A-Z0-9._-]{1,30}$/.test(clean);
+  const path = `/api/news?limit=100${flagged ? "&flagged=true" : ""}${valid ? `&symbol=${encodeURIComponent(clean)}` : ""}`;
+  const { data, error, loading, reload } = useApi<NewsResponse>(path);
   const action = useAction();
 
   async function refresh() {
-    const r = await action.run(() => post<NewsResponse & { added: number }>("/api/news/refresh"));
-    if (r && !flagged && !valid) setData(r);
+    // Then reload with the current filters and list size (the refresh reply is a fixed list).
+    if (await action.run(() => post<{ added: number }>("/api/news/refresh"))) await reload();
   }
 
   return (
