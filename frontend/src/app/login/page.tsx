@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { ApiError, get, post } from "@/lib/api";
+import { BrandMark } from "@/components/brand";
 import { Alert, Button, Field, Input, Spinner } from "@/components/ui";
 
 // Only the username is remembered in this browser; the password is never stored by the app
@@ -85,7 +86,7 @@ export default function LoginPage() {
     <div className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,rgba(212,167,58,0.12),transparent_60%)] px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-gradient-to-br from-gold-300 to-gold-600 text-xl font-black text-ink-950">G</div>
+          <BrandMark size={56} className="mx-auto" />
           <h1 className="mt-4 text-2xl font-semibold">
             Gold<span className="text-gold-400">Seeker</span>
           </h1>

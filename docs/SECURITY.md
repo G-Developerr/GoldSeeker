@@ -53,7 +53,7 @@ tracking will use public addresses or read-only API keys only.
   `<data folder>/window`; deleting the data folder removes it. The app itself never stores the
   password: only the username is remembered for the login form.
 
-* The assistant ("Άργος") has no tools: it can only answer in text. Its facts are the latest
+* The assistant ("Τζίνι") has no tools: it can only answer in text. Its facts are the latest
   research cycle, one asset's assessment and red flags, recent headlines and the computed limits
   (crypto cap, max monthly loss, risk per position, drawdown freeze). Income, expenses, savings
   and debts are never part of it (covered by `tests/test_agent.py`).
