@@ -18,7 +18,7 @@ const SEVERITY: Record<NotificationItem["severity"], { label: string; tone: "def
 
 const DELIVERY: Record<Delivery, { label: string; tone: "default" | "gain" | "warn" | "loss" } | null> = {
   off: null,
-  held: { label: "σε αναμονή (ώρες ησυχίας)", tone: "warn" },
+  held: { label: "σε αναμονή", tone: "warn" },
   sent: { label: "στάλθηκε", tone: "gain" },
   failed: { label: "απέτυχε", tone: "loss" },
 };
@@ -127,6 +127,7 @@ function ChannelActions({ channel, configured, onSaved }: { channel: "telegram" 
     if (r !== undefined) setOk(true);
   }
   async function remove() {
+    if (!window.confirm(`Να αφαιρεθεί το ${CHANNEL_EL[channel]}; Θα χρειαστεί να βάλεις ξανά τα στοιχεία του.`)) return;
     const r = await act.run(() => del<NotificationSettings>(`/api/notifications/channels/${channel}`));
     if (r) onSaved(r);
   }

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { DataState } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Spinner, Stat } from "@/components/ui";
 import { del, post } from "@/lib/api";
-import { athens, money } from "@/lib/format";
+import { athens, money, spent } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { PROVIDER_CATEGORY } from "@/lib/labels";
 import { readAmount } from "@/lib/numbers";
@@ -60,13 +60,15 @@ export default function RuleOnePage() {
     }
   }
 
+  const nameOf = (key: string) => [...free, ...paid].find((p) => p.key === key)?.name ?? key;
+
   return (
     <>
       <PageHeader title="Κανόνας #1" subtitle="Καμία πληρωμή χωρίς το δικό σου ΟΚ. Αν δεν απαντήσεις σε ένα αίτημα, η απάντηση είναι όχι." />
       {act.error && !budgetFor && <div className="mb-4"><Alert tone="critical">{act.error}</Alert></div>}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <Stat label="Ξοδεύτηκαν αυτόν τον μήνα" value={money(ov.data.total_spent_this_month_eur)} tone={Number(ov.data.total_spent_this_month_eur) > 0 ? "warn" : "gain"} />
+        <Stat label="Ξοδεύτηκαν αυτόν τον μήνα" value={spent(ov.data.total_spent_this_month_eur)} tone={Number(ov.data.total_spent_this_month_eur) > 0 ? "warn" : "gain"} />
         <Stat label="Δωρεάν πηγές" value={free.length} hint="Χρησιμοποιούνται χωρίς κόστος" />
         <Stat label="Πληρωμένες με έγκριση" value={paid.filter((p) => !p.locked).length} hint={`από ${paid.length} διαθέσιμες`} />
       </div>
@@ -77,7 +79,7 @@ export default function RuleOnePage() {
             {ov.data.pending_requests.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-ink-850 p-3">
                 <div className="text-sm">
-                  <div className="font-medium">{r.provider_key} · έως {money(r.monthly_amount_eur)} / μήνα</div>
+                  <div className="font-medium">{nameOf(r.provider_key)} · έως {money(r.monthly_amount_eur)} / μήνα</div>
                   <div className="text-ink-300">{r.reason}</div>
                   <div className="text-xs text-ink-400">Λήγει (= όχι) {athens(r.expires_at)}</div>
                 </div>
@@ -99,10 +101,10 @@ export default function RuleOnePage() {
                 <div className="flex items-center gap-2 text-sm font-medium">
                   {p.name}
                   <Badge>{PROVIDER_CATEGORY[p.category] ?? p.category}</Badge>
-                  <Badge>Φάση {p.phase}</Badge>
+                  
                   {p.locked ? <Badge tone="loss">Κλειδωμένο</Badge> : <Badge tone="gain">Όριο {money(p.budget_eur)} / μήνα</Badge>}
                 </div>
-                {!p.locked && <div className="mt-0.5 text-xs text-ink-400">Ξοδεύτηκαν {money(p.spent_this_month_eur)} αυτόν τον μήνα</div>}
+                {!p.locked && <div className="mt-0.5 text-xs text-ink-400">Ξοδεύτηκαν {spent(p.spent_this_month_eur)} αυτόν τον μήνα</div>}
               </div>
               <div className="flex gap-2">
                 {p.locked ? (
@@ -130,7 +132,7 @@ export default function RuleOnePage() {
         <ul className="grid gap-2 sm:grid-cols-2">
           {free.map((p) => (
             <li key={p.key} className="rounded-lg bg-ink-850 px-3 py-2 text-sm">
-              <div className="flex items-center gap-2">{p.name} <Badge>Φάση {p.phase}</Badge></div>
+              <div className="flex items-center gap-2">{p.name} </div>
               {p.notes && <div className="text-xs text-ink-400">{p.notes}</div>}
             </li>
           ))}
@@ -146,8 +148,8 @@ export default function RuleOnePage() {
                 <tbody>
                   {rows.map((r, i) => (
                     <tr key={i} className="border-t border-ink-800">
-                      <td className="py-2">{athens(r.created_at)}</td><td>{r.provider_key}</td><td>{r.description}</td>
-                      <td className="text-right tabular-nums">{money(r.amount_eur)}</td>
+                      <td className="py-2">{athens(r.created_at)}</td><td>{nameOf(r.provider_key)}</td><td>{r.description}</td>
+                      <td className="text-right tabular-nums">{spent(r.amount_eur)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Glossary } from "@/components/glossary";
 import { useEffect, useRef, useState } from "react";
 import { CalibrationView, LineChart, Pct } from "@/components/learning";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
@@ -88,6 +89,15 @@ function NewRun({ meta, onStarted }: { meta: BacktestList; onStarted: (r: Backte
   const [slip, setSlip] = useState("0,1");
   const act = useAction();
   const toggle = (s: string) => setSymbols((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : cur.length >= meta.max_symbols ? cur : [...cur, s]));
+  const add = () => {
+    const s = extra.trim();
+    if (!s) return;
+    if (symbols.includes(s)) return act.setError(`Το ${s} υπάρχει ήδη`);
+    if (symbols.length >= meta.max_symbols) return act.setError(`Έως ${meta.max_symbols} νομίσματα: βγάλε πρώτα κάποιο`);
+    act.setError(null);
+    setSymbols([...symbols, s]);
+    setExtra("");
+  };
   const start = () => {
     const feePct = readAmount(fee, true);
     const slipPct = readAmount(slip, true);
@@ -115,6 +125,7 @@ function NewRun({ meta, onStarted }: { meta: BacktestList; onStarted: (r: Backte
             <button
               key={s}
               type="button"
+              aria-pressed={symbols.includes(s)}
               onClick={() => toggle(s)}
               className={cx("rounded-full border px-2.5 py-0.5 text-xs", symbols.includes(s) ? "border-gold-500 bg-gold-500/10 text-gold-300" : "border-ink-600 text-ink-300 hover:border-ink-400")}
             >
@@ -124,7 +135,7 @@ function NewRun({ meta, onStarted }: { meta: BacktestList; onStarted: (r: Backte
         </div>
         <div className="mt-2 flex gap-2">
           <Input value={extra} onChange={(e) => setExtra(e.target.value.toUpperCase())} placeholder="Άλλο σύμβολο, π.χ. ADA" aria-label="Άλλο σύμβολο" className="w-48" />
-          <Button variant="ghost" disabled={!extra.trim()} onClick={() => { if (extra.trim()) toggle(extra.trim()); setExtra(""); }}>Πρόσθεσε</Button>
+          <Button variant="ghost" disabled={!extra.trim()} onClick={add}>Πρόσθεσε</Button>
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
@@ -375,6 +386,7 @@ export default function BacktestingPage() {
         </Card>
       )}
       {current !== null && <RunView key={current} id={current} onFinished={() => void reload()} />}
+      <Glossary terms={["walk", "slippage", "maker", "drawdown"]} />
     </>
   );
 }

@@ -171,7 +171,7 @@ def test_restore_brings_everything_back(db: Session) -> None:
     run = backups.restore(db, blob, "manual")
     assert run.status == "ok" and run.detail["safety_backup"]
     db.expire_all()
-    assert _counts(db) == before
+    assert _counts(db) == {**before, "spend_ledger": before["spend_ledger"] + 1}  # money spent is never forgotten
     assert db.scalar(select(Notification.title)) == SECRET  # decrypts with the same key
     assert db.scalar(select(func.count()).select_from(UserSession)) == 0  # everyone signs in again
     tx = db.scalars(select(PortfolioTransaction).order_by(PortfolioTransaction.id)).first()

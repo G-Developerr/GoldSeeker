@@ -1,5 +1,6 @@
 "use client";
 
+import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { StatusBadge, changeTone } from "@/components/market";
@@ -47,6 +48,7 @@ function Row({ it, onChanged }: { it: WatchItem; onChanged: () => void }) {
   }
 
   async function remove() {
+    if (!window.confirm(`Να βγει το ${it.symbol} από την Παρακολούθηση;${it.note ? " Σβήνεται και η σημείωσή σου." : ""}`)) return;
     const ok = await act.run(() => del(`/api/watchlist/${it.id}`));
     if (ok !== undefined) onChanged();
   }
@@ -222,6 +224,7 @@ export default function WatchlistPage() {
           <Row key={it.id} it={it} onChanged={reload} />
         ))}
       </div>
+      <Glossary terms={["support", "invalidation", "veto"]} />
     </>
   );
 }

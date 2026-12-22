@@ -1,5 +1,6 @@
 "use client";
 
+import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
 import { StatusBadge } from "@/components/market";
@@ -136,6 +137,7 @@ export default function OpportunitiesPage() {
       <Card title="Σενάρια για οποιοδήποτε ποσό" subtitle="Τι κοστίζουν οι χρεώσεις της πλατφόρμας σου σε κάθε κίνηση τιμής, χωρίς συγκεκριμένο νόμισμα." className="mt-6">
         <ScenarioPanel />
       </Card>
+      <Glossary terms={["veto", "stop", "invalidation", "spread", "riskoff"]} />
     </>
   );
 }

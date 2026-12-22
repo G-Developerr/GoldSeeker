@@ -454,7 +454,7 @@ def _scan(
         return None
     last_buy = max(t.executed_at for t in rows if t.symbol == symbol and t.kind == "buy")
     set_at = datetime.fromisoformat(lv["set_at"]) if lv.get("set_at") else acc.created_at
-    checked = datetime.fromisoformat(lv["checked_at"]) if lv.get("checked_at") else max(acc.checked_at or acc.created_at, set_at)
+    checked = datetime.fromisoformat(lv["checked_at"]) if lv.get("checked_at") else set_at  # not the account's own time: that one moves even when no price came
     # Whole hours only after both the position and its levels existed (an hour that began earlier may
     # have touched the stop before it was set); the hour of the last check is read again, it was not over.
     start = max(history.ceil_to(max(last_buy, set_at), "1h"), _hour(max(checked, now - MAX_LOOKBACK)))

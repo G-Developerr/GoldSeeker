@@ -35,7 +35,7 @@ from app.models import (
     SignalLedgerEntry,
     User,
 )
-from app.services import audit, history, outcomes
+from app.services import audit, benchmark, history, outcomes
 
 log = logging.getLogger("goldseeker.journal")
 
@@ -65,13 +65,14 @@ REASONS: dict[str, str] = {
     "cash": "Χρειαζόμουν τα χρήματα",
     "other": "Άλλο",
 }
+SAME_IDEA = timedelta(minutes=10)  # a second press of the button is not a second decision
 UNSCORED = "cash"  # not a view about the price, so the price cannot prove it right or wrong
 CONFIDENCE = {1: "Χαμηλή", 2: "Μέτρια", 3: "Υψηλή"}
 ACTIONS = {"buy": "Αγορά", "sell": "Πώληση", "skip": "Δεν αγόρασα", "hold": "Κράτησα"}
 SOURCES = {"real": "Αληθινή", "paper": "Εικονική", "idea": "Χωρίς κίνηση"}
 UP = ("buy", "hold")
 MISSING = {
-    "no_pair": "Η Binance δεν έχει αυτό το νόμισμα",
+    "no_pair": "Η έρευνα δεν βρήκε τιμές αυτού του νομίσματος στην Binance",
     "candles_missing": "Λείπουν τιμές από την Binance",
     "provider_error": "Η Binance δεν έδωσε τιμές",
 }
@@ -110,7 +111,7 @@ def _assessment(db: Session, coingecko_id: str, until: datetime | None = None, *
 
 def _pair(db: Session, coingecko_id: str | None) -> str | None:
     a = _assessment(db, coingecko_id, with_pair=True) if coingecko_id else None
-    return a.candle_pair if a else None
+    return a.candle_pair if a else benchmark.COIN_IDS.get(coingecko_id or "")
 
 
 def _system(db: Session, coingecko_id: str | None, at: datetime) -> dict[str, Any] | None:
@@ -151,6 +152,11 @@ def create(
         if a is None:
             raise JournalError("Διάλεξε νόμισμα που έχει αναλύσει η έρευνα, για να μπορεί να μετρηθεί")
         symbol, cg, at, pair = a.symbol, coingecko_id, now, a.candle_pair
+        if db.scalar(select(DecisionEntry.id).where(
+            DecisionEntry.user_id == user.id, DecisionEntry.source == "idea", DecisionEntry.action == action,
+            DecisionEntry.coingecko_id == cg, DecisionEntry.created_at > now - SAME_IDEA,
+        ).limit(1)):
+            raise JournalError("Το έγραψες ήδη πριν από λίγο")
     else:
         raise JournalError("Άγνωστο είδος απόφασης")
     row = DecisionEntry(
@@ -204,6 +210,18 @@ def update(db: Session, user: User, entry_id: int, changes: dict[str, Any], now:
     return r
 
 
+def relink(db: Session, user: User, added: list[PortfolioTransaction]) -> None:
+    """A trade is corrected by deleting it and adding it again: its thought, already written, goes to the new one.
+    The caller commits."""
+    lost = [r for r in entries(db, user) if r.source == "real" and r.tx_id is None]
+    for t in added:
+        near = [r for r in lost if r.symbol == t.symbol and r.action == t.kind and abs(r.decided_at - t.executed_at) <= WRITE_WITHIN]
+        if near:
+            r = min(near, key=lambda r: abs(r.decided_at - t.executed_at))
+            r.tx_id = t.id
+            lost.remove(r)
+
+
 def delete(db: Session, user: User, entry_id: int) -> None:
     with journal_lock:
         r = _own(db, user, entry_id)
@@ -246,6 +264,8 @@ def _measure_due(db: Session, entry_id: int, source: history.CandleSource, now: 
     if r.pair is None:
         r.pair = _pair(db, r.coingecko_id)
     pair, new, dead = r.pair, {}, False
+    failing = dict(r.data.get("failing") or {})
+    first = dict(failing)
     for h in HORIZONS:
         when = r.decided_at + timedelta(days=h) + outcomes.SETTLE
         if str(h) in r.data["results"] or when > now:
@@ -256,13 +276,17 @@ def _measure_due(db: Session, entry_id: int, source: history.CandleSource, now: 
             # A different window each time, so a cached answer never stands in for a live one.
             start = now - timedelta(days=3 + probe)
             dead = history.safe(lambda t=start: source(outcomes.BENCHMARKS["btc"], "1d", t, now)) is None
-            if dead or now < when + outcomes.GIVE_UP_AFTER:
+            # Three days from the first failure, not from the review day: the computer may have been off until now.
+            if dead or now < datetime.fromisoformat(failing.setdefault(str(h), now.isoformat())) + outcomes.GIVE_UP_AFTER:
                 break
             got = _measure(r, h, source, now, final=True)
         if got is None:
             break
+        if got.get("reason") == "no_pair" and now < datetime.fromisoformat(failing.setdefault(str(h), now.isoformat())) + outcomes.GIVE_UP_AFTER:
+            break  # the next scans may find where it trades
         new[str(h)] = got
-    if not new:
+        failing.pop(str(h), None)
+    if not new and failing == first:
         return None if dead else (r, False)
     with journal_lock:  # the owner may have written a lesson, or deleted the entry, in the meantime
         db.expire_all()
@@ -270,7 +294,7 @@ def _measure_due(db: Session, entry_id: int, source: history.CandleSource, now: 
         if r is None:
             return None
         results = {**r.data["results"], **new}
-        r.pair, r.data, r.next_check_at = pair, {**r.data, "results": results}, _next(r, results)
+        r.pair, r.data, r.next_check_at = pair, {**r.data, "results": results, "failing": failing}, _next(r, results)
         db.commit()
     return r, str(r.horizon_days) in new and new[str(r.horizon_days)]["status"] == "done"
 
@@ -310,8 +334,14 @@ def _late(r: DecisionEntry) -> bool:
     return r.created_at - r.decided_at > WRITE_WITHIN
 
 
+def _trade_deleted(r: DecisionEntry) -> bool:
+    return r.source != "idea" and r.tx_id is None and r.paper_trade_id is None
+
+
 def _why_not(r: DecisionEntry) -> str | None:
     """Why an entry is left out of the statistics (None: it counts)."""
+    if _trade_deleted(r):
+        return "Η κίνηση διαγράφηκε από τα αρχεία σου."
     if _late(r):
         return "Γράφτηκε πάνω από 48 ώρες μετά την κίνηση, όταν φαινόταν ήδη πού πάει η τιμή."
     if UNSCORED in r.data["reasons"]:
@@ -330,7 +360,7 @@ def out(r: DecisionEntry, now: datetime) -> dict[str, Any]:
     return {
         "id": r.id, "source": r.source, "action": r.action, "symbol": r.symbol, "coingecko_id": r.coingecko_id,
         "decided_at": r.decided_at, "created_at": r.created_at, "horizon_days": r.horizon_days,
-        "trade_deleted": r.source != "idea" and r.tx_id is None and r.paper_trade_id is None,
+        "trade_deleted": _trade_deleted(r),
         "reasons": d["reasons"], "confidence": d["confidence"], "text": d["text"], "against": d["against"], "lesson": d["lesson"],
         "system": d["system"], "results": results, "editable": _open(r, now), "not_counted": _why_not(r),
     }

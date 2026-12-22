@@ -1,5 +1,6 @@
 "use client";
 
+import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -11,7 +12,7 @@ import { Alert, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, c
 import { post, put } from "@/lib/api";
 import { athens, money, percent, price, quantity, shortDay } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { readAmount, toAmountText } from "@/lib/numbers";
+import { readAmount, toAmountText, twoReadings } from "@/lib/numbers";
 import type { AssetRow, CycleDetail, PaperPosition, PaperState } from "@/lib/types";
 
 export default function Page() {
@@ -26,6 +27,7 @@ const CLOSE_LABEL: Record<string, string> = { stop: "stop", target: "στόχο�
 
 /** Both boxes of a stop / target pair, or a message. A typed level that is not a number never counts as "none". */
 function readLevels(stop: string, target: string, rule: boolean): { stop_eur: string | null; target_eur: string | null } | string {
+  if (twoReadings(stop) || (!rule && twoReadings(target))) return "Το 1.234 διαβάζεται με δύο τρόπους: γράψε 1,234 ή 1234.";
   const s = readAmount(stop);
   const t = rule ? null : readAmount(target);
   if (s === undefined) return "Το stop δεν είναι σωστός αριθμός (π.χ. 0,5). Άφησέ το κενό μόνο αν δεν θέλεις stop.";
@@ -69,6 +71,7 @@ function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: str
   const [stop, setStop] = useState(toAmountText(asset?.technical?.invalidation_eur));
   const [target, setTarget] = useState(toAmountText(asset?.technical?.resistance_eur));
   const [rule, setRule] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const act = useAction();
   const pick = (id: string) => {
     setCg(id);
@@ -77,11 +80,16 @@ function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: str
     setTarget(toAmountText(a?.technical?.resistance_eur));
   };
   const buy = () => {
+    setDone(null);
     const euros = readAmount(amount);
     if (!euros) return act.setError("Γράψε ένα ποσό, π.χ. 50 ή 50,5");
     const levels = readLevels(stop, target, rule);
     if (typeof levels === "string") return act.setError(levels);
-    void act.run(async () => onDone(await post<PaperState>("/api/learning/paper/buy", { coingecko_id: cg, amount_eur: euros, ...levels, follow_rule: rule })));
+    void act.run(async () => {
+      onDone(await post<PaperState>("/api/learning/paper/buy", { coingecko_id: cg, amount_eur: euros, ...levels, follow_rule: rule }));
+      setDone(`Έγινε εικονική αγορά ${asset?.symbol ?? ""} με ${money(euros)}. Είναι στις ανοιχτές θέσεις, πιο κάτω.`);
+      setAmount("");
+    });
   };
   if (assets.length === 0) return <p className="text-sm text-ink-400">Δεν υπάρχουν αναλυμένα νομίσματα: τρέξε πρώτα μια <Link href="/research" className="underline">έρευνα</Link>.</p>;
   return (
@@ -115,6 +123,7 @@ function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: str
         </span>
       </label>
       {act.error && <Alert tone="critical">{act.error}</Alert>}
+      {done && <Alert tone="success">{done}</Alert>}
       <Button
         disabled={act.busy || !cg}
         onClick={buy}
@@ -190,7 +199,7 @@ function PositionRow({ p, onDone }: { p: PaperPosition; onDone: (s: PaperState) 
               variant="danger"
               className="px-2 py-1 text-xs"
               disabled={act.busy}
-              onClick={() => act.run(async () => onDone(await post<PaperState>("/api/learning/paper/sell", { symbol: p.symbol, percent: 100 })))}
+              onClick={() => window.confirm(`Εικονική πώληση όλης της θέσης ${p.symbol};`) && act.run(async () => onDone(await post<PaperState>("/api/learning/paper/sell", { symbol: p.symbol, percent: 100 })))}
             >
               Πούλα όλα
             </Button>
@@ -362,6 +371,7 @@ function PaperPage() {
           </Card>
         </>
       )}
+      <Glossary terms={["stop", "atr", "ema200", "spread", "drawdown"]} />
     </>
   );
 }

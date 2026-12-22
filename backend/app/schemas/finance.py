@@ -24,6 +24,9 @@ def _strict_money(v: object) -> object:
 Money = Annotated[Decimal, BeforeValidator(_strict_money)]
 NonNeg = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=2)
 
+# No default: a missing amount is unknown, and zero expenses would allow investing.
+Amount = Field(ge=0, max_digits=14, decimal_places=2)
+
 ProtectionProfileKey = Literal["very_conservative", "conservative", "balanced"]
 
 
@@ -31,7 +34,7 @@ class IncomeItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
     label: str = Field(min_length=1, max_length=80)
     kind: Literal["salary", "freelance", "bonus", "other"] = "salary"
-    monthly_amount: Money = NonNeg
+    monthly_amount: Money = Amount
 
 
 class ExpenseItem(BaseModel):
@@ -42,7 +45,7 @@ class ExpenseItem(BaseModel):
     category: Literal[
         "housing", "utilities", "food", "transport", "subscriptions", "family", "health", "other"
     ] = "other"
-    monthly_amount: Money = NonNeg
+    monthly_amount: Money = Amount
     essential: bool = True
 
 

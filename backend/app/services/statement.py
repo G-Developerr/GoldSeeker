@@ -15,7 +15,7 @@ import csv
 import io
 from dataclasses import dataclass, field
 from datetime import datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
@@ -27,12 +27,10 @@ from app.models import User, Venue
 from app.services import portfolio as port
 
 ZERO = Decimal("0")
-CENT = Decimal("0.01")
 METHODS = {"average": "Μέσο κόστος", "fifo": "FIFO (πρώτα πωλούνται οι παλιότερες μονάδες)"}
 
 
-def _c(v: Decimal) -> Decimal:
-    return v.quantize(CENT, rounding=ROUND_HALF_UP) + ZERO  # + 0: never "-0.00"
+_c = port.shown
 
 
 @dataclass

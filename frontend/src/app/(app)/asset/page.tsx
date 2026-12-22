@@ -1,5 +1,6 @@
 "use client";
 
+import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -36,6 +37,8 @@ export default function AssetPage() {
 function AssetView() {
   const id = useSearchParams().get("id") ?? "";
   const valid = /^[a-z0-9][a-z0-9-]{0,119}$/.test(id);
+  const list = useApi<{ coingecko_id: string }[]>("/api/watchlist");
+  const watched = !!list.data?.some((w) => w.coingecko_id === id);
   const { data: a, error, loading } = useApi<AssetDetail>(valid ? `/api/research/assets/${id}` : null);
 
   if (!valid) return <Alert tone="warning">Δεν επιλέχθηκε νόμισμα. Διάλεξε ένα από την Αγορά ή το Κέντρο Έρευνας.</Alert>;
@@ -75,7 +78,7 @@ function AssetView() {
         subtitle={`Από τη σάρωση ${athens(a.cycle_started_at)}${a.rank ? ` · #${a.rank} σε κεφαλαιοποίηση` : ""}`}
         actions={
           <span className="flex flex-wrap items-center gap-2">
-            <WatchButton coingeckoId={a.coingecko_id} />
+            <WatchButton key={String(watched)} coingeckoId={a.coingecko_id} watched={watched} />
             {a.stage === "filtered" ? <Badge>{a.reasons_el[0] ?? "Φιλτραρίστηκε"}</Badge> : <StatusBadge s={a.status} />}
           </span>
         }
@@ -107,6 +110,7 @@ function AssetView() {
         <div className="mt-6 grid gap-4 lg:grid-cols-3">
           <Card title="Βαθμολογία" subtitle="Από τι αποτελείται το τεχνικό σκορ">
             <div className="space-y-2">
+              {!t.sufficient_data && <p className="text-xs text-warn">Λίγο ιστορικό τιμών: δεν βαθμολογείται ακόμα.</p>}
               {Object.entries(COMPONENT_LABEL).map(([k, { label, max }]) => (
                 <div key={k} className="flex items-center gap-2 text-xs">
                   <span className="w-12 text-ink-400">{label}</span>
@@ -114,7 +118,7 @@ function AssetView() {
                     <div className="h-full rounded-full bg-gold-500" style={{ width: `${((t.components[k] ?? 0) / max) * 100}%` }} />
                   </div>
                   <span className="w-10 text-right tabular-nums text-ink-300">
-                    {t.components[k] ?? 0}/{max}
+                    {t.sufficient_data ? `${t.components[k] ?? 0}/${max}` : "—"}
                   </span>
                 </div>
               ))}
@@ -150,6 +154,7 @@ function AssetView() {
 
       <FundamentalsSection id={a.coingecko_id} />
       <AssetNews symbol={a.symbol} />
+      <Glossary terms={["ema200", "rsi", "support", "invalidation", "spread", "drawdown"]} />
     </>
   );
 }
@@ -171,6 +176,7 @@ function ChartCard({ id }: { id: string }) {
           {INTERVALS.map((i) => (
             <button
               key={i.key}
+              aria-pressed={interval === i.key}
               onClick={() => setTf(i.key)}
               className={cx("rounded-md px-2.5 py-1", interval === i.key ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}
             >
