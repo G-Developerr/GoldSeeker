@@ -162,6 +162,19 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
 - [x] Import of the Revolut X statement with preview and duplicate detection
       ([REVOLUT_IMPORT.md](REVOLUT_IMPORT.md))
 
+## Between phases — A smarter assistant (0.10.0) ✅
+
+- [x] Offline question understanding for Greek, greeklish and typos: phonetic keys, cue scores and a
+      small classifier trained on ~2,500 example questions (`backend/tools/train_nlu.py`); 82 % right
+      topic and coin on 102 held-out questions (69 % with hand-written cues alone)
+- [x] 28 read-only skills: live price, levels, why it moved, risk, fundamentals, comparison, screener,
+      news search by topic, limits and size, portfolio, paper, accuracy, rule, scenarios, fees,
+      glossary, schedule, health…
+- [x] Coins outside the scan are looked up live; fundamentals are fetched when missing
+- [x] Follow-up questions, links, sources and suggested next questions
+- [x] Private answers stay local and encrypted; numbers in model answers are checked against the facts
+- [x] Ollama model picker (cloud models are hidden)
+
 ## Phase 8 — Distribution
 
 Desktop wrapper, Windows/macOS/Linux builds, GitHub releases, upgrade guide.

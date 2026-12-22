@@ -68,6 +68,26 @@ class OllamaProvider:
         return LLMResult(text=text.strip()[:max_chars], model=self.model, provider=self.name)
 
 
+def ollama_models(url: str, transport: httpx.BaseTransport | None = None) -> list[str] | None:
+    """Models installed in the owner's Ollama; None when it is not running.
+
+    Ollama also lists "cloud" models: they run on somebody else's servers and may cost money,
+    so they are left out (Rule #1, and the owner's data stays here)."""
+    try:
+        with httpx.Client(timeout=2, transport=transport) as client:
+            r = client.get(f"{url.rstrip('/')}/api/tags")
+            r.raise_for_status()
+            rows = r.json()["models"]
+        return sorted(
+            m["name"]
+            for m in rows
+            if not (m.get("remote_host") or m.get("remote_model"))
+            and not any(w in m["name"].lower() for w in ("cloud", "embed"))
+        )
+    except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError):
+        return None
+
+
 def default_llm() -> LLMProvider | None:
     s = get_settings()
     if not s.ollama_model:

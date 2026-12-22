@@ -86,7 +86,27 @@ class CoinGecko(HttpProvider):
     def extra_headers(self) -> dict[str, str]:
         return {"x-cg-demo-api-key": self._api_key} if self._api_key else {}
 
-    def markets(self, pages: int = 1, per_page: int = 250) -> tuple[list[MarketRow], datetime]:
+    def find(self, query: str) -> MarketRow | None:
+        """One coin by exact symbol or name; the largest when several share it. None = no such coin."""
+        q = query.strip().lower()[:40]
+        f = self.get_json("/search", {"query": q})
+        require(isinstance(f.data, dict) and isinstance(f.data.get("coins"), list), self.key, "search")
+        hits = [
+            c
+            for c in f.data["coins"]
+            if isinstance(c, dict)
+            and c.get("id")
+            and q in (str(c.get("symbol")).lower(), str(c.get("name")).lower())
+        ]
+        if not hits:
+            return None
+        best = min(hits, key=lambda c: c.get("market_cap_rank") or 10**9)
+        rows, _ = self.markets(ids=[str(best["id"])])
+        return rows[0] if rows else None
+
+    def markets(
+        self, pages: int = 1, per_page: int = 250, ids: list[str] | None = None
+    ) -> tuple[list[MarketRow], datetime]:
         rows: list[MarketRow] = []
         retrieved = None
         for page in range(1, pages + 1):
@@ -99,6 +119,7 @@ class CoinGecko(HttpProvider):
                     "page": page,
                     "price_change_percentage": "24h,7d,30d",
                     "sparkline": "true",
+                    **({"ids": ",".join(ids)} if ids else {}),
                 },
             )
             retrieved = f.retrieved_at

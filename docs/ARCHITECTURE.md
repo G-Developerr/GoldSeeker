@@ -24,6 +24,8 @@ personal finance platform. Guiding principles, in priority order:
                ├─ providers/*               free data adapters: CoinGecko, Binance, Kraken, Crypto.com (Phase 2)
                ├─ services/research         funnel scan, filters, technicals, signal ledger (Phase 2)
                ├─ services/scheduler        3-hour cycle, DB lock, stale-cycle recovery (Phase 2)
+               ├─ services/agent_nlu        understands questions offline: topic, coins, numbers, follow-ups (0.10)
+               ├─ services/agent_skills     read-only lookups that write the assistant's answers (0.10)
                └─ ai/*                      optional local LLM narrative; agents B–H (Phase 3–4)
 ```
 
