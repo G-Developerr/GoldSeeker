@@ -359,6 +359,14 @@ CUES: dict[str, list[tuple[str, float]]] = {
         ("εικονικα λεφτα", 4), ("λεφτα monopoly|μονοπολι", 3), ("στα χαρτια", 2.6), ("προπονησ*", 2.4), ("πειραματικ*", 2.6),
         ("paper*", 3.8), ("πειπερ", 3.8), ("εικονικ*", 3.8), ("ψευτικ*", 3.4), ("χαρτιν*", 2.6), ("προσομοιωσ*", 3), ("demo", 3), ("δοκιμαστικ* λογαριασμ*|αγορ*|λεφτα|χρηματ*|θεσ*", 3.6), ("δοκιμαστικ*", 2.4), ("virtual", 3.4), ("χωρισ αληθινα|πραγματικα", 3.4),
     ],
+    "dca": [
+        ("dca", 3), ("σταθερ* αγορ*|μηνιαι*", 4), ("σταθερ* btc|bitcoin|μπιτκοιν", 3.6), ("μηνιαι* αγορ*", 4), ("αγορ* καθε μηνα", 2.8), ("επαιρνα|αγοραζα καθε μηνα", 3.4), ("καθε μηνα btc|bitcoin|μπιτκοιν|εναντιον", 2.8),
+        ("απλα|απλωσ|σκετο|μονο btc|bitcoin|μπιτκοιν", 2.8), ("ιδια λεφτα|χρηματα|ευρω", 3), ("buy and hold", 3.2), ("απλη λυση|αγορα|στρατηγικη", 2.8), ("δεν σε ακουγα", 2.4), ("νικα*|κερδιζ* το|τα dca", 4), ("σχεση|συγκρι* με dca", 4), ("benchmark", 3), ("στα τυφλα", 2.2),
+    ],
+    "weekly": [
+        ("ανασκοπησ*", 4), ("απολογισμ*", 3.6), ("εβδομαδιαι*", 3.4), ("κυριακατικ*", 3.4), ("πωσ|τι πηγε|ηταν|παει|εγινε|καναμε|πηγαμε εβδομαδα|βδομαδα", 3.6), ("συνοψ*|περιληψ*|αναφορα|report|recap εβδομαδ*|βδομαδ*", 4), ("εβδομαδα|βδομαδα μου|μασ", 3.2),
+        ("καλη|κακη εβδομαδα|βδομαδα", 3), ("εβδομαδα|βδομαδα που περασε", 2.2), ("προηγουμενη|περασμενη εβδομαδα|βδομαδα", 2), ("weekly|week review|report|recap|summary", 4), ("weekly", 2.4), ("recap", 2.8), ("εβδομαδ*|βδομαδ*", 1.2),
+    ],
     "watchlist": [
         ("το|να παρακολουθω|παρακολουθησω", 3), ("εχω βαλει στο ματι", 3.6), ("στο ματι", 3), ("αστερακι*", 3), ("προσθεσε", 2), ("βαλτο", 2.4),
         ("watchlist*", 3.6), ("παρακολουθ*", 2.6), ("λιστα παρακολουθησησ", 4), ("λιστα μου", 3.2), ("αγαπημεν*", 2.6), ("εχω βαλει να βλεπω|παρακολουθ*", 3.4), ("αυτα που βλεπω|κοιταω", 3), ("γουοτσλιστ", 3.6), ("ακολουθ*", 1.7),
@@ -415,7 +423,7 @@ CUES: dict[str, list[tuple[str, float]]] = {
 }  # fmt: skip
 
 ALL_INTENTS = tuple(CUES)
-PRIVATE_INTENTS = frozenset({"portfolio", "paper"})
+PRIVATE_INTENTS = frozenset({"portfolio", "paper", "dca", "weekly"})
 # These mean nothing without a coin: a follow-up borrows the coin of the previous question.
 NEEDS_COIN = frozenset({"asset", "price", "levels", "fundamentals", "compare"})
 COIN_FRIENDLY = NEEDS_COIN | {"why", "risk", "news", "scenario", "forecast", "watchlist"}
@@ -779,6 +787,8 @@ SAME = (
     {"concept", "rule"}, {"concept", "fees"}, {"concept", "btc_trend"}, {"concept", "risk"}, {"concept", "price"}, {"risk", "accuracy"},
     {"schedule", "btc_trend"}, {"candidates", "forecast"}, {"why", "forecast"}, {"why", "market"}, {"screen", "fundamentals"}, {"levels", "rule"},
     {"paper", "portfolio"}, {"paper", "limits"}, {"fees", "price"}, {"cost", "price"}, {"screen", "watchlist"}, {"compare", "risk"}, {"screen", "risk"}, {"risk", "forecast"}, {"asset", "forecast"},
+    {"dca", "paper"}, {"dca", "portfolio"}, {"dca", "compare"}, {"dca", "accuracy"}, {"dca", "scenario"}, {"dca", "concept"}, {"dca", "rule"}, {"dca", "limits"},
+    {"weekly", "changes"}, {"weekly", "market"}, {"weekly", "portfolio"}, {"weekly", "paper"}, {"weekly", "schedule"}, {"weekly", "news"}, {"weekly", "health"},
 )  # fmt: skip
 
 

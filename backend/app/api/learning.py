@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import current_user, owner_user
 from app.core.db import get_db
 from app.models import BacktestRun, User
-from app.services import backtest, outcomes, paper
+from app.services import backtest, benchmark, outcomes, paper
 
 router = APIRouter(prefix="/api/learning", tags=["learning"])
 
@@ -170,6 +170,38 @@ def paper_levels(
         except paper.PaperError as e:
             raise _bad(e) from e
     return _paper_state(db, user, factory)
+
+
+# ---- comparison with a fixed monthly BTC/ETH purchase ------------------------------------------
+
+class PlanIn(BaseModel):
+    monthly_eur: Decimal = Field(ge=1, le=1_000_000, decimal_places=2)
+    btc_pct: int = Field(ge=0, le=100)
+
+
+@router.get("/benchmark")
+def get_benchmark(
+    user: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+    factory: Callable = Depends(get_price_factory),
+) -> dict[str, Any]:
+    with _prices(factory) as src:
+        return benchmark.both(db, user, src)
+
+
+@router.put("/benchmark")
+def put_benchmark(
+    body: PlanIn,
+    user: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+    factory: Callable = Depends(get_price_factory),
+) -> dict[str, Any]:
+    try:
+        benchmark.set_plan(db, user, body.monthly_eur, body.btc_pct)
+    except benchmark.BenchmarkError as e:
+        raise _bad(e) from e
+    with _prices(factory) as src:
+        return benchmark.both(db, user, src)
 
 
 # ---- backtesting -------------------------------------------------------------------------------

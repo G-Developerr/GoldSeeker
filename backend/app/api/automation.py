@@ -1,5 +1,5 @@
 # ruff: noqa: E501
-"""Phase 5: daily report (Ημερήσια Σύνοψη) and notifications."""
+"""Phase 5: daily report (Ημερήσια Σύνοψη), weekly review and notifications."""
 
 from __future__ import annotations
 
@@ -12,9 +12,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user, owner_user
+from app.api.learning import get_price_factory
 from app.core.db import get_db, utcnow
 from app.models import DailyReport, User
-from app.services import audit, channels, daily_report, notifications
+from app.services import audit, channels, daily_report, notifications, paper, weekly
 
 router = APIRouter(prefix="/api", tags=["automation"])
 
@@ -59,6 +60,34 @@ def make_daily(user: User = Depends(owner_user), db: Session = Depends(get_db)) 
     audit.record(db, "daily_report.built", user_id=user.id, day=r.day.isoformat())
     db.commit()
     return daily_report.out(r)
+
+
+# ---- weekly review -----------------------------------------------------------------------------
+
+@router.get("/weekly")
+def get_weekly(
+    week: date | None = Query(default=None),
+    user: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    r = weekly.get(db, user, week) if week else weekly.latest(db, user)
+    if week and r is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν υπάρχει ανασκόπηση για αυτή την εβδομάδα")
+    return {
+        "review": weekly.out(r) if r else None,
+        "weeks": weekly.weeks(db, user),
+        "hour": weekly.review_hour(db),
+        "next_at": weekly.next_due(db, utcnow()),
+    }
+
+
+@router.get("/weekly/preview")
+def preview_weekly(
+    user: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+    factory: paper.PriceFactory = Depends(get_price_factory),
+) -> dict[str, Any]:
+    return weekly.preview(db, user, factory)
 
 
 # ---- notifications -----------------------------------------------------------------------------
@@ -107,6 +136,7 @@ class PrefsIn(BaseModel):
     quiet: QuietIn | None = None
     critical_during_quiet: bool | None = None
     daily_report_hour: int | None = Field(default=None, ge=0, le=23)
+    weekly_review_hour: int | None = Field(default=None, ge=0, le=23)
 
 
 def _settings_out(db: Session, user: User) -> dict[str, Any]:
@@ -118,6 +148,7 @@ def _settings_out(db: Session, user: User) -> dict[str, Any]:
         "channel_state": channels.public_state(db),
         "in_quiet_hours": notifications.in_quiet_hours(prefs, now),
         "daily_report_hour": daily_report.report_hour(db),
+        "weekly_review_hour": weekly.review_hour(db),
     }
 
 
@@ -132,6 +163,8 @@ def put_settings(body: PrefsIn, user: User = Depends(owner_user), db: Session = 
     try:
         if "daily_report_hour" in changes:
             daily_report.set_report_hour(db, changes.pop("daily_report_hour"))
+        if "weekly_review_hour" in changes:
+            weekly.set_review_hour(db, changes.pop("weekly_review_hour"))
         notifications.set_prefs(db, user, changes)
     except (notifications.PrefsError, ValueError) as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
