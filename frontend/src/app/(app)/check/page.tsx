@@ -1,0 +1,169 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { type FormEvent, Suspense, useState } from "react";
+import { Glossary } from "@/components/glossary";
+import { NumberChoice } from "@/components/number-choice";
+import { Alert, Button, Card, cx, Field, Input, PageHeader, Select, Spinner, Stat } from "@/components/ui";
+import { post } from "@/lib/api";
+import { athens, money, percent, price, quantity } from "@/lib/format";
+import { useAction, useApi } from "@/lib/hooks";
+import { readAmount, twoReadings } from "@/lib/numbers";
+import type { AssetRow, Precheck } from "@/lib/types";
+
+const QUICK = ["25", "50", "100"];
+const LIGHT = { no: "bg-loss", careful: "bg-warn", ok: "bg-gain" };
+const FRAME = { no: "border-loss/60", careful: "border-warn/60", ok: "border-gain/60" };
+const GROUPS = [
+  { level: "stop", title: "Το σταματάει", dot: "bg-loss" },
+  { level: "warn", title: "Θέλει προσοχή", dot: "bg-warn" },
+  { level: "unknown", title: "Δεν το ξέρουμε", dot: "bg-ink-400" },
+  { level: "ok", title: "Εντάξει", dot: "bg-gain" },
+] as const;
+
+export default function Page() {
+  return (
+    <Suspense fallback={<div className="flex justify-center py-20"><Spinner /></div>}>
+      <CheckPage />
+    </Suspense>
+  );
+}
+
+const tone = (v: string | number | null) => (v === null || Number(v) === 0 ? "default" : Number(v) > 0 ? "gain" : "loss");
+
+/** Red on top, green at the bottom, like in the street. The title next to it says the same in words. */
+function TrafficLight({ on }: { on: Precheck["verdict"] }) {
+  return (
+    <span className="flex shrink-0 flex-col gap-1.5 rounded-xl border border-ink-600 bg-ink-950 p-2" aria-hidden>
+      {(["no", "careful", "ok"] as const).map((k) => (
+        <span key={k} className={cx("h-5 w-5 rounded-full", k === on ? LIGHT[k] : "bg-ink-700")} />
+      ))}
+    </span>
+  );
+}
+
+function CheckPage() {
+  const asked = useSearchParams().get("coin") ?? "";
+  const market = useApi<{ assets: AssetRow[] }>("/api/market/overview");
+  const [picked, setPicked] = useState<string | null>(null);
+  const [amount, setAmount] = useState("");
+  const [r, setR] = useState<Precheck | null>(null);
+  const act = useAction();
+  const coin = picked ?? asked;
+  const assets = [...(market.data?.assets ?? [])].sort((a, b) => a.symbol.localeCompare(b.symbol));
+
+  async function check(e: FormEvent) {
+    e.preventDefault();
+    if (!coin) return act.setError("Διάλεξε νόμισμα.");
+    if (twoReadings(amount)) return act.setError("Διάλεξε πρώτα ποιο ποσό εννοείς.");
+    const value = readAmount(amount);
+    if (!value) return act.setError("Γράψε ένα ποσό σε ευρώ, π.χ. 50.");
+    if (/\.\d{3,}$/.test(value)) return act.setError("Το ποσό παίρνει έως δύο δεκαδικά, π.χ. 50,25.");
+    await act.run(async () => setR(await post<Precheck>("/api/check", { coingecko_id: coin, amount_eur: value })));
+  }
+  // An answer never stays on the screen next to a different coin or amount.
+  const change = (f: () => void) => {
+    f();
+    setR(null);
+    act.setError(null);
+  };
+
+  return (
+    <>
+      <PageHeader title="Πριν αγοράσεις" subtitle="Διάλεξε νόμισμα και ποσό. Τα βλέπω δίπλα στα όριά σου, στην έρευνα και στις χρεώσεις, και σου λέω τι βρήκα." />
+      <Card className="mb-6">
+        <form onSubmit={check} className="grid gap-4 sm:grid-cols-[2fr_1fr_auto] sm:items-start">
+          <Field label="Νόμισμα" hint={market.data && assets.length === 0 ? "Τρέξε πρώτα μια έρευνα από το Κέντρο Έρευνας." : undefined}>
+            <Select value={coin} onChange={(e) => change(() => setPicked(e.target.value))}>
+              <option value="">Διάλεξε νόμισμα</option>
+              {asked && !assets.some((a) => a.coingecko_id === asked) && <option value={asked}>{asked}</option>}
+              {assets.map((a) => (
+                <option key={a.coingecko_id} value={a.coingecko_id}>{a.symbol} · {a.name}</option>
+              ))}
+            </Select>
+          </Field>
+          <div>
+            <Field label="Ποσό (€)">
+              <Input inputMode="decimal" value={amount} placeholder="π.χ. 50" onChange={(e) => change(() => setAmount(e.target.value))} />
+            </Field>
+            <NumberChoice value={amount} onPick={(v) => change(() => setAmount(v))} />
+            <div className="mt-2 flex gap-2">
+              {QUICK.map((q) => (
+                <button key={q} type="button" onClick={() => change(() => setAmount(q))} className="rounded-full border border-ink-600 px-3 py-1 text-xs text-ink-200 hover:border-gold-600">
+                  {q} €
+                </button>
+              ))}
+            </div>
+          </div>
+          <Button type="submit" className="sm:mt-6" disabled={act.busy}>{act.busy ? "Ελέγχω…" : "Έλεγξέ το"}</Button>
+        </form>
+        {act.error && <div className="mt-4"><Alert tone="critical">{act.error}</Alert></div>}
+      </Card>
+
+      {market.error && <div className="mb-6"><Alert tone="warning">Δεν φορτώθηκε η λίστα νομισμάτων: {market.error}</Alert></div>}
+      <div aria-live="polite">{r && <Answer r={r} />}</div>
+      <p className="mt-6 text-xs text-ink-400">Ο έλεγχος δεν αποθηκεύει τίποτα, δεν στέλνει το ποσό πουθενά και δεν κάνει ποτέ αγορά. Η απόφαση είναι πάντα δική σου.</p>
+      <Glossary terms={["stop", "ema200", "veto", "spread", "drawdown"]} />
+    </>
+  );
+}
+
+function Answer({ r }: { r: Precheck }) {
+  const n = r.numbers;
+  const coin = encodeURIComponent(r.coingecko_id);
+  return (
+    <div className="space-y-6">
+      <Card className={FRAME[r.verdict]}>
+        <div className="flex items-center gap-5">
+          <TrafficLight on={r.verdict} />
+          <div>
+            <div className="text-xs text-ink-400">{r.symbol} · {money(r.amount_eur)}</div>
+            <h2 className="text-2xl font-semibold">{r.title}</h2>
+            <p className="mt-1 text-sm text-ink-300">{r.text}</p>
+          </div>
+        </div>
+      </Card>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Μέγιστο ποσό τώρα" value={money(r.allowed_eur)} tone="gold" hint={Number(r.allowed_eur) > 0 ? "Από τα όρια που ενέκρινες" : "Τα όριά σου δεν αφήνουν αγορά τώρα"} />
+        <Stat label="Αν πέσει ως το stop" value={n.known ? money(n.at_stop_eur) : "—"} tone={n.known ? tone(n.at_stop_eur) : "default"} hint={r.stop_eur ? `Stop στα ${price(r.stop_eur)}` : "Δεν υπάρχει επίπεδο ακύρωσης"} />
+        <Stat label="Αν φτάσει στην αντίσταση" value={n.known ? money(n.at_target_eur) : "—"} tone={n.known ? tone(n.at_target_eur) : "default"} hint={r.target_eur ? `Αντίσταση στα ${price(r.target_eur)}` : "Δεν υπάρχει γνωστή αντίσταση"} />
+        <Stat
+          label="Χρεώσεις (αγορά και πώληση)"
+          value={n.known ? money(n.round_trip_cost_eur) : "Άγνωστες"}
+          hint={n.known ? `Βγαίνεις στα ίσα με άνοδο ${percent(n.breakeven_move_pct)}${n.spread_included ? "" : ", χωρίς το spread"}` : "Συμπλήρωσε τις χρεώσεις στις Πλατφόρμες Αγοράς"}
+        />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {GROUPS.map((g) => {
+          const mine = r.points.filter((p) => p.level === g.level);
+          if (mine.length === 0) return null;
+          return (
+            <Card key={g.level} title={g.title}>
+              <ul className="space-y-2 text-sm text-ink-200">
+                {mine.map((p) => (
+                  <li key={p.text} className="flex gap-3">
+                    <span className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", g.dot)} aria-hidden />
+                    <span className="min-w-0 break-words">{p.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          );
+        })}
+      </div>
+
+      <Card title="Τι μπορείς να κάνεις τώρα" subtitle={`Τιμή ${price(r.price_eur)} από τη σάρωση ${athens(r.price_at)}${r.quantity ? ` · ${money(r.amount_eur)} είναι περίπου ${quantity(r.quantity)} ${r.symbol}` : ""}`}>
+        <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+          {r.can_journal && <Link href={`/paper?coin=${coin}`} className="text-gold-300 hover:underline">Δοκίμασέ το με εικονικά χρήματα →</Link>}
+          {r.can_journal && <Link href={`/journal?skip=${coin}`} className="text-gold-300 hover:underline">Δεν το αγοράζω, γράφω γιατί →</Link>}
+          <Link href={`/asset?id=${coin}`} className="text-gold-300 hover:underline">Δες το {r.symbol} αναλυτικά →</Link>
+          <Link href="/risk" className="text-gold-300 hover:underline">Τα όριά μου →</Link>
+          <Link href="/finance" className="text-gold-300 hover:underline">Οικονομικό Προφίλ →</Link>
+        </div>
+      </Card>
+    </div>
+  );
+}

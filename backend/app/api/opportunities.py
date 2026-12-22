@@ -12,7 +12,7 @@ from app.api.deps import current_user, owner_user
 from app.api.research import _asset_out, _cycle_out
 from app.core.db import get_db
 from app.models import AssetAssessment, ResearchCycle, User, Venue
-from app.services import audit, scenarios, scoring, sizing, validator
+from app.services import audit, precheck, scenarios, scoring, sizing, validator
 from app.services import risk as risk_svc
 
 router = APIRouter(prefix="/api", tags=["opportunities"])
@@ -113,6 +113,20 @@ def run_scenarios(body: ScenarioIn, user: User = Depends(current_user), db: Sess
         "default_amounts": list(scenarios.DEFAULT_AMOUNTS),
         "results": results,
     }
+
+
+class CheckIn(BaseModel):
+    coingecko_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,119}$")
+    amount_eur: Decimal = Field(gt=0, le=scenarios.MAX_AMOUNT, max_digits=12, decimal_places=2)
+
+
+@router.post("/check")
+def check_before_buying(body: CheckIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """A POST, so that the amount never lands in an address or a log. Nothing is stored."""
+    try:
+        return precheck.check(db, user, body.coingecko_id, body.amount_eur)
+    except precheck.PrecheckError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
 
 
 @router.get("/risk")

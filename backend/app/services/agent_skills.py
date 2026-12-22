@@ -51,6 +51,7 @@ from app.services import (
     news,
     outcomes,
     paper,
+    precheck,
     scenarios,
     scheduler,
     scoring,
@@ -1698,15 +1699,59 @@ def other(ctx: Ctx) -> Section:
     return Section(lead, ask=["Τι μπορείς να κάνεις;", "Πώς πάει η αγορά;", "Τι βρήκες σήμερα;"])
 
 
+def buy_check(ctx: Ctx) -> Section:
+    """The same check as the page «Πριν αγοράσεις», in a few lines."""
+    a = ctx.assets[0] if ctx.assets else None
+    if a is None:
+        return asset(ctx)
+    plan = ctx.plan
+    said = plan.amount_eur
+    if said is None and plan.quantity and a.price_eur:
+        said = plan.quantity * a.price_eur
+    if said is None and plan.number is not None and plan.number >= 5:
+        said = plan.number
+    amount = Decimal(str(round(said, 2))) if said else sizing.USUAL_ORDER_EUR
+    try:
+        r = precheck.check(ctx.db, ctx.user, a.coingecko_id, amount)
+    except precheck.PrecheckError as e:
+        return Section(f"{e}.", [("Πριν αγοράσεις", "/check")])
+    why = {"no": "Κάτι από αυτά πρέπει να αλλάξει πρώτα.", "careful": "Δεν ξεπερνά τα όριά σου, αλλά δες πρώτα αυτά."}.get(r["verdict"], r["text"])
+    head = f"{a.symbol} με {eur(amount)}: {r['title']}. {why}"
+    if said is None:
+        head += f" Δεν είπες ποσό, οπότε το είδα για {eur(amount)}."
+    parts = [head]
+    for level, title in (("stop", "Το σταματάει"), ("warn", "Θέλει προσοχή"), ("unknown", "Δεν το ξέρω")):
+        texts = [p["text"] for p in r["points"] if p["level"] == level]
+        if texts:
+            more = f"\n• και {len(texts) - 5} ακόμα στη σελίδα" if len(texts) > 5 else ""
+            parts.append(f"{title}:\n" + "\n".join(f"• {x}" for x in texts[:5]) + more)
+    n = r["numbers"]
+    if n["known"]:
+        if Decimal(n["round_trip_cost_eur"]) > 0:
+            line = f"Μόνο οι χρεώσεις αγοράς και πώλησης είναι {eur(n['round_trip_cost_eur'])}: πρέπει να ανέβει {plain_pct(n['breakeven_move_pct'], 2)} για να βγεις στα ίσα."
+        else:
+            line = "Με εντολή limit η πλατφόρμα σου δεν παίρνει προμήθεια."
+        if not n["spread_included"]:
+            line += " Το spread δεν είναι μέσα, επειδή δεν το ξέρω."
+        if n["at_stop_eur"] is not None:
+            line += f" Αν πέσει ως το stop, το αποτέλεσμα είναι {_signed(n['at_stop_eur'])}."
+        parts.append(line)
+    if r["verdict"] != "ok":
+        parts.append("Μπορείς να το δοκιμάσεις με εικονικά χρήματα, ή να γράψεις στο ημερολόγιο γιατί έμεινες έξω.")
+    links = [("Πριν αγοράσεις", f"/check?coin={a.coingecko_id}"), ("Δοκίμασέ το εικονικά", f"/paper?coin={a.coingecko_id}"), asset_link(a)]
+    return Section("\n\n".join(parts) + "\n\n" + NO_ADVICE, links, [f"Είναι ασφαλές το {a.symbol};", f"Στηρίξεις και stop για το {a.symbol}", "Ποια είναι τα όριά μου;"],
+                   ["Τα όριά σου και η τελευταία σάρωση (μόνο σε αυτόν τον υπολογιστή)"], True)
+
+
 SKILLS: dict[str, Callable[[Ctx], Section]] = {
     "asset": asset, "price": price, "levels": levels, "why": why, "risk": risk, "fundamentals": fundamentals, "compare": compare, "screen": screen,
     "candidates": candidates, "market": market, "btc_trend": btc_trend, "changes": changes, "news": news_search, "limits": limits, "portfolio": portfolio,
-    "paper": paper_account, "dca": monthly_buy, "weekly": week, "journal": decisions, "statement": for_accountant, "today": my_day, "watchlist": watch, "accuracy": accuracy, "rule": rule_info, "scenario": scenario, "fees": fees, "concept": concept,
+    "paper": paper_account, "dca": monthly_buy, "weekly": week, "journal": decisions, "statement": for_accountant, "today": my_day, "check": buy_check, "watchlist": watch, "accuracy": accuracy, "rule": rule_info, "scenario": scenario, "fees": fees, "concept": concept,
     "schedule": schedule, "health": health_info, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
 }  # fmt: skip
 # One clear question per topic, offered when the assistant is not sure what was meant.
 EXAMPLE = {
-    "asset": "Πες μου για το {coin}", "price": "Πόσο έχει το {coin};", "levels": "Στηρίξεις και stop για το {coin}", "why": "Γιατί κινήθηκε το {coin};",
+    "asset": "Πες μου για το {coin}", "check": "Να βάλω 50€ στο {coin};", "price": "Πόσο έχει το {coin};", "levels": "Στηρίξεις και stop για το {coin}", "why": "Γιατί κινήθηκε το {coin};",
     "risk": "Είναι ασφαλές το {coin};", "fundamentals": "Θεμελιώδη του {coin}", "compare": "Σύγκρινε BTC με ETH", "screen": "Ποια έχουν το καλύτερο σκορ;",
     "candidates": "Τι βρήκες σήμερα;", "market": "Πώς πάει η αγορά;", "btc_trend": "Πότε θα ξαναβγούν σήματα;", "changes": "Τι άλλαξε από χθες;",
     "news": "Τι ειδήσεις υπάρχουν;", "limits": "Πόσα μπορώ να βάλω;", "portfolio": "Πώς πάει το χαρτοφυλάκιό μου;", "paper": "Πώς πάει το paper trading;",

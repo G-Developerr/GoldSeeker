@@ -206,6 +206,12 @@ without trades counts. `portfolio.before_change` keeps the drawdown when an olde
 imported or deleted: the fall already measured is carried over, weighted by size. `backups` keeps the
 spend ledger and revokes budgets that are not allowed today when it restores an older copy.
 
+0.15: `services/precheck.py` answers "what if I buy this for so much" by calling `sizing`, `validator` and
+`scenarios` and adding what they do not cover (amount over the limit, price that just ran up, averaging
+down, a recent "not buying" note, paper months). It has no limits of its own except warnings, so the page,
+the assistant and the opportunities list cannot disagree. `services/plain.py` turns the stored numbers of a
+coin into sentences; a missing number gives no sentence.
+
 ## Time
 
 All timestamps are stored in UTC (`UTCDateTime` rejects naive datetimes) and
