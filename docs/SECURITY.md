@@ -53,13 +53,21 @@ tracking will use public addresses or read-only API keys only.
   `<data folder>/window`; deleting the data folder removes it. The app itself never stores the
   password: only the username is remembered for the login form.
 
-* The assistant ("Τζίνι") has no tools: it can only answer in text. Its facts are the latest
+* The assistant ("Τζίνι") answers with read-only skills (`services/agent_skills.py`): none can change
+  data, buy or spend. Questions are understood offline (`services/agent_nlu.py`). Live lookups send
+  only a coin's name or trading pair to CoinGecko, Binance, DeFiLlama or GitHub.
+* Answers about holdings, the paper account or a position size are `private`: answered on this
+  computer only, stored encrypted, never sent to Claude or Ollama, and left out of the history a
+  model sees later.
+* A language model, when used, gets no tools: it can only answer in text. Figures in its answer that
+  are not in the app's facts are flagged to the owner. Its facts are the skill's answer, the latest
   research cycle, one asset's assessment and red flags, recent headlines and the computed limits
   (crypto cap, max monthly loss, risk per position, drawdown freeze). Income, expenses, savings
   and debts are never part of it (covered by `tests/test_agent.py`).
 * Claude (paid) is used only with a saved key **and** an approved Rule #1 budget; the key is
   stored encrypted in `provider_secrets`, passed explicitly to the SDK (no credentials are picked
   up from the machine) and never returned by the API. Saving or deleting it is audited.
+* Ollama's "cloud" models are not offered: they run on other people's servers and may cost money.
 * Without "remember me" the session cookie has no `Max-Age` (ends with the window); the server
   ends the session after 12 hours either way. With it, 30 days.
 

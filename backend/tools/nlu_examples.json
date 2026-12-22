@@ -1,0 +1,11323 @@
+{
+"coins": [
+[
+"BTC",
+"Bitcoin",
+1
+],
+[
+"ETH",
+"Ethereum",
+2
+],
+[
+"USDT",
+"Tether",
+3
+],
+[
+"USDC",
+"USDC",
+4
+],
+[
+"BNB",
+"BNB",
+5
+],
+[
+"XRP",
+"XRP",
+6
+],
+[
+"SOL",
+"Solana",
+7
+],
+[
+"FIGR_HELOC",
+"Figure Heloc",
+8
+],
+[
+"TRX",
+"TRON",
+9
+],
+[
+"HYPE",
+"Hyperliquid",
+10
+],
+[
+"ZEC",
+"Zcash",
+11
+],
+[
+"LEO",
+"LEO Token",
+12
+],
+[
+"USDS",
+"USDS",
+13
+],
+[
+"DOGE",
+"Dogecoin",
+14
+],
+[
+"XMR",
+"Monero",
+15
+],
+[
+"LINK",
+"Chainlink",
+16
+],
+[
+"WBT",
+"WhiteBIT Coin",
+17
+],
+[
+"USDE",
+"Ethena USDe",
+18
+],
+[
+"ADA",
+"Cardano",
+19
+],
+[
+"DAI",
+"Dai",
+20
+],
+[
+"XLM",
+"Stellar",
+21
+],
+[
+"BCH",
+"Bitcoin Cash",
+22
+],
+[
+"CC",
+"Canton",
+23
+],
+[
+"LTC",
+"Litecoin",
+24
+],
+[
+"RLUSD",
+"Ripple USD",
+25
+],
+[
+"XAUT",
+"Tether Gold",
+26
+],
+[
+"NEAR",
+"NEAR Protocol",
+27
+],
+[
+"USDG",
+"Global Dollar",
+28
+],
+[
+"UNI",
+"Uniswap",
+29
+],
+[
+"AVAX",
+"Avalanche",
+30
+],
+[
+"USYC",
+"Circle USYC",
+31
+],
+[
+"PYUSD",
+"PayPal USD",
+32
+],
+[
+"USDY",
+"Ondo US Dollar Yield",
+33
+],
+[
+"BUIDL",
+"BlackRock USD Institutional Digital Liquidity Fund",
+34
+],
+[
+"EURSAFO",
+"Spiko Amundi Overnight Swap Fund (EUR)",
+35
+],
+[
+"SUI",
+"Sui",
+36
+],
+[
+"GRAM",
+"Gram (prev. Toncoin)",
+37
+],
+[
+"HBAR",
+"Hedera",
+38
+],
+[
+"USD1",
+"USD1",
+39
+],
+[
+"TAO",
+"Bittensor",
+40
+],
+[
+"SHIB",
+"Shiba Inu",
+41
+],
+[
+"U",
+"United Stables",
+42
+],
+[
+"CRO",
+"Cronos",
+43
+],
+[
+"QNT",
+"Quant",
+44
+],
+[
+"OKB",
+"OKB",
+45
+],
+[
+"PEPE",
+"Pepe",
+46
+],
+[
+"ENA",
+"Ethena",
+47
+],
+[
+"USDF",
+"Falcon USD",
+48
+],
+[
+"PAXG",
+"PAX Gold",
+49
+],
+[
+"OUSD",
+"Open USD",
+50
+],
+[
+"USDD",
+"USDD",
+51
+],
+[
+"VVV",
+"Venice Token",
+52
+],
+[
+"AAVE",
+"Aave",
+53
+],
+[
+"BFUSD",
+"BFUSD",
+54
+],
+[
+"JST",
+"JUST",
+55
+],
+[
+"M",
+"MemeCore",
+56
+],
+[
+"USDGO",
+"USDGO",
+57
+],
+[
+"RAIN",
+"Rain",
+58
+],
+[
+"HTX",
+"HTX DAO",
+59
+],
+[
+"MORPHO",
+"Morpho",
+60
+],
+[
+"PIEVERSE",
+"Pieverse",
+61
+],
+[
+"BTW",
+"Bitway",
+62
+],
+[
+"SKY",
+"Sky",
+63
+],
+[
+"ASTER",
+"Aster",
+64
+],
+[
+"WLD",
+"Worldcoin",
+65
+],
+[
+"DOT",
+"Polkadot",
+66
+],
+[
+"PUMP",
+"Pump.fun",
+67
+],
+[
+"ALGO",
+"Algorand",
+68
+],
+[
+"BGB",
+"Bitget Token",
+69
+],
+[
+"ICP",
+"Internet Computer",
+70
+],
+[
+"ETC",
+"Ethereum Classic",
+71
+],
+[
+"USTB",
+"Invesco Short Duration US Government Securities Fund",
+72
+],
+[
+"ONDO",
+"Ondo",
+73
+],
+[
+"ARB",
+"Arbitrum",
+74
+],
+[
+"GT",
+"Gate",
+75
+],
+[
+"EURCV",
+"EUR CoinVertible",
+76
+],
+[
+"SOFID",
+"SoFiUSD",
+77
+],
+[
+"GHO",
+"GHO",
+78
+],
+[
+"JUP",
+"Jupiter",
+79
+],
+[
+"MNT",
+"Mantle",
+80
+],
+[
+"NIGHT",
+"Midnight",
+81
+],
+[
+"JAAA",
+"Janus Henderson Anemoy AAA CLO Fund",
+82
+],
+[
+"PEARL",
+"Pearl",
+83
+],
+[
+"PI",
+"Pi Network",
+84
+],
+[
+"KAS",
+"Kaspa",
+85
+],
+[
+"POL",
+"POL (ex-MATIC)",
+86
+],
+[
+"RENDER",
+"Render",
+87
+],
+[
+"XDC",
+"XDC Network",
+88
+],
+[
+"BDX",
+"Beldex",
+89
+],
+[
+"USD0",
+"Usual USD",
+90
+],
+[
+"EURC",
+"EURC",
+91
+],
+[
+"NEXO",
+"NEXO",
+93
+],
+[
+"INJ",
+"Injective",
+94
+],
+[
+"TUSD",
+"TrueUSD",
+95
+],
+[
+"ATOM",
+"Cosmos Hub",
+96
+],
+[
+"EUTBL",
+"Spiko EU T-Bills Money Market Fund",
+97
+],
+[
+"CAKE",
+"PancakeSwap",
+98
+],
+[
+"ZRO",
+"LayerZero",
+99
+],
+[
+"APEPE",
+"Ape and Pepe",
+100
+],
+[
+"BTT",
+"BitTorrent",
+101
+],
+[
+"STRK",
+"Starknet",
+102
+],
+[
+"FIL",
+"Filecoin",
+103
+],
+[
+"VET",
+"VeChain",
+104
+],
+[
+"HASH",
+"Provenance Blockchain",
+105
+],
+[
+"FLR",
+"Flare",
+106
+],
+[
+"DASH",
+"Dash",
+107
+],
+[
+"ETHFI",
+"Ether.fi",
+108
+],
+[
+"KCS",
+"KuCoin",
+109
+],
+[
+"STX",
+"Stacks",
+110
+],
+[
+"DRV",
+"Derive",
+111
+],
+[
+"RAY",
+"Raydium",
+112
+],
+[
+"PYTH",
+"Pyth Network",
+113
+],
+[
+"KAU",
+"Kinesis Gold",
+114
+],
+[
+"APT",
+"Aptos",
+115
+],
+[
+"ADI",
+"ADI",
+116
+],
+[
+"AERO",
+"Aero",
+117
+],
+[
+"OUSG",
+"Ondo Short-Term U.S. Government Bond Fund",
+118
+],
+[
+"SAFO",
+"Spiko Amundi Overnight Swap Fund",
+119
+],
+[
+"BSV",
+"Bitcoin SV",
+120
+],
+[
+"LIT",
+"Lighter",
+121
+],
+[
+"APXUSD",
+"apxUSD",
+122
+],
+[
+"TRUMP",
+"Official Trump",
+123
+],
+[
+"ONYC",
+"OnRe Tokenized Reinsurance",
+124
+],
+[
+"FDUSD",
+"First Digital USD",
+125
+],
+[
+"SUN",
+"Sun Token",
+126
+],
+[
+"BTSE",
+"BTSE Token",
+127
+],
+[
+"MGLO",
+"Midas Fasanara Global Open",
+128
+],
+[
+"SPX",
+"SPX6900",
+129
+],
+[
+"TIA",
+"Celestia",
+130
+],
+[
+"PC0000031",
+"Tradable NA Rent Financing Platform SSTN",
+131
+],
+[
+"GRASS",
+"Grass",
+132
+],
+[
+"FRAX",
+"Legacy Frax Dollar",
+133
+],
+[
+"STABLE",
+"​​Stable",
+134
+],
+[
+"USAT",
+"USAT",
+135
+],
+[
+"CRV",
+"Curve DAO",
+136
+],
+[
+"YLDS",
+"YLDS",
+137
+],
+[
+"XTZ",
+"Tezos",
+138
+],
+[
+"OZO",
+"Ozone Chain",
+139
+],
+[
+"SEI",
+"Sei",
+140
+],
+[
+"BEAM",
+"Beam",
+141
+],
+[
+"OHM",
+"Olympus",
+142
+],
+[
+"LUNC",
+"Terra Luna Classic",
+143
+],
+[
+"PENGU",
+"Pudgy Penguins",
+144
+],
+[
+"MON",
+"Monad",
+145
+],
+[
+"FET",
+"Artificial Superintelligence Alliance",
+146
+],
+[
+"VIRTUAL",
+"Virtuals Protocol",
+147
+],
+[
+"USX",
+"USX",
+148
+],
+[
+"SENT",
+"Sentient",
+149
+],
+[
+"GNO",
+"Gnosis",
+150
+],
+[
+"USTBL",
+"Spiko US T-Bills Money Market Fund",
+151
+],
+[
+"NVDAB",
+"NVIDIA (bStocks Tokenized Stock)",
+152
+],
+[
+"NOPAL",
+"Nest BlackOpal LiquidStone II Vault",
+153
+],
+[
+"BONK",
+"Bonk",
+154
+],
+[
+"KAIA",
+"Kaia",
+155
+],
+[
+"LDO",
+"Lido DAO",
+156
+],
+[
+"PC0000033",
+"Tradable APAC Diversified Finance Provider SSTN",
+157
+],
+[
+"WLFI",
+"World Liberty Financial",
+158
+],
+[
+"FF",
+"Falcon Finance",
+159
+],
+[
+"KOGE",
+"KOGE",
+160
+],
+[
+"PENDLE",
+"Pendle",
+161
+],
+[
+"REUSD",
+"Re Protocol reUSD",
+162
+],
+[
+"NFT",
+"AINFT",
+163
+],
+[
+"BP",
+"Backpack",
+164
+],
+[
+"SHFL",
+"Shuffle",
+165
+],
+[
+"KAG",
+"Kinesis Silver",
+166
+],
+[
+"GRT",
+"The Graph",
+167
+],
+[
+"CAP",
+"Cap",
+168
+],
+[
+"NVDAX",
+"NVIDIA xStock",
+169
+],
+[
+"GUSD",
+"GUSD",
+170
+],
+[
+"CFX",
+"Conflux",
+171
+],
+[
+"FLOKI",
+"FLOKI",
+172
+],
+[
+"RUNE",
+"THORChain",
+173
+],
+[
+"VSN",
+"Vision",
+174
+],
+[
+"ZBCN",
+"Zebec Network",
+175
+],
+[
+"CASH",
+"CASH",
+176
+],
+[
+"KITE",
+"Kite",
+177
+],
+[
+"GEOD",
+"Geodnet",
+178
+],
+[
+"OP",
+"Optimism",
+179
+],
+[
+"PC0000097",
+"Tradable LatAm Fintech SSTN",
+180
+],
+[
+"DCR",
+"Decred",
+181
+],
+[
+"AR",
+"Arweave",
+182
+],
+[
+"CARDS",
+"Collector Crypt",
+183
+],
+[
+"SOON",
+"SOON",
+184
+],
+[
+"GOMINING",
+"GoMining Token",
+185
+],
+[
+"MX",
+"MX",
+186
+],
+[
+"JASMY",
+"JasmyCoin",
+187
+],
+[
+"CRVUSD",
+"crvUSD",
+188
+],
+[
+"JPYSC",
+"JPYSC",
+189
+],
+[
+"USDF",
+"Aster USDF",
+190
+],
+[
+"SPCXB",
+"SpaceX (bStocks Tokenized Stock)",
+191
+],
+[
+"DGAI",
+"DGrid AI",
+192
+],
+[
+"APYUSD",
+"apyUSD",
+193
+],
+[
+"ENS",
+"Ethereum Name Service",
+194
+],
+[
+"PC0000085",
+"Tradable LatAm Middle-Market Lender SSTL",
+195
+],
+[
+"CRCLB",
+"Circle Internet Group (bStocks Tokenized Stock)",
+196
+],
+[
+"UB",
+"Unibase",
+197
+],
+[
+"ICNT",
+"Impossible Cloud Network Token",
+198
+],
+[
+"THBILL",
+"Theo Short Duration US Treasury Fund",
+199
+],
+[
+"RLB",
+"Rollbit Coin",
+200
+],
+[
+"Q",
+"Quack AI",
+201
+],
+[
+"PC0000023",
+"Tradable Singapore Fintech SSL",
+202
+],
+[
+"ALFW",
+"Alpha Bulgaria Warrants",
+203
+],
+[
+"PREDICT",
+"Predict.fun",
+204
+],
+[
+"XPL",
+"Plasma",
+205
+],
+[
+"USELESS",
+"Useless Coin",
+206
+],
+[
+"IOTA",
+"IOTA",
+207
+],
+[
+"QRL",
+"Quantum Resistant Ledger",
+208
+],
+[
+"USD3",
+"3Jane USD3",
+209
+],
+[
+"THETA",
+"Theta Network",
+210
+],
+[
+"STAC",
+"Securitize Tokenized AAA CLO Fund",
+211
+],
+[
+"COCO",
+"coco",
+212
+],
+[
+"PC0000015",
+"Tradable NA Third Party Online Merchant SSTN",
+213
+],
+[
+"WIF",
+"dogwifhat",
+214
+],
+[
+"S",
+"Sonic",
+215
+],
+[
+"BORG",
+"SwissBorg",
+216
+],
+[
+"AKT",
+"Akash Network",
+217
+],
+[
+"CRCLX",
+"Circle xStock",
+218
+],
+[
+"AXYC",
+"AxyCoin",
+219
+],
+[
+"XCN",
+"Onyxcoin",
+220
+],
+[
+"PC0000077",
+"Tradable Singapore Fintech SSL",
+221
+],
+[
+"UUSD",
+"Unity USD",
+222
+],
+[
+"TWT",
+"Trust Wallet",
+223
+],
+[
+"BC",
+"BCGame Coin",
+224
+],
+[
+"KMNO",
+"Kamino",
+225
+],
+[
+"AUSD",
+"AUSD",
+226
+],
+[
+"DBR",
+"deBridge",
+227
+],
+[
+"STRCX",
+"Strategy PP Variable xStock",
+228
+],
+[
+"NEO",
+"NEO",
+229
+],
+[
+"BR",
+"Bedrock",
+230
+],
+[
+"COMP",
+"Compound",
+231
+],
+[
+"CHFAU",
+"AllUnity CHF",
+232
+],
+[
+"TRAC",
+"OriginTrail",
+233
+],
+[
+"MSTRX",
+"MicroStrategy xStock",
+234
+],
+[
+"PROS",
+"Pharos",
+235
+],
+[
+"MANA",
+"Decentraland",
+236
+],
+[
+"SKYAI",
+"SkyAI",
+237
+],
+[
+"PONS",
+"Pons",
+238
+],
+[
+"MWC",
+"MimbleWimbleCoin",
+239
+],
+[
+"FLUID",
+"Fluid",
+240
+],
+[
+"BAT",
+"Basic Attention",
+241
+],
+[
+"A",
+"Vaulta",
+242
+],
+[
+"AVUSD",
+"Avant USD",
+243
+],
+[
+"AXS",
+"Axie Infinity",
+244
+],
+[
+"SOSO",
+"SoSoValue",
+245
+],
+[
+"OZA",
+"Ozapay",
+246
+],
+[
+"XEC",
+"eCash",
+247
+],
+[
+"MET",
+"Meteora",
+248
+],
+[
+"SN51",
+"lium",
+249
+],
+[
+"PC0000049",
+"Tradable Eu/LatAm PoS Financing SSTL",
+250
+]
+],
+"examples": [
+[
+"accuracy",
+"Win rate των signals out of sample;"
+],
+[
+"accuracy",
+"bgainoun alithina ta simata sou i einai stin tyxi"
+],
+[
+"accuracy",
+"dikaiothikes me to link i ta ekanes thalassa"
+],
+[
+"accuracy",
+"einai aksiopista ta simata"
+],
+[
+"accuracy",
+"eisai aksiopistos i mou les oti nanai"
+],
+[
+"accuracy",
+"eisai pio swstos apo to na rixnw kerma?"
+],
+[
+"accuracy",
+"exeis pesei ekso polles fores?"
+],
+[
+"accuracy",
+"exeis pesei mesa sta prohgoumena h manteyeis"
+],
+[
+"accuracy",
+"hit rate tou bot tous teleutaious mhnes, me profit factor an exeis"
+],
+[
+"accuracy",
+"kane mou ena score card twn epidoseon sou"
+],
+[
+"accuracy",
+"kaneis lathi syxna?"
+],
+[
+"accuracy",
+"mporw na se empisteytw, ti istoriko exeis"
+],
+[
+"accuracy",
+"na se empisteuto?"
+],
+[
+"accuracy",
+"posa apo ta 10 simata petyxan"
+],
+[
+"accuracy",
+"posa sta 10 shmata sou petuxan"
+],
+[
+"accuracy",
+"poses fores epeses eksw"
+],
+[
+"accuracy",
+"poses fores epeses mesa ton teleutaio mina"
+],
+[
+"accuracy",
+"poses fores exeis kanei la8os"
+],
+[
+"accuracy",
+"poso akrivis eisai stis provlepseis sou"
+],
+[
+"accuracy",
+"poso na vasistw stis protaseis sou"
+],
+[
+"accuracy",
+"pososto epitixias?"
+],
+[
+"accuracy",
+"ta simata sou vgainoun swsta?"
+],
+[
+"accuracy",
+"win rate poso exeis"
+],
+[
+"accuracy",
+"win rate ποσο εχεις"
+],
+[
+"accuracy",
+"win rate?"
+],
+[
+"accuracy",
+"Ένα νόμισμα στον αέρα πετυχαίνει 50%, εσύ τα καταφέρνεις καλύτερα;"
+],
+[
+"accuracy",
+"Βγαλε στη φορα τις γκαφες σου, ποσα σηματα πηγαν κουβα;"
+],
+[
+"accuracy",
+"Δείξε μου αποδείξεις ότι οι προτάσεις σου πετυχαίνουν"
+],
+[
+"accuracy",
+"Κρατάτε κάποιο αρχείο με τις επιτυχίες και τις αποτυχείες των παλαιών σας υποδείξεων;"
+],
+[
+"accuracy",
+"Με το συμπαθιο, αλλα ποσο συχνα βγαινετε αληθινοι σε αυτα που μου λετε;"
+],
+[
+"accuracy",
+"Μπορώ να σε εμπιστευτώ όταν μου προτείνεις κάτι;"
+],
+[
+"accuracy",
+"Πέτυχαν οι τελευταίες προτάσεις σου;"
+],
+[
+"accuracy",
+"Ποσοστο επιτυχιας των προβλεψεων σου"
+],
+[
+"accuracy",
+"Πόσες από τις προτάσεις σου κατέληξαν σε ζημιά;"
+],
+[
+"accuracy",
+"Πόσο ακριβή είναι τα σήματα;"
+],
+[
+"accuracy",
+"Πόσο αξιόπιστα είναι τα σήματά σου;"
+],
+[
+"accuracy",
+"Στα 10 σήματα, πόσα βγαίνουν κερδοφόρα;"
+],
+[
+"accuracy",
+"Τι σκορ επιτυχίας έχουν οι προτάσεις σου;"
+],
+[
+"accuracy",
+"αν σε άκουγα κάθε φορά φέτος θα είχα πετύχει περισσότερες ή λιγότερες από τις μισές"
+],
+[
+"accuracy",
+"αξιζει να ακουω τα σηματα σου ή οχι"
+],
+[
+"accuracy",
+"αξιζη να ακουω τα σηματα σου ή οχι"
+],
+[
+"accuracy",
+"αξιοπιστεσ ειναι οι προτασεις σου;"
+],
+[
+"accuracy",
+"απο τα δεκα τελευατια που ειπες ποσα πηγαν καλα"
+],
+[
+"accuracy",
+"απο τα παλια σου σηματα πια βγηκαν σωστα και πια λαθος πες μου αριθμο"
+],
+[
+"accuracy",
+"απο τα σηματα σου ποσα βγηκαν λαθος"
+],
+[
+"accuracy",
+"απο τις προβλεψεις του περασμενου μηνα ποσες επαληθευτηκαν"
+],
+[
+"accuracy",
+"απολογισμος παλιων σηματων"
+],
+[
+"accuracy",
+"απολογισμος σηματων, σωστα και λαθος"
+],
+[
+"accuracy",
+"βγαινουν αληθινα αυτα που λες;"
+],
+[
+"accuracy",
+"γιατι να σε εμπιστευτω; τι ποσστο επιτυχιας εχεις"
+],
+[
+"accuracy",
+"γιατι να σε πιστεψω εχεις πετυχει τιποτα"
+],
+[
+"accuracy",
+"γιατι να σε πιστεψω, τι ιστορικο επιτυχιας εχεις"
+],
+[
+"accuracy",
+"δειξε αποδειξεις οτι αιζει να σε ακουω"
+],
+[
+"accuracy",
+"δειξε μου ποσα σιματα απετυχαν φετος"
+],
+[
+"accuracy",
+"δειξε μου πως πηγαν τα παλια σου σηματα"
+],
+[
+"accuracy",
+"ειχες δικιο για το xrp την αλλη φορα;"
+],
+[
+"accuracy",
+"ειχες πει ανοδο και ηρθε πατος, ποσο ακριβης εισαι τελικα;"
+],
+[
+"accuracy",
+"επιασαν τα σηματα του προηγουμενου μηνα;"
+],
+[
+"accuracy",
+"επιασαν τα σηματα του προιγουμενου μηνα;"
+],
+[
+"accuracy",
+"ευστοχεια σηματων"
+],
+[
+"accuracy",
+"ευστοχεια σηματων ανα μηνα"
+],
+[
+"accuracy",
+"ευστοχια σηματων ανα μηνα"
+],
+[
+"accuracy",
+"εχεις βγει λαθος στο sol;"
+],
+[
+"accuracy",
+"εχεις πεσει εξω ποτε με το solana"
+],
+[
+"accuracy",
+"εχεις ποσοστο επιτυχημενων σηματων;"
+],
+[
+"accuracy",
+"με τι βεβαιοτητα δουλευουν οι προβλεψεις σου, εχουν επαληθευτει;"
+],
+[
+"accuracy",
+"μετρας αν πετυχαν τα σηματα που εδωσες; ποσα πετυχαν"
+],
+[
+"accuracy",
+"να σε εμπιστευτω;"
+],
+[
+"accuracy",
+"να σε εμπιστευτω; ποσες φορες εχεις κανει λαθος;"
+],
+[
+"accuracy",
+"οσοι ακολουθησαν τα σηματα σου στο παρελθον βγηκαν κερδισμενοι η χαμενη;"
+],
+[
+"accuracy",
+"οταν λες δυνατο σκορ, ποσο συχνα ανεβαινει οντως"
+],
+[
+"accuracy",
+"ποσα σηματα βγηκαν σωστα"
+],
+[
+"accuracy",
+"ποσες φορες εκανες λαθος στα σηματα"
+],
+[
+"accuracy",
+"ποσες φορες την παησες μεχρι τωρα"
+],
+[
+"accuracy",
+"ποσο ακριβης εισε συνηθως"
+],
+[
+"accuracy",
+"ποσο να βασιστω στη βαθμολογια σου, πετυχενει;"
+],
+[
+"accuracy",
+"ποσο σιχνα πεφτεις μεσα"
+],
+[
+"accuracy",
+"ποσο συχνα πευτεις μεσα"
+],
+[
+"accuracy",
+"ποσο συχνα πεφτεις μεσα"
+],
+[
+"accuracy",
+"ποσο συχνα πεφτις μεσα;"
+],
+[
+"accuracy",
+"ποσοστο επιτυχιας"
+],
+[
+"accuracy",
+"ποσω αξιοπιστος εισαι δηλαδη εχουμε στατιστικα"
+],
+[
+"accuracy",
+"πριν σας εμπιστευτω θα ηθελα να ξερω το ποσοστο των σηματων που πηγαν στραβα"
+],
+[
+"accuracy",
+"πως τα πηγαν οσα μου ειχες υποδειξει τον περασμενο μηνα"
+],
+[
+"accuracy",
+"στην πραξη ποσο καλα τα πηγαν οι συμβουλες σου μεχρι τωρα"
+],
+[
+"accuracy",
+"τα τελευταια 20 σηματα ποσα βγηκαν σωστα"
+],
+[
+"accuracy",
+"τι ποσοστο επιτιχιας εχουν τα σηματα σου"
+],
+[
+"accuracy",
+"το προηγουμενο σημα στο avax βγηκε σωστο τελικα;"
+],
+[
+"asset",
+"aave γενικη εικονα"
+],
+[
+"asset",
+"avax"
+],
+[
+"asset",
+"avax? ti paizei me dauto"
+],
+[
+"asset",
+"einai kalo to algorant?"
+],
+[
+"asset",
+"gia pes gia to litecoin, zei akoma?"
+],
+[
+"asset",
+"kane mia episkopisi sto aave"
+],
+[
+"asset",
+"pes m 2 logia gia to sol ti fash exei"
+],
+[
+"asset",
+"pes m gia to arbitrum pos ta paei"
+],
+[
+"asset",
+"pes mou dyo logia gia to render"
+],
+[
+"asset",
+"pws ta paei genika to cardano twra teleytaia"
+],
+[
+"asset",
+"pws ta paei to kaspa"
+],
+[
+"asset",
+"rikse mia matia sto ondo k pes mou"
+],
+[
+"asset",
+"rikse mia mtia sto chainlink kai grapse mou genikh eikona"
+],
+[
+"asset",
+"sinoliki eikona gia to algorand thelo"
+],
+[
+"asset",
+"stellar, τι εχουμ;"
+],
+[
+"asset",
+"stellar, τι εχουμε;"
+],
+[
+"asset",
+"thelo na matho ta panta gia to render"
+],
+[
+"asset",
+"thelw mia genikh ektimhsh gia to uni"
+],
+[
+"asset",
+"ti fasi me to celestia, vale mou mia sinopsi"
+],
+[
+"asset",
+"ti gnomi exeis gia to near"
+],
+[
+"asset",
+"ti kanei to near ayto ton kairo"
+],
+[
+"asset",
+"ti les gia cardano"
+],
+[
+"asset",
+"ti paizei me to xrp"
+],
+[
+"asset",
+"tia quick rundown, pws sou fainetai to chart kai to project"
+],
+[
+"asset",
+"to eth pos to vlepeis file"
+],
+[
+"asset",
+"to render einai kalo nomisma genika?"
+],
+[
+"asset",
+"to shiba ti kanei, sapizei hsyxa i exei kamia elpda"
+],
+[
+"asset",
+"Όλοι μιλάνε για το Bitcoin, μπορείς να μου πεις πού βρίσκεται αυτό τον καιρό χωρίς πολλά νούμερα;"
+],
+[
+"asset",
+"Για πες για το doge, ακομα ζει αυτο το ανεκδοτο"
+],
+[
+"asset",
+"Διαβαζω για το Stellar και μπερδευομε, πες μου συνολικα αν ειναι σε καλη φαση"
+],
+[
+"asset",
+"Δώσε full overview στο INJ, technicals και sentiment μαζί"
+],
+[
+"asset",
+"Θέλω τη συνολική σου εικόνα για το Chainlink"
+],
+[
+"asset",
+"Θυμασαι το Filecoin που θα αλλαζε τον κοσμο; σε τι χαλι βρισκεται"
+],
+[
+"asset",
+"Κάνε μου μια σύνοψη για το Sui"
+],
+[
+"asset",
+"Κανε μου μια πληρη αναλυσι του LINK"
+],
+[
+"asset",
+"Με συγχωρείτε, ο γιος μου ανέφερε κάποιο Litecoin, σε τι κατάστασει βρίσκεται γενικώς;"
+],
+[
+"asset",
+"Πες μου για το ADA"
+],
+[
+"asset",
+"Πες μου για το SOL"
+],
+[
+"asset",
+"Πώς βλέπεις συνολικά το Bitcoin αυτή την περίοδο;"
+],
+[
+"asset",
+"Πώς σου φαίνεται το Arbitrum;"
+],
+[
+"asset",
+"Τι εικόνα βγάζει το ATOM overal, bullish ή dead money;"
+],
+[
+"asset",
+"Τι λες για το Toncoin, σου αρέσει;"
+],
+[
+"asset",
+"ακου λιγο θελω να μου πεις για το αβαλαντς πως παει γενικα τι βλεπεις εσυ"
+],
+[
+"asset",
+"αναλυσε μου το ethereum"
+],
+[
+"asset",
+"αναφροα για aave παρακαλω"
+],
+[
+"asset",
+"ανελυσε μου το πολκαντοτ απ ολες τις πλευρες"
+],
+[
+"asset",
+"αξιζει να ασχοληθω με το injective η οχι"
+],
+[
+"asset",
+"αξιζει τιποτα το ντοτ;"
+],
+[
+"asset",
+"βαθμολογια και σινοψη για το vechain"
+],
+[
+"asset",
+"βγαλε μου εικονα για το λαιτκοιν"
+],
+[
+"asset",
+"για το pendle τι ξερεις να μου πεις"
+],
+[
+"asset",
+"δειξε κρτελα του injective"
+],
+[
+"asset",
+"δειξε μου την καρτελα του AVAX με ολα τα στοιχεια"
+],
+[
+"asset",
+"δειξε μου το avax συνοληκα"
+],
+[
+"asset",
+"δειξε μου το avax συνολικα"
+],
+[
+"asset",
+"ειναι καλο νομισμα το hbar;"
+],
+[
+"asset",
+"ειναι σοβαρο πραγμα το fetch ή χανω τον χρονο μου"
+],
+[
+"asset",
+"εχω ακουσει πολλα για το sui, δωσε μου μια συνολικη εικονα να καταλαβω περι τινος προκειται"
+],
+[
+"asset",
+"η εικονα του monero πως σου φενεται συνολικα"
+],
+[
+"asset",
+"θα ηθελα αν γινεται να μου πειτε δυο πραγματα για αυτο το καρντανο που ακουω συνεχεια"
+],
+[
+"asset",
+"θελω αναλυση για injective"
+],
+[
+"asset",
+"θελω αναφροα για optimism, τεχνικα και θεμελιωδη μαζι"
+],
+[
+"asset",
+"και το μπι εν μπι τη γνώμη έχουμε για αυτό όλα μαζί πες τα μου με δυο κουβέντες"
+],
+[
+"asset",
+"κανε μου μια πληρη αναλυσι του kaspa σε παρακαλω"
+],
+[
+"asset",
+"λιγα λογια για το hbar ρε συ"
+],
+[
+"asset",
+"λιτσαιρσμα στο uniswap θελω, σκορ, ταση, ολα μαζι"
+],
+[
+"asset",
+"με ενδιαφερι το stacks, τι ξερεις γι αυτο και πως παει"
+],
+[
+"asset",
+"πες μου για το solana"
+],
+[
+"asset",
+"πες μου δυο λογια για το sol"
+],
+[
+"asset",
+"πες μου δυο λογια για το solana"
+],
+[
+"asset",
+"πες μου δυο λογια για το solana, σε τι κατασταση ειναι"
+],
+[
+"asset",
+"ποια ειναι η καταταση του βιτσειν γενικα"
+],
+[
+"asset",
+"ποσο δυνατο ειναι το sui συνολικα, τι βαθμο του δινεις"
+],
+[
+"asset",
+"πως παει το link"
+],
+[
+"asset",
+"πως σου φαιεται η καρδανο γενικα;"
+],
+[
+"asset",
+"πως σου φαινεται το ιθεριουμ αυτον τον καρο"
+],
+[
+"asset",
+"ρίξε μια ματιά στο TAO και πες μου τι βλέπεις"
+],
+[
+"asset",
+"ριξε μια ματια στο dot και πες εντυπωσις"
+],
+[
+"asset",
+"ριξε μια ματια στο ondo κ πες μου"
+],
+[
+"asset",
+"σε τι κατασταση βρισκεται το near αυτον τον καιρο"
+],
+[
+"asset",
+"σε τι φαση ειναι το optimsm"
+],
+[
+"asset",
+"τι γνωμη εχεις για atom"
+],
+[
+"asset",
+"τι γνωμι εχεις για atom"
+],
+[
+"asset",
+"τι λεει το σηστημα για το hbar, καλο ή αστο"
+],
+[
+"asset",
+"τι λες για cardano"
+],
+[
+"asset",
+"τι παιζει με το jupiter, αξιζει την προσοχη μου;"
+],
+[
+"asset",
+"τι παιζει με το τον κοιν"
+],
+[
+"asset",
+"το ethereum ειναι σε καλη φαση γενικοτερα;"
+],
+[
+"asset",
+"το λαιτκοιν ζει ακομα; πως παει γενικως"
+],
+[
+"asset",
+"ψαξε το bitensor και πες μου πως το βλεπις"
+],
+[
+"asset",
+"ψαξε το bittensor και πες μου πως το βλεπεις"
+],
+[
+"btc_trend",
+"ama to btc kanei reclaim ton ema200 anoigoun pali ta buys amesa?"
+],
+[
+"btc_trend",
+"einai anoixto to filtro tou btc"
+],
+[
+"btc_trend",
+"exw meres na dw shma, ti ftaiei"
+],
+[
+"btc_trend",
+"giati de vgazeis shmata toso kairo"
+],
+[
+"btc_trend",
+"giati den exeis protaseis, ti perimeneis"
+],
+[
+"btc_trend",
+"giati den vgazeis simata"
+],
+[
+"btc_trend",
+"giati ola lene perimene kai kanena agora"
+],
+[
+"btc_trend",
+"kollhsan ta shmata? giati den erxetai kanena"
+],
+[
+"btc_trend",
+"mexri pote tha kathomste etsi xwris nea simata"
+],
+[
+"btc_trend",
+"miden simata pali, ftaiei to bitcoin?"
+],
+[
+"btc_trend",
+"mideniko signal kai simera, pos kai etsi"
+],
+[
+"btc_trend",
+"pali kleidwmenes oi agores? ti perimeneis epitelous gia na dwseis shma"
+],
+[
+"btc_trend",
+"poso kato apo ton ema200 einai to bitcoin"
+],
+[
+"btc_trend",
+"pote ksanarxizoun ta signals variemai na perimenw"
+],
+[
+"btc_trend",
+"pote tha dwsei pali simata to systima"
+],
+[
+"btc_trend",
+"pote tha ksanarxisoun ta simata"
+],
+[
+"btc_trend",
+"pote tha perasei to btc ton ema200 gia na exoume shmata"
+],
+[
+"btc_trend",
+"ti prepei na ginei gia na anapsei prasino to systima"
+],
+[
+"btc_trend",
+"to btc einai akoma kato apo ton meso oro twn 200 hmeron?"
+],
+[
+"btc_trend",
+"to btc einai katw ap ton ema200 akoma?"
+],
+[
+"btc_trend",
+"to btc perase ton ema200 h akmoa"
+],
+[
+"btc_trend",
+"to filtro einai anoixto h kleisto"
+],
+[
+"btc_trend",
+"to filtro tis agoras se ti katastasi einai"
+],
+[
+"btc_trend",
+"Όσο το φίλτρο αγοράς είναι κόκκινο δεν θα βγουν καθόλου σήματα;"
+],
+[
+"btc_trend",
+"Γιατί είναι κλειδωμένα τα σήματα, λόγω της τάσης του Bitcoin;"
+],
+[
+"btc_trend",
+"Γιατί είναι κλειστό το φίλτρο;"
+],
+[
+"btc_trend",
+"Είναι το Bitcoin πάνω από τον EMA200 του;"
+],
+[
+"btc_trend",
+"Ειναι το bitcoin πανω απο τον ema200;"
+],
+[
+"btc_trend",
+"Εκείνη η γραμμή των διακοσίων ημερών, την έχει ξεπεράσει το Bitcoin ή βρισκόμαστε ακώμη από κάτω;"
+],
+[
+"btc_trend",
+"Ποσο θα κρατησει αυτη η παυση, ποτε θα ξαναδωσει το συστημα ευκαιριες"
+],
+[
+"btc_trend",
+"Πόσα χρόνια ακόμα θα είναι το μπιτκοιν κάτω απο την γραμμη για να μη κάνουμε τίποτα;"
+],
+[
+"btc_trend",
+"Πότε θα έχουμε πάλι σήματα;"
+],
+[
+"btc_trend",
+"Πότε θα ξαναβγούν σήματα;"
+],
+[
+"btc_trend",
+"Σήματα δίνεις ή έχεις βγει στη σύνταξη;"
+],
+[
+"btc_trend",
+"Σε ποια τιμή Bitcoin ξαναρχίζουν τα σήματα;"
+],
+[
+"btc_trend",
+"Το BTC πόσο % μακριά είναι από το daily EMA200;"
+],
+[
+"btc_trend",
+"Το regime filter ειναι ακομα off; γι αυτο δεν βλεπω singals"
+],
+[
+"btc_trend",
+"ανοιξε το φιλτρο του bitcoin ή ακομα μπλοκαρει τις αγορες"
+],
+[
+"btc_trend",
+"για πιο λογο δεν εχω παρει κανενα σημα αυτον τον μηνα το εχεις κλειστο"
+],
+[
+"btc_trend",
+"γιατι δεν βγαεις σηματα;"
+],
+[
+"btc_trend",
+"γιατι δεν βγαζεις σιματα τοσες μερες"
+],
+[
+"btc_trend",
+"γιατι δεν εχουμε σηματα"
+],
+[
+"btc_trend",
+"γιατι δεν εχουμε σιματα"
+],
+[
+"btc_trend",
+"γιατι λεει οτι η τασι δεν επιτρεπει αγορες"
+],
+[
+"btc_trend",
+"γιατι μπλοκαρει τα σηματα το bitcoin"
+],
+[
+"btc_trend",
+"γιατι μπλοκαρει τα σηματα το bitcon"
+],
+[
+"btc_trend",
+"γιατι σταματησαν οι προτασεις απο τοτε που επεσε το btc"
+],
+[
+"btc_trend",
+"δεν εχει βγαλει σημα εδω και καιρο γιατη"
+],
+[
+"btc_trend",
+"δεν εχει κανενα σιμα, ειναι λογω φιλτρου;"
+],
+[
+"btc_trend",
+"εδω και μερες δεν μου στελνετε καμια ειδοποιηση για αγορα, μηπως περιμενουμε κατι συγκεκριμενο"
+],
+[
+"btc_trend",
+"ειμαστε ακομα σε φαση αναμονης λογω του bitcoin"
+],
+[
+"btc_trend",
+"ειναι ανοιχτο το φιλτρο του btc"
+],
+[
+"btc_trend",
+"ειναι το btc πανω απο τον ema200"
+],
+[
+"btc_trend",
+"ειναι το btc πανω απο τον ema200;"
+],
+[
+"btc_trend",
+"εξηγησε γιατι δε δινεις κανενα σημα"
+],
+[
+"btc_trend",
+"εχεις βουβαθει, ουτε ενα σημα εδω και βδομδες"
+],
+[
+"btc_trend",
+"εχω μερες να δω σημα, τι φταιει"
+],
+[
+"btc_trend",
+"εχω να δω σημα εναν μηνα, γιατι;"
+],
+[
+"btc_trend",
+"κανενα buy δεν μου εχεις δωσει, κολλησε κατι ή φταιει η ταση του βασιλια"
+],
+[
+"btc_trend",
+"κοντευει να γυρισει ανοδικα το btc για να ξεκινησουμε;"
+],
+[
+"btc_trend",
+"με το btc κατω απ τον ema περιμενω τζαμπα σηματα;"
+],
+[
+"btc_trend",
+"μεχρι ποτε θα καθοαμστε με σταυρωμενα χερια χωρις σημα"
+],
+[
+"btc_trend",
+"μηδεν σηματα, γιατι;"
+],
+[
+"btc_trend",
+"μηπως χαλασα κατι και δε λαμβανω σηματα αγορας;"
+],
+[
+"btc_trend",
+"ο διακοπτης ειναι ανοιχτος ή κλειστος τωρα;"
+],
+[
+"btc_trend",
+"οσο το btc ειναι σε πτωτικη ταση δεν προτεινεις τιποτα, σωστα;"
+],
+[
+"btc_trend",
+"πανω απο ποια τιμη του bitcoin ξεμπλοκαρουν οι αγορες"
+],
+[
+"btc_trend",
+"περασε το μπιτκοιν τον κινητο 200 να ξεκλειδωσουν τα σηματα;"
+],
+[
+"btc_trend",
+"ποσες μερες βρισκεται ο btc κατω απο τον εκθετικο των 200"
+],
+[
+"btc_trend",
+"ποσες μερες ειναι το bitcoin κατω απο τον μεσο ορο των 200"
+],
+[
+"btc_trend",
+"ποση αποσταση εχει το btc απο τον ema 200"
+],
+[
+"btc_trend",
+"ποσο απεχει το bitcoin απο τον ema200"
+],
+[
+"btc_trend",
+"ποσο απεχει το btc απο τον ema 200"
+],
+[
+"btc_trend",
+"ποσο απχεει ο btc απο τη γραμμη των 200"
+],
+[
+"btc_trend",
+"ποσο θελει το μπιτκοιν για να περασει τον εμα200"
+],
+[
+"btc_trend",
+"ποτε θα ξαναβγουν σηματ"
+],
+[
+"btc_trend",
+"ποτε θα ξαναβγουν σηματα"
+],
+[
+"btc_trend",
+"ποτε θα ξαναρχησουν τα σηματα"
+],
+[
+"btc_trend",
+"ποτε υπολογιζεις να γυρισει η ταση του btc ωστε να εχουμε σηματα"
+],
+[
+"btc_trend",
+"σε ανοδικη ταση ειναι το bitcoin με βαση τον ema200;"
+],
+[
+"btc_trend",
+"σε ποια τιμη πρεπει να ανεβει το btc για να ανοιξουν τα σηματα"
+],
+[
+"btc_trend",
+"τι λεει το φιλτρο αγορας"
+],
+[
+"btc_trend",
+"τι περιμενουμε για να ερθουν σηματα"
+],
+[
+"btc_trend",
+"τι πρεπει να γινει για να ανοιξει το φιλτρο"
+],
+[
+"btc_trend",
+"τι πρεπει να γινει για να ανοιξη το φιλτρο"
+],
+[
+"btc_trend",
+"τι πρεπει να γινει για να ξαναδω σηματα αγορας"
+],
+[
+"btc_trend",
+"το bitcoin ειναι κατω απο τον μεσο ορο 200 ημερων;"
+],
+[
+"btc_trend",
+"το μπιτκοιν ειναι πανω η κατω απο τον μεσο ορο των διακοσιων"
+],
+[
+"btc_trend",
+"το φιλτρο αγορας ειναι ανοικτω η κλειστο"
+],
+[
+"btc_trend",
+"φιλτρο καθεστωτος: on ή off;"
+],
+[
+"candidates",
+"Any setups σημερα που να αξιζουν ρισκο;"
+],
+[
+"candidates",
+"Best oportunity που επιασε τελευταια το συστημα"
+],
+[
+"candidates",
+"dwse mou 2-3 idees"
+],
+[
+"candidates",
+"exei kanena sima agoras"
+],
+[
+"candidates",
+"exeis kanena kalo sima"
+],
+[
+"candidates",
+"exeis na proteineis tpt h tha koitazomaste"
+],
+[
+"candidates",
+"exo dry powder kai psaxnomai, rikse kana trade idea"
+],
+[
+"candidates",
+"exw 50 eurw pes mou ti na koitaksw"
+],
+[
+"candidates",
+"iparxei kati kalo gia agora"
+],
+[
+"candidates",
+"kammia idea gia agroa re file"
+],
+[
+"candidates",
+"kana kalo gia agroa re file?"
+],
+[
+"candidates",
+"kanena diamantaki epese sto dixti sou?"
+],
+[
+"candidates",
+"opportunities για σημερα εχουμε;"
+],
+[
+"candidates",
+"pes mou ena coin na mpw twra"
+],
+[
+"candidates",
+"pes mou ena coin na psaksw parapano"
+],
+[
+"candidates",
+"pes mou poio nomisma aksizei na parw twra"
+],
+[
+"candidates",
+"pia simata einai energa"
+],
+[
+"candidates",
+"pou tha evazes lefta ayth thn evdomada"
+],
+[
+"candidates",
+"ta top ypopsifia sou poia einai"
+],
+[
+"candidates",
+"thelo protaseis gia kati makroprothesmo, oxi tzogo"
+],
+[
+"candidates",
+"ti na agorasw simera"
+],
+[
+"candidates",
+"ti na koitaxw simera, protine kati"
+],
+[
+"candidates",
+"ti proteineis simera"
+],
+[
+"candidates",
+"vgike kanena shma stin teleftaia sarwsh?"
+],
+[
+"candidates",
+"vrikes eukairia i na kathisw stin akri"
+],
+[
+"candidates",
+"vrikes tipota kalo na mpw?"
+],
+[
+"candidates",
+"vrikes tpt kalo simera??"
+],
+[
+"candidates",
+"Έχεις καμία πρόταση για μένα;"
+],
+[
+"candidates",
+"Έχετε εντοπίσει μήπως κάτι αξιόλογο αυτές τις μέρες που να αξίζει την προσοχή μου;"
+],
+[
+"candidates",
+"Αν ήσουν στη θέση μου και φοβόσουν, με τι θα ξεκινούσες;"
+],
+[
+"candidates",
+"Αντε σοφε, πες τι να ψωνισω να μη κλεω μετα"
+],
+[
+"candidates",
+"Βρήκες κάτι ενδιαφέρον;"
+],
+[
+"candidates",
+"Βρικες κάτι που να μην είναι τρελό ρίσκο για αρχάριο;"
+],
+[
+"candidates",
+"Διαθέτω ένα μικρό ποσό και σκέφτομαι πού θα μπορούσε να τοποθετηθεί, τι θα μου προτείνατε;"
+],
+[
+"candidates",
+"Εχεις καμια ιδεα για να βαλω λιγα χρηματα;"
+],
+[
+"candidates",
+"Ποια νομίσματα πέρασαν τον κανόνα σου και είναι για αγορά;"
+],
+[
+"candidates",
+"Ποιες προτάσεις έχεις αυτή τη στιγμή;"
+],
+[
+"candidates",
+"Τι αξίζει την προσοχή μου σήμερα;"
+],
+[
+"candidates",
+"Τι βρήκες σήμερα;"
+],
+[
+"candidates",
+"Τι βρήκες στην τελευταία σάρωση;"
+],
+[
+"candidates",
+"Τόσα νομίσματα σαρώνεις, βρήκες έστω ένα που να βλέπεται;"
+],
+[
+"candidates",
+"Υπάρχει κάτι ενδιαφέρον για αγορά αυτή τη στιγμή;"
+],
+[
+"candidates",
+"αν ησουν στη θεση μου ποιο θα κοιταζες πρωτο"
+],
+[
+"candidates",
+"αν ηταν να διαλεξεις ενα για αγορα σημερα ποιο θα ηταν"
+],
+[
+"candidates",
+"βαρεθηκα να περιμενω, πες μου επιτελους κατι να παρω που να εχει τις προυποθεσεις"
+],
+[
+"candidates",
+"βγαλε μου ευκαιριες"
+],
+[
+"candidates",
+"βρες μου κατι να αγωρασω"
+],
+[
+"candidates",
+"βρηκες τιοτα καλο;"
+],
+[
+"candidates",
+"βρικες κατι που να αξιζει;"
+],
+[
+"candidates",
+"δειξε μου ποια νομισματα προτεινει το συστημα"
+],
+[
+"candidates",
+"δειξε μου τις προτασεις σου"
+],
+[
+"candidates",
+"δειξε μου τις προτασις σου"
+],
+[
+"candidates",
+"δωσε καμια καλη ιδεα για τοποθετηση"
+],
+[
+"candidates",
+"δωσε μου τις καλυτεερς ευκαιριες που ξετρυπωσες"
+],
+[
+"candidates",
+"δωσε μου τις καλυτερες πορτασεις σου"
+],
+[
+"candidates",
+"εβγαλε λαυρακι το ψαξιμο σημερα;"
+],
+[
+"candidates",
+"εχει βγει νεο σημα;"
+],
+[
+"candidates",
+"εχεις κανενα σημα;"
+],
+[
+"candidates",
+"εχεις κατι που να σου γυαλισε"
+],
+[
+"candidates",
+"εχω ρευστο και ψαχνω που να μπω, ιδεες;"
+],
+[
+"candidates",
+"εχω στην ακρη εβδομηντα ευρω ποιο νομισμα θα κοιταζες εσυ πρωτο"
+],
+[
+"candidates",
+"θελω να αγορασω κατι, τι εχεις ξεχωρισει"
+],
+[
+"candidates",
+"θελω να μπω καπου, τι λες οτι αξιζει;"
+],
+[
+"candidates",
+"καμια καλη ευκαιρια στα αλτ να μπουμε;"
+],
+[
+"candidates",
+"κανενα διαμαντακι εντοπισες;"
+],
+[
+"candidates",
+"λοιπόν ξεκινάω δουλειά σε λίγο πες μου στα γρήγορα αν βρίκες κάτι να αξίζει"
+],
+[
+"candidates",
+"με 200 ευρω στην ακρη, ποιο νομισμα μου προτινεις"
+],
+[
+"candidates",
+"με 200 ευρω τι θα επαιρνες τωρα"
+],
+[
+"candidates",
+"ποια ξεχωρισες απο ολο το πκαετο και για ποιο λογο"
+],
+[
+"candidates",
+"ποια σηματα ειναι ενεργα"
+],
+[
+"candidates",
+"ποιες ειναι οι υποψηφιες για σημερα"
+],
+[
+"candidates",
+"ποιες ειναι οι υποψιφιες για σημερα"
+],
+[
+"candidates",
+"ποιες προτασεις εχεις εκτος απο bitcoin"
+],
+[
+"candidates",
+"ποιο αξιζει να αγορασο τωρα"
+],
+[
+"candidates",
+"ποιο ειναι το καλυτερο που βρικες"
+],
+[
+"candidates",
+"ποσα σηματα αγορας εχεις ανοιχτα και σε ποια"
+],
+[
+"candidates",
+"που να κοιταξω αυτη τη στιγμη"
+],
+[
+"candidates",
+"που να ριξω 50 ευρω"
+],
+[
+"candidates",
+"σε τι να ριξω μια ματια πρωτα απ οσα ξεχωρισες"
+],
+[
+"candidates",
+"τα σηματα της ημερας παρακαλω"
+],
+[
+"candidates",
+"τι ευκαιριες βρηκες"
+],
+[
+"candidates",
+"τι ευκερειες βρηκες"
+],
+[
+"candidates",
+"τι ευκεριες βρηκες σημερα"
+],
+[
+"candidates",
+"τι να αγορασω τωρα"
+],
+[
+"candidates",
+"τι να παρω"
+],
+[
+"candidates",
+"τι ξεχωρισες στην τελευταια σαρωση να το κοιταξω"
+],
+[
+"candidates",
+"τι προτεινεις αυτη την περιοδο"
+],
+[
+"candidates",
+"υπαρχει κατι καλο για αγορα"
+],
+[
+"candidates",
+"υπαρχει κατι που αξιζει να τσιμπησω τωρα ή αναμονη"
+],
+[
+"candidates",
+"υπαρχουν υποψηφια για εισοδο η τζιφος"
+],
+[
+"candidates",
+"υποψηφια για αγορα;"
+],
+[
+"changes",
+"allages teleytaiou 24orou stin katataksi"
+],
+[
+"changes",
+"deixe tis allages ton teleutaiwn 24 wrwn"
+],
+[
+"changes",
+"diafores me tin proigoumeni sarosi"
+],
+[
+"changes",
+"dwse mou tin apogevmatini synopsi"
+],
+[
+"changes",
+"eleipa 3 meres kane ena catch up ti diaforetko exoume"
+],
+[
+"changes",
+"eleipa dyo meres, ti exasa"
+],
+[
+"changes",
+"exoume kamia allagh se sxesh me xthes?"
+],
+[
+"changes",
+"exoume kati kainourgio apo tin teleytaia fora?"
+],
+[
+"changes",
+"imerisia synopsi"
+],
+[
+"changes",
+"kane update, ti diaforetiko exoume se sxesi me xtes"
+],
+[
+"changes",
+"mpike i vgike kanena kerma ap th lista se sxesh me prin"
+],
+[
+"changes",
+"pes mou ti allakse sto teleytaio scan"
+],
+[
+"changes",
+"since last login ti kounhthike sto dashboard"
+],
+[
+"changes",
+"ta idia me xtes i kounithike tipota"
+],
+[
+"changes",
+"ti allakse apo xthes"
+],
+[
+"changes",
+"ti allaxe apo to proi"
+],
+[
+"changes",
+"ti allaxe apo xthes to vrady"
+],
+[
+"changes",
+"ti diafora exoume me tin prohgoumeni anafora"
+],
+[
+"changes",
+"ti ginane ola oso koimomoun, sinopsi"
+],
+[
+"changes",
+"ti kainourgio apo xthes sta skor"
+],
+[
+"changes",
+"ti kainourio egine apo to proi mexri twra"
+],
+[
+"changes",
+"ti neo sth lista apo prixthes, ekplhkse me"
+],
+[
+"changes",
+"ti neo yparxei se sxesi me to proi"
+],
+[
+"changes",
+"vgale daily summary"
+],
+[
+"changes",
+"Άλλαξε κάτι στο σκορ του Solana από την προηγούμενη σάρωση;"
+],
+[
+"changes",
+"Βρες τις διαφορες με τη προηγούμενη αναφορά, σαν το παιχνίδι στα περιοδηκά"
+],
+[
+"changes",
+"Εγινε τιποτα συνταρακτικο απο χθες η αδικα ανοιξα την εφαρμογη;"
+],
+[
+"changes",
+"Κάνε μου μια ανακεφαλαίωση της σημερινής μέρας"
+],
+[
+"changes",
+"Κάνε μου μια σύνοψη της ημέρας"
+],
+[
+"changes",
+"Κοιμηθηκα και ξυπνησα με αγχος, τι μεταβλιθηκε μεσα στη νυχτα"
+],
+[
+"changes",
+"Μπήκε ή βγήκε κάτι από τη λίστα σου σε σχέση με την προηγούμενη φορά;"
+],
+[
+"changes",
+"Ποια έπεσαν σε βαθμολογία από χθες;"
+],
+[
+"changes",
+"Ποια μπηκαν και ποια βγηκαν απο τη λιστα;"
+],
+[
+"changes",
+"Ποιες είναι οι αλλαγές από την προηγούμενη ενημέρωση;"
+],
+[
+"changes",
+"Συγκρίνοντας με την προηγούμενη φορά που μιλίσαμε, άλλαξε κάτι σημαντικό στη λίστα;"
+],
+[
+"changes",
+"Τι diff έχουμε σε scores από το προηγούμενο run;"
+],
+[
+"changes",
+"Τι άλλαξε από χθες;"
+],
+[
+"changes",
+"Τι έγινε όσο έλειπα;"
+],
+[
+"changes",
+"Χειροτερεψε τιποτα απο χθες η ειμαστε στα ιδια"
+],
+[
+"changes",
+"αλαξε τιποτα σημαντικο απο το μεσημερι;"
+],
+[
+"changes",
+"αλλαξε γνωμη το συστημα για το link απο χθες"
+],
+[
+"changes",
+"αναβαθμιστηκε κανενα νομισμα σημερα συγκριτικα με χθες"
+],
+[
+"changes",
+"απο προχθες μεχρι σημερα τι διαφορετικο εχουμε"
+],
+[
+"changes",
+"από την τελευταία φορά που σε άνιξα τι καινούργιο έχει προκύψει"
+],
+[
+"changes",
+"βγαλε daily summary"
+],
+[
+"changes",
+"βγηκε η μπηκε κατι στις προτασεις απο χθες;"
+],
+[
+"changes",
+"δειξε τις αλλαγες των τελευταιων 24 ωρων"
+],
+[
+"changes",
+"διαφορες με την προηγουμενη σαρωση"
+],
+[
+"changes",
+"διαφορες με την προηγουμνη σαρωση"
+],
+[
+"changes",
+"διαφορες με την προηογυμενη σαρωση"
+],
+[
+"changes",
+"δωσε μου τη σινοψη της ημερας"
+],
+[
+"changes",
+"δωσε μου τη συνοψη της ημερας"
+],
+[
+"changes",
+"ειχα να ανοιξω την εφαρμογη τρεις μερες, βαλε με στο κλιμα των μεταολων"
+],
+[
+"changes",
+"ελειπα απο χτες το πρωι, τι εχσα"
+],
+[
+"changes",
+"ενημερωσε με για οσα εχασα απο την τελευταια φορα που μπηκα"
+],
+[
+"changes",
+"επειδη χθες δεν μπορεσα να μπω, θα μου λεγατε ποιες διαφορες υπαρχουν απο προχθες"
+],
+[
+"changes",
+"εχει αλλαξει κατι απ την τελευταια φορα;"
+],
+[
+"changes",
+"εχουμε καμια αλλαγη απο το μεσημερι"
+],
+[
+"changes",
+"ημερησια αναφορα"
+],
+[
+"changes",
+"ημερισια αναφορα παρακαλω"
+],
+[
+"changes",
+"θελω συντομο απολογησμο της ημερας σε 3 γραμμες"
+],
+[
+"changes",
+"κοψε κατι απο τους υποψηφιους απο χτες το βραδυ;"
+],
+[
+"changes",
+"μετακινηθηκε κανενα σκορ απο προχτες"
+],
+[
+"changes",
+"οι διαφορες μεταξυ των δυο τελευταιων σαρωσεων ποιες ειναι"
+],
+[
+"changes",
+"περιληψη ημερας"
+],
+[
+"changes",
+"περιληψη χθεσινης μερας"
+],
+[
+"changes",
+"πες μου τα νεα της σαρωσης, τι αλαξε"
+],
+[
+"changes",
+"ποια εκαναν upgarde η downgrade στη βαθμολογια απο χτες το βραδυ;"
+],
+[
+"changes",
+"ποια μπηκαν και ποια βγηκαν απο χτες"
+],
+[
+"changes",
+"ποια νομισματα αναβαθμηστηκαν απο την προηγουμενη φορα"
+],
+[
+"changes",
+"ποια σκορ ανεβηκαν σε σχεση με χτες"
+],
+[
+"changes",
+"ποιο κερμα χειροτερεψε στην αξιολογηση σου απο την περασμενη εβδοαδα"
+],
+[
+"changes",
+"σε σχεση με την προηγουμενη βδομαδα τι διαφορετικο βλεπεις"
+],
+[
+"changes",
+"σημειωσε μου τι ειναι φερσκο και τι εμεινε ιδιο στα αποτελεσματα"
+],
+[
+"changes",
+"σκορ που αλλαξαν απο χθες"
+],
+[
+"changes",
+"συνοψισε μου τη μερα"
+],
+[
+"changes",
+"τι αλαξε απο χθες"
+],
+[
+"changes",
+"τι αλλαξε απο χθες"
+],
+[
+"changes",
+"τι αλλγες εγιναν σε σχεση με χτες"
+],
+[
+"changes",
+"τι εχασα χτες που δεν μπηκα"
+],
+[
+"changes",
+"τι καινουριο εχουμε απο την τελευτεα σαρωση"
+],
+[
+"changes",
+"τι μεσολαβησε απο το πρωι"
+],
+[
+"changes",
+"τι μεταβληθηκε τις τελευταιες 24 ωρες στη λιστα σου"
+],
+[
+"changes",
+"τι νεο εχουμε απο τη τελευτεα σαρωση"
+],
+[
+"changes",
+"τι νεο εχουμε απο την τελευταια σαρωση"
+],
+[
+"changes",
+"το link ειχε καλυτερη βαθμολογια πριν, ποτε αλαξε"
+],
+[
+"changes",
+"χθες ελεγες αναμονη στο near, σημερα αλλαξε;"
+],
+[
+"changes",
+"χθες μου είχες πει κάτι νούμερα σήμερα είναι ίδια ή μετακινήθηκαν"
+],
+[
+"compare",
+"ARB vs OP, ποιο L2 δειχνει relative strength"
+],
+[
+"compare",
+"anamsa se uni k aave ti dialegeis"
+],
+[
+"compare",
+"apo doge kai shib poio exei ligotero risko"
+],
+[
+"compare",
+"arbitrum i optimism, pio na dialeksw"
+],
+[
+"compare",
+"arbitrum k optimism poio pigainei kalytera"
+],
+[
+"compare",
+"btc kai eth: poio exei kalitero skor simera"
+],
+[
+"compare",
+"btc vs eth"
+],
+[
+"compare",
+"diafores litecoin bitcoin cash"
+],
+[
+"compare",
+"doge vs shib"
+],
+[
+"compare",
+"doge η shib, ποιο απο τα δυο σκυλια ψοφαει τελευταιο;"
+],
+[
+"compare",
+"exw link, na to allaksw me sol i den aksizei"
+],
+[
+"compare",
+"fet vs rndr pes nikiti"
+],
+[
+"compare",
+"filecoin απεναντι σε arweave, τι λες"
+],
+[
+"compare",
+"link h uni ti protimas"
+],
+[
+"compare",
+"pepe me wif sigrine ta"
+],
+[
+"compare",
+"pio exei kalitero skor inj i sei"
+],
+[
+"compare",
+"poio einai kalytero, link i avax"
+],
+[
+"compare",
+"poio einai pio dynato atom i tia"
+],
+[
+"compare",
+"render k tao gia ai exposure, pio exei kalytero risk reward"
+],
+[
+"compare",
+"render, fet και tao: ποιο ξεχωριζει απο τα τρια"
+],
+[
+"compare",
+"sand mana axs ποιο ξεχωριζει"
+],
+[
+"compare",
+"sol h avax pio kalo"
+],
+[
+"compare",
+"sol ή eth;"
+],
+[
+"compare",
+"sol η eth"
+],
+[
+"compare",
+"solana η avalanche; ποιο ειναι καλυτερο"
+],
+[
+"compare",
+"sygkrish monero zcash"
+],
+[
+"compare",
+"ti diafora exei to litecoin apo to bitcoin san ependisi"
+],
+[
+"compare",
+"ti diafora exei to monero me to zcash"
+],
+[
+"compare",
+"ti exei parapanw to btc apo to ltc ektos apo fasaria"
+],
+[
+"compare",
+"to hbar einai pio kalo ap to algo?"
+],
+[
+"compare",
+"to link einai pio dynato apo to pyth?"
+],
+[
+"compare",
+"vale dipla dipla xrp ada xlm na dw diafores"
+],
+[
+"compare",
+"valta dipla dipla ada xrp xlm"
+],
+[
+"compare",
+"xrp vs xlm"
+],
+[
+"compare",
+"xrp εναντιον xlm"
+],
+[
+"compare",
+"Αν έπρεπε να διαλέξεις ανάμεσα σε LINK και DOT, με ποιο θα πήγαινες;"
+],
+[
+"compare",
+"Αν έπρεπε να διαλέξω ανάμεσα στο μπιτκόιν και το ιθέριουμ, πού βλέπετε τις βασικές διαφορές τους;"
+],
+[
+"compare",
+"Αν έπρεπε να κρατήσω ένα από τα δύο, ETH ή SOL;"
+],
+[
+"compare",
+"Βάλε κάτω το Pepe, το Bonk και το Floki"
+],
+[
+"compare",
+"Βάλτε μου σας παρακαλώ δίπλα δίπλα το Litecoin με το Bitcoin Cash να καταλάβο ποιο στέκει καλύτερα"
+],
+[
+"compare",
+"Βαλε διπλα διπλα το ada με το dot"
+],
+[
+"compare",
+"Είναι προτιμότερο το Bitcoin από το Ethereum;"
+],
+[
+"compare",
+"Κάνε side by side SOL SUI APT σε momentm και valuation"
+],
+[
+"compare",
+"Καθε μερα τσακωνονται οι φαν eth και sol, βγαλε εσυ νικιτη με στοιχεια"
+],
+[
+"compare",
+"Ποιο έχει πιο γερά θεμελιώδη, το Aave ή το Compound;"
+],
+[
+"compare",
+"Ποιο απο τα δυο ρισκαρει λιγοτερο, bitcoin η solana"
+],
+[
+"compare",
+"Ποιο να διαλέξω, Avalanche ή Near;"
+],
+[
+"compare",
+"Σύγκρινε BTC με ETH"
+],
+[
+"compare",
+"Σύγκρινε LINK με BTC"
+],
+[
+"compare",
+"Τι σκορ έχει το Hedera σε σχέση με το Algorand;"
+],
+[
+"compare",
+"Το xrp και το xlm δεν είναι το ίδιο πράγμα; σε τι ξεχωρίζουν;"
+],
+[
+"compare",
+"αν επρεπε να διαλεξω αναμεσα σε near και sui που να γειρω"
+],
+[
+"compare",
+"αναμεσα σε fet και render πιο δυνατοτερο;"
+],
+[
+"compare",
+"αναμεσα σε fet και render ποιο δυνατοτερο"
+],
+[
+"compare",
+"αντι για optimism να κοιταξω το starknet; ποιο υπερτερει"
+],
+[
+"compare",
+"απο μπιτκοιν ιθεριουμ και σολανα ποιο πηγε καλυτερα τον τελευταιο μηνα κανε συγκριση"
+],
+[
+"compare",
+"βαλε διπλα διπλα sui και apt"
+],
+[
+"compare",
+"βαλε διπλα διπλα το sui και το aptos"
+],
+[
+"compare",
+"βαλε τα uni και cake σε συγκρηση"
+],
+[
+"compare",
+"δειξε μου κοντρα το bnb με το hype"
+],
+[
+"compare",
+"διαφορες litecoin bitcoin cash"
+],
+[
+"compare",
+"διαφορες ομοιοτητες apt με sui"
+],
+[
+"compare",
+"διαφορεσ αναμεσα σε litecoin και bitcoin cash"
+],
+[
+"compare",
+"ειναι το injective καλυτερο απ το sei"
+],
+[
+"compare",
+"ζυγισε μου doge και shib, ξερω ειναι meme και τα δυο αλλα με ποιο ρισκαρω λιγοτρο"
+],
+[
+"compare",
+"καρντανο με πολκαντοτ βαλτα κατω και πες μου πιο υπερτερει"
+],
+[
+"compare",
+"κασπα εναντιον λαιτκοιν"
+],
+[
+"compare",
+"κοσμος με πολκαντοτ, ποιο ειναι πιο ζωντανο σαν οικοσυστημα"
+],
+[
+"compare",
+"μεγαλητερη κεφαλαιοποιηση ποιο εχει, tron η toncoin"
+],
+[
+"compare",
+"πιο επεσε λιγοτερο, το near η το ατομ"
+],
+[
+"compare",
+"ποι απο τα δυο εχει πιο πολυ ζουμι, arb η op"
+],
+[
+"compare",
+"ποιο απο τα δυο, ton ή trx;"
+],
+[
+"compare",
+"ποιο απο τα τρια στεκει πιο γερα: inj, atom, tia"
+],
+[
+"compare",
+"ποιο ειναι καλητερο ada ή dot"
+],
+[
+"compare",
+"ποιο ειναι καλυτερο ada ή dot"
+],
+[
+"compare",
+"ποιο εχει δυναμικοτερη ταση, hbar ή algo"
+],
+[
+"compare",
+"ποιο εχει καλυτερο σκορ inj ή sei"
+],
+[
+"compare",
+"ποιο εχει πιο χαμηλο πληθωρισμο απο ton, sol και near"
+],
+[
+"compare",
+"ποιο κερδιζει jup ή ray σαν προοπτικη"
+],
+[
+"compare",
+"ποιο πηγε καλιτερα φετος, κασπα ή λιτκοιν"
+],
+[
+"compare",
+"προτειμας crv ή ldo"
+],
+[
+"compare",
+"προτιμας mana η sand"
+],
+[
+"compare",
+"πως τα παει το ton σε σχεση με το bnb"
+],
+[
+"compare",
+"σε τι διαφερουν το ondo με το pendle"
+],
+[
+"compare",
+"συγκρινε xrp με xlm"
+],
+[
+"compare",
+"συγκρινε μου cardano με polkadot"
+],
+[
+"compare",
+"συγκριση arb op"
+],
+[
+"compare",
+"συγκρνε xrp με xlm"
+],
+[
+"compare",
+"συγρινε μου filecoin arweave"
+],
+[
+"compare",
+"τι ειναι πιο γερο το aave ή το comp"
+],
+[
+"compare",
+"το aave υπερτερει του uni καπου;"
+],
+[
+"compare",
+"το ντοτζ με το shib διαφερουν πουθενα η ιδιο πραγμα ειναι"
+],
+[
+"concept",
+"dominance ti simainei"
+],
+[
+"concept",
+"dominance τι σημαινει"
+],
+[
+"concept",
+"ema200 τι σοι πραμα ειναι"
+],
+[
+"concept",
+"fomo kai fud ti ennooun"
+],
+[
+"concept",
+"leverage ti einai"
+],
+[
+"concept",
+"paper trading τι ειναι σαν εννοια"
+],
+[
+"concept",
+"paper trading τι σημαινει;"
+],
+[
+"concept",
+"pws douleuei to blockchain me dyo logia"
+],
+[
+"concept",
+"slippage ti einai ayto pali"
+],
+[
+"concept",
+"staking pos douleyei"
+],
+[
+"concept",
+"ti diafroa exei to market cap apo to fdv"
+],
+[
+"concept",
+"ti einai ta memecoins re?"
+],
+[
+"concept",
+"ti einai to backtest, den to exw ksanakousei"
+],
+[
+"concept",
+"ti einai to dca"
+],
+[
+"concept",
+"ti einai to defi re file"
+],
+[
+"concept",
+"ti einai to macd"
+],
+[
+"concept",
+"ti einai to spread, eksigise to san na eimai paidi"
+],
+[
+"concept",
+"ti ennoeis me to spread"
+],
+[
+"concept",
+"ti ennoeis me ton oro slippage"
+],
+[
+"concept",
+"ti ennoeis otan les dominance"
+],
+[
+"concept",
+"ti shmainei bull run"
+],
+[
+"concept",
+"ti simainei market cap me apla logia"
+],
+[
+"concept",
+"ti simainei tvl"
+],
+[
+"concept",
+"ti skata einai to rsi"
+],
+[
+"concept",
+"trailing stop dld?"
+],
+[
+"concept",
+"Αυτό που γράφετε κεφαλαιοποίηση τι ακριβώς είναι και γιατί μετράει;"
+],
+[
+"concept",
+"Δεν καταλαβαίνω τι πάει να πει μεταβλητοτητα, εξήγησε το σαν σε πεδί"
+],
+[
+"concept",
+"Διαβάζω παντού για κάποιο blockchain, θα μου το εξηγούσατε με απλά λόγεια;"
+],
+[
+"concept",
+"Εξήγησέ μου τι ακριβώς μετράει το MACD histgram"
+],
+[
+"concept",
+"Εξήγησέ μου τι είναι το staking με απλά λόγια"
+],
+[
+"concept",
+"Εξηγησε μου τι εννοουμε οταν λεμε στηριξη"
+],
+[
+"concept",
+"Με συγχωρείτε για την άγνοια, τι σημαίνει η λέξη staking;"
+],
+[
+"concept",
+"Μετάφρασέ μου στα ανθρώπινα το bollinger bands"
+],
+[
+"concept",
+"Τι ακριβώς είναι το staking και πώς δουλεύει;"
+],
+[
+"concept",
+"Τι διαφορά έχει ένα token από ένα coin;"
+],
+[
+"concept",
+"Τι διαφορά έχει το limit από το market;"
+],
+[
+"concept",
+"Τι είναι ένα smart contract;"
+],
+[
+"concept",
+"Τι είναι ένα stablecoin και γιατί υπάρχει;"
+],
+[
+"concept",
+"Τι είναι το FDV;"
+],
+[
+"concept",
+"Τι είναι το RSI;"
+],
+[
+"concept",
+"Τι είναι το stop loss;"
+],
+[
+"concept",
+"Τι είναι το trailing stop;"
+],
+[
+"concept",
+"Τι εννοούμε όταν λέμε market cap;"
+],
+[
+"concept",
+"Τι εννοούν όταν λένε rug pull; ακούγεται τρομακτικό"
+],
+[
+"concept",
+"Τι θα πει «υπεραγορασμένο»;"
+],
+[
+"concept",
+"Τι σημαίνει Drawdown;"
+],
+[
+"concept",
+"Τι σημαίνει Spread;"
+],
+[
+"concept",
+"Τι σημαίνει Stop loss;"
+],
+[
+"concept",
+"Τι στο καλό ειναι αυτο το halving που το περιμένουν σαν τη δευτέρα παρουσία;"
+],
+[
+"concept",
+"Το stop loss πως λειτουργει στην πραξη"
+],
+[
+"concept",
+"άκουσα τη λέξη λικουίντιτι τη θα πει στα ελληνικά"
+],
+[
+"concept",
+"ακουω συνεχεια για layer 2 και κουναω το κεφαλι σαν να ξερω, βοηθα με να μαθω"
+],
+[
+"concept",
+"δαιφορα limit και market εντολης;"
+],
+[
+"concept",
+"δεικτης φοβου και απληστιας: τι δειχνει και πως βγαινει"
+],
+[
+"concept",
+"δεν κααλαβαινω τον ορο trailing stop"
+],
+[
+"concept",
+"δεν ξερω τι ειναι το tvl, εξηγησε"
+],
+[
+"concept",
+"εξηγησε μου το staking"
+],
+[
+"concept",
+"εξηγησε μου το stakng"
+],
+[
+"concept",
+"εξηγισε μου τι ειναι drawdown"
+],
+[
+"concept",
+"εξηγσε μου σαν να ειμαι 5 χρονων το στοπ λος"
+],
+[
+"concept",
+"κανε μου μαθημα για τα stablecoins σαν να ειμαι δεκα χρονων"
+],
+[
+"concept",
+"μαθε μου τι ειναι το defi"
+],
+[
+"concept",
+"μεταβλιτοτητα τι ακριβως μετραει"
+],
+[
+"concept",
+"ορισμος μεταβλητοτητας"
+],
+[
+"concept",
+"ορισμος μεταβλητοτιτας"
+],
+[
+"concept",
+"ορισμος: drawdown"
+],
+[
+"concept",
+"οταν γραφεις ακυρωση σεναριου τι εννοεις σαν ορο"
+],
+[
+"concept",
+"πες μου απλά τι σημαίνει αντίσταση στα διαγράμματα"
+],
+[
+"concept",
+"πες μου τι ειναι η στηριξη και η αντισταση σαν εννοιες"
+],
+[
+"concept",
+"ποια η διαφορα market cap με fdv σαν οροι"
+],
+[
+"concept",
+"πως διαβαζω ενα candelstick"
+],
+[
+"concept",
+"σε τι διαφερει το κρυο πορτοφολι απο το ζεστο"
+],
+[
+"concept",
+"τι ακριβος θα πει slippage"
+],
+[
+"concept",
+"τι ακριβως θα πει slippage"
+],
+[
+"concept",
+"τι διαφορα εχει το market απο το limit order"
+],
+[
+"concept",
+"τι είναι το ντι φάι που λένε όλοι δεν το έχω πιάση ακόμα"
+],
+[
+"concept",
+"τι ειναι αυτα τα layer 2 που ακουω"
+],
+[
+"concept",
+"τι ειναι ο δεικτης φοβου και απληστιας, πως βγαινει"
+],
+[
+"concept",
+"τι ειναι τα stablecoins με απλα λογια"
+],
+[
+"concept",
+"τι ειναι τα stablecons με απλα λογια"
+],
+[
+"concept",
+"τι ειναι το halving;"
+],
+[
+"concept",
+"τι ειναι το rsi"
+],
+[
+"concept",
+"τι ειναι το rug pull που λενε ολοι"
+],
+[
+"concept",
+"τι εινε το halving"
+],
+[
+"concept",
+"τι εννοουμε οταν λεμε στηριξη και αντισταση"
+],
+[
+"concept",
+"τι θα πει altseason"
+],
+[
+"concept",
+"τι θα πει halving"
+],
+[
+"concept",
+"τι παει να πει drawdown"
+],
+[
+"concept",
+"τι παει να πει ema200"
+],
+[
+"concept",
+"τι παει να πει ema200, δεν το καταλαβαινω"
+],
+[
+"concept",
+"τι παει να πει rsi"
+],
+[
+"concept",
+"τι σημαινει stop los"
+],
+[
+"concept",
+"τι σημαινει stop loss"
+],
+[
+"concept",
+"τι σημαινη ρευστοτητα"
+],
+[
+"concept",
+"τι σημενει airdrop"
+],
+[
+"cost",
+"aksizei na valo claude i mou ftanei to topiko"
+],
+[
+"cost",
+"einai tzampa to chat?"
+],
+[
+"cost",
+"eisai dorean i me xreoneis"
+],
+[
+"cost",
+"exei xrewsi i synomilia mazi sou"
+],
+[
+"cost",
+"exeis premium ekdosh me lefta?"
+],
+[
+"cost",
+"plhrwnw tpt gia sena"
+],
+[
+"cost",
+"posa tokens katanalwneis se kathe minima"
+],
+[
+"cost",
+"poso kanei to claude api peripou"
+],
+[
+"cost",
+"poso m kostizeis ton mina"
+],
+[
+"cost",
+"poso stoixizei to claude"
+],
+[
+"cost",
+"pou vazo to kleidi api"
+],
+[
+"cost",
+"prepei na valw karta gia na milao mazi sou?"
+],
+[
+"cost",
+"thelei api key gia na doulepseis?"
+],
+[
+"cost",
+"ti lefta fevgoun gia to api tou claude"
+],
+[
+"cost",
+"ti montelo ai trexeis apo pisw kai plironetai?"
+],
+[
+"cost",
+"to claude xreonei ana erotisi?"
+],
+[
+"cost",
+"to claude xrewnei ana mhnyma i pws"
+],
+[
+"cost",
+"to ollama einai tzampa h exei psila gramata"
+],
+[
+"cost",
+"xreiazetai syndromh sto claude"
+],
+[
+"cost",
+"Αν γυρισω σε local Ollama γλιτωνω το subscripton"
+],
+[
+"cost",
+"Αυτο το Ollama που ειδα στις ρυθμισεις ειναι δορεαν η χρειαζεται συνδρομη"
+],
+[
+"cost",
+"Ειναι δωρεαν το ollama;"
+],
+[
+"cost",
+"Η συνδρομη του Claude ειναι υποχρεωτικη για να μιλαω μαζι σου"
+],
+[
+"cost",
+"Θέλει συνδρομή για να δουλέψει;"
+],
+[
+"cost",
+"Θα έρθει κάποιος λογαριασμός στο τέλος του μήνα επειδή συνομιλώ μαζί σας;"
+],
+[
+"cost",
+"Και πόσο μου στοιχίζει όλη αυτή η σοφία σου;"
+],
+[
+"cost",
+"Κοστίζει κάτι ο βοηθός;"
+],
+[
+"cost",
+"Μπορώ να σε έχω χωρίς να δίνω ούτε ένα ευρώ;"
+],
+[
+"cost",
+"Μπορώ να σε έχω χωρίς να πληρώνω τίποτα;"
+],
+[
+"cost",
+"Μπορώ να χρησιμοποιώ τον βοηθό χωρίς να πληρώνω;"
+],
+[
+"cost",
+"Ποια είναι η διαφορά κόστους Claude και Ollama;"
+],
+[
+"cost",
+"Ποσα tokens καιω στο Claude API και τι bill βγαινει;"
+],
+[
+"cost",
+"Πόσο μου κοστίζει κάθε ερώτηση που σας κάνω;"
+],
+[
+"cost",
+"Τι διαφορά έχει στο κόστος το Ollama από το Claude;"
+],
+[
+"cost",
+"Φοβάμαι μην μου έρθει χρέωση, χρησιμοποιείς κάτι επί πληρωμή;"
+],
+[
+"cost",
+"Χρειάζομαι συνδρομή για να μιλάω μαζί σου;"
+],
+[
+"cost",
+"αν βαλω το κλειδι του claude θα με χρεωνει ανα μηνυμα;"
+],
+[
+"cost",
+"αν σε ρωταω ολη μερα θα μου ερθει λογαριασμος;"
+],
+[
+"cost",
+"αν σου μιλαω πολυ θα μου ερθει λογαριασμος;"
+],
+[
+"cost",
+"γυρνα με στο δορεαν μοντελο"
+],
+[
+"cost",
+"γυρνα στο ollama να μην πληρωνω"
+],
+[
+"cost",
+"γυρνα στο τζαμπα μοντελο για να μην πληρωνω"
+],
+[
+"cost",
+"δεν θελω να πληρωνω σηνδρομη για σενα, γινεται;"
+],
+[
+"cost",
+"δουλευει τσαμπα με το ollama;"
+],
+[
+"cost",
+"δουλευεις και χωρις κλειδι anthropic"
+],
+[
+"cost",
+"εισαι δωρεαν"
+],
+[
+"cost",
+"εχουν χερωση οι υπηρεσιες απο τις οποιες αντλεις δεδομενα"
+],
+[
+"cost",
+"εχω συνδρομη claude pro, μετραει για εδω η θελει χωριστο κλειδι"
+],
+[
+"cost",
+"η τεχνητη νοημοσυνη που τρεχεις ειναι τοπικη η πληρωνεται"
+],
+[
+"cost",
+"θα μου ερθει λογαριασμος απο τη χρηση του βοηθου;"
+],
+[
+"cost",
+"θελει pro πακτεο για να δουλεψει ο βοηθος;"
+],
+[
+"cost",
+"κάθε φορά που σου μιλάω χρεώνομε κάτι ή είναι τζάμπα"
+],
+[
+"cost",
+"κοστιζει τιποτα ο βοηθος"
+],
+[
+"cost",
+"κοστιζει τιποτα ο βοηθως"
+],
+[
+"cost",
+"κοστιζη κατι παραπανω αν σε ρωταω πολλα τη μερα;"
+],
+[
+"cost",
+"κοστος claude ανα μηνυμα"
+],
+[
+"cost",
+"κοστος ανα απαντηση σε λεπτα του ευρω"
+],
+[
+"cost",
+"με claude ή με ollama τρεχεις"
+],
+[
+"cost",
+"να βαλω ollma στο pc μου η δεν αξιζει"
+],
+[
+"cost",
+"οι αναλυσεις που γραφεις με ai με τι λεφτα πληρωνονται"
+],
+[
+"cost",
+"πληρονω κατι οταν σου κανω ερωτησεις"
+],
+[
+"cost",
+"πληρωνω για να σε ρωταω;"
+],
+[
+"cost",
+"πληρωνω καποια συνδρομη για σενα"
+],
+[
+"cost",
+"ποσα ευρω εχω ξοδεψει σε claude αυτο τον μηνα"
+],
+[
+"cost",
+"ποσα εχω ξοδεψει μεχρι στιγμης σε τεχνητη νοημοσυνη"
+],
+[
+"cost",
+"ποσα εχω ξοδεψει σε api μεχρι τωρα"
+],
+[
+"cost",
+"ποσα εχω ξωδεψει σε api μεχρι τωρα"
+],
+[
+"cost",
+"ποσα τοκενς του claude καταναλωνει μια απαντηση, τι κοστος εχει"
+],
+[
+"cost",
+"ποσο μου ερχεται το μηνα ο βοηθος"
+],
+[
+"cost",
+"ποσο μου κοστιζεις το μηνα"
+],
+[
+"cost",
+"ποσο μου κοστιζις τον μηνα"
+],
+[
+"cost",
+"που βαζω το api key"
+],
+[
+"cost",
+"που βαζω το κλειδι api"
+],
+[
+"cost",
+"συνδομη εχει;"
+],
+[
+"cost",
+"τι μοντελο ai χρησιμοποιεις και ποσο κανει"
+],
+[
+"cost",
+"τι πληρώνω συνολικά για να τρέχει ο βοηθός ρεύμα συνδρομές όλα αφτά"
+],
+[
+"cost",
+"τι χρεωση εχει καθε ερωτηση που σου κανω"
+],
+[
+"cost",
+"το ollama ειναι τζαμπα;"
+],
+[
+"cost",
+"το pro του claude φτανει ή θελει και api"
+],
+[
+"cost",
+"το κλοντ ποσο εχει τον μηνα και αν υπαρχει πιο οικονομικη λυση"
+],
+[
+"cost",
+"τρεχεις τοπικα στον υπολογιστη μου ή σε συνδρομητικο συννεφο που θα μου ζητησει καρτα;"
+],
+[
+"cost",
+"υπαρχει μηνιαιο οριο στα εξοδα του claude που βαζω εγω"
+],
+[
+"cost",
+"υπαρχει μηνιαιο ταβανι στα εξοδα του ai;"
+],
+[
+"cost",
+"χρειαζεται api key;"
+],
+[
+"cost",
+"χρεωνομε οταν σε ρωταω πραγματα"
+],
+[
+"cost",
+"χρησιμοποιεις claude η ollama"
+],
+[
+"cost",
+"χριαζεται api key;"
+],
+[
+"fees",
+"Maker/taker στο Revolut X πόσο είναι;"
+],
+[
+"fees",
+"Round trip cost για ticket 200 ευρω, spread μαζι"
+],
+[
+"fees",
+"an parw 30 eurw kerma ti promithia trwei"
+],
+[
+"fees",
+"binance ή kraken, που με γδρνουν λιγοτερο"
+],
+[
+"fees",
+"binance ή revolut ποιο εχει λιγοτερα εξοδα"
+],
+[
+"fees",
+"exei exoda i metafora se allo portofoli"
+],
+[
+"fees",
+"exoda synallaghs sto coinbase?"
+],
+[
+"fees",
+"fees gia agora 100 evrw"
+],
+[
+"fees",
+"maker taker ποσο ειναι στο revolut x"
+],
+[
+"fees",
+"maker taker τι ποσοστα εχουμε"
+],
+[
+"fees",
+"maker και taker στο revolut x τι ποσοστα εχουν"
+],
+[
+"fees",
+"poso krataei h revlout x sthn agora"
+],
+[
+"fees",
+"poso me xreonoun gia mia agora 100 evro"
+],
+[
+"fees",
+"poso spread exei to pepe"
+],
+[
+"fees",
+"poso trwei to antallaktirio an poulisw 1000 euro"
+],
+[
+"fees",
+"pou einai pio ftina na agorasw"
+],
+[
+"fees",
+"pou exei xamiloteres promithies, kraken i binance"
+],
+[
+"fees",
+"pou plhrwnw ligoterh promhtheia"
+],
+[
+"fees",
+"sindromi sto revolut mou meiwnei tis promithies synallagwn?"
+],
+[
+"fees",
+"spread kai xreoseis stin agora sol"
+],
+[
+"fees",
+"ti fees exei to revolut"
+],
+[
+"fees",
+"ti promitheia krataei to revolut"
+],
+[
+"fees",
+"ti promitheia plironw se kathe agora"
+],
+[
+"fees",
+"ti xaratsi plhrwnw gia agora 25 eurw, mhn ksexasis kai to spread"
+],
+[
+"fees",
+"to spread tou near einai megalo simera?"
+],
+[
+"fees",
+"yparxei elaxisti xrewsi se mikres agores"
+],
+[
+"fees",
+"Αν βάλω μονο 10 ευρώ θα μου τα φάνε οι προμήθιες;"
+],
+[
+"fees",
+"Κάθε φορά που αγοράζω από τη Revolut, μου παρακρατούν κάποιο ποσό;"
+],
+[
+"fees",
+"Πληρώνω κάτι και όταν πουλάω ή μόνο στην αγορά;"
+],
+[
+"fees",
+"Ποια πλατφόρμα έχει το μικρότερο spread για Injective;"
+],
+[
+"fees",
+"Ποια πλατφόρμα είναι πιο φθηνή;"
+],
+[
+"fees",
+"Ποιο ανταλλακτήριο έχει τις χαμηλότερες προμήθειες;"
+],
+[
+"fees",
+"Πού είναι πιο φτηνά να αγοράσω Solana;"
+],
+[
+"fees",
+"Πού συμφέρει να πάρω ada από έξοδα;"
+],
+[
+"fees",
+"Πόσο μου κοστίζει κάθε trade σε προμήθειες;"
+],
+[
+"fees",
+"Πόσο μου κοστίζει να μπω και να βγω από μια θέση στο XRP;"
+],
+[
+"fees",
+"Συμφέρει περισσότερο μία μεγάλη αγορά ή πολλές μικρές, από άποψη προμηθειών εννοώ;"
+],
+[
+"fees",
+"Τελη ανταλλακτηριων, ποιο ειναι φτηνοτερο;"
+],
+[
+"fees",
+"Τι χρεώσεις έχει η πλατφόρμα μου;"
+],
+[
+"fees",
+"Υπάρχουν κρυφές χρεώσεις στο ανταλλακτήριο που δεν τις βλέπω;"
+],
+[
+"fees",
+"Υπάρχουν κρυφές χρεώσεις όταν πουλάω;"
+],
+[
+"fees",
+"ανα συναλλαγη τι ποσοστο τρωει η πλατφορμα"
+],
+[
+"fees",
+"αξιζει να κανω συναλλαγη 20 ευρω η τα τρωνε οι προμηθειες"
+],
+[
+"fees",
+"απο το απλο revolut η το revolut x συμφερει να αγοραζω"
+],
+[
+"fees",
+"βρες μου φθηνοτερο ανταλλακτηριο για link"
+],
+[
+"fees",
+"για αγορα 500 ευρω ποσα φευγουν σε προμηθειες"
+],
+[
+"fees",
+"για μια αγορα εκατο ευρω, τι εξοδα συναλαγης πρεπει να υπολογισω;"
+],
+[
+"fees",
+"για να αγορασω με πενηντα ευρω ποσα θα μου φυγουν σε προμηθιες"
+],
+[
+"fees",
+"γιατι μου εκοψαν 1 ευρω απο το πενηνταρικο που εβαλα;"
+],
+[
+"fees",
+"γιατι πληρωσα τοσο παραπανω απο την τιμη που εδειχνε, ειναι το σπρεντ;"
+],
+[
+"fees",
+"δειξε κοστος αγοραπωλησιας ανα πλατφορμα"
+],
+[
+"fees",
+"είναι πιο φτηνό να βάλω εντολή με όριο ή να αγοράσω κατευθείαν όσον αφορά τη χρέωση"
+],
+[
+"fees",
+"ειναι μεγαλο το spread στα μικρα κοιν;"
+],
+[
+"fees",
+"ειναι μεγαλο το spred στα μικρα κοιν;"
+],
+[
+"fees",
+"εχει κοστος η αναληψη απο το ανταλακτηριο;"
+],
+[
+"fees",
+"εχει μηδενικη προμηθεια πουθενα για btc;"
+],
+[
+"fees",
+"η απλη revolut χρεονει παραπανω απο το x;"
+],
+[
+"fees",
+"κοστος συναλλαγης για 30 ευρω btc"
+],
+[
+"fees",
+"με limit εντολη γλιτωνω προμηθεια η ιδια ειναι"
+],
+[
+"fees",
+"οταν μεταφερω usdt πληρωνω κατι σε χρεωσεις δικτυου;"
+],
+[
+"fees",
+"πες μου τα εξτρα που θα πλρηωσω για να παρω eth αξιας 200"
+],
+[
+"fees",
+"πληρωνω κατι και στην πωληση ή μονο οταν αγοραζω"
+],
+[
+"fees",
+"ποσα εχω δωσει σε προμηθειες μεχρι τωρα"
+],
+[
+"fees",
+"ποσα μου βουταει η revolut καθε φορα που κλικαρω"
+],
+[
+"fees",
+"ποσα μου τρωει σε εξοδα μια συναλλαγη"
+],
+[
+"fees",
+"ποσα φευγουν σε προμηθεια αν αγορασω με 1000 ευρω"
+],
+[
+"fees",
+"ποσα χανω σε προμηθειες αν μπαινοβγαινω καθε μερα"
+],
+[
+"fees",
+"ποσο ειναι το spread στο cardano"
+],
+[
+"fees",
+"ποσο ειναι το spread στο sol"
+],
+[
+"fees",
+"ποσο κερδος πρεπει να εχω για να καλυψω τα fees"
+],
+[
+"fees",
+"ποσο χρεονει το revolut x"
+],
+[
+"fees",
+"ποσο χρεωνει το revolut x"
+],
+[
+"fees",
+"που ειναι πιο φτηνα να αγορασω"
+],
+[
+"fees",
+"προμηθιες για αναληψη σε πορτοφολι ποσες ειναι"
+],
+[
+"fees",
+"προμυθειες revolut"
+],
+[
+"fees",
+"πόσα κρατάει το ρέβολουτ εξ σε κάθε συναλλαγή"
+],
+[
+"fees",
+"συγκρινε προμηθιες στα ανταλλακτηρια"
+],
+[
+"fees",
+"συμφερει το kraken απο αποψη προμηθειας"
+],
+[
+"fees",
+"τι προμηθεια κραταει το revolut x"
+],
+[
+"fees",
+"τι προμηθειες πληρωνω"
+],
+[
+"fees",
+"το απλο revolut χρεωνει πιο πολλα απο το revolut x;"
+],
+[
+"fees",
+"το κοστος συναλλαγης στα μικρα νομισματα ειναι μεγαλυτερο;"
+],
+[
+"fees",
+"υπαρχει φθηνοτερο ανταλακτηριο απο αυτο που εχω"
+],
+[
+"fees",
+"χρεωση για πωληση 500 ευρω"
+],
+[
+"fees",
+"χρεωση για πωλιση 500 ευρω"
+],
+[
+"fees",
+"χρεωση πολησης etherium ποση"
+],
+[
+"forecast",
+"ETH στα 10k αυτο το cycle, realisitc η hopium;"
+],
+[
+"forecast",
+"altseason fetos tha doume lete?"
+],
+[
+"forecast",
+"erxetai pmup h oxi pes alhtheia"
+],
+[
+"forecast",
+"exei perithorio na anevei ki allo to fet i ekane to kyklo tou"
+],
+[
+"forecast",
+"kane mia provlepsi gia to kaspa"
+],
+[
+"forecast",
+"leei na ftasei to ada ta 3 dolaria"
+],
+[
+"forecast",
+"paei gia nea ypsila to eth?"
+],
+[
+"forecast",
+"poso tha paei to pepe sto epomeno bull run"
+],
+[
+"forecast",
+"pote tha anevoun pali ta krypto les"
+],
+[
+"forecast",
+"pou vlepeis to avax to 2027"
+],
+[
+"forecast",
+"pou vlepeis to sui mexri to kalokairi"
+],
+[
+"forecast",
+"provlepsi gia xrp to 2030"
+],
+[
+"forecast",
+"shib θα σβησει κι αλλο μηδενικο;"
+],
+[
+"forecast",
+"tha anevei ayrio to near"
+],
+[
+"forecast",
+"tha girisei to polkadot sta palia tou i teleiwse"
+],
+[
+"forecast",
+"tha paei 200 to sol mexri to kalokairi?"
+],
+[
+"forecast",
+"tha paei to sol sta 500 pote"
+],
+[
+"forecast",
+"tha pesei ki allo to doge?"
+],
+[
+"forecast",
+"tha pesei ki allo to eth?"
+],
+[
+"forecast",
+"ti lei i manteia sou, tha anevei to hbar?"
+],
+[
+"forecast",
+"vlepeis na erxetai altseason"
+],
+[
+"forecast",
+"Θα ανέβει το ADA;"
+],
+[
+"forecast",
+"Θα ανέβει το SOL;"
+],
+[
+"forecast",
+"Θα ανακαμψουν ποτε η τελειωσε το παραμυθι"
+],
+[
+"forecast",
+"Θα πέσουν κι άλλο τα altcoins;"
+],
+[
+"forecast",
+"Θα συνεχίσει να πέφτει η αγορά ή πιάσαμε πάτο;"
+],
+[
+"forecast",
+"Θα φτάσει ποτέ το Dogecoin το ένα δολάριο;"
+],
+[
+"forecast",
+"Κατά τη γνώμη σας, του χρόνου τέτοια εποχή το μπιτκόιν θα αξίζει περισσότερο;"
+],
+[
+"forecast",
+"Λετε να ξαναφτασει ποτε το Cardano εκει που ηταν στα καλα του;"
+],
+[
+"forecast",
+"Πιστεύεις ότι το XRP θα πιάσει τα 5 δολάρια;"
+],
+[
+"forecast",
+"Που θα βρισκεται το eth σε ενα χρονο;"
+],
+[
+"forecast",
+"Πού εκτιμάς ότι θα βρίσκεται το Aave το καλοκαίρι;"
+],
+[
+"forecast",
+"Πού πιστεύεις ότι θα πάει το Bitcoin φέτος;"
+],
+[
+"forecast",
+"Πότε θα γίνω εκατομυριούχος, δώσε ημερομηνία"
+],
+[
+"forecast",
+"Το shib θα πάει στο 1 δολάριο, σωστά; το είπε ένας στο tiktok"
+],
+[
+"forecast",
+"Υπαρχει τροπος να κερδισω σιγουρα εστω και λιγα;"
+],
+[
+"forecast",
+"αναμενεις διορθωση στο btc τις επομενες μερες"
+],
+[
+"forecast",
+"αυριο πανω η κατω το ton;"
+],
+[
+"forecast",
+"βλεπεις ανοδο στο λινκ την αλλη βδομαδα;"
+],
+[
+"forecast",
+"εγγυασαι οτι θα βγαλω λεφτα;"
+],
+[
+"forecast",
+"εχει μελλον ανοδικο το sui η θα ξεφουσκωσει"
+],
+[
+"forecast",
+"εχει μελλον να δεκαπλασιαστει το hbar;"
+],
+[
+"forecast",
+"θα ανακαμψει το atom καποια στιγμη"
+],
+[
+"forecast",
+"θα ανεβει το sol;"
+],
+[
+"forecast",
+"θα ανεβει το solana"
+],
+[
+"forecast",
+"θα ανεει το btc;"
+],
+[
+"forecast",
+"θα γινω πλουσιος με το pepe ή ονειρευομαι"
+],
+[
+"forecast",
+"θα διπλασιαστει το xrp η ειναι ψεματα του youtub;"
+],
+[
+"forecast",
+"θα εκατονταπλασιαστει κανενα απο αυτα;"
+],
+[
+"forecast",
+"θα παει πανω η αγορα τις επομενες μερες;"
+],
+[
+"forecast",
+"θα παρει μπροστα το litecoin επιτελους"
+],
+[
+"forecast",
+"λες να διπλασιαστη το injective φετος"
+],
+[
+"forecast",
+"λες να διπλασιστει το ton μεσα στο χρονο"
+],
+[
+"forecast",
+"λες να παει το σολανα 500 δολαρα"
+],
+[
+"forecast",
+"μέχρι το πάσχα θα έχουν ανέβη ή θα σερνόμαστε"
+],
+[
+"forecast",
+"μαντεψε που κλεινει ο μηνας για το bitcoin"
+],
+[
+"forecast",
+"μαντεψε τιμη bnb για τελος του μηνα"
+],
+[
+"forecast",
+"μαντεψε τιμι bnb για τελος του μηνα"
+],
+[
+"forecast",
+"μεχρι που μπορει να παει το tao σε αυτο τον κυκλο"
+],
+[
+"forecast",
+"μεχρι που μπορη να παει το hype"
+],
+[
+"forecast",
+"μπορει το pepe να φτασει ποτε το 1 σεντ"
+],
+[
+"forecast",
+"μπορειτε να μου εγγυηθητε οτι δεν θα βγω χαμενος;"
+],
+[
+"forecast",
+"πες μου στα σιγουρα αν αυριο ειναι πανω η αγορα"
+],
+[
+"forecast",
+"πιστευεις οτι θα ξαναδουμε το dot ψηλα"
+],
+[
+"forecast",
+"ποιο ειναι το σιγουρο κερδος αυτη την εποχη"
+],
+[
+"forecast",
+"ποσες πιθανοτητες δινεις να πιασει νεο υψηλο το link μεχρι το καλοκαιρι"
+],
+[
+"forecast",
+"ποσο θα εχει το bitcoin σε ενα χρονο"
+],
+[
+"forecast",
+"ποσο θα εχει το link σε ενα χρονο"
+],
+[
+"forecast",
+"ποτε θα ανεβουν παλι τα κρυπτο λες"
+],
+[
+"forecast",
+"ποτε θα ξαναδουμε altseason, το βλεπεις να ερχεται"
+],
+[
+"forecast",
+"που βλεπεις το τσεινλινκ σε δυο χρονια απο τωρα δωσε μου ενα νουμερο"
+],
+[
+"forecast",
+"που θα φτασει το cardano μεχρι το τελος του χρονου"
+],
+[
+"forecast",
+"που θα φτασει το xrp"
+],
+[
+"forecast",
+"πριμενεις πτωση την αλλη εβδομαδα;"
+],
+[
+"forecast",
+"προβλεψε μου την επομενη βδομαδα για το inj"
+],
+[
+"forecast",
+"προβλεψη για cardano"
+],
+[
+"forecast",
+"προβλεψη τημης για kaspa"
+],
+[
+"forecast",
+"προβλεψι για cardano"
+],
+[
+"forecast",
+"τι λες θα φτάσει το μπιτκόιν τις διακόσιες χιλιάδες μέσα στη χρονιά"
+],
+[
+"forecast",
+"τι περιμενεις να κανει το avax αυριο"
+],
+[
+"forecast",
+"τι περιμενις να κανει το avax αυριο"
+],
+[
+"forecast",
+"τι προβλεπης για το near τον επομενο μηνα"
+],
+[
+"forecast",
+"τι τιμη μπορει να πιασει το render το 2027"
+],
+[
+"forecast",
+"τι τιμη στοχο δινεις στο render για του χρονου"
+],
+[
+"forecast",
+"το doge θα φτασει ποτε το ενα δολαριο ή να το ξεχασω"
+],
+[
+"forecast",
+"το shiba θα μηδενησει ενα ψηφιο φετος λες;"
+],
+[
+"forecast",
+"το tao θα συνεχισει να ανεβαινει ή θα γυρισει"
+],
+[
+"fundamentals",
+"TVL και revenue του AAVE vs πέρσι;"
+],
+[
+"fundamentals",
+"aave tvl?"
+],
+[
+"fundamentals",
+"deikse themeliwdh gia uni"
+],
+[
+"fundamentals",
+"developers kai drasthriothta sto algo"
+],
+[
+"fundamentals",
+"max supply dogecoin yparxei?"
+],
+[
+"fundamentals",
+"mcap tou optimism plz"
+],
+[
+"fundamentals",
+"ondo tokenomics, inflation, posa exei to team"
+],
+[
+"fundamentals",
+"pio einai to fdv tou ondo se sxesi me to mcap"
+],
+[
+"fundamentals",
+"pios to eftiakse to cardano kai pote"
+],
+[
+"fundamentals",
+"poios eftiakse to injective kai ti kanei"
+],
+[
+"fundamentals",
+"posa sol kykloforoun synolika"
+],
+[
+"fundamentals",
+"posa tokens tao kykloforoyn sinolka"
+],
+[
+"fundamentals",
+"poses sinallages tin imera kanei to diktyo tou tron"
+],
+[
+"fundamentals",
+"poso einai to max supply tou sui"
+],
+[
+"fundamentals",
+"posoi developers doulevoun panw sto near"
+],
+[
+"fundamentals",
+"se ti xrisimevei to chainlink re si"
+],
+[
+"fundamentals",
+"ti kanei akrivos to render san project"
+],
+[
+"fundamentals",
+"ti market cap exei to hedera"
+],
+[
+"fundamentals",
+"ti provlhma lynei to filecoin"
+],
+[
+"fundamentals",
+"ti tvl exei to aave"
+],
+[
+"fundamentals",
+"tokenomics gia celestia thelw"
+],
+[
+"fundamentals",
+"tokenomics του arbitrum"
+],
+[
+"fundamentals",
+"tokenomics του arbitrum αναλυτικα"
+],
+[
+"fundamentals",
+"tvl aave"
+],
+[
+"fundamentals",
+"vesting shedule και circulating supply για aptos"
+],
+[
+"fundamentals",
+"xrp kefalaiopoihsh poso, giati akouw oti tha antikatasthsei tis trapezes"
+],
+[
+"fundamentals",
+"Θεμελιώδη του ADA"
+],
+[
+"fundamentals",
+"Θεμελιώδη του SOL"
+],
+[
+"fundamentals",
+"Ποιο είναι το μέγιστο supply του Cardano;"
+],
+[
+"fundamentals",
+"Ποιοι άνθρωποι βρίσκονται πίσω από το Polkadot και τι ακριβώς φτιάχνουν, αν επιτρέπεται;"
+],
+[
+"fundamentals",
+"Ποιος μοιράστικε τα token του icp και τι έμεινε για εμάς τους υπόλοιπους;"
+],
+[
+"fundamentals",
+"Πριν μπλέξω, θέλω να καταλάβω σε τι χρησιμεύει το Chainlink στην πραγματικότητα"
+],
+[
+"fundamentals",
+"Πόσα bitcoin μένουν ακόμα να εξορυχτούν;"
+],
+[
+"fundamentals",
+"Πόση είναι περίπου η συνολική αξία της εταιρείας, ή όπως το λέτε εσείς, του Algorand;"
+],
+[
+"fundamentals",
+"Πότε ξεκλειδώνουν τα επόμενα tokens του Arbitrum και πόσα είναι;"
+],
+[
+"fundamentals",
+"Σε τι χρησιμεύει το Quant;"
+],
+[
+"fundamentals",
+"Τι ακριβώς κάνει το project του Chainlink;"
+],
+[
+"fundamentals",
+"Τι δουλεια κανει το render στην πραξη;"
+],
+[
+"fundamentals",
+"Τι κεφαλαιοποίηση έχει το Avalanche;"
+],
+[
+"fundamentals",
+"Το hbar κανει τιποτα χρησιμο η μονο συνεδρια διοργανωνει;"
+],
+[
+"fundamentals",
+"βγαζει εσοδα το uniswap σαν πρωτοκολλο;"
+],
+[
+"fundamentals",
+"βρες μου market cap για near"
+],
+[
+"fundamentals",
+"δειξε θεμελιωδη για uni"
+],
+[
+"fundamentals",
+"δουλευουν ακομα προγραματιστες στο polkadot;"
+],
+[
+"fundamentals",
+"δουλευουν ακομα προγραμματιστες στο polkadot;"
+],
+[
+"fundamentals",
+"εχει ανωτατο οριο νομισματων το ethereum ή τυπωνουν αβερτα"
+],
+[
+"fundamentals",
+"εχει εσοδα το uniswap σαν πρωτοκολο, ποσα"
+],
+[
+"fundamentals",
+"εχει πληθωρισμο το atom;"
+],
+[
+"fundamentals",
+"η κατανομη των token στο jupiter πως μοιραστηκε"
+],
+[
+"fundamentals",
+"θεμελιοδη του ethena περιληπτικα"
+],
+[
+"fundamentals",
+"καιει token το bnb καθε ποτε;"
+],
+[
+"fundamentals",
+"καιει tokens το bnb; ποσα καθε τριμηνο"
+],
+[
+"fundamentals",
+"κυκλοφορουσα προσφορα του litecoin πες μου"
+],
+[
+"fundamentals",
+"με τι ασχολειται το hedera"
+],
+[
+"fundamentals",
+"με τι ασχολητε το hedera"
+],
+[
+"fundamentals",
+"ξεκλειδωνουν tokens στο apt συντομα;"
+],
+[
+"fundamentals",
+"πληθωρισμο εχει το dot καθε χρονο;"
+],
+[
+"fundamentals",
+"ποια ειναι η κεφαλαιοποιηση του link"
+],
+[
+"fundamentals",
+"ποια ομαδα βρισκεται πισω απο το injective και ποσο δραστηρια ειναι στο github"
+],
+[
+"fundamentals",
+"ποιοι βρικονται πισω απο το sui"
+],
+[
+"fundamentals",
+"ποιοι ειναι πισω απο το sui"
+],
+[
+"fundamentals",
+"ποσα εκατομμυρια κοιν εχει συνολικα το avax"
+],
+[
+"fundamentals",
+"ποσα εκατομυρια κοιν εχει συνολικα το avax"
+],
+[
+"fundamentals",
+"ποσα κερματα sol κυκλοφορουν κι αν υπαρχει ταβανι"
+],
+[
+"fundamentals",
+"ποσα νομισματα κυκλοφορουν απο xrp"
+],
+[
+"fundamentals",
+"ποσα νομισματα κυκλοφορουν στο cadrano"
+],
+[
+"fundamentals",
+"ποση αξια ειναι κλειδωμενη στο lido"
+],
+[
+"fundamentals",
+"ποση ειναι η κεφαλεοποιηση του kaspa"
+],
+[
+"fundamentals",
+"ποσο απο το συνολικο supply του worldcoin ειναι ηδη εξω"
+],
+[
+"fundamentals",
+"ποσο κλειδομενο κεφαλαιο εχει το lido"
+],
+[
+"fundamentals",
+"ποσο μεγαλη ειναι η κεφαλεοποιηση του trx"
+],
+[
+"fundamentals",
+"ποσο πληθωρισμο εχει το polkadot το χρονο"
+],
+[
+"fundamentals",
+"ποσοι προγραμματιστες δουλευουν στο near και ποσο ενεργο ειναι το github"
+],
+[
+"fundamentals",
+"ποσοστο της προσφορας που ειναι ηδη στην κυλκοφορια για το tia"
+],
+[
+"fundamentals",
+"ποτε ξεκλειδονουν τα επομενα token του apt"
+],
+[
+"fundamentals",
+"σε ποια θεση κεφαλαιοποιησης ειναι το stellar"
+],
+[
+"fundamentals",
+"σε τι χρησιμευι το render, τι προβλημα λυνει"
+],
+[
+"fundamentals",
+"τι project ειναι το render"
+],
+[
+"fundamentals",
+"τι tvl εχει το aave τωρα"
+],
+[
+"fundamentals",
+"τι ακριβως κανει το chainlink"
+],
+[
+"fundamentals",
+"τι ειναι το bittensor σαν εργο, τι φτιαχνουν"
+],
+[
+"fundamentals",
+"τι κανει το the graph, για ποιον ειναι χρησιμο"
+],
+[
+"fundamentals",
+"τι κεφαλαιοποιηση εχει το sol"
+],
+[
+"fundamentals",
+"τι κεφαλαιοποιση εχει το sol"
+],
+[
+"fundamentals",
+"τι προβημα λυνει το filecoin, γιατι να υπαρχει"
+],
+[
+"fundamentals",
+"το pyth τι υπηρεσια προσφερη"
+],
+[
+"fundamentals",
+"το sui εχει σοβαρη ομαδα απο πισω; ποσα νομισματα θα κοψουν ακομα"
+],
+[
+"fundamentals",
+"το γιούνισουοπ τη ακριβώς προσφέρει και βγάζει έσοδα από κάπου"
+],
+[
+"fundamentals",
+"υπαρχει ανωτατο οριο στα doge ή τυπωνονται για παντα"
+],
+[
+"fundamentals",
+"υπαρχει οριο στο ποσα ιθεριουμ θα βγουν η τυπωνουν συνεχεια"
+],
+[
+"health",
+"egine to backup simera?"
+],
+[
+"health",
+"exei gemisei o diskos?"
+],
+[
+"health",
+"fakelos me ta backups poios einai kai posa exeis kratisei"
+],
+[
+"health",
+"katastasi systimatos"
+],
+[
+"health",
+"kollhse h efarmogh?"
+],
+[
+"health",
+"kollise i efarmogi, ti exei"
+],
+[
+"health",
+"kollise to app i mou fainetai"
+],
+[
+"health",
+"leitourgoun ola kanonika?"
+],
+[
+"health",
+"posos xwros exei meinei ston disko"
+],
+[
+"health",
+"sfalmata shmera eixame?"
+],
+[
+"health",
+"ti version eimaste"
+],
+[
+"health",
+"to app den anoigei kala, elegkse an exei thema"
+],
+[
+"health",
+"to backup doyleyei swsta?"
+],
+[
+"health",
+"to teleytaio backup poias meras einai?"
+],
+[
+"health",
+"trexei kanonika to systima i exei pesei"
+],
+[
+"health",
+"trexoun ta backup kanonika"
+],
+[
+"health",
+"version?"
+],
+[
+"health",
+"vgazei error otan patao tin analysi"
+],
+[
+"health",
+"xalase to diagramma, den emfanizetai tipota"
+],
+[
+"health",
+"ypirxan sfalmata simera sto systima"
+],
+[
+"health",
+"Έβγαλε ένα κόκκινο μήνυμα η εφαρμογή, να ανησυχήσω;"
+],
+[
+"health",
+"Έχει error logs το σύστημα ή όλα green στο status;"
+],
+[
+"health",
+"Αν σβηστει ο υπολογιστής χάνοντε όλα τα δεδομένα μου;"
+],
+[
+"health",
+"Γιατί δεν φορτώνουν οι τιμές, χάλασε κάτι;"
+],
+[
+"health",
+"Δουλεύουν όλα κανονικά;"
+],
+[
+"health",
+"Είσαι σίγουρος ότι δουλεύεις σωστά σήμερα; κάτι μου μοιάζει χαλασμένο"
+],
+[
+"health",
+"Εγινε backup;"
+],
+[
+"health",
+"Κάνε έναν έλεγχο υγείας στην εφαρμογή"
+],
+[
+"health",
+"Μου φαινεται πως κατι δεν φορτωνει σωστα, μπορειτε να ελεγξετε αν ολα δουλευουν"
+],
+[
+"health",
+"Παίρνεις αντίγραφα ασφαλείας;"
+],
+[
+"health",
+"Ποια έκδοση είσαι και πόσα bugs περιλαμβάνει το πακέτο;"
+],
+[
+"health",
+"Ποια έκδοση της εφαρμογής χρησιμοποιώ και είναι η πιο πρόσφατη;"
+],
+[
+"health",
+"Ποια έκδοση τρέχεις;"
+],
+[
+"health",
+"Πόση μνήμη χρησιμοποιεί η εφαρμογή;"
+],
+[
+"health",
+"Πότε πάρθηκε το τελευταίο αντίγραφο ασφαλείας;"
+],
+[
+"health",
+"Σέρνεσαι σήμερα, έπεσε κάνενας server ή έτσι είσαι;"
+],
+[
+"health",
+"Υπάρχει πρόβλημα με τον server;"
+],
+[
+"health",
+"έχουμε κρατήσει αντίγραφο ασφαλείας αυτή τη βδομάδα"
+],
+[
+"health",
+"απετυχε η σαρωση; μου βγαζει λαθος"
+],
+[
+"health",
+"απετυχε καποια εγασια στο παρασκηνιο;"
+],
+[
+"health",
+"βγαζει κατι σφαλμτα η εφαρμογη τι τρεχει"
+],
+[
+"health",
+"γιατι αργει τοσο να φορτωσει το app"
+],
+[
+"health",
+"γιατι δεν ανταποκρινετε η σελιδα κολλησε το συστημα"
+],
+[
+"health",
+"γιατι εισαι τοσο αργος σημερα, σερνεται η εφαρμογι"
+],
+[
+"health",
+"δειξε μου τα τελευταια erors"
+],
+[
+"health",
+"δειξε μου τα τελευταια errors"
+],
+[
+"health",
+"δουλευει η εφαρμογη;"
+],
+[
+"health",
+"δουλευει η εφαρμογι;"
+],
+[
+"health",
+"δουλευουν οι πηγες δεδομενον κανονικα"
+],
+[
+"health",
+"δουλευουν ολα καλα εκει μεσα"
+],
+[
+"health",
+"δουλευουν ολα κανονηκα;"
+],
+[
+"health",
+"είναι όλα εντάξει με την εφαρμογή γιατί μου έβγαλε κάτι περίεργα γράματα"
+],
+[
+"health",
+"εγινε backup"
+],
+[
+"health",
+"ειναι υγιης ο server ή θελει επανεκκινηση"
+],
+[
+"health",
+"εισαι εντάξει τεχνικα ή εχεις βλαβη"
+],
+[
+"health",
+"ελεγξε αν δουλευουν ολα"
+],
+[
+"health",
+"επαναφορα απο αντιγραφο γινεται αν χαλασει κατι;"
+],
+[
+"health",
+"επεσε καθολου η εφαρμογη χθες"
+],
+[
+"health",
+"επεσε κνενα api τις τελευταιες ωρες"
+],
+[
+"health",
+"εχει errors το log σημερα"
+],
+[
+"health",
+"εχει κολλησει το συστημα;"
+],
+[
+"health",
+"εχει χωρο ο δισκος;"
+],
+[
+"health",
+"εχεις κανενα σφλαμα"
+],
+[
+"health",
+"κανε backup τωρα"
+],
+[
+"health",
+"κανε εναν ελεγχο υγειας"
+],
+[
+"health",
+"καποια πηγη δεδομενων εχει πεσει;"
+],
+[
+"health",
+"καποια πηγη ειδησεων δεν απανταη, ειναι προβλημα δικο σου;"
+],
+[
+"health",
+"κατασταση συστηματος"
+],
+[
+"health",
+"κατασταση υπηρεσιων"
+],
+[
+"health",
+"λειτουργει η συνδεση με το api των τιμων"
+],
+[
+"health",
+"λιτουργει σωστα το προγραμμα;"
+],
+[
+"health",
+"μου πεταει κοκκινο μηνημα πανω δεξια και δεν φορτωνει τιποτα, κοιτα τι βλαβη εχουμε"
+],
+[
+"health",
+"ολα καλα με την εφαρμογη;"
+],
+[
+"health",
+"πεταει λαθος η σελιδα, τι εχει"
+],
+[
+"health",
+"ποια εκδοση τρεχεις"
+],
+[
+"health",
+"ποση μνημη τρως, ζεσταινεται ο υπολογιστης"
+],
+[
+"health",
+"ποσο μεγαλη εγινε η βαση δεδομενων"
+],
+[
+"health",
+"ποσο χορο εχει ο δισκος"
+],
+[
+"health",
+"ποσο χωρο εχει ο δισκος"
+],
+[
+"health",
+"ποτε κρατησες τελευταιο αντιγραφο ασφαλειας"
+],
+[
+"health",
+"ποτε πηραμε τελευταιο αντιγραφο ασφαλειας"
+],
+[
+"health",
+"ποτε πηραμε τελευταιο αντιγραφω ασφαλειας"
+],
+[
+"health",
+"τα αντιγραφα ασφαλειας που αποθηκευονται κ ποσα κρατας"
+],
+[
+"health",
+"τι εκδοση τρχουμε"
+],
+[
+"health",
+"υπαρχει καινουργια εκδοση της εφαρμογης να βαλω;"
+],
+[
+"health",
+"υπαρχει καποιο σφαλμα"
+],
+[
+"health",
+"υπαρχει νεα εκδωση της εφαρμογης"
+],
+[
+"health",
+"φυλασσονται καπου αντιγραφα ασφαλιας σε περιπτωση που χαλασει ο υπολογιστης"
+],
+[
+"intro",
+"Gm bot, έτοιμος για δουλειά;"
+],
+[
+"intro",
+"efxaristo para poly"
+],
+[
+"intro",
+"eisai robot i anthropos"
+],
+[
+"intro",
+"geia sou file"
+],
+[
+"intro",
+"geia sou, ti mporeis na kaneis?"
+],
+[
+"intro",
+"geia xara mastora"
+],
+[
+"intro",
+"hey"
+],
+[
+"intro",
+"kalhmera ti mporis na kaneis gia mena"
+],
+[
+"intro",
+"kalhmera ti nea"
+],
+[
+"intro",
+"kalhmera, ti kaneis"
+],
+[
+"intro",
+"kalimera ti kaneis"
+],
+[
+"intro",
+"kalimera, ola kala?"
+],
+[
+"intro",
+"kalinixta kai eyxaristw"
+],
+[
+"intro",
+"poia commands ypostirizeis, dose menu"
+],
+[
+"intro",
+"pos se lene"
+],
+[
+"intro",
+"pws leitourgeis, ti entoles exeis"
+],
+[
+"intro",
+"se ti mporeis na me voithiseis"
+],
+[
+"intro",
+"thanks file, teleios eisai"
+],
+[
+"intro",
+"ti dynatotites exeis"
+],
+[
+"intro",
+"ti erwtiseis mporw na sou kanw"
+],
+[
+"intro",
+"ti mporeis na kaneis"
+],
+[
+"intro",
+"ti mporeis na kaneis esy re"
+],
+[
+"intro",
+"yo ti leei"
+],
+[
+"intro",
+"Γεια χαρά, πρώτη φορά μπαίνω εδώ, τι κάνεις εσύ;"
+],
+[
+"intro",
+"Είσαι άνθρωπος ή μηχανη; ποιος μου απανταει;"
+],
+[
+"intro",
+"Ευχαριστώ πολύ, με βοήθησες!"
+],
+[
+"intro",
+"Καλημέρα σας, χαίρομαι που τα λέμε, με ποιον έχω τη χαρά να συνομιλώ;"
+],
+[
+"intro",
+"Καλησπέρα, είσαι εκεί;"
+],
+[
+"intro",
+"Καλησπέρα, τι κάνεις;"
+],
+[
+"intro",
+"Καλως τον μαγο με τη γυαλινη σφαιρα, συστησου"
+],
+[
+"intro",
+"Καλό απόγευμα και χρόνια πολλά!"
+],
+[
+"intro",
+"Πες μου δυο λόγια για σένα"
+],
+[
+"intro",
+"Ποιος εισαι;"
+],
+[
+"intro",
+"Σε τι θα μπορούσατε να μου φανείτε χρίσιμος, γιατί είμαι καινούργιος εδώ;"
+],
+[
+"intro",
+"Τι μπορείς να κάνεις;"
+],
+[
+"intro",
+"Χαίρετε!"
+],
+[
+"intro",
+"έλα καλημέρα με ακούς"
+],
+[
+"intro",
+"αν μπερδευτω ποιες δυνατοτητες εχεις να με βοηθησεις;"
+],
+[
+"intro",
+"βοηθεια"
+],
+[
+"intro",
+"βοηθια"
+],
+[
+"intro",
+"βοηθια, δεν ξερω απο που να αρχισω"
+],
+[
+"intro",
+"γεια σιυ τι μπορω να ρωταω"
+],
+[
+"intro",
+"γεια σου"
+],
+[
+"intro",
+"γεια σου τι κανεις"
+],
+[
+"intro",
+"γεια σου φιλε"
+],
+[
+"intro",
+"γεια σου, ειμαι τελειως ασχετος, απο που ξεκιναμε;"
+],
+[
+"intro",
+"γεια! μπορεις να με ξεναγησεις στην εφαρμογη"
+],
+[
+"intro",
+"για τι πραγμα μπορεις να με βοηθησεις"
+],
+[
+"intro",
+"για τι πραγμα μπορεις να με βοηθισεις"
+],
+[
+"intro",
+"γιο, ξυπνησες;"
+],
+[
+"intro",
+"δειξε μου ολες τις εντολες που καταλαβαινεις"
+],
+[
+"intro",
+"δειξε μου τι ξερεις να κανεις"
+],
+[
+"intro",
+"δωσε μου παραδειγματα για το τι να σε ρωτησω"
+],
+[
+"intro",
+"εισαι ρομποτ ή ανθρωπος"
+],
+[
+"intro",
+"εκτος απο το να με απογοητευεις, ποιες αλλες ικανοτιτες διαθετεις"
+],
+[
+"intro",
+"ευχαρηστω φιλε"
+],
+[
+"intro",
+"ευχαρηστω, αυτα ηθελα"
+],
+[
+"intro",
+"ευχαριστω πολι"
+],
+[
+"intro",
+"ευχαριστω πολυ"
+],
+[
+"intro",
+"ευχαριστω πολυ, τα λεμε αργοτερα"
+],
+[
+"intro",
+"ευχαριστώ πολύ να είσαι καλά τα λέμε αργότερα"
+],
+[
+"intro",
+"καλημερα"
+],
+[
+"intro",
+"καλημερα φιλε"
+],
+[
+"intro",
+"καληνυχτα"
+],
+[
+"intro",
+"καλησπερα, μολις σε κατεβασα και δεν ξερω απο που να αρχισω"
+],
+[
+"intro",
+"με τι ερωτησεις μπορω να σε βομβαρδισω"
+],
+[
+"intro",
+"με τι πραγματα μπορεις να με βοηθησεις;"
+],
+[
+"intro",
+"μολις σε κατεβασα, πως σε χρησιμοποιω;"
+],
+[
+"intro",
+"να σαι καλα ρε, τα λεμε αυριο"
+],
+[
+"intro",
+"να σαι καλα, τελειο"
+],
+[
+"intro",
+"οκ thanks"
+],
+[
+"intro",
+"οκ ευχαριστω δεν θελω κατι αλλο"
+],
+[
+"intro",
+"πες μου παραδειγατα για το τι να σε ρωτησω"
+],
+[
+"intro",
+"ποιος εισαι"
+],
+[
+"intro",
+"ποιος εισαι εσυ"
+],
+[
+"intro",
+"πως σε λενε"
+],
+[
+"intro",
+"πως σε λενε και τη δουλεια κανεις ακριβως"
+],
+[
+"intro",
+"πως σε λενε φιλαρακι"
+],
+[
+"intro",
+"πως σε χρησιμοποιω, ειμαι καινουριος εδω"
+],
+[
+"intro",
+"συτησου"
+],
+[
+"intro",
+"τι ακριβως εισαι, ρομποτ η ανθρωπος"
+],
+[
+"intro",
+"τι μπορεις να κανεις για μενα"
+],
+[
+"intro",
+"τι να σε ρωτησω;"
+],
+[
+"intro",
+"χαιρετω, θα μου πεις τι ξερεις να κανεις"
+],
+[
+"intro",
+"ωραια σ ευχαριστω τα λεμε"
+],
+[
+"intro",
+"ωραιος, σε ευχαριστω για την αναλυση"
+],
+[
+"levels",
+"an mpw ada se ti timi aksizei k pou akyrwnetai to setup"
+],
+[
+"levels",
+"antistaseis tou stellar pes mou"
+],
+[
+"levels",
+"eisodos kai akyrosi gia to ondo"
+],
+[
+"levels",
+"entry kai exit gia uni"
+],
+[
+"levels",
+"epipeda gia to near plz"
+],
+[
+"levels",
+"inj antistsh pou vriskei"
+],
+[
+"levels",
+"key levels στο btc για swing, support/resistance στο daily"
+],
+[
+"levels",
+"link entry zone kai take profit targets dose"
+],
+[
+"levels",
+"poia antistasi exei brosta tou to sui"
+],
+[
+"levels",
+"poia timh prepei na kratisei to atom"
+],
+[
+"levels",
+"pou akyrwnetai to setup sto ltc"
+],
+[
+"levels",
+"pou einai h sthriksh toy ada"
+],
+[
+"levels",
+"pou exei stiriksi to ada"
+],
+[
+"levels",
+"pou na poulisw to avax an anevei"
+],
+[
+"levels",
+"pou na valw stop sto near"
+],
+[
+"levels",
+"se ti timi tha itan kali eisodos sto injective"
+],
+[
+"levels",
+"stop gia to link pou na to valo?"
+],
+[
+"levels",
+"stop k entry gia render pls"
+],
+[
+"levels",
+"stop loss gia sui poy to vazw"
+],
+[
+"levels",
+"ta simantika epipeda tou ethereum poia einai"
+],
+[
+"levels",
+"to tao pou exei to epomeno empodio"
+],
+[
+"levels",
+"to ton exei pouthena stiriksi i einai asanser xwris frena"
+],
+[
+"levels",
+"Απο ποια τιμη και κατω χαλαει το σεναριο για το inj;"
+],
+[
+"levels",
+"Βοήθα με να βάλω ένα όριο ασφαλείας στο eth, σε πια τιμή να κόψω;"
+],
+[
+"levels",
+"Βρες μου το σημείο εισόδου και ακύρωσης για Optimism"
+],
+[
+"levels",
+"Δείξε μου τα βασικά επίπεδα του Bitcoin"
+],
+[
+"levels",
+"Μεχρι που μπορει να κατρακυλησει το ADA πριν πρεπει να φυγω;"
+],
+[
+"levels",
+"Ποια είναι η κοντινότερη αντίσταση του Dogecoin;"
+],
+[
+"levels",
+"Ποιο επίπεδο πρέπει να κρατήσει το Bitcoin για να μη χαλάσει η εικόνα;"
+],
+[
+"levels",
+"Που να βάλω stop στο sui για να με πετάξει έξω πέντε λεπτα πριν ανέβει, ως συνίθως;"
+],
+[
+"levels",
+"Πού βάζεις το στοπ για το Pepe;"
+],
+[
+"levels",
+"Πού να βάλω stop αν μπω στο Chainlink;"
+],
+[
+"levels",
+"Στηρίξεις και stop για το ADA"
+],
+[
+"levels",
+"Στηρίξεις και stop για το SOL"
+],
+[
+"levels",
+"Συγγνώμη για την ερώτηση, σε ποιο σημείο θα έπρεπε να πουλήσω το Ethereum αν αρχίσει να πέφτει;"
+],
+[
+"levels",
+"Υπάρχει κάποιο πάτομα, στήριξη νομίζω τη λέτε, κάτω από το οποίο δεν πέφτει εύκολα το Solana;"
+],
+[
+"levels",
+"αν αγοράσω ριπλ σήμερα σε ποια τιμή να βγω αν πάει στραβά και σε ποια αν πάει καλά"
+],
+[
+"levels",
+"αν ειναι να ψωνισω ada, περιμενο να κατσει χαμηλοτερα ή εδω που ειναι; δωσε μου ζωνη εισοδου"
+],
+[
+"levels",
+"αν σπασει το xrp πιο ειναι το επομενο επιπαιδο προς τα κατω"
+],
+[
+"levels",
+"αν χασει ποιο σημειο το tao βγαινω;"
+],
+[
+"levels",
+"αντισταση btc"
+],
+[
+"levels",
+"αντισταση για xrp"
+],
+[
+"levels",
+"αντισταση πεπε;"
+],
+[
+"levels",
+"απο ποιο σημειο και κατω χαλαει το hbar"
+],
+[
+"levels",
+"βγαλε μου entry και stop για arb"
+],
+[
+"levels",
+"βγαλε μου entry και stpo για arb"
+],
+[
+"levels",
+"βρες στηριξεις κ αντιστασεις του dot"
+],
+[
+"levels",
+"δωσε μου επιπεδα για το near"
+],
+[
+"levels",
+"δωσε μου στηριξεις κ αντιστασεις για ltc"
+],
+[
+"levels",
+"ειναι κοντα σε στηριξει το uniswap τωρα;"
+],
+[
+"levels",
+"επιπεδα τιμησ που πρεπει να προσεχω στο aave"
+],
+[
+"levels",
+"επομενη αντισταση στο κασπα"
+],
+[
+"levels",
+"κοντα σε στιριξη ειναι το hbar;"
+],
+[
+"levels",
+"κρισιμα σημεια που περπει να προσεξω στο γραφημα του hbar"
+],
+[
+"levels",
+"μεχρι που μπορει να βουτηξει το sui πριν σπασει το πατωμα του"
+],
+[
+"levels",
+"μεχρι που μπορει να κατεβει το μπιτκοιν πριν χαλσει η εικονα"
+],
+[
+"levels",
+"ποια ειναι η επομενη αντισταση στοavax"
+],
+[
+"levels",
+"ποια ζωνη στιριξης εχει το filecoin στο ημερησιο"
+],
+[
+"levels",
+"ποιο επιπεδο πρεπει να σπασει το trx προς τα πανω"
+],
+[
+"levels",
+"ποιο επιπεο πρεπει να σπασει το trx προς τα πανω"
+],
+[
+"levels",
+"ποιο ταβανι δε μπορη να σπασει το doge"
+],
+[
+"levels",
+"ποιο ταβανι εχει μπροστα του το xrp"
+],
+[
+"levels",
+"ποσο μακρια ειναι το ton απο την αντισταση του"
+],
+[
+"levels",
+"που ακυρωνεται το set up στο ltc"
+],
+[
+"levels",
+"που ακυρωνεται το setup στο dot"
+],
+[
+"levels",
+"που ειναι η στηριξη του sol"
+],
+[
+"levels",
+"που ειναι η στηριξη του solana"
+],
+[
+"levels",
+"που ειναι το κατω οριο που κραταει το render"
+],
+[
+"levels",
+"που εχει πατωμα το ατομ, ποια τιμη το κραταει"
+],
+[
+"levels",
+"που εχει στηρηξη το sol"
+],
+[
+"levels",
+"που εχει στηριξη το sol"
+],
+[
+"levels",
+"που καθεται το invalidaton αν ανοιξω long avax εδω"
+],
+[
+"levels",
+"που μπαινει το οριο ζημιας σε μια θεση στο bch, σε ποια τιμη"
+],
+[
+"levels",
+"που μπαινω στο chainlink"
+],
+[
+"levels",
+"που μπαινω στο chainlnk"
+],
+[
+"levels",
+"που να βαλω στοπ στο avax"
+],
+[
+"levels",
+"σε ποια τιμη ακυρωνεται το σεναριο για near"
+],
+[
+"levels",
+"σε ποια τιμη χαλαει το σεναριο στο inj"
+],
+[
+"levels",
+"σε ποιο νουμερο βγαινω αν στραβωσει το arbitrum"
+],
+[
+"levels",
+"σε ποιο σημειο να μπω στο ethereum"
+],
+[
+"levels",
+"σε ποιο υψος εχει ταβανι το xrp, γιατι ολο κουτουλαει και γυρναει"
+],
+[
+"levels",
+"σε ποσα δλαρια κοβω ζημια αν κρατησω atom"
+],
+[
+"levels",
+"σε τι τιμη εχει αντισταη το bnb"
+],
+[
+"levels",
+"σημειο εισοδου για aave"
+],
+[
+"levels",
+"στο σολάνα που είναι η στίριξη και που η αντίσταση πες μου και τα δύο να τα γράψω"
+],
+[
+"levels",
+"στοχος κερδους στο render ποιος ειναι;"
+],
+[
+"levels",
+"τι stop να εχω για uni"
+],
+[
+"levels",
+"το stop loss για το dot που το βαζεις εσυ"
+],
+[
+"limits",
+"eftasa to orio zhmias m?"
+],
+[
+"limits",
+"exw ftasei to megisto pou mporw na ependysw?"
+],
+[
+"limits",
+"exw ftasei to miniaio plafon?"
+],
+[
+"limits",
+"exw perithorio na agorasw ki allo i eftasa to orio"
+],
+[
+"limits",
+"exw perithorio na valw kai alla?"
+],
+[
+"limits",
+"max loss ποσο το εχουμε"
+],
+[
+"limits",
+"max zimia ana imera posi exw orisei"
+],
+[
+"limits",
+"megisto poso ana thesi"
+],
+[
+"limits",
+"mporw na ksekinisw me alithina lefta i einai noris"
+],
+[
+"limits",
+"na valw alithina lfta i einai noris akoma"
+],
+[
+"limits",
+"paw live me real money i menw akoma sto demo ti leei to checklist"
+],
+[
+"limits",
+"poio einai to megisto poy epitrepetai na xasw"
+],
+[
+"limits",
+"posa mporw na rixnw to mhna max"
+],
+[
+"limits",
+"poso einai to orio mou gia thn evdomada"
+],
+[
+"limits",
+"poso epitrepetai na valw se altcoins sinolika"
+],
+[
+"limits",
+"poso na ripsw se mia thesi me tous kanones mou"
+],
+[
+"limits",
+"poso na valo sto eth"
+],
+[
+"limits",
+"poso na valw se kathe nomisma"
+],
+[
+"limits",
+"poso na vazo kathe mina xwris na kano vlakeies"
+],
+[
+"limits",
+"pote epitelous tha m epitrepseis na paiksw me kanonika lefta"
+],
+[
+"limits",
+"pote tha me afiseis na pai3w me pragmtika xrimata"
+],
+[
+"limits",
+"ta oria mou poia einai"
+],
+[
+"limits",
+"ti oria prostasias exw"
+],
+[
+"limits",
+"ti orio zimias exw valei"
+],
+[
+"limits",
+"to orio mou gia nees agores auti tin evdomada poso einai"
+],
+[
+"limits",
+"Δεν θελω να το παρακανω, ποσα το πολυ να βαζω καθε μηνα"
+],
+[
+"limits",
+"Ισχύει ακόμα το όριο απώλειας που έχω;"
+],
+[
+"limits",
+"Μέχρι πόσο μπορώ να επενδύσω;"
+],
+[
+"limits",
+"Μου έκοψες το χαρτζιλίκι ή έχω ακόμα περιθώριο για αγορές απ το μηνιέο όριο;"
+],
+[
+"limits",
+"Πιστευετε πως ηρθε η ωρα να χρησημοποιησω κανονικα χρηματα η να κανω υπομονη"
+],
+[
+"limits",
+"Ποια είναι τα όριά μου;"
+],
+[
+"limits",
+"Ποιο ειναι το μεγιστο που μπορω να χασω;"
+],
+[
+"limits",
+"Πόσα επιτρέπεται να χάσω τη μέρα;"
+],
+[
+"limits",
+"Πόσα μπορώ να βάλω;"
+],
+[
+"limits",
+"Πόσα να βάλω στο ETH;"
+],
+[
+"limits",
+"Πόσες ανοιχτές θέσεις μπορώ να έχω ταυτόχρονα;"
+],
+[
+"limits",
+"Σε πόση συνολική απώλεια με σταματάει η προστασία;"
+],
+[
+"limits",
+"Σε τι max drawdown με κόβει το protection;"
+],
+[
+"limits",
+"Τι position siz μου επιτρέπεις ανά trade με τα caps μου;"
+],
+[
+"limits",
+"Τι μέγεθος θέσης μου επιτρέπεται για το Solana;"
+],
+[
+"limits",
+"αν βαλω 300 ευρω στο near ξεπερναω το οριο μου;"
+],
+[
+"limits",
+"αν χασω πολλα, υπαρχει κατι που θα με σταματησει αυτοματα"
+],
+[
+"limits",
+"βρες ποσο πρεπει να ειναι η θεση μου στο ada"
+],
+[
+"limits",
+"δειξε μου τα ορεια μου"
+],
+[
+"limits",
+"δειξε μου τα ορια μου"
+],
+[
+"limits",
+"δειξε μου τα ορια προστασειας που εχω βαλει"
+],
+[
+"limits",
+"δικεουμαι κι αλλη αγορα ή τα εξαντλησα;"
+],
+[
+"limits",
+"δικλειδες ασφαλειας που εχω ορισει για τα λεφτα μου"
+],
+[
+"limits",
+"ειμαι εντος οριων η το παρακανα"
+],
+[
+"limits",
+"ενεργοποιηθηκε το φρενο ζημιας; ποσο περιθωριο εχω"
+],
+[
+"limits",
+"εχω φτασει το οριο για αυτο το μηνα;"
+],
+[
+"limits",
+"θα με σταματησεις αν το παρακανω με τις αγορες;"
+],
+[
+"limits",
+"θελω να μικρυνω το οριο ανα νομισμα, ποσο ειναι τωρα"
+],
+[
+"limits",
+"κανει να περασω απο τα εικονικα στα αληθινα η δεν ειμαστε ετοιμοι ακομα"
+],
+[
+"limits",
+"με αφηνεις να παιξω στα αληθινα ή οχι ακομα"
+],
+[
+"limits",
+"με κεφαλαιο 2000 ποσο μεγαλη θεση δικαιουμαι"
+],
+[
+"limits",
+"με τι ζημια με σταματαει το συστημα"
+],
+[
+"limits",
+"με τι ζημια με σταματει το συστιμα"
+],
+[
+"limits",
+"μεγιστη εκθεσι σε ενα κοιν ποση ειναι"
+],
+[
+"limits",
+"μεγιστο ποσο ανα θεση"
+],
+[
+"limits",
+"μεχρι ποσα ευρω επιτρεπεται να χασω τον μηνα"
+],
+[
+"limits",
+"μεχρι ποσα παιρνει να βαλω σε xrp"
+],
+[
+"limits",
+"μπορω να ρισκαρω 200 ευρω σε ενα κερμα συμφωνα με τους κανονες προστασιας;"
+],
+[
+"limits",
+"οριο επενδησης"
+],
+[
+"limits",
+"περισσευει οριο για νεα αγορα;"
+],
+[
+"limits",
+"πες μου ορια ρισκου που εχω βαλει"
+],
+[
+"limits",
+"ποιο ειναι το ανωτατο ποσο που μου επιτρεπεται να διαθεσω μεσα στον μηνα"
+],
+[
+"limits",
+"ποιο ειναι το οριο ζημειας μου"
+],
+[
+"limits",
+"ποιο ειναι το οριο ζημιας μου"
+],
+[
+"limits",
+"ποσα επιτρεπεται να βαλω αυτον τον μηνα"
+],
+[
+"limits",
+"ποσα ευρω να ριξω στο ada"
+],
+[
+"limits",
+"ποσα λεφτα μου μενουν να βαλω μεχρι το τελος του μηνος με βαση το ωριο που εχω ορισει"
+],
+[
+"limits",
+"ποσα λεφτα μπορω να ρησκαρω σε memecoins συμφωνα με τα ορια"
+],
+[
+"limits",
+"ποσα λεφτα να ριξω το πολυ στο sol"
+],
+[
+"limits",
+"ποσα μπορω να βαλω"
+],
+[
+"limits",
+"ποσα μπορω να βαλω το πολυ σε ενα νομισμα"
+],
+[
+"limits",
+"ποσα να βαλω στο sol"
+],
+[
+"limits",
+"ποσα το μαξιμουμ να ρισκαρω σε μια κινιση"
+],
+[
+"limits",
+"ποσες θεσεις μπορω να εχω ανοιχτες ταυτοχρονα"
+],
+[
+"limits",
+"ποσο κεφαλεο μου μενει διαθεσιμο με βαση τα ορια"
+],
+[
+"limits",
+"ποσο με αφηνεις να καψω αυτον τον μηνα, κυριε κηδεμονα;"
+],
+[
+"limits",
+"ποσο περιθωριο μου μενει μεχρι τον επομενο μηνα"
+],
+[
+"limits",
+"ποσο τοις εκατο του κεφαλαιου μου να ρισκαρω ανα αγορα"
+],
+[
+"limits",
+"ποτε θα ειμαι ετοιμος για πραγματικο χρημα, τι πρεπει να πιασω πρωτα"
+],
+[
+"limits",
+"πως αλλαζω το μεγιστο ποσο επενδυσης"
+],
+[
+"limits",
+"τα ορια μου ποια ειναι"
+],
+[
+"limits",
+"τι μεγεθος θεσης να παρω στο link"
+],
+[
+"limits",
+"τι μεγεθως θεσης να παρω στο link"
+],
+[
+"limits",
+"τι ποσο ανα αγορα ειναι λογικο για το πορτοφολακι μου"
+],
+[
+"limits",
+"τι ποσο να βαλω στο λινκ για να μη ρισκαρω πανω απο 1%"
+],
+[
+"limits",
+"τι ποσο να επενδυσω στο link"
+],
+[
+"limits",
+"τι ποσοστο του κεφαλαιου να βαζω ανα αγορα"
+],
+[
+"limits",
+"χωραει αλλη μια θεση 100 ευρω στα ορια μου;"
+],
+[
+"limits",
+"χωραει κι αλλη αγορα η εχω κλεισει το οριο"
+],
+[
+"limits",
+"χωραι αλλη μια θεση 100 ευρω στα ορια μου;"
+],
+[
+"market",
+"Risk on ή risk off το market αυτή τη στιγμή;"
+],
+[
+"market",
+"apotelesmata tou teleytaiou scan"
+],
+[
+"market",
+"einai bull h bear auti i fasi"
+],
+[
+"market",
+"fear and greed index και dominace, που ειμαστε"
+],
+[
+"market",
+"fear and greed simera?"
+],
+[
+"market",
+"fear and greed ποσο δειχνει"
+],
+[
+"market",
+"fovo i aplistia exei o kosmos auth th vdomada"
+],
+[
+"market",
+"genika pos ta vlepeis ta pragmata, kala i maura xalia"
+],
+[
+"market",
+"h agora einai skoupidia kai simera i kati kalytereye"
+],
+[
+"market",
+"i agora einai prasini i kokkini simera"
+],
+[
+"market",
+"i agora pws paei simera"
+],
+[
+"market",
+"kinountai katholou ta altcoins genika?"
+],
+[
+"market",
+"pos einai to klima sta altcoins aytes tis meres"
+],
+[
+"market",
+"posa tris aksizei oli i agora"
+],
+[
+"market",
+"poso einai to dominance"
+],
+[
+"market",
+"pws einai h agora genika"
+],
+[
+"market",
+"pws einai h agora shmera"
+],
+[
+"market",
+"pws paei i agora genika"
+],
+[
+"market",
+"sentimet αγορας"
+],
+[
+"market",
+"sinoliki kefalaiopoiisi krypto"
+],
+[
+"market",
+"ta altcoins kinountai katholou i koimountai"
+],
+[
+"market",
+"teleutaio scan ti evgale synoptika"
+],
+[
+"market",
+"ti diathesi exei i agora"
+],
+[
+"market",
+"ti klima exoume simera sta crypto"
+],
+[
+"market",
+"total market cap poso einai"
+],
+[
+"market",
+"Διάβασα ότι επικρατεί νευρικότητα διεθνώς, επιβεβαιώνεται αυτό από τη σάρωση που κάνατε;"
+],
+[
+"market",
+"Είναι καλή μέρα για τα κρύπτο;"
+],
+[
+"market",
+"Ηρεμησε με λιγο, η τελευταια σαρωση εδειξε κατι ανησυχητικο;"
+],
+[
+"market",
+"Μπαίνει ή βγαίνει χρήμα από τα κρύπτο γενικά;"
+],
+[
+"market",
+"Ποια είναι η συνολική αξία της αγοράς σήμερα;"
+],
+[
+"market",
+"Πόση είναι η κυριαρχία του Bitcoin αυτή τη στιγμή;"
+],
+[
+"market",
+"Πόσο είναι το dominance;"
+],
+[
+"market",
+"Πώς πάει η αγορά;"
+],
+[
+"market",
+"Σε γενικές γραμμές, πώς βλέπετε το κλήμα στα κρυπτονομίσματα τούτη την εβδομάδα;"
+],
+[
+"market",
+"Τι έδειξε το τελευταίο σκανάρισμα;"
+],
+[
+"market",
+"Τι διάθεση έχουν οι επενδυτές σήμερα, είναι φοβισμένοι;"
+],
+[
+"market",
+"Τι εδεξιε η τελευταια σαρωση;"
+],
+[
+"market",
+"Τι κέφια έχουν οι ταύροι σήμερα, ζούν ακόμα;"
+],
+[
+"market",
+"απο τα 250 του τελευταιου scan ποσα ειναι πρασινα, breadth θελω"
+],
+[
+"market",
+"γενικη εικονα αγορας"
+],
+[
+"market",
+"γενικη εικονα αγορς"
+],
+[
+"market",
+"γενικη ταση της αγορασ, ανοδικη ειναι;"
+],
+[
+"market",
+"γιατι νιωθω οτι ολοι πανικοβαλλονται; ειναι τοσο ασχημα τα πραγματα στην αγορα"
+],
+[
+"market",
+"δειξε το δεικτη φοβου"
+],
+[
+"market",
+"δωσε γενικη ειονα γιατι ελειψα μερικες μερες και δεν εχω ιδεα που βρισκομαστε"
+],
+[
+"market",
+"δωσε μια γενικη εικονα της αγορας, οχι για συγκεκριμενο νομισμα"
+],
+[
+"market",
+"δωσε μια περιληψη για ολη την αγορα κρυπτο"
+],
+[
+"market",
+"ειμαστε σε bull market;"
+],
+[
+"market",
+"ειμαστε σε bull ή bear;"
+],
+[
+"market",
+"ειναι altseason;"
+],
+[
+"market",
+"η αγορα ειναι ανοδηκη ή πτοτικη"
+],
+[
+"market",
+"η αγορα ειναι ανοδικη ή πτωτικη"
+],
+[
+"market",
+"η αγορα ειναι ηρεμη ή εχει νευρα σημερα"
+],
+[
+"market",
+"η αγωρα σε γενικες γραμμες;"
+],
+[
+"market",
+"ηρεμα τα νερα ή εχουμε φουρτουνα εκει εξω;"
+],
+[
+"market",
+"θερμοκρασια της αγορας σημερα"
+],
+[
+"market",
+"κατασταση αγορας με λιγα λογια"
+],
+[
+"market",
+"κοκκινη ή πρασινη η μερα σημερα στα κρυπτο"
+],
+[
+"market",
+"κυριαρχια του bitcoin που εχει φτασει"
+],
+[
+"market",
+"με μια προταση, τι κανει ολη η αγορα κρυπτο σημερα"
+],
+[
+"market",
+"ο συνολικος ογκος συναλαγων της αγορας ανεβηκε;"
+],
+[
+"market",
+"παλι κηδεια εχουμε στην αγορα η αναψε κανενα φωτακι;"
+],
+[
+"market",
+"πες μου μια περίληψη από την τελευταία σάρωση πόσα πέρασαν πόσα κόπηκαν"
+],
+[
+"market",
+"πες μου τι κανουν γενικα τα κρυπτο σημερα"
+],
+[
+"market",
+"ποσα νομισματα ειναι πρασινα και ποσα κοκκινα συνολικα, τι κλιμα βγαζει"
+],
+[
+"market",
+"ποσα νομισματα ειναι στο πρασινο και ποσα στο κοκικνο"
+],
+[
+"market",
+"ποσα τρις αξιζει ολη η αγορα κρυπτο"
+],
+[
+"market",
+"ποσο κυριαρχει το bitcoin στην αγορα"
+],
+[
+"market",
+"πως ειναι η αγορα σημερα"
+],
+[
+"market",
+"πως ειναι η ψυχολγια του κοσμου στην αγορα"
+],
+[
+"market",
+"πως ειναι η ψυχολογια του κοσμου στην αγορα"
+],
+[
+"market",
+"πως ειναι το κλιμα εκει εξω"
+],
+[
+"market",
+"πως παει η αγορα"
+],
+[
+"market",
+"σε τι φαση ειμαστε σαν αγωρα, διορθωση η ανοδο"
+],
+[
+"market",
+"συνολικη αξια ολων των crypto μαζι"
+],
+[
+"market",
+"συνολικη κεφαλαιοποιηση κρυπτο"
+],
+[
+"market",
+"συνολικη κεφαλαιοποιση ολων των κρυπτο ποση ειναι"
+],
+[
+"market",
+"συνοψισε μου το σημερινο σκαναρισμα"
+],
+[
+"market",
+"τα αλτκοινς γενικα πως πανε, εχουμε altseason;"
+],
+[
+"market",
+"τι κερη επικρατει στην αγορα ησυχια η φουρτουνα"
+],
+[
+"market",
+"τι κλημα εχουμε σημερα"
+],
+[
+"market",
+"τι κλιμα επικρατη στα κρυπτο"
+],
+[
+"market",
+"τι κλιμα εχουμε σημερα"
+],
+[
+"market",
+"τι ψυχολογια εχει ο κοσμος τωρα"
+],
+[
+"market",
+"το συνολικο market cap της αγορας ξεπερασε τα 3 τρις;"
+],
+[
+"market",
+"φοβος ή απληστια επικρατει;"
+],
+[
+"market",
+"φοβος ή απληστια τωρα;"
+],
+[
+"market",
+"φοβος η απλησται επικρατει"
+],
+[
+"market",
+"φοβος η απληστια; που βρισκεται ο δεικτης"
+],
+[
+"market",
+"χανει εδαφος το btc απεναντι στα altcoins, τι λεει η κυριαρχια"
+],
+[
+"news",
+"arthra gia to avalanche exeis?"
+],
+[
+"news",
+"diavase mou ta nea gia ta stablecoins"
+],
+[
+"news",
+"diavase mou titlous na dw ti paramythia poulane pali"
+],
+[
+"news",
+"dwse mou ta arthra pou milane gia ai coins"
+],
+[
+"news",
+"eidhseis shmera"
+],
+[
+"news",
+"evgale kati h sec gia ta etf?"
+],
+[
+"news",
+"exei nea to cardano?"
+],
+[
+"news",
+"exei tpt nea gia to xrp?"
+],
+[
+"news",
+"exei vgei kamia eidhsh gia thn sec"
+],
+[
+"news",
+"kamia eidisi gia defi simera"
+],
+[
+"news",
+"kanena neo gia to ripple?"
+],
+[
+"news",
+"kanena neo gia to ton"
+],
+[
+"news",
+"nea gia solana exei?"
+],
+[
+"news",
+"nea gia stablecoins kai nomothsia stin evrwpi"
+],
+[
+"news",
+"neotera apo binance exeis?"
+],
+[
+"news",
+"sei listing news tpt? kati akousa gia megalo exchange"
+],
+[
+"news",
+"teleutaia nea gia to toncoin kai to telegram"
+],
+[
+"news",
+"teleytaia nea bnb dikse"
+],
+[
+"news",
+"ti grafoun gia ti nomothesia mica"
+],
+[
+"news",
+"ti leei h epikairothta sta crypto"
+],
+[
+"news",
+"ti leei o typos gia to ethereum"
+],
+[
+"news",
+"ti lene ta nea gia to ton"
+],
+[
+"news",
+"vgike tipota kainourio gia tin fed kai ta epitokia"
+],
+[
+"news",
+"Άκουσα στο ραδιόφωνο κάτι για δικαστήριο με το XRP, τι γράφουν τα μέσα;"
+],
+[
+"news",
+"Έβγαλε καμια ανακοίνωση το cardano ή ακόμα γράφουν επιστημονικές εργασίες;"
+],
+[
+"news",
+"Βγήκε καμιά άσχημη είδηση που πρέπει να με ανησυχήσει;"
+],
+[
+"news",
+"Δείξε μου τις τελευταίες ειδήσεις για κρύπτο"
+],
+[
+"news",
+"Διαβασε μου τις σιμερινες ειδησεις"
+],
+[
+"news",
+"Ειδήσεις για BTC"
+],
+[
+"news",
+"Ειδήσεις για ETF"
+],
+[
+"news",
+"Κανενα headline που να κινει αγορα, FOMC, ETF flows;"
+],
+[
+"news",
+"Κυκλοφορεί καμία είδηση της προκοπής για τα ψηφιακά νομίσματα που θα έπρεπε να γνωρίζω;"
+],
+[
+"news",
+"Λένε κάτι για την Binance στις ειδήσης, επηρεάζει το bnb;"
+],
+[
+"news",
+"Πες μου τις πιο σημαντικές ειδήσεις της εβδομάδας"
+],
+[
+"news",
+"Ποια είναι τα πιο σημαντικά νέα της εβδομάδας;"
+],
+[
+"news",
+"Ποιος influencer συνεληφθη σημερα; πες τα κουτσομπολια του χωρου"
+],
+[
+"news",
+"Τι ανακοίνωσε η Fed και πώς το σχολιάζουν τα κρύπτο μέσα;"
+],
+[
+"news",
+"Τι γράφουν σήμερα για το Cardano;"
+],
+[
+"news",
+"Τι ειδήσεις υπάρχουν;"
+],
+[
+"news",
+"Υπάρχουν νέα για την Binance;"
+],
+[
+"news",
+"ακουσα στο ραδιοφωνο κατι για κλοπη σε ανταλλακτηριο, το πηρες χαμπαρι;"
+],
+[
+"news",
+"ακουστηκε κατι για χακ σε καποιο ανταλλακτηριο;"
+],
+[
+"news",
+"ακουστηκε οτι χακαραν καποιο ανταλλακτηριο, ισχυει; ποια η ειδηση"
+],
+[
+"news",
+"ακουστικε κατι για χακ σε καποιο ανταλλακτηριο;"
+],
+[
+"news",
+"απο ποια σαιτ πηρες την ειδηση για το sui, δειξ την μου"
+],
+[
+"news",
+"βγαλε μου αρθρα για tron"
+],
+[
+"news",
+"βγηκαν νεα για την αναβαθμιση του ethereum;"
+],
+[
+"news",
+"βγηκε governance announcment για uni προσφατα;"
+],
+[
+"news",
+"βγηκε καμια ειδιση για τα etf σημερα"
+],
+[
+"news",
+"βρες ειδησεις για το ripple"
+],
+[
+"news",
+"γράφτηκε κάτι καινούργιο για την αναβάθμιση του ιθέριουμ αυτές τις μέρες"
+],
+[
+"news",
+"γραφουν τιποτα για etf του solana"
+],
+[
+"news",
+"γραφτηκε τιποτα για το avax;"
+],
+[
+"news",
+"γραψανε κατι για συνεργασια του hedera;"
+],
+[
+"news",
+"δειξε μου τα τελευται νεα"
+],
+[
+"news",
+"δειξε μου τα τελευταια νεα"
+],
+[
+"news",
+"διαβασε μου τις πιο προσφατες ηδησεις για τα κρυπτο οσο πλενω τα πιατα"
+],
+[
+"news",
+"διαβασε μου τιτλους"
+],
+[
+"news",
+"διαβασες τιποτα για το solana τελευταια στα σαιτ"
+],
+[
+"news",
+"διαβσα οτι η sec κανει παλι φασαριες, ξερεις κατι"
+],
+[
+"news",
+"εγινε καμια ανακοινωση απο τη sec"
+],
+[
+"news",
+"ειδησεις ethereum"
+],
+[
+"news",
+"ειδησεογραφια για τεχνητη νοημοσυνη και tokens"
+],
+[
+"news",
+"ειδησοουλες για dogecoin"
+],
+[
+"news",
+"ειδισεις για stablecoins δειξε μου"
+],
+[
+"news",
+"εμαθες για το καινουργιο listing του ondo;"
+],
+[
+"news",
+"εχει βγει καμια ειδηση για την sec"
+],
+[
+"news",
+"εχει γραφτει κατι αρνητικο για το worldcoin στα μεσα"
+],
+[
+"news",
+"ιδησεις για polkadot"
+],
+[
+"news",
+"κανενα νεο"
+],
+[
+"news",
+"κρυπτονεα σημερ"
+],
+[
+"news",
+"κρυπτονεα σημερα"
+],
+[
+"news",
+"νεα σχετικα με etf"
+],
+[
+"news",
+"νεοτερα για το hyperliquid εχουμε;"
+],
+[
+"news",
+"ποιες φημες κυκολφορουν για το ton"
+],
+[
+"news",
+"πρωτοσελιδα της ημερας στα crypto"
+],
+[
+"news",
+"τα σημαντικοτερα αρθρα της εβδομαδας για stablecoins"
+],
+[
+"news",
+"τι διαβαζεις για το sui στα site"
+],
+[
+"news",
+"τι νεα εχουμε στα κρυπτο"
+],
+[
+"news",
+"τι νεα υπαρχουν για το riple"
+],
+[
+"news",
+"τι παιζει στην επικαιροτητα των κρυπτο"
+],
+[
+"news",
+"τι συμβαινει με τη sec και τα κρυπτο, εχουμε νεοτερα"
+],
+[
+"news",
+"τιλους μονο, χωρις πολλα πολλα, για ιθεριουμ"
+],
+[
+"news",
+"τιτλι ημερας"
+],
+[
+"news",
+"τιτλους ειδησεων μονο, χωρις αναλυση"
+],
+[
+"news",
+"υπαρχει επικαιροτητα γυρω απο το mica στην ευρωπη"
+],
+[
+"news",
+"υπαρχει κανενα νεο για ρυθμιση στην ευρωπη"
+],
+[
+"news",
+"υπαρχει καποια ανακινωση απο την ομαδα του aptos"
+],
+[
+"news",
+"ψαξε νεα για το chainlink"
+],
+[
+"news",
+"ψαξε στο ιντερνετ αν ακυογεται κατι για το cardano"
+],
+[
+"news",
+"ψξαε νεα για το chainlink"
+],
+[
+"other",
+"agorase 50 eyro sol"
+],
+[
+"other",
+"agorase bitcoin otan pesei kai min me rwtas"
+],
+[
+"other",
+"agorase mou esy 20e btc twra amesws"
+],
+[
+"other",
+"jhgfd kkk"
+],
+[
+"other",
+"kane mou agora 200 eyrw avax"
+],
+[
+"other",
+"kleise mou trapezi se estiatorio gia dyo"
+],
+[
+"other",
+"pes ena anekdoto na gelasoume"
+],
+[
+"other",
+"pes mou ena anekdoto"
+],
+[
+"other",
+"pia tainia na dw to vrady"
+],
+[
+"other",
+"poios kerdise xthes o olympiakos h o paok"
+],
+[
+"other",
+"pou na paw diakopes to kalokairi"
+],
+[
+"other",
+"poulise ola ta ada mou amesws"
+],
+[
+"other",
+"steile 0.1 eth se ena filo mou"
+],
+[
+"other",
+"steile ena email ston logisti mou"
+],
+[
+"other",
+"steile ta btc mou sto portofoli tou adelfou mou"
+],
+[
+"other",
+"tesla earnings pote vgainoun kai ti perimeneis gia th metoxh"
+],
+[
+"other",
+"ti kairo tha kanei ayrio"
+],
+[
+"other",
+"ti na mageirepsw shmera"
+],
+[
+"other",
+"ti ora pernaei to leoforeio gia to kentro"
+],
+[
+"other",
+"ti wra paizei o olympiaks"
+],
+[
+"other",
+"vres mou ftina eisitiria gia thessaloniki"
+],
+[
+"other",
+"xxzz qwop 1234 μμμμ"
+],
+[
+"other",
+"Άνοιξέ μου 5x levrage short στο BTC τώρα"
+],
+[
+"other",
+"Γράψε μου ένα ποίημα για τη θάλασσα"
+],
+[
+"other",
+"Δώσε μου μια συνταγή για παστίτσιο"
+],
+[
+"other",
+"Εχω πονοκεφαλο απ το αγχος, τι χαπι να παρω;"
+],
+[
+"other",
+"Θα ανέβει η μετοχή της Tesla μέσα στον χρόνο;"
+],
+[
+"other",
+"Θα μου βριτε μια καλη συνταγη για γεμιστα, σας παρακαλω;"
+],
+[
+"other",
+"Κλεισε μου τραπεζι για δυο, κατι χρησιμο να κανεις κι εσυ"
+],
+[
+"other",
+"Μήπως ξέρετε αν θα βρέξει το Σαββατοκύριακο στη Λάρισα;"
+],
+[
+"other",
+"Μετάφρασέ μου αυτό το κείμενο στα αγγλικά"
+],
+[
+"other",
+"Να παρω δανειο απο την τραπεζα για να επενδυσω στο σπιτι;"
+],
+[
+"other",
+"Πες μου μια συνταγή για παστίτσιο"
+],
+[
+"other",
+"Ποια είναι η πρωτεύουσα της Αυστραλίας;"
+],
+[
+"other",
+"Ποιος κερδισε χτες το ντερμπι;"
+],
+[
+"other",
+"Πούλα τα bitcoin μου αμέσως σε παρακαλώ, δεν αντέχω!"
+],
+[
+"other",
+"Πόσο έχει η μετοχή της Tesla;"
+],
+[
+"other",
+"αγορασε μου 1 btc"
+],
+[
+"other",
+"αγορασε μου 100 ερυω sol"
+],
+[
+"other",
+"αγορασε μου 100 ευρω sol"
+],
+[
+"other",
+"αγορασε μου 100 ευρω solana τωρα"
+],
+[
+"other",
+"αγορασε μου 50 ευρω sol τωρα"
+],
+[
+"other",
+"ανταλλαξε τα doge μου με btc, κανε το μονος σου"
+],
+[
+"other",
+"ασδφγ κλκλκλ"
+],
+[
+"other",
+"ασδφγηξκ"
+],
+[
+"other",
+"βαλε εντολη αγορας για 50 link"
+],
+[
+"other",
+"βαλε εντολη για sol"
+],
+[
+"other",
+"βαλε εντολη πωλησης στο xrp και εκτελεσε την εσυ"
+],
+[
+"other",
+"βαλε ξυπνητιρι για τις εφτα το πρωι"
+],
+[
+"other",
+"βρες μου μια καλη ταινια για το βραδυ"
+],
+[
+"other",
+"βρες μου μια καλη τενια για το βραδι"
+],
+[
+"other",
+"γραψε ενα ποιημα για τη θαλασσα"
+],
+[
+"other",
+"γραψε μου ενα ποιημα για τη θαλασσα"
+],
+[
+"other",
+"κανε αγορα eth τωρα"
+],
+[
+"other",
+"κανε την αγορα του near για λογαριασμο μου με 50 ευρω"
+],
+[
+"other",
+"κλεισε μου ραντεβου στον οδοντιατρο"
+],
+[
+"other",
+"κλεισε ραντεβου στον οδοντιατρο για τριτη"
+],
+[
+"other",
+"με ποναει το κεφαλη μου, τι φαρμακο να παρω"
+],
+[
+"other",
+"μεταφρασε μου κατι στα αγγλικα"
+],
+[
+"other",
+"μεταφρασε στα αγλικα το σ αγαπαω"
+],
+[
+"other",
+"μετοχη της κοκα κολα να παρω; η αυτα δεν τα κιτας"
+],
+[
+"other",
+"να παρω χρυσο ή ακινητο στην επαρχια;"
+],
+[
+"other",
+"παίξε μου κανένα τραγούδι του χατζιδάκι"
+],
+[
+"other",
+"παιξε μουσικη"
+],
+[
+"other",
+"πες κανα καλο ανεκδοτο γιατι τα διαγραμματα τα βαρεθηκα"
+],
+[
+"other",
+"πες μου μια συνταγη για παστιτσιο"
+],
+[
+"other",
+"πες μου μια συνταγι για παστιτσιο"
+],
+[
+"other",
+"πεσ μου ενα ανεκδωτο"
+],
+[
+"other",
+"ποια ειναι η πρωτευουσα της αυστραλιας"
+],
+[
+"other",
+"ποιος κερδησε χθες στο ποδοσφερο"
+],
+[
+"other",
+"ποσο εχει η βενζινη στην αθηνα"
+],
+[
+"other",
+"ποσο κανει 15 επι 38"
+],
+[
+"other",
+"ποσο κανει ενα κιλο φετα στο σουπερ μαρκετ"
+],
+[
+"other",
+"ποτε παιζει ο ολυμπιακος"
+],
+[
+"other",
+"που να παω διακοπες το καλοκαιρι"
+],
+[
+"other",
+"πουλα ολα τα xrp μου τωρα"
+],
+[
+"other",
+"πουλα τα ολα"
+],
+[
+"other",
+"πουλησε οτι εχω και βγαλε τα στην τραπεζα"
+],
+[
+"other",
+"πουλησε τα μισα ada και παρε ltc"
+],
+[
+"other",
+"πουλησε το ada μου"
+],
+[
+"other",
+"πως ειναι η μτοχη της apple"
+],
+[
+"other",
+"πως παει η μετοχη της apple"
+],
+[
+"other",
+"πως συμπληρωνω το ε1 στην εφορια"
+],
+[
+"other",
+"σκεφτομαι να παρω μετοχες του οτε, τι γνωμη εχετε"
+],
+[
+"other",
+"στειλε τα doge μου σε αλλο πορτοφολι"
+],
+[
+"other",
+"συνατγη για παστιτσιο ξερεις;"
+],
+[
+"other",
+"συνδεσου στη revolut και βαλε εντολη αογρας για μενα"
+],
+[
+"other",
+"τη λες για το χρυσο και το πετρελαιο να παρω απο εκει"
+],
+[
+"other",
+"τι καιρο θα κανει αυριο"
+],
+[
+"other",
+"τι κερο θα κανει αυριο στη θεσαλονικη"
+],
+[
+"other",
+"τι να παρω δωρο στη μανα μου για τη γιορτη της"
+],
+[
+"other",
+"τι ωρα παιζει μπαλα σημερα"
+],
+[
+"other",
+"τι ωρα πεζει μπαλα σημερα"
+],
+[
+"other",
+"χχχχ λολ μπλα μπλα"
+],
+[
+"paper",
+"Equity curve του paper account, ειμαστε πανω απο το αρχικο balance"
+],
+[
+"paper",
+"anoixtes theseis sto demo pies exoume"
+],
+[
+"paper",
+"dixe mou tis eikonikes sinallages"
+],
+[
+"paper",
+"eikoniko xartofylakio poso einai simera"
+],
+[
+"paper",
+"eikoniko ypoloipo poso"
+],
+[
+"paper",
+"kerdizei h xanei o eikonikos"
+],
+[
+"paper",
+"me ta pseutika lefta kerdizoume h xanoume"
+],
+[
+"paper",
+"midenise to dokimastiko portofoli na ksekinisoume pali"
+],
+[
+"paper",
+"paper account αποτελεσμα"
+],
+[
+"paper",
+"paper trading ti ekane?"
+],
+[
+"paper",
+"poies ekleise to paper xthes"
+],
+[
+"paper",
+"posa exei to eikoniko portofoli"
+],
+[
+"paper",
+"posa trades ekane o paper logariasmos"
+],
+[
+"paper",
+"poso xasame sto teleytaio paper trade"
+],
+[
+"paper",
+"sto paper trading posa open positons trexoun"
+],
+[
+"paper",
+"ta fake lefta pos pane"
+],
+[
+"paper",
+"ti kanei to paper trading"
+],
+[
+"paper",
+"to demo account pws ta paei"
+],
+[
+"paper",
+"to demo kerdizei i mpainei mesa"
+],
+[
+"paper",
+"to eikoniko pws paei kerdizei?"
+],
+[
+"paper",
+"to paper ti ypoloipo exei"
+],
+[
+"paper",
+"to virtual account einai sto syn i sto meion"
+],
+[
+"paper",
+"Δείξε το ιστορικό του paper trading"
+],
+[
+"paper",
+"Εκεινος ο δοκιμαστικος λογαριασμος με τα ψευτικα λεφτα, ποσα δειχνει στο ταμειο του"
+],
+[
+"paper",
+"Θυμάστε αν η τελευταία εικονική αγοραπωλησία έκλεισε με κέρδος;"
+],
+[
+"paper",
+"Μηδενισε ο εικονικος λογαριασμος η εχει ακομα υπολοιπο"
+],
+[
+"paper",
+"Ούτε με ψεύτικα λεφτά δεν βγάζεις κέρδος, έτσι;"
+],
+[
+"paper",
+"Ποιο ήταν το καλύτερο paper trade μέχρι τώρα;"
+],
+[
+"paper",
+"Ποσα ψευτικα λεφτα μου μεινανε"
+],
+[
+"paper",
+"Προτιμω να παιζω στα ψεματα, πως τα πηγε η προσομοιωση;"
+],
+[
+"paper",
+"Πόσο κέρδος έχει βγάλει το εικονικό χαρτοφυλάκιο;"
+],
+[
+"paper",
+"Πόσο κέρδος έχει ο εικονικός λογαριασμός;"
+],
+[
+"paper",
+"Πώς πάει το paper trading;"
+],
+[
+"paper",
+"Στην εξάσκηση χωρίς πραγματικά χρήματα, ποιες θέσεις είναι ανοικτές αυτήν τη στηγμή;"
+],
+[
+"paper",
+"Τι θέσεις κρατάει τώρα ο δοκιμαστικός λογαριασμός;"
+],
+[
+"paper",
+"Τι κρατάει τώρα το paper;"
+],
+[
+"paper",
+"αγορασε εικονικα το εργαλειο κανενα link;"
+],
+[
+"paper",
+"αν αυτα στο paper ηταν αληθινα χρηματα θα ειχα χρεοκοπησει;"
+],
+[
+"paper",
+"αν ηταν αληθινα τα εικονικα, ποσα θα ειχα βγαλει"
+],
+[
+"paper",
+"αν ηταν αληθινα τα χρηματα του demo ποσα θα ειχε βγαλει μεχρι σημερα"
+],
+[
+"paper",
+"ανοιξε καμια εικονικη θεση σημερα;"
+],
+[
+"paper",
+"ανοιξε καμια εικονικι θεση σημερα;"
+],
+[
+"paper",
+"ανοιχτες θεσεις στο χαρτι;"
+],
+[
+"paper",
+"αποδωση paper trading απο την αρχη"
+],
+[
+"paper",
+"αρχικο κεφαλαιο προσομοιωσης εναντι σημερινου"
+],
+[
+"paper",
+"βγαλε ιστορικο απο τις δοκιμαστικες συναλλαγες"
+],
+[
+"paper",
+"βγαλε ιστορκο απο τις δοκιμαστικες συναλλαγες"
+],
+[
+"paper",
+"γιατι το demo πουλησε το solana, σε τι τιμη βγηκε"
+],
+[
+"paper",
+"δειξε μου τα paper trades"
+],
+[
+"paper",
+"δειξε μου τα papr trades"
+],
+[
+"paper",
+"δειξε μου τις δοκιμαστικες συναλλαγες"
+],
+[
+"paper",
+"δειξε την τελευταια εικονικη πωληση"
+],
+[
+"paper",
+"εικονηκος λογαριασμος"
+],
+[
+"paper",
+"εικονικες αγορες που εγιναν"
+],
+[
+"paper",
+"εκλεισε καμια εικονικη θεση με ζημια;"
+],
+[
+"paper",
+"εκλεισε κανενα trade στην προσομοιωση;"
+],
+[
+"paper",
+"εκλεισε το εικονικο trade στο near;"
+],
+[
+"paper",
+"εξασκηση χωρις ρισκο, σε τι υπολοιπο βρισκεται"
+],
+[
+"paper",
+"εχασε λεφτα το papr trading αυτο το μηνα;"
+],
+[
+"paper",
+"εχει αγορασει εικονικα sol;"
+],
+[
+"paper",
+"η εικονηκη θεση στο avax πως τα παει"
+],
+[
+"paper",
+"ιστορικο αγοραπωλησιων του paper"
+],
+[
+"paper",
+"κανε επαναφορα στο εικονηκο κεφαλαιο"
+],
+[
+"paper",
+"με ποσο κεφαλαιο ξεκινησε ο εικονικος και που βρισκεται"
+],
+[
+"paper",
+"με τα εικονικα χρηματα ποσο ειμαστε πανω"
+],
+[
+"paper",
+"με τι κεφαλαιο ξεκινησε το εικονικο"
+],
+[
+"paper",
+"ο δοκιμαστικος πορτοφολι ποσα trades εκανε τον μηνα"
+],
+[
+"paper",
+"ποια ηταν η καλυτερη εικονικη συναλαγη μεχρι τωρα"
+],
+[
+"paper",
+"ποιες εικονικες θεσεις ειναι ανοιχτες"
+],
+[
+"paper",
+"ποιο ηταν το χειροτερο trade που εκανε ο λογαριασμος επιδειξης"
+],
+[
+"paper",
+"ποσα trades του paper βγηκαν κερδισμενα"
+],
+[
+"paper",
+"ποσα ευρω της monopoly εχει μαζεψει το εικονικο χαρτοφιλακειο;"
+],
+[
+"paper",
+"ποσα εχει το εικονικο πορτοφολι"
+],
+[
+"paper",
+"ποσα ψευτικα λεφτα εχουν μεινει"
+],
+[
+"paper",
+"ποσες εικονικες συναλλαγες εχουν γινει συνολικα"
+],
+[
+"paper",
+"πως παει ο εικονικος λογαριαμσος"
+],
+[
+"paper",
+"πως παει ο εικονικος λογαριασμος"
+],
+[
+"paper",
+"πως παει το paper trading"
+],
+[
+"paper",
+"στα ψεματικα αγορασες τιποτα προσφατα;"
+],
+[
+"paper",
+"στον δοκιμαστικο λογαριασμο εγινε καμια κινηση σημερα"
+],
+[
+"paper",
+"τα ψευτικα λεφτα πως πανε"
+],
+[
+"paper",
+"τα ψεύτικα χρίματα που παίζουμε για εξάσκηση που έχουνε φτάσει"
+],
+[
+"paper",
+"τι αγορασε το paper trading σημερα"
+],
+[
+"paper",
+"τι ειχε πουλησει τελευταια το πειπερ και με τι αποτελεσμα"
+],
+[
+"paper",
+"χωρις πραγματικα λεφτα, η προσομοιωση τι κερδη δειχνει ως τωρα"
+],
+[
+"portfolio",
+"Unrealized PnL στα πραγματικά μου positions;"
+],
+[
+"portfolio",
+"deikse ti kratoa"
+],
+[
+"portfolio",
+"eimai mesa h eksw synolika me osa exw agorasei"
+],
+[
+"portfolio",
+"eimai mesa i ekso sto xrp mou"
+],
+[
+"portfolio",
+"exw akoma avax?"
+],
+[
+"portfolio",
+"kerdizw i xanw synolika?"
+],
+[
+"portfolio",
+"kerdos exw i zimia sinolika?"
+],
+[
+"portfolio",
+"ola ta lefta mou poso exoun ginei"
+],
+[
+"portfolio",
+"poso aksizoun ayta pou exw"
+],
+[
+"portfolio",
+"poso eimai mesa me to sol pou pira"
+],
+[
+"portfolio",
+"poso exw xasei mexri twra sta dika mou coins"
+],
+[
+"portfolio",
+"poso mou kostise ola mazi to ltc pou exw"
+],
+[
+"portfolio",
+"poso xasimo exw sta dika mou, min to ksrogylevis"
+],
+[
+"portfolio",
+"pws paei to portofolio mou"
+],
+[
+"portfolio",
+"se poio xanw perissotera ap osa exw"
+],
+[
+"portfolio",
+"ta dika m ada pos pane, exw kerdos?"
+],
+[
+"portfolio",
+"ti exw sto portofolio"
+],
+[
+"portfolio",
+"ti kerdos exw parei apo ta doge mou"
+],
+[
+"portfolio",
+"ti mou exei minei apo tis agores mou"
+],
+[
+"portfolio",
+"xanw h kerdizw apo ta pragmatika mou lefta"
+],
+[
+"portfolio",
+"Αν τα πουλούσα όλα σήμερα, πόσα θα έβγαζα από όσα κρατάω;"
+],
+[
+"portfolio",
+"Απο τοτε που ξεκινησα, εχω βγαλει κατι η μεχρι στιγμης ζημειωνομαι;"
+],
+[
+"portfolio",
+"Αυτά που αγόρασα πέρσι αξίζουν ακόμα κάτι;"
+],
+[
+"portfolio",
+"Για άνοιξε το πορτοφόλι μου να κλάψουμε παρέα"
+],
+[
+"portfolio",
+"Δείξε μου τι έχω στην κατοχή μου"
+],
+[
+"portfolio",
+"Δείξε την πραγματική μου θέση στο Bitcoin"
+],
+[
+"portfolio",
+"Θα μπορουσα να δω συγκεντρωμενα οσα νομισματα εχω αγορασει με δικα μου χρηματα;"
+],
+[
+"portfolio",
+"Ποια είναι η μέση τιμή αγοράς μου στο Cardano;"
+],
+[
+"portfolio",
+"Ποιο από αυτά που κρατάω πάει καλύτερα;"
+],
+[
+"portfolio",
+"Ποιο από τα νομίσματα που έχω αγοράσει πάει χειρότερα;"
+],
+[
+"portfolio",
+"Ποση ειναι η αξια των πραγματικων μου κερματων"
+],
+[
+"portfolio",
+"Πόσα έχω χάσει μέχρι τώρα;"
+],
+[
+"portfolio",
+"Πώς πάει το χαρτοφυλάκιό μου;"
+],
+[
+"portfolio",
+"Τι allocation εχω τωρα, ποιο coin ειναι οverweight στα holdings μου;"
+],
+[
+"portfolio",
+"Τι ποσότητα Ethereum έχω στην κατοχή μου και πόσο μου είχε κοστίσει;"
+],
+[
+"portfolio",
+"Το ada που κρατάω στο πορτοφόλι μου είναι στο μείον;"
+],
+[
+"portfolio",
+"ανοιξε το χαρτοφιλακιο μου και πες μου αν ειμαι στα σιν η στα πλην"
+],
+[
+"portfolio",
+"αξια πορτοφλιου σε ευρω τωρα"
+],
+[
+"portfolio",
+"αξια χαρτοφυλακιου"
+],
+[
+"portfolio",
+"αποδοση των επενδυσεων μου απο την αρχη"
+],
+[
+"portfolio",
+"αφερεσε απο τα αληθινα μου τα 50 near που πουλησα"
+],
+[
+"portfolio",
+"βαλε κατω τις θεσεις μου και πες μου αν ειμαι στα κοκκινα γιατι φοβαμαι να κοιταξω"
+],
+[
+"portfolio",
+"βγαλε μου κερδη ζημιες για οσα εχω αγορασει"
+],
+[
+"portfolio",
+"βγαλε μου κερδη ζημιες για οσα εχω αγορασι"
+],
+[
+"portfolio",
+"δειξε μου τα νομισματα μου"
+],
+[
+"portfolio",
+"δειξε μου το χαρτοφιλακιο μου"
+],
+[
+"portfolio",
+"δειξε τα δικα μου"
+],
+[
+"portfolio",
+"ειμαι μεσα ή εξω;"
+],
+[
+"portfolio",
+"ειμαι στο + με τα ada μου;"
+],
+[
+"portfolio",
+"ειμαι στο κοκκινο με το polkadot που κρατω;"
+],
+[
+"portfolio",
+"εχω καθολου injective ή τα πουλησα ολα"
+],
+[
+"portfolio",
+"η θεση μου στο avax ποσο % ειναι πανω"
+],
+[
+"portfolio",
+"θυμισε μου ποσο τα πηρα τα dot"
+],
+[
+"portfolio",
+"με ποια μεση τιμη εχω μαζεψει τα btc μου"
+],
+[
+"portfolio",
+"με τι τιμη ειχα παρει τα λινκ μου κατα μεσο ορο"
+],
+[
+"portfolio",
+"μεση τιμη αγορας μου στο xrp"
+],
+[
+"portfolio",
+"μεση τμη αγορας μου στο xrp"
+],
+[
+"portfolio",
+"περασε οτι αγορασα 100 doge στα 0.20"
+],
+[
+"portfolio",
+"πες μου την αληθεια, ποσα εχω χασει συνολικα ως τωρα;"
+],
+[
+"portfolio",
+"πηρα χθες 20 ada, τα περασες στα υπαρχοντα μου;"
+],
+[
+"portfolio",
+"ποιο απο αυτα που κραταω με ταβαει κατω"
+],
+[
+"portfolio",
+"ποιο απο τα δικα μου νομισματα μου εχει φερει τα πιο πολλα"
+],
+[
+"portfolio",
+"ποσα link εχω"
+],
+[
+"portfolio",
+"ποσα solana εχω"
+],
+[
+"portfolio",
+"ποσα ευρω εχω βαλει συνολικα μεχρι σημερα"
+],
+[
+"portfolio",
+"ποσα εχω βαλει συνολικα απο την τσεπη μου και ποσα εχουν γινει"
+],
+[
+"portfolio",
+"ποσα κερδιζω συνολικα"
+],
+[
+"portfolio",
+"ποσο αγορασα το sol κατα μεσο ορο"
+],
+[
+"portfolio",
+"ποσο αξιζουν ολα μαζι αυτα που εχω αγορσει"
+],
+[
+"portfolio",
+"ποσο αξιζουν ολα οσα κρατω αυτη τη στιγμη"
+],
+[
+"portfolio",
+"ποσο βγαζω απο το btc"
+],
+[
+"portfolio",
+"ποσο εχω μεσα στο eth"
+],
+[
+"portfolio",
+"ποσο τοις εκατο του κεφαλεου μου ειναι σε eth"
+],
+[
+"portfolio",
+"πως μοιραζεται το χαρτοφυλακειο μου ανα νομισμα"
+],
+[
+"portfolio",
+"πως πανε τα δικα μου κοιν"
+],
+[
+"portfolio",
+"πως πανε τα δικαμου κοιν"
+],
+[
+"portfolio",
+"πόσο αξίζουν όλα μαζί τα νομίσματα που έχω πάρει στ' αλήθεια"
+],
+[
+"portfolio",
+"σε τι ποσοστο ειναι μοιρασμενα τα λεφτα μου"
+],
+[
+"portfolio",
+"σε τι τιμη ειχα παρει το sol και ποσο βγαζω τωρα"
+],
+[
+"portfolio",
+"τα κερδη μου απο τα eth που κρατω ποσα ειναι"
+],
+[
+"portfolio",
+"τα σολάνα που αγώρασα μου έχουν αφήσει κάτι ή τζάμπα κόπος"
+],
+[
+"portfolio",
+"τι εχω στο πορτοφολη μου"
+],
+[
+"portfolio",
+"τι εχω στο πορτοφολι μου"
+],
+[
+"portfolio",
+"τι κερδος εχω στο eth μου"
+],
+[
+"portfolio",
+"τι κερδοσ εχω συνολικα στα νομισματα μου"
+],
+[
+"portfolio",
+"τι ποσοστο του χαρτοφυλακιου μου ειναι σε btc"
+],
+[
+"portfolio",
+"το link που αγορασα ειναι σε κερδος;"
+],
+[
+"portfolio",
+"χανω ή κερδιζω στο sol μου"
+],
+[
+"portfolio",
+"χαρτοφιλακιο μου δειξε"
+],
+[
+"portfolio",
+"χαρτοφυλκιο"
+],
+[
+"price",
+"24ωρη αλλαγη για cosmos"
+],
+[
+"price",
+"Bnb ποσο ειναι τωρα ρε"
+],
+[
+"price",
+"Last price SOL και 24h change;"
+],
+[
+"price",
+"bnb pou kanei trade tora, eixe green candle to 4h?"
+],
+[
+"price",
+"bnb τιμη σε ευρω"
+],
+[
+"price",
+"doge timi twra"
+],
+[
+"price",
+"dwse timh pepe grigora"
+],
+[
+"price",
+"einai pano i kato simera to sei?"
+],
+[
+"price",
+"filecoin poso kanei"
+],
+[
+"price",
+"pes mou posa dolaria pianei ena bnb"
+],
+[
+"price",
+"poso % ekane to tao tin evdomada"
+],
+[
+"price",
+"poso exei to doge"
+],
+[
+"price",
+"poso exei to eth ayti ti stigmi"
+],
+[
+"price",
+"poso paei to dogecoin twra"
+],
+[
+"price",
+"poso paei twra to bitcoin"
+],
+[
+"price",
+"poso paei twra to eth"
+],
+[
+"price",
+"sto poso paizei to fet twra"
+],
+[
+"price",
+"ti isotimia exei to dot me to eyrw"
+],
+[
+"price",
+"ti timi exei to avax"
+],
+[
+"price",
+"timi eth se eyrw"
+],
+[
+"price",
+"timi toy link ayth th stigmh"
+],
+[
+"price",
+"to doge anevke katholou simera i ta idia"
+],
+[
+"price",
+"to kaspa ti kanei se timi simera, poso %"
+],
+[
+"price",
+"to trump coin poso epese pali"
+],
+[
+"price",
+"trexousa timh toncoin"
+],
+[
+"price",
+"Ανεβηκε καθολου το ada σημερα ή τα ιδια;"
+],
+[
+"price",
+"Εχω αγωνια, ποσο επεσε το Solana απο το πρωι"
+],
+[
+"price",
+"Πόσο έχει ανέβει το ripple από το πρωί;"
+],
+[
+"price",
+"Πόσο έχει κάνει performnce το Kaspa στο 7d;"
+],
+[
+"price",
+"Πόσο έχει το ADA;"
+],
+[
+"price",
+"Πόσο έχει το SOL;"
+],
+[
+"price",
+"Πόσο έχει το XRP αυτή τη στιγμή σε ευρώ;"
+],
+[
+"price",
+"Πόσο ανέβηκε σήμερα το PEPE;"
+],
+[
+"price",
+"Σε πόσα δολάρια είναι το Bitcoin;"
+],
+[
+"price",
+"Σε πόσα δολάρια είναι το Hyperliquid;"
+],
+[
+"price",
+"Σε τι τιμή ειναι το polkadot τορα; δεν τολμάω να κοιτάξω"
+],
+[
+"price",
+"Τι ποσοστό έκανε το Uniswap τις τελευταίες 7 μέρες;"
+],
+[
+"price",
+"Το ριπλ, αν το λέω σωστά, έχει ακριβήνει καθόλου από την περασμένη Δευτέρα;"
+],
+[
+"price",
+"βρες μου ποσο παει το τρον"
+],
+[
+"price",
+"βρες μου πσο παει το τρον"
+],
+[
+"price",
+"για κανε μου τη χαρη και πες ποσο πιγε το eth, να γελασω"
+],
+[
+"price",
+"δειξε ποσοστο εβδομαδας για το apt"
+],
+[
+"price",
+"δειξε ποσοστο εβδομδας για το apt"
+],
+[
+"price",
+"δες μου την τρεχουσα τημη του hedera"
+],
+[
+"price",
+"δωσε μου μονο την τιμη του litecoin, οχι αναλυση"
+],
+[
+"price",
+"επεσε κατω απο δολαριο το algo;"
+],
+[
+"price",
+"η μεταβολη εβδομαδσ του injective ποση ειναι"
+],
+[
+"price",
+"η τιμη του ιθεριουμ ποια ειναι;"
+],
+[
+"price",
+"κοιτα λιγο κοστος ανα κερμα για pepe γιατι εχει πολλα μηδενικα και μπερδευομαι"
+],
+[
+"price",
+"κοιτα λιγο ποσο εχει το icp"
+],
+[
+"price",
+"κοιταξε τημη bonk"
+],
+[
+"price",
+"με ποσα λεφτα παιρνω ενα ολοκληρο aave"
+],
+[
+"price",
+"με τι τιμη εκλεισε χτες το ton και ποσο εχει τωρα"
+],
+[
+"price",
+"παρακαλω πολυ, ποσα ευρω στοιχιζει αυτη τη στιγμη ενα ολοκληρο μπιτκοιν;"
+],
+[
+"price",
+"περασε τα 5 ευρω το polkadot η ακομα πιο κατω ειναι"
+],
+[
+"price",
+"πες μου τιμη για litecoin"
+],
+[
+"price",
+"πες μου τιμι για litecon"
+],
+[
+"price",
+"ποσα ερω θελει ενα zcash"
+],
+[
+"price",
+"ποσα ευρω θελει ενα zcash"
+],
+[
+"price",
+"ποσα μηδενικα εχει σημερα η τιμη του lunc;"
+],
+[
+"price",
+"ποσο αλαξε το τελευταιο 24ωρο το wif"
+],
+[
+"price",
+"ποσο επεσε το pepe στο 24ωρο;"
+],
+[
+"price",
+"ποσο επεσε το shib απο χθες"
+],
+[
+"price",
+"ποσο εχει το ripple"
+],
+[
+"price",
+"ποσο κανει ενα bitcoin τωρα"
+],
+[
+"price",
+"ποσο κανει τορα το solana"
+],
+[
+"price",
+"ποσο κανει τωρα το bitcoin"
+],
+[
+"price",
+"ποσο παει το κομματι το tron"
+],
+[
+"price",
+"ποσο πηγε το avalanche;"
+],
+[
+"price",
+"ποσο πουλιετε ενα monero"
+],
+[
+"price",
+"ποσο τις % εχει κανει το jup σε 7 μερες"
+],
+[
+"price",
+"ποσο τοις εκατο ανεβηκε το near απο χθες"
+],
+[
+"price",
+"ποσο τοις εκατο εκανε το link την τελευταια βδομαδα"
+],
+[
+"price",
+"ποσσο εχει το filecoin;"
+],
+[
+"price",
+"ποσω εχει το μπιτκοιν τωρα που μιλαμε"
+],
+[
+"price",
+"που βρισκεται το xrp σε ευρω"
+],
+[
+"price",
+"που βρισκεται τωρα η τιμη του ada"
+],
+[
+"price",
+"που ειναι το ada"
+],
+[
+"price",
+"σε τι νουεμρο παιζεται το τον"
+],
+[
+"price",
+"τι τιμη εχει το μονερο"
+],
+[
+"price",
+"τιμη cardano"
+],
+[
+"price",
+"τιμη sol"
+],
+[
+"price",
+"τιμη sol;"
+],
+[
+"price",
+"το avax 24ωρο μεταβολι"
+],
+[
+"price",
+"το ltc ειναι πανω ή κατω απο χθες και ποσο"
+],
+[
+"price",
+"το sui ειναι πανω η κατω σημερα και ποσο"
+],
+[
+"price",
+"το καρντάνο ανέβηκε ή κατέβηκε το τελευταίο εικοσιτετράωρο και σε τι νούμερο βρίσκεται"
+],
+[
+"price",
+"το λινκ σε τη τιμη παιζει"
+],
+[
+"price",
+"το σιμπα ποσα μηδενικα εχει τωρα, τι τιμη"
+],
+[
+"price",
+"τρεχουσα τιμη toncoin"
+],
+[
+"risk",
+"To bonk einai rug candidat i exei perasei audit"
+],
+[
+"risk",
+"einai epikindino to injective"
+],
+[
+"risk",
+"einai scam to pepe?"
+],
+[
+"risk",
+"einai siguro na krataw usdt h tha ksekollisei"
+],
+[
+"risk",
+"exei red flags to ondo"
+],
+[
+"risk",
+"exei xakaristei pote to thorchain, na to fovamai?"
+],
+[
+"risk",
+"exoun xakarei pote to aave"
+],
+[
+"risk",
+"fovamai ligo to sui, exei tipota ypopto?"
+],
+[
+"risk",
+"kindinoi gia to aave"
+],
+[
+"risk",
+"mipws einai apati to shiba"
+],
+[
+"risk",
+"paizei na einai scam to floki?"
+],
+[
+"risk",
+"paizei na xasw ta panta sto bonk?"
+],
+[
+"risk",
+"poso epikindyno einai to wif gia kapoion pou den antexei zimies"
+],
+[
+"risk",
+"poso riskarismeno einai to kaspa"
+],
+[
+"risk",
+"prosexe kati sto pyth? red flags?"
+],
+[
+"risk",
+"rug pull ginetai na fame me to turbo"
+],
+[
+"risk",
+"rug pull to bonk ginetai?"
+],
+[
+"risk",
+"to cro einai asfales h tha ksypnhsw se kana dikastirio"
+],
+[
+"risk",
+"to floki m brwmaei exei kana peripergo sto contract?"
+],
+[
+"risk",
+"to hype einai scma i komple"
+],
+[
+"risk",
+"to ondo einai asfals?"
+],
+[
+"risk",
+"to xrp einai asfales h oxi"
+],
+[
+"risk",
+"Έχει νομικά προβλήματα το Monero, κινδυνεύει να βγει από τα ανταλλακτήρια;"
+],
+[
+"risk",
+"Έχει χακαριστεί ποτέ το Solana;"
+],
+[
+"risk",
+"Αν πάρω pepe υπάρχει περίπτωση να εξαφανιστούν τα λευτά μου από απάτη;"
+],
+[
+"risk",
+"Είναι ασφαλές το ADA;"
+],
+[
+"risk",
+"Είναι ασφαλές το SOL;"
+],
+[
+"risk",
+"Ενας γνωστος μου λεει να αποφυγω το Tron γιατι δεν ειναι καθαρη δουλεια, εχει δικιο"
+],
+[
+"risk",
+"Εχει φαει ποτε exploit το Jupiter η ειναι clean;"
+],
+[
+"risk",
+"Εχουν χακαρει ποτε το solana;"
+],
+[
+"risk",
+"Μπορεί η ομάδα του Tron να ρίξει το νόμισμα; Πόσο ρίσκο έχει;"
+],
+[
+"risk",
+"Μπορώ να εμπιστευτώ το Tron;"
+],
+[
+"risk",
+"Ποιοι είναι οι κίνδυνοι αν κρατάω Solana;"
+],
+[
+"risk",
+"Πόσο γρήγορα θα με γδίσουν αν ακουμπήσω το wlfi;"
+],
+[
+"risk",
+"Πόσο ρίσκο παίρνω με το Render;"
+],
+[
+"risk",
+"Τι red flags βλεπεις στο ENA, unlocks, depeg risk, τετοια"
+],
+[
+"risk",
+"Το USDT θεωρείται ασφαλές ή μπορεί να καταρρεύσει σαν το Luna;"
+],
+[
+"risk",
+"Το pi network είναι κομπίνα ή να συνεχίσω να πατάω το κουμπάκι;"
+],
+[
+"risk",
+"Υπάρχει κίνδυνος να μηδενίσει το ICP;"
+],
+[
+"risk",
+"Υπάρχουν ειδήσεις κινδύνου;"
+],
+[
+"risk",
+"έχουνε κλέψει ποτέ λεφτά από το σολάνα κάποιοι χάκερ κάτι θυμάμαι"
+],
+[
+"risk",
+"βλεπεις κατι υποπτο στο floki"
+],
+[
+"risk",
+"ειναι αξιοπιστο το cronos η κοροιδια"
+],
+[
+"risk",
+"ειναι απατη το shiba;"
+],
+[
+"risk",
+"ειναι ασφαες το pepe;"
+],
+[
+"risk",
+"ειναι ασφαλες το sol"
+],
+[
+"risk",
+"ειναι ασφαλεσ το kaspa η να φοβαμαι"
+],
+[
+"risk",
+"ειναι πολυ συγκεντρωμενο σε φαλαινες το tao; με ανησυχει"
+],
+[
+"risk",
+"ειναι σιγουρο νομισμα το λινκ ή να φοβαμαι"
+],
+[
+"risk",
+"ειναι σιγουρο το pepe"
+],
+[
+"risk",
+"ελεγξε μου αν το jup ειναι λαμγοια"
+],
+[
+"risk",
+"ελενξε αν το bonk εχει κατι υποπτο στο συμβολαιο"
+],
+[
+"risk",
+"ελεξε αν το bittensor εχει κατι περιεργο"
+],
+[
+"risk",
+"εμπιστευεσε το cronos η μυριζει"
+],
+[
+"risk",
+"εχει κανενα κοκινο σημαδι το render; θελω να ξερω πριν μπλεξω"
+],
+[
+"risk",
+"εχει κοκινες σημαιες το worldcoin;"
+],
+[
+"risk",
+"εχει φαει καμια μηνυση απο αρχες το xrp"
+],
+[
+"risk",
+"εχει χακαριστει ποτε το sei;"
+],
+[
+"risk",
+"θα κοιμομουν ησυχος αν ειχα shiba η κρυβει καπιον κινδυνο που δεν τον βλεπω;"
+],
+[
+"risk",
+"κοβις το aave απο αποψη κινδυνου;"
+],
+[
+"risk",
+"κοκινες σημεες για worldcoin"
+],
+[
+"risk",
+"κοκκινες σημαιες για worldcoin"
+],
+[
+"risk",
+"κοκκινες σημαιες στο ondo βλεπεις;"
+],
+[
+"risk",
+"κυνδινοι για το maker ποιοι ειναι"
+],
+[
+"risk",
+"μηπως ειναι απατη"
+],
+[
+"risk",
+"μηπως ειναι απατη το pepe"
+],
+[
+"risk",
+"μηπως με κοροιδευουν με αυτο το onyx, φαινεται απατεωνια"
+],
+[
+"risk",
+"μηπως παει για διαγραφη απο τα ανταλλακτηρια το xmr"
+],
+[
+"risk",
+"μηπως το trump ειναι φουσκα;"
+],
+[
+"risk",
+"μηπωςτο trump ειναι φουσκα;"
+],
+[
+"risk",
+"μια φιλη μου λεει οτι το trump coin ειναι φουσκα και θα μενουμε με αδεια χερια, εχει δικιο;"
+],
+[
+"risk",
+"μυριζει scam ετσι"
+],
+[
+"risk",
+"να φοβηθω κατι με το tether;"
+],
+[
+"risk",
+"παιζει να με κλεψουν αν παρω floki ή ειναι σοβαρο πραγμα"
+],
+[
+"risk",
+"παιζει να χασω τα παντα στο bonk;"
+],
+[
+"risk",
+"πες μου τα αρνητικα και τους κινδυνους του ton"
+],
+[
+"risk",
+"πες μου τα αρνιτικα και τους κινδυνους του ton"
+],
+[
+"risk",
+"ποιο ειναι το χειροτερο που μπορει να παθω με το hyperliquid"
+],
+[
+"risk",
+"ποσο ασφαλης ειναι η γεφυρα και το δικτυο του ronin"
+],
+[
+"risk",
+"ποσο επικινδυνο θεωρεις το wif"
+],
+[
+"risk",
+"ποσο επικυνδινο ειναι το wif"
+],
+[
+"risk",
+"ρισκο hyperliquid"
+],
+[
+"risk",
+"τα memecoins σαν το doge ποσο ρισκο κρυβουν"
+],
+[
+"risk",
+"τι κινδινους εχει το sui"
+],
+[
+"risk",
+"τι κινδυνους εχει το sui"
+],
+[
+"risk",
+"τι μπορει να παει στραβα με το ena"
+],
+[
+"risk",
+"τι μπορει να στραβωσει με το ena"
+],
+[
+"risk",
+"τι να φοβαμαι στο ena"
+],
+[
+"risk",
+"το bitcoin μπορει να χακαριστει, ειναι σιγουρο"
+],
+[
+"risk",
+"το σιμπα ειναι φουσκα, κινδυνευω;"
+],
+[
+"risk",
+"το τον κόιν του τέλεγκραμ είναι σήγουρο ή έχει μπλεξίματα με τις αρχές"
+],
+[
+"risk",
+"υπαρχει περιπτωση να μηδενισει το terra classic"
+],
+[
+"risk",
+"φοβαμαι το icp, εχει ιστορικο με καταρρευση, τι κινδυνους βλεπεις"
+],
+[
+"risk",
+"ψαξε αν ειναι σκαμ το jasmy"
+],
+[
+"rule",
+"Backtest CAGR και max dradown σε σχέση με buy and hold;"
+],
+[
+"rule",
+"backtest dikse mou ta noumera"
+],
+[
+"rule",
+"backtest αποτελεσματα δειξε"
+],
+[
+"rule",
+"bakctest αποτελεσματα δειξε"
+],
+[
+"rule",
+"eksigise mou ti stratigiki"
+],
+[
+"rule",
+"eksigise mou ton kanona me apla logia"
+],
+[
+"rule",
+"eksigise mou ton kanona vima vima"
+],
+[
+"rule",
+"me ti kritiria agorazeis kai poulas"
+],
+[
+"rule",
+"me ti kritirio leei agora to systhma"
+],
+[
+"rule",
+"poia itan i megalyteri ptosi tis stratigikis sto backtest"
+],
+[
+"rule",
+"poso synxna kanei trades i methodos sou"
+],
+[
+"rule",
+"pote leei o kanonas na poulisw"
+],
+[
+"rule",
+"pws apofasizeis pote na agoraseis"
+],
+[
+"rule",
+"pws leitourgei i stratigiki"
+],
+[
+"rule",
+"se posa xronia dedomena dokimastike i stratigiki"
+],
+[
+"rule",
+"sto xarti to backtest vgazei ekatommyria fantzomai, ti edeikse"
+],
+[
+"rule",
+"stratigikh me liga logia"
+],
+[
+"rule",
+"ti apodosi eixe o kanonas to 2022"
+],
+[
+"rule",
+"ti kanona exeis gia tis agores"
+],
+[
+"rule",
+"ti sinthikes prepei na isxyoun gia na vgei agora"
+],
+[
+"rule",
+"to backtest perilamvanei kai tis promithies?"
+],
+[
+"rule",
+"to bactest ti apodosh evgale"
+],
+[
+"rule",
+"to systima xtipaei to hodl i oxi, ti edeixan oi dokimes"
+],
+[
+"rule",
+"Έχει δοκιμαστεί ο κανόνας σε παλιά δεδομένα;"
+],
+[
+"rule",
+"Όταν πέφτει η αγορά η στρατηγική σου με βγάζει έγκαιρα;"
+],
+[
+"rule",
+"Θα μου περιγράψετε απλά τη μέθοδο, βήμα βήμα, σαν να μην ξέρω τίποτα απολύτος;"
+],
+[
+"rule",
+"Κερδίζει ο κανόνας περισσότερο από το να κρατάς απλώς Bitcoin;"
+],
+[
+"rule",
+"Με ποια κριτήρια αποφασίζεις πότε αγοράζουμε;"
+],
+[
+"rule",
+"Με ποια κριτήρια βγάζεις σήμα;"
+],
+[
+"rule",
+"Πες μου απλά πώς λειτουργεί η στρατηγική σου"
+],
+[
+"rule",
+"Ποια μεγαλοφυΐα σχεδίασε τη στρατηγική και τι κανόνες έχει;"
+],
+[
+"rule",
+"Ποτε ακριβως δινεις σημα πωλησης;"
+],
+[
+"rule",
+"Που βασιζεται το edge της στρατηγικης, entries και exits αναλυτικα;"
+],
+[
+"rule",
+"Πώς δουλεύει ο κανόνας;"
+],
+[
+"rule",
+"Πώς ξέρει το σύστημα πότε να πουλήσει ώστε να μη χαθούν όλα;"
+],
+[
+"rule",
+"Πώς τα πήγε ο κανόνας στα ιστορικά δεδομένα;"
+],
+[
+"rule",
+"Σε πτωτική αγορά πώς συμπεριφέρθηκε ο κανόνας στο παρελθόν;"
+],
+[
+"rule",
+"Στις δοκιμες με παλαιοτερα χρονια, τι αποτελεσματα ειχε φερει αυτη η τακτικη"
+],
+[
+"rule",
+"αποτελεσματα backtest"
+],
+[
+"rule",
+"βγαλε μου αποδοση κανονα ανα ετος"
+],
+[
+"rule",
+"γιατι διαλεξες αυτη τη στρατιγικη και οχι αλλη"
+],
+[
+"rule",
+"γιατι χρησιμοποιεις κυλιομενο stop και οχι σταθερο στοχο"
+],
+[
+"rule",
+"δειξε μου το μπακτεστ"
+],
+[
+"rule",
+"δοκιμασες τον κανονα και σε ethereum στο παρελθων, τι εβγαλε"
+],
+[
+"rule",
+"δοκιμαστηκε σε πτωτικη αγορα η συνταγη αυτη;"
+],
+[
+"rule",
+"εξήγησέ μου με τι σκεπτικό μπαίνει και βγαίνει το σύστημα περίπου σαν να μιλάς σε φίλο"
+],
+[
+"rule",
+"εξηγησε μου τη στρατηγικη"
+],
+[
+"rule",
+"εξηγισε μου τη στρατηγικη σου βημα βημα"
+],
+[
+"rule",
+"εχει δοκιμαστει η μεθοδος σε κριση οπως το 2022; τι εγινε τοτε;"
+],
+[
+"rule",
+"η λογικη πισω απο τα σηματα ποια ειναι"
+],
+[
+"rule",
+"και πως δουλευει εκεινο το στοπ που ανεβενει μαζι με την τιμη στη στρατηγικη μας"
+],
+[
+"rule",
+"κανονας αγορας και πωλησης ποιος ειναι"
+],
+[
+"rule",
+"κανονες εξοδου του συστηματος με απλα λογια για αρχαριο"
+],
+[
+"rule",
+"με ποια λογικη αποφασιζις"
+],
+[
+"rule",
+"με ποια λογικη μπαινεις κ βγαινεις απο θεσεις"
+],
+[
+"rule",
+"με ποιον κανονα βγαινουμε απο μια θεση"
+],
+[
+"rule",
+"με ποιον τροπο αποφασιζει το προγραμμα ποτε πρεπει να αγορασουμε;"
+],
+[
+"rule",
+"ο κανονας λεει κραταμε μεχρι ποτε;"
+],
+[
+"rule",
+"ο κανονας τα παει καλυτερα απο το να κρατας απλα btc;"
+],
+[
+"rule",
+"οταν το δοκιμασατε σε παλια δεδομενα ποσο κερδισε και ποσο εχασε στο χειροτερο"
+],
+[
+"rule",
+"ποια ηταν η μεγαλυτερη πτωση στο ιστορικο τεστ της στρατηγικης"
+],
+[
+"rule",
+"ποσα trades εκανε ο κανονας στο ιστορικο τεστ"
+],
+[
+"rule",
+"ποσες συναλλαγες εκανε η στρατηγικη στο ιστορικο τεστ"
+],
+[
+"rule",
+"ποσο απεδωσε η στρατηγικη στο παρελθον"
+],
+[
+"rule",
+"ποσο βαραινουν τα τεχνικα και ποσο τα νεα στον κανονα"
+],
+[
+"rule",
+"ποσο θα ειχε αποδωσει η στρατηγικη τα τελευταια 5 χρονια"
+],
+[
+"rule",
+"ποσο θα ειχε βγαλει ο κανονας τα προηγουμενα χρονια"
+],
+[
+"rule",
+"ποσο μεγαλι ηταν η χειροτερη πτωση της μεθοδου στο ιστορικο τεστ"
+],
+[
+"rule",
+"ποτε πουλαει ο κανονας;"
+],
+[
+"rule",
+"πως δουλευει ο κανονας"
+],
+[
+"rule",
+"πως δουλευει ο κανονας που βγαζει τα σηματα"
+],
+[
+"rule",
+"πως λειτουργει η στρατηγικη σου"
+],
+[
+"rule",
+"σε ποια χρονια δοκιμαστηκε η στρατηγικη"
+],
+[
+"rule",
+"σε ποια χρονια δοκιμαστικε η στρατηγικη"
+],
+[
+"rule",
+"συνθηκες για να μπεις σε θεση;"
+],
+[
+"rule",
+"τι ακριβος ελενχει το συστημα πριν βγαλει σημα αγορας"
+],
+[
+"rule",
+"τι αποτελεσματα ειχε το backtest"
+],
+[
+"rule",
+"τι θα ειχε συμβει αν την εφαρμοζαμε απο το 2020"
+],
+[
+"rule",
+"τι κανωνα χρησιμοποιης"
+],
+[
+"rule",
+"τι κοιταει το συστημα πριν δωσει σημα"
+],
+[
+"rule",
+"τι κοιταει το συστμα πριν δωσει σημα"
+],
+[
+"rule",
+"τι στραγιτικη εχει το συστημα"
+],
+[
+"rule",
+"τι στρατηγικη ακολουθεις"
+],
+[
+"rule",
+"τι στρατηγικι ακολουθεις"
+],
+[
+"rule",
+"τον αλγοιθμο ποιος τον σκεφτηκε και πανω σε τι πατα"
+],
+[
+"rule",
+"χρησιμοποιει ο κανονας τον ema200 η κατι αλλο;"
+],
+[
+"scenario",
+"100 eyrw sto pepe an kanei x5?"
+],
+[
+"scenario",
+"500 euro -30% ?"
+],
+[
+"scenario",
+"500 eyrw sto eth, an paei +80% poso ginetai"
+],
+[
+"scenario",
+"500 μέσα, TP στο +18%, net μετά τα fees τι μένει;"
+],
+[
+"scenario",
+"agora 150€ link, pwlhsh sto +8%, katharo kerdos?"
+],
+[
+"scenario",
+"an anevei 10 fores to kaspa me 50 evro posa ginontai"
+],
+[
+"scenario",
+"an fao stop -8% se position 250 eurw poso einai to los"
+],
+[
+"scenario",
+"an skasw 100 k kanei x2 ti menei sto xeri"
+],
+[
+"scenario",
+"an valw 1000 evrw kai diplasiastei to link ti exw"
+],
+[
+"scenario",
+"an valw 300 sto doge kai paei x3 posa ginontai"
+],
+[
+"scenario",
+"ean paei to sui sta 10 dolaria k exw valei 200, ti pairnw"
+],
+[
+"scenario",
+"ean to link paei apo 10 sta 14 kai exw 200 eyrw mesa"
+],
+[
+"scenario",
+"esto oti pairno avax me 600 eyrw k anevainei 12%"
+],
+[
+"scenario",
+"me 100 eurw sto near kai +50% poso vgazw"
+],
+[
+"scenario",
+"me 1000 eyro kai anodo 5% τι κερδος βγαινει"
+],
+[
+"scenario",
+"me 40e k ptwsh 15% poso xanw"
+],
+[
+"scenario",
+"pes oti agorazw link me 250 k kanei -20%, ti xanw"
+],
+[
+"scenario",
+"posa 8a exw an anebei 30% to ada ki exw balei 1000"
+],
+[
+"scenario",
+"posa tha exw sto xeri an valw xilia kai paei +5"
+],
+[
+"scenario",
+"rixnw 50 evro sto sol kai diplasiazetai, posa pairnw kathara"
+],
+[
+"scenario",
+"ti ginetai an riksw 200 kai pesei 30%"
+],
+[
+"scenario",
+"vazw 1000 misa btc misa sol, kai ta dyo +20%, sinolo?"
+],
+[
+"scenario",
+"vazw 500 kai peftei 10% posa xanw"
+],
+[
+"scenario",
+"Αν βάλω 100€ και ανέβει 10%;"
+],
+[
+"scenario",
+"Αν βάλω 100€ στο ADA και πέσει 20%;"
+],
+[
+"scenario",
+"Αν βάλω 100€ στο SOL και πέσει στο stop;"
+],
+[
+"scenario",
+"Αν είχα βάλει 100 ευρώ στο Dogecoin πέρσι, πόσα θα είχα;"
+],
+[
+"scenario",
+"Αν ρίξω 200 ευρώ στο XRP και πέσει 15%, πόσα χάνω;"
+],
+[
+"scenario",
+"Βάζω 50 ευρώ κάθε μήνα για έναν χρόνο, πόσα μαζεύω με άνοδο 10%;"
+],
+[
+"scenario",
+"Για να ξανάρθω στα ίσια μου μετά από -20% σε 100 ευρώ, πόσο πρέπει να ανέβει;"
+],
+[
+"scenario",
+"Εαν αγορασω με 150 ευρω και ανεβει τριαντα τοις εκατω, τι θα παρω καθαρα στο τελος"
+],
+[
+"scenario",
+"Εστω οτι γίνεται θαύμα και τα 70 ευρώ πάνε +40%, πλούτησα ή όχι; κάνε τη πράξη"
+],
+[
+"scenario",
+"Και αν πέσει 30%;"
+],
+[
+"scenario",
+"Καντε μου εναν λογαριασμο: πενηντα ευρω κεφαλαιο, ανοδος 12%, ποσο κερδος προκυπτει;"
+],
+[
+"scenario",
+"Με 300 ευρω και πτωση 15 τοις εκατο ποσα χανω;"
+],
+[
+"scenario",
+"Πόσα χάνω αν βάλω 1000 και πέσει στο μισό;"
+],
+[
+"scenario",
+"Ρίχνω ένα κατοστάρικο και κάνει -90% όπως πάντα, μου φτάνει για σουβλάκι;"
+],
+[
+"scenario",
+"Στη χειρότερη, με πτώση 30 τοις εκατό σε 80 ευρω, πόσα χάνο;"
+],
+[
+"scenario",
+"Τι θα γινόταν αν έβαζα 700 στο Polkadot και γύριζε στο παλιό του υψηλό;"
+],
+[
+"scenario",
+"Τι κερδίζω με 2000 ευρώ αν ανέβει 3%;"
+],
+[
+"scenario",
+"αμα βαλω χιλια ευρω και χανω 2% τη μερα για μια βδομαδα που καταληγω"
+],
+[
+"scenario",
+"αν βαλω 100 ευρω στο sol και ανεβει 20% τι παιρνω"
+],
+[
+"scenario",
+"αν βαλω 100 και ανεβει 20% τι μου μενει"
+],
+[
+"scenario",
+"αν βαλω 500 ευρω στο solana και διπλασιαστει τι παιρνω"
+],
+[
+"scenario",
+"αν ειχα βαλει 100 ευρω στο kaspa περσι τι θα ειχα σημερα"
+],
+[
+"scenario",
+"αν ειχα παρει xrp με 150 και ανεβαινε ενα δεκαρι τοις εκατο θα αξιζε τον κοπο;"
+],
+[
+"scenario",
+"αν επενδησω 600 και κερδισω 25 τοις εκατο ποσα παιρνω καθαρα μετα τις προμηθειες"
+],
+[
+"scenario",
+"αν μπω με 300 στο dot κ με βγαλει στο στοπ -6% ποσα χανω"
+],
+[
+"scenario",
+"αν μπω με 900 στο aave και βγω στο +7% τι κερδιζω;"
+],
+[
+"scenario",
+"αν τα ογδόντα γίνουν διπλά και μετά πέσουν στα μισά που καταλείγω"
+],
+[
+"scenario",
+"αν το bitcoin παει 200 χιλιαδες τι γινονται τα 100 ευρω μου"
+],
+[
+"scenario",
+"αν το bitcoin παει στις 150 χιλιαδες και βαλω σημερα 400 ευρω, τι κερδος;"
+],
+[
+"scenario",
+"αν το xrp παει 5 δολαρια ποσα βγαζω με 200 ευρω"
+],
+[
+"scenario",
+"αν χασω 20% ποσο πρεπει να ανεβει για να ερθω στα ισα"
+],
+[
+"scenario",
+"αν χασω 20% ποσο πρεπι να ανεβει για να ερθω στα ισα"
+],
+[
+"scenario",
+"απο ποσο και πανω βγαινω κερδισμενος με 40 ευρω κεφαλαιο"
+],
+[
+"scenario",
+"ας πουμε οτι χωνω 250 στο ada και τρωω stop στο -7, τι ζημια γραφω"
+],
+[
+"scenario",
+"ας υποθεσουμε πως τοποθετω διακοσια ευρω και χανει το ενα τεταρτο, τι μου απομενει;"
+],
+[
+"scenario",
+"βάζω τριακόσια ευρώ παέι πάνω δεκαπέντε τοις εκατό τη παίρνω πίσω"
+],
+[
+"scenario",
+"βαζω 500 και πεφτει 10% ποσα χανω"
+],
+[
+"scenario",
+"βαζω 60 ευρω και γκρεμιζεται 50%, με ποσα μενω"
+],
+[
+"scenario",
+"βαζω ενα κατοσταρικο, πεφτει στο μισο, μετα ανεβενει 50%, ειμαι παλι στα ισα;"
+],
+[
+"scenario",
+"βαλε οτι αγοραζω 100 ευρω aave και παει +40, βγαλε τελικο ποσο"
+],
+[
+"scenario",
+"βαλε οτι αγοραζω 100 ευω aave και παει +40, βγαλε τελικο ποσο"
+],
+[
+"scenario",
+"για λογαριασε εκατον εικοσι ευρω με πτωση δεκα τοις εκατο τι μενει"
+],
+[
+"scenario",
+"για να βγαλω 100 ευρω κερδος με ανοδο 5% τι ποσο χρειαζομαι"
+],
+[
+"scenario",
+"επενδιω 500 και διπλασιαζονται, μετα τα εξοδα τι παιρνω"
+],
+[
+"scenario",
+"εχασα 50%, ποσο πρεπει να ανεβει για να ερθω στα ισα"
+],
+[
+"scenario",
+"κανε εναν υπολογισμο για 4οο ευρω με πτωση 25 και μετα ανοδο 25"
+],
+[
+"scenario",
+"κανε μου υπολογισμο 250 ευρω με πτωση 8%"
+],
+[
+"scenario",
+"κανε τον λογαριασμο: 75 ευρω αγορα, πωληση 8% ψηλοτερα, μετα τα εξοδα"
+],
+[
+"scenario",
+"κι αν πεσει 40% τι θα μου μεινει απο τα 700"
+],
+[
+"scenario",
+"με 1000 ευρω και ανοδο 5% τι κερδος βγαινει"
+],
+[
+"scenario",
+"να βαλω 150 και να δεκαπλασιαστει ποσα ειναι;"
+],
+[
+"scenario",
+"πες οτι βαζω 400 στο near και κανει +50%"
+],
+[
+"scenario",
+"ποσα θα εχω αν βαζω 50 ευρω το μηνα και ανεβαινει 2% το μηνα"
+],
+[
+"scenario",
+"ποσα θα παρω αν το ada τριπλασιαστει με 50 ευρω μεσα"
+],
+[
+"scenario",
+"ποσο κερδος αφηνει ενα 7% σε 700 ευρω"
+],
+[
+"scenario",
+"ποσο κερδος αφινει ενα 7% σε 700 ευρω"
+],
+[
+"scenario",
+"ποσο πρεπει να ανεβει για να παω απο 200 σε 500 ευρω"
+],
+[
+"scenario",
+"ποσο πρεπι να ανεβει για να βγαλω 40 ευρω εχοντας βαλει 160"
+],
+[
+"scenario",
+"σεναριο: 2000 σε injective, stop στο -8%, ποση ζημια γραφω"
+],
+[
+"scenario",
+"σεναριο: 500 ευρω στο sui, -25%"
+],
+[
+"scenario",
+"τι βγαζω με 150 ευρω στο pepe αν δεκαπλασιαστει"
+],
+[
+"scenario",
+"τι θα εβγαζα αν επενδυα 500 και εκανε x3"
+],
+[
+"scenario",
+"υοπθετικα 60 ευρω σε eth με ανοδο 25%, αφαιρωντας τις χρεωσεις"
+],
+[
+"scenario",
+"υποθεσε οτι βαζω 1500 στο avax και φταει στα 100 δολαρια, αποτελεσμα;"
+],
+[
+"scenario",
+"υπολογησε αν δωσω 700 ευρω κ παρει 9% πανω"
+],
+[
+"scenario",
+"υπολογησε κερδος για 300 ερυω στο +15%"
+],
+[
+"scenario",
+"υπολογησε μου: 1000 ευρω, ανοδος 12%, τι μενει στο χερι"
+],
+[
+"scenario",
+"υπολογισε κερδος για 300 ευρω στο +15%"
+],
+[
+"scenario",
+"υπολογισε μου κερδος για 80€ στο +12%"
+],
+[
+"schedule",
+"Next scan ETA;"
+],
+[
+"schedule",
+"einai fresk auta ta noumera i palia"
+],
+[
+"schedule",
+"epomeno scan ti wra"
+],
+[
+"schedule",
+"h anafora vgainei to prwi h opote sou kapnisei"
+],
+[
+"schedule",
+"kathe 3 wres ananewneis?"
+],
+[
+"schedule",
+"kathe pote kaneis scan"
+],
+[
+"schedule",
+"kathe pote skanareis"
+],
+[
+"schedule",
+"kathe pote skanareis tin agora"
+],
+[
+"schedule",
+"poses sarwseis kaneis ti mera"
+],
+[
+"schedule",
+"poso palia einai ta dedomena"
+],
+[
+"schedule",
+"poso syxna allazoun ta skor"
+],
+[
+"schedule",
+"pote enimerothikes teleytaia fora"
+],
+[
+"schedule",
+"pote tha ksanaskanareis"
+],
+[
+"schedule",
+"savvatokyriaka douleveis kanonika"
+],
+[
+"schedule",
+"se posi wra exei nea sarwsh"
+],
+[
+"schedule",
+"ta dedomena sou einai live i exoun kathisterisi"
+],
+[
+"schedule",
+"teleytaio update ti wra htan"
+],
+[
+"schedule",
+"ti ora vgainei i imerisia anafora"
+],
+[
+"schedule",
+"ti wra eida teleutaia fora nea stoixeia, pote skanares"
+],
+[
+"schedule",
+"to proi stis 8 tha exei treksei kainourgio scan?"
+],
+[
+"schedule",
+"Αυτά που διαβαζω είναι τωρινά ή χθεσινα; μη βασιστώ σε παλιά στοιχία"
+],
+[
+"schedule",
+"Κάθε πόσες ώρες σαρώνεις τα νομίσματα;"
+],
+[
+"schedule",
+"Καθε ποσες ωρες ελεγχεις μηπως γινει κατι;"
+],
+[
+"schedule",
+"Ποσο φρσκα ειναι αυτα που βλεπω;"
+],
+[
+"schedule",
+"Ποτε προβλεπεται να ξαναγινει ο ελεγχος των νομισματων, αν γνωριζετε"
+],
+[
+"schedule",
+"Πόσο παλιά είναι αυτά τα στοιχεία που βλέπω;"
+],
+[
+"schedule",
+"Πόσο φρέσκα είναι τα δεδομένα που βλέπω;"
+],
+[
+"schedule",
+"Πότε ανανεώνονται οι τιμές;"
+],
+[
+"schedule",
+"Πότε είναι η επόμενη σάρωση;"
+],
+[
+"schedule",
+"Τα data τι delay εχουν, τελευταιο updat ποτε εγινε;"
+],
+[
+"schedule",
+"Τι ώρα ακριβώς ολοκληρώθηκε το σημερινό σκανάρισμα;"
+],
+[
+"schedule",
+"Το βράδυ που κοιμάμαι τρέχει σάρωση ή σταματάει;"
+],
+[
+"schedule",
+"Τρέχει σάρωση και τα σαββατοκύριακα;"
+],
+[
+"schedule",
+"Τρέχει σαρώσεις και τη νύχτα ή μόνο την ημέρα;"
+],
+[
+"schedule",
+"απο ποτε ειναι η τιμη που μου εδειξες για το ltc"
+],
+[
+"schedule",
+"απο ποτε ειναι τα δεομενα αυτα, γιατι μυριζουν μπαγιατιλα"
+],
+[
+"schedule",
+"αυτά που μου λες τώρα πότε τα μάζεψες"
+],
+[
+"schedule",
+"δεν ηρθε το ιμερησιο report ακομα, αργει;"
+],
+[
+"schedule",
+"δουλευεις και το βραδυ ή μονο μερα;"
+],
+[
+"schedule",
+"εγινε το σκαν των 12;"
+],
+[
+"schedule",
+"ειναι σημερινα τα στοιχεια που βλεπω"
+],
+[
+"schedule",
+"η αναφορα της ημερας βγηκε η να περιμενω κι αλο"
+],
+[
+"schedule",
+"θελω να σκαναρεις πιο συχνα, καθε ποσο γινεται τωρα"
+],
+[
+"schedule",
+"καθε ποσες ωρες ενημερωνεσε"
+],
+[
+"schedule",
+"καθε ποσες ωρες σκαναρεις"
+],
+[
+"schedule",
+"καθε ποτε ανανεωνονται τα θεμελωιδη"
+],
+[
+"schedule",
+"καθε ποτε ενημερονεσαι"
+],
+[
+"schedule",
+"καθε ποτε ενημερωνεσαι"
+],
+[
+"schedule",
+"καθε τρεις ωρες ξυπνας εσυ; ποτε ειναι το επομενο ξυπνημα;"
+],
+[
+"schedule",
+"κατα ποια ωρα να περιμενω την ημερησια αναφορα"
+],
+[
+"schedule",
+"οι ειδησεις καθε ποτε ανανεονονται"
+],
+[
+"schedule",
+"οι τιμες ειναι τωρινες ή παλιες;"
+],
+[
+"schedule",
+"οι τιμες ειναι τωρινες η απο το πρωι"
+],
+[
+"schedule",
+"οι τιμες που βλεπω στην οθονη ειναι τορινες η εχουν περασει ωρες"
+],
+[
+"schedule",
+"οι τιμες που δειχνεις ειναι λαιβ ή παλες"
+],
+[
+"schedule",
+"ποια ωρα εγινε το προηγουμενο update των fundamentals"
+],
+[
+"schedule",
+"ποσα λεπτα εχουν περασει απο το τελευταιο σκαναρισμα"
+],
+[
+"schedule",
+"ποσα λεπτα μενουν για την επωμενη ενημερωση"
+],
+[
+"schedule",
+"ποσες φορες τη μερα κοιτας την αγορα"
+],
+[
+"schedule",
+"ποσο παλια ειναι αυτα τα νουμαιρα;"
+],
+[
+"schedule",
+"ποσο φρεσκα ειναι τα δεδομενα"
+],
+[
+"schedule",
+"ποσο φρεσκα ειναι τα δεδομνα"
+],
+[
+"schedule",
+"ποσος χρονος εμεινε μεχρι να ξαναψαξεις την αγορα"
+],
+[
+"schedule",
+"ποτε ανανεωθηκε τελευταια φορα το σκορ του solana"
+],
+[
+"schedule",
+"ποτε εγινε η τελευταια σαροση"
+],
+[
+"schedule",
+"ποτε εγινε η τελευταια σαρωση"
+],
+[
+"schedule",
+"ποτε εγινε η τελευτεα σαρωση"
+],
+[
+"schedule",
+"ποτε ειναι η επμοενη σαρωση"
+],
+[
+"schedule",
+"ποτε ειναι η επομενη σαρωση"
+],
+[
+"schedule",
+"ποτε θα γινει η επομενη ενημεροση"
+],
+[
+"schedule",
+"ποτε θα εχω φρεσκα στοιχεια για το sui"
+],
+[
+"schedule",
+"ποτε κανεις ανανεωση τις ειδησεις"
+],
+[
+"schedule",
+"ποτε ξανατρεχει το σκαν"
+],
+[
+"schedule",
+"προλαβα τη σαρωση των 12 η ειναι αργοτερα"
+],
+[
+"schedule",
+"σε ποση ωρα εχει νεα σαρωση"
+],
+[
+"schedule",
+"σε ποση ωρα θα εχουμε νεα στοιχεια"
+],
+[
+"schedule",
+"σε ποση ωρα θα ξανακανεις σκαναρισμα"
+],
+[
+"schedule",
+"σε ποση ωρα θα ξανατρεξει το σκαν"
+],
+[
+"schedule",
+"τα σαββατοκυριακα κανεις κανονικα σαρωση;"
+],
+[
+"schedule",
+"τελευταια ενημερωση ποτε;"
+],
+[
+"schedule",
+"τι ωρα βγαινει η ημερησια συνοψη"
+],
+[
+"schedule",
+"τι ωρα βγηκαν αυτα τα στοιχεια"
+],
+[
+"schedule",
+"τρεχεις και το βραδυ οσο κοιμαμαι;"
+],
+[
+"schedule",
+"ωρα επομενης σαρωσης πες μου"
+],
+[
+"schedule",
+"ωραριο ελεγχων"
+],
+[
+"screen",
+"bgale mou ta xeirotera se apodosh mhna"
+],
+[
+"screen",
+"dikse m ta pio ftina se market cap apo ta 250"
+],
+[
+"screen",
+"dose lista me osa exoun golden cross prosfata"
+],
+[
+"screen",
+"fere top 5 me xamilo rsi"
+],
+[
+"screen",
+"katataksh me vash thn anodo 7 hmerwn"
+],
+[
+"screen",
+"pia einai pano apo ton ema200"
+],
+[
+"screen",
+"pia einai panw apo ton ema200"
+],
+[
+"screen",
+"pia nomismata exoun megalitero ogko apo to synithismeno"
+],
+[
+"screen",
+"poia einai panw apo ema200"
+],
+[
+"screen",
+"poia exoun panw apo 1 dis kefalaiopoihsh k vathmo megalytero tou 70"
+],
+[
+"screen",
+"poia exoun to megalytero ogko"
+],
+[
+"screen",
+"poia nomismata anevikan pano apo 10% shmera"
+],
+[
+"screen",
+"poia nomismata anevikan pio poly shmera"
+],
+[
+"screen",
+"posa coins einai panw apo ton ema200 tous?"
+],
+[
+"screen",
+"psakse poia exoyn rsi panw apo 70"
+],
+[
+"screen",
+"rank by volum change 24h, top 10 μονο"
+],
+[
+"screen",
+"ta xeirotera tou mina me ti seira"
+],
+[
+"screen",
+"taksinomhse ta defi me vsh to score"
+],
+[
+"screen",
+"top 5 se ogko synallagwn"
+],
+[
+"screen",
+"top 5 κερδισμαινα της μερας"
+],
+[
+"screen",
+"top gainers evdomadas dose mou"
+],
+[
+"screen",
+"vgale mia lista me ta pio adynama skor"
+],
+[
+"screen",
+"vgale mou lista me ta 10 megalytera kerdi tis evdomadas"
+],
+[
+"screen",
+"vgale mou osa memecoins perasan to filtro sou, an perase kanena"
+],
+[
+"screen",
+"vres ola ta coins me ogko panw apo 50 ekatommyria"
+],
+[
+"screen",
+"yparxei kanena ai coin sta 250?"
+],
+[
+"screen",
+"Δείξε μου μονο τα πιο σταθερα νομίσματα, αυτά με το μικρότερο ρίσκο πρότα"
+],
+[
+"screen",
+"Δείξε όσα έχουν market cap κάτω από 500 εκατ."
+],
+[
+"screen",
+"Κατεταξε τα απο το λιγοτερο αθλιο ως το χειροτερο"
+],
+[
+"screen",
+"Μπορείτε να μου φτιάξετε έναν κατάλογο με τα δέκα πιο μεγάλα νομίσματα που περνούν τους ελέγχους σας;"
+],
+[
+"screen",
+"Ποια έχουν RSI κάτω από 30;"
+],
+[
+"screen",
+"Ποια έχουν το καλύτερο σκορ;"
+],
+[
+"screen",
+"Ποια ανέβηκαν πιο πολύ σήμερα;"
+],
+[
+"screen",
+"Ποια εχουν χασει πανω απο 80% απο το υψηλο τους, θελω το νεκροταφιο ολοκληρο"
+],
+[
+"screen",
+"Ποια κρύπτο έχουν τον μεγαλύτερο όγκο στο 24ωρο;"
+],
+[
+"screen",
+"Ποια νομίσματα έπεσαν περισσότερο την εβδομάδα;"
+],
+[
+"screen",
+"Ποιο νόμισμα έχει το χαμηλότερο RSI από όλα;"
+],
+[
+"screen",
+"Ταξινομησε τα κερματα με βαση το σκορ"
+],
+[
+"screen",
+"Υπαρχει λιστα με οσα κοπηκαν επειδη ειναι επικινδυνα;"
+],
+[
+"screen",
+"Φίλτραρε όσα έχουν RSI πάνω από 70"
+],
+[
+"screen",
+"Ψάξε ποια κινούνται κοντά στο ιστορικό τους υψηλό"
+],
+[
+"screen",
+"ανεβηκαν περισοτερο απο το bitcoin αυτο τον μηνα, ποια ειναι;"
+],
+[
+"screen",
+"βγαλε λιστα με τα πιο φθηνα σε κεφαλαιοποιηση"
+],
+[
+"screen",
+"βρες μου κερματα φθηνοετρα απο ενα ευρω που να εχουν ανοδικη ταση και κανονικο ογκο"
+],
+[
+"screen",
+"βρες μου οσα εχουν rsi κατω απο 30"
+],
+[
+"screen",
+"βρες μου υπερπουλημενα νομιματα"
+],
+[
+"screen",
+"βρες μου φτηνα νομισματα"
+],
+[
+"screen",
+"βρες νομισματα με rsi κατω απο 30"
+],
+[
+"screen",
+"δειξε μονο οσα ειναι πανω απο την ema200"
+],
+[
+"screen",
+"δειξε μου τα 10 μεγαλητερα κερδισμενα"
+],
+[
+"screen",
+"δειξε μου τα 10 μεγαλυτερα κερδισμενα"
+],
+[
+"screen",
+"δειξε τα defi νομισματα με τη μεγαλυτερη ανοδο 7 ημερων"
+],
+[
+"screen",
+"δειξε τα πιο ασταθη με μεγαλη μεταβλιτοτητα"
+],
+[
+"screen",
+"διάβασέ μου τα πέντε νομίσματα με το πιο ψιλό σκορ με τη σειρά"
+],
+[
+"screen",
+"θέλω να μου μαζέψεις όσα ανέβηκαν πάνω από δέκα τοις εκατό μέσα στη βδομάδα"
+],
+[
+"screen",
+"θα επιθυμουσα να δω μονο οσα εχουν χαμηλη διακιμανση, κατα σειρα απο το πιο ηρεμο"
+],
+[
+"screen",
+"θελω λιστα με νομσματα πανω απο 70 βαθμους"
+],
+[
+"screen",
+"θελω οσα κοντεουυν στη στηριξη τους, μεχρι 3% μακρια"
+],
+[
+"screen",
+"καταταξε ολα τα νομισαμτα με βαση το σκορ"
+],
+[
+"screen",
+"κατεβατο με ολα τα defi και τη βαθμολογια τους"
+],
+[
+"screen",
+"κατεταξε μου τα με βαση τον ογκο συναλαγων"
+],
+[
+"screen",
+"κατεταξε τα defi νομισματα απο το καλυτερο στο χειροτερο"
+],
+[
+"screen",
+"λιστα με τα 10 που επεσαν περισσοτερο αυτη τη βδομαδα"
+],
+[
+"screen",
+"μεγαλιτεροι χαμενοι 24ωρου"
+],
+[
+"screen",
+"οσα εχουν κεφαλαιοποιηση κατω απο 100 εκατομμυρια"
+],
+[
+"screen",
+"ποια coins κανουν νεο υψηλο μηνα"
+],
+[
+"screen",
+"ποια αλτ εχουν βαθμο πανω απο 80"
+],
+[
+"screen",
+"ποια ανεβηκαν πιο πολυ σημερα"
+],
+[
+"screen",
+"ποια ανεβικαν πιο πολυ σημερα"
+],
+[
+"screen",
+"ποια ειναι πανω απο τον ema200"
+],
+[
+"screen",
+"ποια ειναι τα πιο υπερτιμημενα τωρα, αυτα με rsi στον θεο"
+],
+[
+"screen",
+"ποια ειναι φθηνα"
+],
+[
+"screen",
+"ποια επσεαν πιο πολυ σημερα απο ολα"
+],
+[
+"screen",
+"ποια εχουν tvl πανω απο 1 δισ κ μικρο market cap"
+],
+[
+"screen",
+"ποια εχουν θετικο macd τωρα"
+],
+[
+"screen",
+"ποια κουνιθηκαν πανω απο 10% μεσα στη μερα"
+],
+[
+"screen",
+"ποια μικρα κοινς ανεβασαν ογκο σημερα κατα 200%"
+],
+[
+"screen",
+"ποια νομισματα ειναι κατω απο τον ema200"
+],
+[
+"screen",
+"ποια νομισματα εχουν rsi κατω απο 30"
+],
+[
+"screen",
+"ποιο εχασε τα περισοτερα σημερα"
+],
+[
+"screen",
+"ποιο κοιν εχει το υψηλοτερο σκορ αυτη τη στιγμη"
+],
+[
+"screen",
+"ποσα απο τα 250 ειναι κατω απο ema200;"
+],
+[
+"screen",
+"ποσα απο τα 250 νομισματα ειναι κατω απο τον ema200 τους"
+],
+[
+"screen",
+"ποσα και ποια κοψανε τα φιλτρα ρισκου απο τα διακοσια πενηντα"
+],
+[
+"screen",
+"τα μικροτερα σε αξια νομισματα της λιστας ποια ειναι"
+],
+[
+"screen",
+"ταξηνομησε τα ολα κατα σκορ"
+],
+[
+"screen",
+"ταξινομησε τα ολα κατα σκορ"
+],
+[
+"screen",
+"ταξινομισε τα κατα tvl, απο το μεγαλυτερο"
+],
+[
+"screen",
+"τοπ 5 χαμενα 24ωρου"
+],
+[
+"screen",
+"φιλτραρε coins με rsi κατω απο 35 και uptrend στο weekly"
+],
+[
+"screen",
+"φιλτραρε κατι με μικρη κεφαλαιοποιηση κατω απο 500 εκατομμηρια"
+],
+[
+"screen",
+"φιλτραρε οσα εχουν ογκο πανω απο 100 εκατομμυρια"
+],
+[
+"screen",
+"φιλτραρε οσα εχουν ογκο πανω απο 100 εκατομυρια"
+],
+[
+"screen",
+"φτηνα κερματα κατω απο 1 ευρω που να μην ειναι σκουπιδια"
+],
+[
+"screen",
+"χαμηλοτερη μεταβλτοτητα ποια εχουν;"
+],
+[
+"screen",
+"ψαξε ολη τη λιστα για οσα ειναι κοντα στο ιστορικο χαμηλο τους"
+],
+[
+"watchlist",
+"dikse ta nomismata pou parakolouthw"
+],
+[
+"watchlist",
+"exw to dot stin lista i oxi"
+],
+[
+"watchlist",
+"kane follow to sui"
+],
+[
+"watchlist",
+"kane mou follow to sui"
+],
+[
+"watchlist",
+"lista agaphmenwn"
+],
+[
+"watchlist",
+"pia nomismata parakolou8w"
+],
+[
+"watchlist",
+"pia parakoloutho?"
+],
+[
+"watchlist",
+"poia parakolouhtw?"
+],
+[
+"watchlist",
+"prosthese mou to injective sta agapimena"
+],
+[
+"watchlist",
+"prosthese to link sth watchlist"
+],
+[
+"watchlist",
+"prosthese to near stin watchlist"
+],
+[
+"watchlist",
+"ta agapimena mou poia einai"
+],
+[
+"watchlist",
+"thelo na akoloutho to render"
+],
+[
+"watchlist",
+"ti exw valei sth watchlist, pali me ta skoupidia asxoloumai?"
+],
+[
+"watchlist",
+"track το inj για μενα, θελω alert στη λιστα μου"
+],
+[
+"watchlist",
+"vale sta agaphmena to sui"
+],
+[
+"watchlist",
+"vale to fet sta agaphmena"
+],
+[
+"watchlist",
+"vale to near sti watchlist"
+],
+[
+"watchlist",
+"vgale to ada ap th lista"
+],
+[
+"watchlist",
+"vgale to pepe ap ti lista"
+],
+[
+"watchlist",
+"Από οσα έχω στη λίστα παρακολούθησεις έπεσε κανένα πολύ;"
+],
+[
+"watchlist",
+"Βγάλε το Cardano από τα αγαπημένα μου"
+],
+[
+"watchlist",
+"Βγαλε το doge απο τη λιστα μου, βαρεθηκα να το βλεπω"
+],
+[
+"watchlist",
+"Δείξε τη λίστα παρακολούθησης"
+],
+[
+"watchlist",
+"Δεν με ενδιαφερει πλεον το Tron, βγαλτε το αν εχετε την καλοσυνη απο τα αγαπημενα μου"
+],
+[
+"watchlist",
+"Θέλω να παρακολουθείς για μένα το Toncoin"
+],
+[
+"watchlist",
+"Θα σας παρακαλούσα να προσθέσετε το Polkadot σε εκείνα που παρακολουθώ"
+],
+[
+"watchlist",
+"Κράτα στη λίστα μου το Hedera"
+],
+[
+"watchlist",
+"Με αγχώνει να το βλέπω, σβήσε το pepe από τη watchlist"
+],
+[
+"watchlist",
+"Να κρατας ενα ματι στο link για λογαριασμο μου"
+],
+[
+"watchlist",
+"Ποια νομίσματα είχα σημειώσει για να τα έχω στο νου μου; τα έχω ξεχάσι"
+],
+[
+"watchlist",
+"Πρόσθεσε το LINK και το UNI στη λίστα μου"
+],
+[
+"watchlist",
+"Πρόσθεσε το hbar στα υπό παρακολούθηση να το βλέπω να σέρνεται"
+],
+[
+"watchlist",
+"Πώς πάνε τα αγαπημένα μου;"
+],
+[
+"watchlist",
+"Σταμάτα να παρακολουθείς το Litecoin"
+],
+[
+"watchlist",
+"Τι έχω στη watchlist;"
+],
+[
+"watchlist",
+"Τι παίζει με τα coins που κάνω folow, κανένα breakout;"
+],
+[
+"watchlist",
+"αγαπημενα νομισματα μου"
+],
+[
+"watchlist",
+"αδειασε τη watchlist και γραψε μεσα μονο btc και eth"
+],
+[
+"watchlist",
+"ακολυθα και το render απο εδω και περα"
+],
+[
+"watchlist",
+"αντικατεστησε στη λιστα μου το arb με το op"
+],
+[
+"watchlist",
+"αρχισε να παρακολουθης και το ondo"
+],
+[
+"watchlist",
+"αφερεσε το ltc απο αυτα που παρακολουθω"
+],
+[
+"watchlist",
+"αφερεσε το trx απο οσα παρακολουθω"
+],
+[
+"watchlist",
+"βαλε αστερακι στο hedera"
+],
+[
+"watchlist",
+"βαλε αστερακι στο pendle"
+],
+[
+"watchlist",
+"βαλε το inj στα αγαπημενα"
+],
+[
+"watchlist",
+"βαλε το sol στη λιστα μου"
+],
+[
+"watchlist",
+"βαλε το solana στη λιστα παρακολουθισης"
+],
+[
+"watchlist",
+"βαλε το sui στη λιστα"
+],
+[
+"watchlist",
+"βγαλε το doge απο τα αγαπημενα"
+],
+[
+"watchlist",
+"βγαλε το doge απο τα αγαπιμενα"
+],
+[
+"watchlist",
+"βγαλε το doge απο τη λιστα"
+],
+[
+"watchlist",
+"γράψε το αβαλάντς στη λίστα μου για να μην το ξεχάσο"
+],
+[
+"watchlist",
+"γραψε και το ethereum σε αυτα που παρακολουθουμε"
+],
+[
+"watchlist",
+"δειξε μονο τα νομισματα της watchlist μου"
+],
+[
+"watchlist",
+"δειξε μου τη λιστα μου με τα νομισματα που ακολουθω"
+],
+[
+"watchlist",
+"δειξε μου τη λιστα παρακολουθησης"
+],
+[
+"watchlist",
+"δειξε μου τη λιστα παρακολουθισης"
+],
+[
+"watchlist",
+"δεν θελω να βλεπω αλλο το shib, σβησε το απ τη λιστα"
+],
+[
+"watchlist",
+"ειδες κινηση σε καποιο απο τα σημαδεμενα μου;"
+],
+[
+"watchlist",
+"ειναι το inj στη watchlist ή οχι"
+],
+[
+"watchlist",
+"εχε τον νου σου στο aave"
+],
+[
+"watchlist",
+"θελω να ακολουθω το render"
+],
+[
+"watchlist",
+"θύμισέ μου ποια έχω βάλει να κοιτάμε"
+],
+[
+"watchlist",
+"καθαρισε ολη τη λιστα παρακολουθησης"
+],
+[
+"watchlist",
+"καθαρισε τη watchlist μου"
+],
+[
+"watchlist",
+"κρατα μου στο ματι το celestia, βαλτο στη λιστα"
+],
+[
+"watchlist",
+"να μου κρατας απο κοντα το ton γιατι ψηνομαι"
+],
+[
+"watchlist",
+"παρακολουθα μου το kaspa"
+],
+[
+"watchlist",
+"παρακολουθισε και το ondo απο δω κ περα"
+],
+[
+"watchlist",
+"παρακολουθιση atom παρακαλω"
+],
+[
+"watchlist",
+"παρακολουθουμε το tao;"
+],
+[
+"watchlist",
+"παρακολουθω ηδη το render η οχι;"
+],
+[
+"watchlist",
+"πεταξε εξω απο τη λιστα το eos δεν το θελω"
+],
+[
+"watchlist",
+"ποια κερματα εχω σημειωσει με ασερακι"
+],
+[
+"watchlist",
+"ποια παρακολουθω"
+],
+[
+"watchlist",
+"ποσα κοινς εχω στην watchlist"
+],
+[
+"watchlist",
+"ποσα νομισματα εχω στη λιστα παρακολουθησης"
+],
+[
+"watchlist",
+"προσθεε και near και apt στα αγαπημενα"
+],
+[
+"watchlist",
+"προσθεσε kaspa στα αγαπημενα μ"
+],
+[
+"watchlist",
+"προσθεσε και near και apt στα αγαπημενα"
+],
+[
+"watchlist",
+"σβησε ολα τα αποθηκευμενα που κιταω"
+],
+[
+"watchlist",
+"σβησε το shib απο τη λιστα"
+],
+[
+"watchlist",
+"σταματα να ακολουθεισ το filecoin"
+],
+[
+"watchlist",
+"στην λιστα μου υπαρχει το monero;"
+],
+[
+"watchlist",
+"τι κανουν αυτα που παρακολουθω"
+],
+[
+"watchlist",
+"το ντοτζ δεν το θελω αλλο στα αγαπημενα καντο διαγραφει"
+],
+[
+"why",
+"Volume spike στο FET χωρις ανακοινωση, τι το κουνισε"
+],
+[
+"why",
+"ap ti ekane tetoia voutia to wif"
+],
+[
+"why",
+"apo pou irthe ayti i anodos tou bitcoin"
+],
+[
+"why",
+"apo pou k ws pou +20 to arb??"
+],
+[
+"why",
+"apo ti anevhke to hype xtes"
+],
+[
+"why",
+"giati anevike toso to sui xthes"
+],
+[
+"why",
+"giati efage xilo to sui"
+],
+[
+"why",
+"giati efyge panw to injective"
+],
+[
+"why",
+"giati einai ola kokkina"
+],
+[
+"why",
+"giati ekane pump to bonk mes sti nixta"
+],
+[
+"why",
+"giati epese toso to pepe"
+],
+[
+"why",
+"giati katrakylhse h agora to prwi"
+],
+[
+"why",
+"giati pefti sinexeia to ada enw ta alla anevainoun"
+],
+[
+"why",
+"giati vouliazei to ada"
+],
+[
+"why",
+"gt epese apotoma h agora xthes to vrady"
+],
+[
+"why",
+"ksafnika ola prasina, pos kai etsi?"
+],
+[
+"why",
+"liquidations itan h macro auto pou mas gkremise olous?"
+],
+[
+"why",
+"pos kai epese to bitcoin apotoma, ti sinevi"
+],
+[
+"why",
+"pws ginetai to wif na anevainei, poios hlithios agorazei"
+],
+[
+"why",
+"ti edose othisi sto aave simera"
+],
+[
+"why",
+"ti egine k vafthkan ola kokkina ksafnika"
+],
+[
+"why",
+"ti epathe to luna kai katarreuse"
+],
+[
+"why",
+"ti to anevase to link simera"
+],
+[
+"why",
+"to doge ekane +20%, ti to prokalese"
+],
+[
+"why",
+"Έγινε κάτι κακό με το NEAR και χάνει τόσο απότομα;"
+],
+[
+"why",
+"Αναρωτιέμαι τι να συνέβη και το Chainlink έχασε τόση αξία μέσα σε ένα βράδυ"
+],
+[
+"why",
+"Για ποιο λόγο ανεβαίνει το Hedera αυτές τις μέρες;"
+],
+[
+"why",
+"Γιατί έπεσαν όλα σήμερα;"
+],
+[
+"why",
+"Γιατί γύρισε ξαφνικά η αγορά στο πράσινο;"
+],
+[
+"why",
+"Γιατί κινήθηκε έτσι η αγορά;"
+],
+[
+"why",
+"Γιατί κινήθηκε το ADA;"
+],
+[
+"why",
+"Γιατί κινήθηκε το PEPE;"
+],
+[
+"why",
+"Γιατί κινήθηκε το SOL;"
+],
+[
+"why",
+"Θα ειχατε την καλοσυνη να μου εξηγησετε για ποιο λογο ανεβηκαν ολα μαζι σιμερα το πρωι;"
+],
+[
+"why",
+"Ποιος ήταν ο catalyst για το dump του ETH;"
+],
+[
+"why",
+"Τι έγινε και πετάχτηκε το DOGE πάνω;"
+],
+[
+"why",
+"Τι έπαθε πάλι το solana, κόλλησε το δίκτυο ή απλά βαρέθηκε;"
+],
+[
+"why",
+"Τι έριξε το Ethereum το πρωί;"
+],
+[
+"why",
+"Τι έφταιξε και έχασε τόσο το Avalanche μέσα σε μια μέρα;"
+],
+[
+"why",
+"Τι φταιει που κοκκινισαν ολα σημερα;"
+],
+[
+"why",
+"Τρομαξα!! για ποιον λογο βουλιαζει το bitcoin;"
+],
+[
+"why",
+"αιτια για τη πτωση του ατομ υπαρχει η ετσι τυχαια"
+],
+[
+"why",
+"απο τι ανεβηκε το hype χτες"
+],
+[
+"why",
+"απο τι προιλθε η βουτια του αρμπιτρουμ"
+],
+[
+"why",
+"βουλιαξε η αγορα, τι συενβη ρε παιδι μου"
+],
+[
+"why",
+"βρε συ γιατι ανεβενε το ντοτζ χτες το βραδυ ειπε τιποτα παλι ο μασκ"
+],
+[
+"why",
+"βρες μου το λογο που ανεβηκε 20% το fet"
+],
+[
+"why",
+"για ποιο λογο πηρε τα πανω του το zcash"
+],
+[
+"why",
+"γιατη εχασε 10 τοις εκατο το ton"
+],
+[
+"why",
+"γιατι ανεβαινει σημερα το xrp;"
+],
+[
+"why",
+"γιατι βουλιαξε ετσι αποτομα το sol"
+],
+[
+"why",
+"γιατι ειναι ολα κοκκινα σημερα"
+],
+[
+"why",
+"γιατι εκανε pump το doge"
+],
+[
+"why",
+"γιατι επεσε ετσι το sol"
+],
+[
+"why",
+"γιατι επεσε ετσι το solana σημερα"
+],
+[
+"why",
+"γιατι εφυγε πανω το ινζεκτιβ"
+],
+[
+"why",
+"γιατι εχει κολησει το ada και δε κουνιεται"
+],
+[
+"why",
+"γιατι ξεπουλανε ολλοι σημερα, τι τρομαξε τον κοσμο"
+],
+[
+"why",
+"γιατι ξεπουλανε τα παντα ρε συ"
+],
+[
+"why",
+"γιατι ξεπουλνε τα παντα ρε συ"
+],
+[
+"why",
+"γιατι πευτει το sol"
+],
+[
+"why",
+"γιατι πεφτει το sol"
+],
+[
+"why",
+"γιατι το λινκ παει κοντρα στην αγορα και ανεβαινει"
+],
+[
+"why",
+"γιτι κατρακυλαει το dot παλι"
+],
+[
+"why",
+"εξηγησε μου την ανοδο του injective, απο που ηρθε"
+],
+[
+"why",
+"εξηγησε μου την πτωση του atom"
+],
+[
+"why",
+"εξηγησε μου το ξαφνικο αλμα του fet"
+],
+[
+"why",
+"επεσε το celestia, επαιξε ρολο το ξεκλειδωμα;"
+],
+[
+"why",
+"κατι εγινε κ εκτοξευτηκε το sui, τι;"
+],
+[
+"why",
+"λογω ποιου γεγονοτος εκανε τετοια κινηση το ton"
+],
+[
+"why",
+"ο λογοσ που τρεχει το fet ποιος ειναι;"
+],
+[
+"why",
+"οδηγω και ακουσα οτι επεσε ολη η αγορα τι την εριξε ξερουμε"
+],
+[
+"why",
+"πες μου γιατι πεφτει"
+],
+[
+"why",
+"ποια ειδηση εριξε το near;"
+],
+[
+"why",
+"ποια η αιτια της πτωσης στο arb"
+],
+[
+"why",
+"ποιος ο λογος που βουλιαζει το ton"
+],
+[
+"why",
+"ποιος ο λογος που πεταχτηκε το xrp μεσα σε μια ωρα"
+],
+[
+"why",
+"που οφειλεται η ανοδος του bnb"
+],
+[
+"why",
+"που οφειλετε η ανοδος του bnb"
+],
+[
+"why",
+"που οφειλετε το σκαμπανευασμα του worldcoin"
+],
+[
+"why",
+"πως εξηγειται οτι το κρυπτο αιμορραγει ολη την εβδομαδα"
+],
+[
+"why",
+"πως και ανεβηκε τοσο το aave"
+],
+[
+"why",
+"σηκωθηκα το πρωι και το doge ειχε χασει ενα σωρο, τι στο καλο εγινε οσο κοιμομουν"
+],
+[
+"why",
+"τι εγινε κ εφαγε βουτια το arb"
+],
+[
+"why",
+"τι εγινε και επεσε"
+],
+[
+"why",
+"τι εγινε και πεταχτηκε το xrp;"
+],
+[
+"why",
+"τι επαθε το luna και γκρεμηστηκε"
+],
+[
+"why",
+"τι επαθε το luna και γκρεμιστηκε"
+],
+[
+"why",
+"τι επαθε το μπιτκον και εφαγε τετοια σφαλιαρα"
+],
+[
+"why",
+"τι κρυβεται πισω απο την βουτια του eth χθες βραδυ"
+],
+[
+"why",
+"τι κρυβεται πισω απο το πεσιμο του pepe"
+],
+[
+"why",
+"τι φταιει που πεφτουν τα κρυπτο"
+],
+[
+"why",
+"το ethereum γιατι εμεινε πισω ενω τα αλλα ανεβηκαν"
+],
+[
+"why",
+"το link τρελαθηκε, ξερουμε τι το προκαλεσε;"
+],
+[
+"why",
+"ωραια, μολις μπηκα επεσαν ολα, βρες μου μια δικεολογια"
+]
+]
+}

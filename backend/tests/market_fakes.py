@@ -89,6 +89,7 @@ class Coin:
 @dataclass
 class FakeMarket:
     coins: list[Coin]
+    unlisted: list[Coin] = field(default_factory=list)  # outside the top 250: only found by search
     fail: set[str] = field(default_factory=set)  # e.g. {"coingecko", "binance", "global", "klines:SOLUSDT"}
     spreads: dict[str, float] = field(default_factory=dict)  # pair -> spread %
     calls: list[str] = field(default_factory=list)
@@ -110,6 +111,23 @@ class FakeMarket:
                             "market_cap_percentage": {"btc": 56.4, "eth": 11.2},
                             "market_cap_change_percentage_24h_usd": 1.3,
                         }
+                    }
+                )
+            if path.endswith("/search"):
+                word = q["query"].lower()
+                every = [*self.coins, *self.unlisted]
+                hits = [c for c in every if word in c.symbol.lower() or word in (c.name or c.symbol).lower()]
+                return _json(
+                    {
+                        "coins": [
+                            {
+                                "id": c.symbol.lower(),
+                                "symbol": c.symbol,
+                                "name": c.name or c.symbol.title(),
+                                "market_cap_rank": 300,
+                            }
+                            for c in hits
+                        ]
                     }
                 )
             if path.endswith("/coins/markets"):
@@ -134,7 +152,15 @@ class FakeMarket:
                             "circulating_supply": 1_000_000.0,
                             "sparkline_in_7d": {"price": series(c.kind, 168)},
                         }
-                        for i, c in enumerate(self.coins)
+                        for i, c in enumerate(
+                            self.coins
+                            if "ids" not in q
+                            else [
+                                c
+                                for c in [*self.coins, *self.unlisted]
+                                if c.symbol.lower() in q["ids"].split(",")
+                            ]
+                        )
                     ]
                 )
         if host == "data-api.binance.vision":
@@ -170,6 +196,15 @@ class FakeMarket:
                 n = min(n, coin.days) if q["interval"] == "1d" else n
                 closes = series(coin.kind, n)
                 return _json(klines_payload(closes, DAY_MS if q["interval"] == "1d" else DAY_MS // 6))
+            if path == "/api/v3/ticker/price":
+                sym = q["symbol"]
+                if sym == "EURUSDT":
+                    return _json({"symbol": sym, "price": f"{1 / self.eur_per_usdt}"})
+                hit = next((c for c in self.coins if sym in (f"{c.symbol}USDT", f"{c.symbol}EUR")), None)
+                if hit is None or not hit.binance:
+                    return httpx.Response(400)
+                rate = self.eur_per_usdt if sym.endswith("EUR") else 1
+                return _json({"symbol": sym, "price": f"{series(hit.kind, hit.days)[-1] * rate}"})
             if path == "/api/v3/ticker/bookTicker":
                 if f"book:{q['symbol']}" in self.fail:
                     return httpx.Response(400)

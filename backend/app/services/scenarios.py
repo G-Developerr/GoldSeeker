@@ -8,6 +8,7 @@ rounded up. Unknown venue fees -> no numbers at all.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import ROUND_UP, Decimal
 from typing import Any
 
@@ -55,23 +56,26 @@ def simulate(
     stop: float | None = None,
     target: float | None = None,
     max_loss_eur: Decimal | None = None,
+    moves: Sequence[float] | None = None,
 ) -> dict[str, Any]:
+    """Results after fees. `moves` replaces the default price moves and the stop / target rows."""
     if amount <= 0 or amount > MAX_AMOUNT:
         raise ValueError(f"Το ποσό πρέπει να είναι από €0,01 έως €{MAX_AMOUNT:,.0f}".replace(",", "."))
     order = "limit" if v.supports_limit_orders else "market"
     rows: list[dict[str, Any]] = []
     specials: list[tuple[str, Decimal]] = []
-    if entry and stop and 0 < stop < entry:
+    if moves is None and entry and stop and 0 < stop < entry:
         specials.append(("Στο επίπεδο ακύρωσης (stop)", (Decimal(str(stop)) / Decimal(str(entry)) - 1) * 100))
-    if entry and target and target > entry:
+    if moves is None and entry and target and target > entry:
         specials.append(("Στην αντίσταση (στόχος έρευνας)", (Decimal(str(target)) / Decimal(str(entry)) - 1) * 100))
     for label, mv in specials:
         r = _row(v, amount, mv.quantize(Decimal("0.01")), order, label)
         if r is None:
             return _unknown(v, amount)
         rows.append(r)
-    for mv in DEFAULT_MOVES:
-        r = _row(v, amount, Decimal(mv), order, f"{'+' if mv > 0 else ''}{mv}%")
+    for mv in DEFAULT_MOVES if moves is None else moves:
+        step = Decimal(str(round(mv, 2)))
+        r = _row(v, amount, step, order, f"{step.normalize():+f}%".replace(".", ","))
         if r is None:
             return _unknown(v, amount)
         rows.append(r)
