@@ -192,7 +192,8 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
 - [x] Icon next to the clock (open, close completely, new notifications by title only)
 - [x] Starts with Windows without a window; both choices in System Health
 - [x] The installer stops the engine before an update or removal (`--quit`)
-- [x] CI on real Windows: window closed, engine alive, single instance, start-up entry, clean stop
+- [x] CI on real Windows: window closed, engine alive, single instance, start-up entry, clean stop,
+      install, update while running, uninstall
 
 ## Phase 8 — Distribution
 
