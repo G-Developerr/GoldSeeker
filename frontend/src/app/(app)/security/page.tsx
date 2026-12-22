@@ -3,23 +3,13 @@
 import { useState } from "react";
 import { BackupsCard } from "@/components/backups";
 import { DataState } from "@/components/data-state";
+import { SessionsCard } from "@/components/sessions";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { auditDetail, auditLabel } from "@/lib/audit";
 import { useAction, useApi } from "@/lib/hooks";
 import type { Me } from "@/lib/types";
-
-interface SessionRow {
-  id: number;
-  created_at: string;
-  last_seen_at: string;
-  expires_at: string;
-  ip: string | null;
-  user_agent: string | null;
-  current: boolean;
-  revoked: boolean;
-}
 
 interface AuditRow {
   action: string;
@@ -28,28 +18,20 @@ interface AuditRow {
   created_at: string;
 }
 
-function SessionBadge({ s, now }: { s: SessionRow; now: number }) {
-  if (s.current) return <Badge tone="gold">Αυτή</Badge>;
-  if (s.revoked) return <Badge>Αποσυνδέθηκε</Badge>;
-  if (Date.parse(s.expires_at) <= now) return <Badge>Έληξε</Badge>;
-  return <Badge tone="gain">Ενεργή</Badge>;
-}
-
 export default function SecurityPage() {
   const me = useApi<Me>("/api/auth/me");
-  const sessions = useApi<SessionRow[]>("/api/auth/sessions");
+  const [sessionsAt, setSessionsAt] = useState(0); // a new password signs the others out: read the list again
   const audit = useApi<AuditRow[]>("/api/audit?limit=50");
   const act = useAction();
   const [msg, setMsg] = useState<string | null>(null);
   // Each message appears in the card whose button was pressed.
-  const [where, setWhere] = useState<"totp" | "password" | "sessions" | "delete">("totp");
+  const [where, setWhere] = useState<"totp" | "password" | "delete">("totp");
   const at = (card: typeof where) => {
     setWhere(card);
     setMsg(null);
   };
   const note = (card: typeof where) =>
     where !== card ? null : act.error ? <div className="mt-3"><Alert tone="critical">{act.error}</Alert></div> : msg ? <div className="mt-3"><Alert tone="success">{msg}</Alert></div> : null;
-  const [now] = useState(() => Date.now());
 
   const [pw, setPw] = useState({ current: "", next: "", next2: "" });
   const [qr, setQr] = useState<{ svg: string; uri: string } | null>(null);
@@ -64,16 +46,7 @@ export default function SecurityPage() {
     if (ok) {
       setPw({ current: "", next: "", next2: "" });
       setMsg("Ο κωδικός άλλαξε. Οι άλλες συνδέσεις αποσυνδέθηκαν.");
-      await sessions.reload();
-    }
-  }
-
-  async function revokeOthers() {
-    at("sessions");
-    const ok = await act.run(() => post("/api/auth/sessions/revoke-others"));
-    if (ok !== undefined) {
-      setMsg("Οι άλλες συνδέσεις έκλεισαν.");
-      await sessions.reload();
+      setSessionsAt((n) => n + 1);
     }
   }
 
@@ -126,6 +99,7 @@ export default function SecurityPage() {
           ) : me.data.totp_enabled ? (
             <div className="space-y-3">
               <p className="text-sm text-ink-300">Για απενεργοποίηση χρειάζεται ο κωδικός σου και ένας τρέχων κωδικός 2FA.</p>
+              <p className="text-xs text-ink-400">Δεν έχεις γραμμένο το κλειδί του 2FA; Απενεργοποίησέ το και ενεργοποίησέ το ξανά: θα σου το δείξει. Χωρίς αυτό, αν χάσεις το κινητό δεν ξαναμπαίνεις.</p>
               <Field label="Κωδικός"><Input type="password" value={disable.password} onChange={(e) => setDisable({ ...disable, password: e.target.value })} /></Field>
               <Field label="Κωδικός 2FA"><Input inputMode="numeric" maxLength={6} value={disable.code} onChange={(e) => setDisable({ ...disable, code: e.target.value })} /></Field>
               <Button variant="danger" onClick={disableTotp} disabled={act.busy}>Απενεργοποίηση 2FA</Button>
@@ -135,6 +109,10 @@ export default function SecurityPage() {
               <p className="text-sm text-ink-300">Σκάναρε τον κωδικό με μια εφαρμογή authenticator (π.χ. Aegis, Google Authenticator) και γράψε τα 6 ψηφία.</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qr.svg} alt="QR 2FA" className="h-44 w-44 rounded-lg bg-white p-2" />
+              <div className="rounded-lg border border-gold-600/50 bg-gold-500/5 p-3 text-sm text-ink-200">
+                <b>Γράψε και αυτό το κλειδί σε χαρτί.</b> Αν χάσεις το κινητό, μόνο με αυτό ξαναμπαίνεις: το βάζεις σε εφαρμογή κωδικών σε άλλη συσκευή. Μην το βγάλεις φωτογραφία.
+                <code className="mt-2 block select-all break-all font-mono text-gold-300">{(new URL(qr.uri).searchParams.get("secret") ?? "").replace(/(.{4})(?=.)/g, "$1 ")}</code>
+              </div>
               <Field label="Κωδικός 2FA"><Input inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} /></Field>
               <Button onClick={confirmTotp} disabled={act.busy || code.length !== 6}>Επιβεβαίωση</Button>
             </div>
@@ -157,32 +135,7 @@ export default function SecurityPage() {
           {note("password")}
         </Card>
 
-        <Card
-          title="Συνεδρίες"
-          actions={<Button variant="ghost" onClick={revokeOthers} disabled={act.busy}>Αποσύνδεση των άλλων</Button>}
-          className="lg:col-span-2"
-        >
-          {where === "sessions" && <div className="mb-3">{note("sessions")}</div>}
-          <DataState of={sessions}>
-            {(rows) => (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[460px] text-sm">
-                  <thead className="text-left text-xs text-ink-400"><tr><th className="py-1.5">Ξεκίνησε</th><th>Τελευταία δραστηριότητα</th><th>IP</th><th>Κατάσταση</th></tr></thead>
-                  <tbody>
-                    {rows.map((s) => (
-                      <tr key={s.id} className="border-t border-ink-800">
-                        <td className="py-2">{athens(s.created_at)}</td>
-                        <td>{athens(s.last_seen_at)}</td>
-                        <td className="font-mono text-xs">{s.ip ?? "—"}</td>
-                        <td><SessionBadge s={s} now={now} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </DataState>
-        </Card>
+        <SessionsCard key={sessionsAt} className="lg:col-span-2" />
 
         <Card title="Τα δεδομένα σου" className="lg:col-span-2">
           <div className="grid gap-6 lg:grid-cols-2">

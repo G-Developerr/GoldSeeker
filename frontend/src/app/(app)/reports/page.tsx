@@ -76,7 +76,7 @@ export default function ReportsPage() {
       />
       <p className="mb-4 hidden text-sm print:block">GoldSeeker · Αναφορά {data.year} · {athens(data.generated_at)}</p>
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label={`Κύκλοι έρευνας ${data.year}`} value={t.cycles} hint={t.cycles_failed ? `${t.cycles_failed} απέτυχαν` : "Κανένας δεν απέτυχε"} />
         <Stat label="Σήματα / επεισόδια" value={`${t.signals} / ${t.episodes}`} hint="Επεισόδιο: πρώτη εμφάνιση νομίσματος μετά από 7+ ημέρες" />
         <Stat

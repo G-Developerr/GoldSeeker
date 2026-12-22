@@ -14,7 +14,7 @@ injection), secrets leaking into Git, and unintended spending.
 | Data at rest | AES-256-GCM field encryption (financial profile, TOTP secret). Random 96-bit nonce per value, authenticated (tampering detected). Key id prefix allows **key rotation**: first key in `GOLDSEEKER_ENCRYPTION_KEYS` encrypts, all decrypt. App refuses to start without a valid key. |
 | Passwords | Argon2id; minimum 12 chars with 3 character classes; constant-ish timing for unknown users. |
 | Login abuse | Lockout after 5 failures (15 min), shared by wrong passwords and wrong 2FA codes; rate limit on auth endpoints, and 5 tries per 5 minutes on every signed-in action that asks for the password again (change password, disable 2FA, delete financial data); generic error messages; all attempts audited. The rate limiter keys on the TCP peer address and deliberately ignores `X-Forwarded-For`: behind the bundled Next.js proxy every request shares one peer, so the limit acts as a global login limit. That is intended for a single-owner app. Trusting a forwarded header would let an attacker pick a fresh "IP" on every request and bypass the limit. |
-| 2FA | TOTP (RFC 6238) with QR enrolment; disabling requires password + current code. A code is accepted once for login or disabling (RFC 6238 5.2). |
+| 2FA | TOTP (RFC 6238) with QR enrolment; disabling requires password + current code. The key itself is shown once, at enrolment, to be written on paper: it is the only way back in after losing the phone, and nothing else bypasses 2FA. A code is accepted once for login or disabling (RFC 6238 5.2). |
 | Sessions | Random 256-bit token in an `httpOnly`, `SameSite=Strict`, `Secure` (configurable for local http) cookie; only its SHA-256 is stored; 12 h expiry, or 30 days when the owner ticks "remember me" at login; revocation; password change revokes other sessions. |
 | CSRF | SameSite=Strict plus a mandatory custom header (`X-GoldSeeker-CSRF`) on every state-changing request; CORS limited to configured origins. |
 | Headers | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on API responses. API docs disabled in production. |
@@ -49,9 +49,24 @@ tracking will use public addresses or read-only API keys only.
   are rendered as plain text links (`rel="noopener noreferrer nofollow"`). Only headline titles
   (never article bodies) reach the assistant, inside an `<app_facts>` JSON block that the system
   prompt declares to be third-party data, not instructions.
-* The Windows app keeps working with its window closed. It still listens on `127.0.0.1` only. Stopping it
+* The desktop app keeps working with its window closed. It still listens on `127.0.0.1` only. Stopping it
   needs the owner's login, the tray icon, or a random token kept in the data folder (`control.json`).
   Messages next to the clock show the notification's title only, never amounts.
+* **Phone and tablet access (0.16.0) is off until the owner turns it on**, on the computer itself, with password
+  and a 2FA code. The app still listens on `127.0.0.1` only; Tailscale Serve on the same computer passes on
+  requests that come over the owner's private network with https. `services/remote.py` checks every request
+  and lets one in only when access is on, the host is this computer's own `ts.net` name, it came over https,
+  the Tailscale login is the one that turned access on, and it did not come from Funnel (the public
+  internet). Everything else, unknown host names included (DNS rebinding), is refused.
+  * Those headers are set by Tailscale, which removes any sent by the client. A program already running on the
+    computer could forge them, but it would still need the password and a 2FA code, and it could read the
+    data folder anyway.
+  * From another device: 2FA is mandatory, the cookie is `Secure`, and first set-up, turning access on and
+    closing the program are refused. 2FA cannot be turned off while access is on. Turning access off signs
+    out every other device.
+  * The service worker keeps program files, one icon and the offline page. API answers and pages are never kept.
+  * HTTPS certificates for `ts.net` names appear in public certificate logs, so the computer's Tailscale name
+    is visible there (not its address or any data).
 * The desktop window keeps its own browser profile (cookies, optional saved login) in
   `<data folder>/window`; deleting the data folder removes it. The app itself never stores the
   password: only the username is remembered for the login form.

@@ -39,7 +39,7 @@ export function ScoreBreakdown({ ev }: { ev: Evaluation }) {
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink-700">
               {v !== null && v !== undefined && (
-                <div className={cx("h-full rounded-full", v >= 62 ? "bg-gain" : v >= 45 ? "bg-gold-500" : "bg-loss")} style={{ width: `${v}%` }} />
+                <div className={cx("h-full origin-left animate-grow rounded-full", v >= 62 ? "bg-gain" : v >= 45 ? "bg-gold-500" : "bg-loss")} style={{ width: `${v}%` }} />
               )}
             </div>
           </div>

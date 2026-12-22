@@ -60,7 +60,7 @@ export function LineChart({
   const x = (i: number) => pad.l + (i / (n - 1)) * (W - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo || 1)) * (H - pad.t - pad.b);
   const xTicks = Array.from(new Set([0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * (n - 1)))));
-  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const px = ((e.clientX - r.left) / r.width) * W;
     const i = Math.round(((px - pad.l) / (W - pad.l - pad.r)) * (n - 1));
@@ -72,11 +72,13 @@ export function LineChart({
       <div className="relative">
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          className="w-full touch-none select-none"
+          className="w-full touch-pan-y select-none"
           role="img"
           aria-label="Γράφημα"
-          onMouseMove={onMove}
-          onMouseLeave={() => setHover(null)}
+          onPointerDown={onMove}
+          onPointerMove={onMove}
+          onPointerLeave={() => setHover(null)}
+          onPointerCancel={() => setHover(null)}
         >
           {ticks.map((t) => (
             <g key={t}>
@@ -101,6 +103,7 @@ export function LineChart({
               </text>
             </g>
           ))}
+          <g className="animate-reveal">
           {series.map((s) => {
             let d = "";
             s.values.forEach((v, i) => {
@@ -109,6 +112,7 @@ export function LineChart({
             });
             return <path key={s.name} d={d} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeDasharray={s.dashed ? "5 4" : undefined} />;
           })}
+          </g>
           {hover !== null && (
             <g>
               <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={H - pad.b} stroke="#7b8499" strokeDasharray="3 3" />
@@ -246,7 +250,7 @@ export function CalibrationView({ c, event }: { c: Calibration; event: string })
               </td>
               <td className="py-1 pl-4">
                 <div className="relative h-2 rounded-full bg-ink-800">
-                  <div className="absolute inset-y-0 left-0 rounded-full bg-gold-500/60" style={{ width: `${b.observed_pct}%` }} />
+                  <div className="absolute inset-y-0 left-0 origin-left animate-grow rounded-full bg-gold-500/60" style={{ width: `${b.observed_pct}%` }} />
                   <div className="absolute inset-y-[-3px] w-0.5 bg-ink-100" style={{ left: `${b.predicted_pct}%` }} title="Σιγουριά" />
                 </div>
               </td>

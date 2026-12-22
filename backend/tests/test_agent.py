@@ -449,3 +449,33 @@ def test_levels_mention_a_break_of_the_earlier_level(owner_client: TestClient, m
     assert "προηγούμενο επίπεδο ακύρωσης" not in _ask(c, "στήριξη και stop για το sol")["content"]
     monkeypatch.setattr(skills.watchlist, "fixed_invalidation", lambda *a: 1e9)
     assert "έπεσε κάτω από το προηγούμενο επίπεδο ακύρωσης" in _ask(c, "στήριξη και stop για το sol")["content"]
+
+
+@pytest.mark.parametrize("q, word, link", [
+    ("πώς το ανοίγω στο κινητό;", "Tailscale", "/devices"),
+    ("δουλεύει σε iPhone;", "iPhone", "/devices"),
+    ("έχει εφαρμογή για android;", "Android", "/devices"),
+    ("παίζει σε Mac;", "Linux", "/devices"),
+    ("έχασα το κινητό μου, τι κάνω;", "Αποσύνδεση", "/devices"),
+    ("τι κάνω αν χαθεί το κινητό;", "Αποσύνδεση", "/devices"),
+    ("στείλε μου ειδοποιήσεις στο κινητό", "Telegram", "/notifications"),
+    ("πως βαζω 2fa στο κινητο", "QR", "/security"),
+    ("άλλαξα κινητό και δεν έχω τους κωδικούς 2fa", "κλειδί", "/security"),
+    ("θέλω να βλέπω το χαρτοφυλάκιο από το κινητό", "Tailscale", "/devices"),
+    ("τρέχει η έρευνα όταν κλείνω το laptop;", "Όχι:", "/health"),
+    ("δουλεύεις με κλειστό laptop;", "Όχι:", "/health"),
+    ("τρέχεις όταν ο mac είναι σε αναστολή;", "Όχι:", "/health"),
+])
+def test_other_devices(owner_client: TestClient, q: str, word: str, link: str) -> None:
+    a = _ask(_agent_client(owner_client), q)
+    assert word in a["content"] and link in [x["href"] for x in a["links"]]
+
+
+@pytest.mark.parametrize("q", ["τι είναι ο κινητός μέσος όρος;", "πόσο έχει το BTC;", "κινήθηκε κάτι σήμερα;",
+                               "παίζει καμιά ευκαιρία;", "να βάλω 50€ στο SOL από το κινητό;",
+                               "πώς πάει το χαρτοφυλάκιό μου, γράφω από κινητό", "υπάρχει ευκαιρία; γράφω από το τηλέφωνο",
+                               "τι έγινε σήμερα; είμαι από κινητό και θέλω να δω σύνοψη", "πώς κάνω backup από το κινητό;",
+                               "πόσα έχω κερδίσει για να πάρω καινούριο κινητό;", "μπορώ να πάρω κινητό με τα κέρδη μου;",
+                               "πόσο έχει το pepe στο κινητό;", "έχασα λεφτά, το είδα από το κινητό"])
+def test_not_about_devices(q: str) -> None:
+    assert nlu.understand(q, [], [nlu.Coin("BTC", "Bitcoin", 1), nlu.Coin("SOL", "Solana", 5)]).intents != ["devices"]

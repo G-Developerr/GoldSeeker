@@ -293,7 +293,7 @@ function JournalPage() {
         <>
           <Card className="mb-6" title="Τι δείχνουν μέχρι τώρα">
             <div className="mb-4 space-y-1.5 text-sm text-ink-100">{s.lines.map((l) => <p key={l}>{l}</p>)}</div>
-            <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-4 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
               <Stat label="Σωστές" value={percent(s.total.right_pct)} hint={`${s.total.right} ${s.total.right === 1 ? "σωστή" : "σωστές"}, ${s.total.wrong} λάθος, ${s.total.even} ${s.total.even === 1 ? "στάσιμη" : "στάσιμες"}`} tone="gold" />
               <Stat label="Μέση κίνηση" value={<Pct v={s.total.avg_move_pct} />} hint="Προς τη μεριά της απόφασης, σε ευρώ" />
               <Stat label="Σε σχέση με BTC" value={<Pct v={s.total.avg_vs_btc_pct} />} hint="Πάνω από 0: η επιλογή νομίσματος βοήθησε" />

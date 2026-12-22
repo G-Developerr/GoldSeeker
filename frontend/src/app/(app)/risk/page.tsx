@@ -116,7 +116,7 @@ export default function RiskPage() {
         </div>
       )}
       {r.has_profile && (
-        <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
           <Stat label="Φάση" value={phase?.label ?? r.phase ?? "—"} tone={phase?.tone ?? "default"} hint={r.real_money_allowed ? "Επιτρέπονται πραγματικά χρήματα" : "Μόνο paper trading"} />
           <Stat label="Υπόλοιπο μήνα" value={money(r.budget_left_eur)} hint="Για νέες αγορές κρυπτό" />
           <Stat label="Μέγιστο ρίσκο ανά θέση" value={money(r.max_risk_per_position_eur)} hint={`Πόσα μπορείς να χάσεις αν χτυπήσει το stop (${percent(r.limits?.max_risk_per_position_pct, true)} του κεφαλαίου)`} />

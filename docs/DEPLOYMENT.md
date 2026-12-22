@@ -4,22 +4,30 @@
 
 One program, no Docker/Python/Node needed. Download the zip for your system from
 the repository's **Releases** page (built by `.github/workflows/desktop.yml` for
-Windows x64, macOS Apple Silicon and Linux x64 whenever a `v*` tag is pushed),
+Windows x64, macOS (Apple Silicon and Intel) and Linux x64 whenever a `v*` tag is pushed).
 On Windows run `GoldSeeker-Setup-<version>.exe` (per-user install, desktop and
 Start-menu shortcuts, uninstaller; built with Inno Setup). On macOS move
-`GoldSeeker.app` to Applications. On Linux unzip and run `./GoldSeeker`.
+`GoldSeeker.app` to Applications. On Linux run
+`tar xzf GoldSeeker-*.tar.gz` and then `./GoldSeeker/GoldSeeker`.
 
 * The bundled Python server serves the API **and** the dashboard (a static
   Next.js export) on `http://127.0.0.1:8765` only. Windows and macOS show it in
   the app's own window (pywebview: Edge WebView2 / WebKit, private mode, no
   console). If the window cannot open, or on
   Linux, the browser is used instead. Errors are shown in a dialog and logged.
-* **Windows: works with the window closed.** `GoldSeeker.exe` opens only the window and starts the engine
-  (`GoldSeeker.exe --background`: server, scheduler, tray icon) when none is running. The engine starts with
-  Windows through `HKCU\\...\\CurrentVersion\\Run` and stops from the tray icon, from System Health or with
-  `GoldSeeker.exe --quit` (the installer uses that before an update). Choices are kept in `desktop.json`;
+* **Works with the window closed**, on every system. The program opens only the window and starts the engine
+  (`GoldSeeker --background`: server, scheduler and, on Windows, a tray icon) when none is running. The engine
+  starts with the computer (Windows: `HKCU\\...\\CurrentVersion\\Run`; macOS: `~/Library/LaunchAgents`; Linux:
+  `~/.config/autostart`) and stops from the tray icon, from System Health or with
+  `GoldSeeker --quit` (the installer uses that before an update). Choices are kept in `desktop.json`;
   `control.json` exists while the engine runs. Nothing runs while the computer is off or asleep.
-  On macOS and Linux closing the app stops it.
+* **Phone and tablet** (optional, off by default): install [Tailscale](https://tailscale.com/download) on the
+  computer and on the phone with the same account, then follow the page "Κινητό & τάμπλετ". The Personal plan is free for
+  non-commercial use ([pricing](https://tailscale.com/pricing), checked December 2026); sign up with a public
+  email such as Gmail, because an address on your own domain starts a trial of a paid plan. The app runs
+  `tailscale serve` (port 443, or 8443 when 443 is taken) towards `127.0.0.1`; no router port is opened. Turn access off
+  in the app before uninstalling, otherwise `tailscale serve --https=443 off` removes what is left. On Linux
+  Tailscale may first ask for `sudo tailscale set --operator=$USER`.
 * Data folder: `%LOCALAPPDATA%\GoldSeeker` (Windows),
   `~/Library/Application Support/GoldSeeker` (macOS), `~/.local/share/goldseeker`
   (Linux); override with `GOLDSEEKER_DATA_DIR`. It holds `goldseeker.db` (SQLite,
@@ -40,7 +48,7 @@ Build it yourself on the target system:
 ```bash
 npm ci --prefix frontend
 pip install -r backend/requirements.txt -r desktop/requirements.txt
-python desktop/build.py        # -> installer (Windows, needs Inno Setup 6), .app (macOS) or zip
+python desktop/build.py        # -> installer (Windows, needs Inno Setup 6), .app in a zip (macOS) or tar.gz (Linux)
 python desktop/smoke_test.py   # starts the build on a temporary data folder and checks it
 ```
 
@@ -49,8 +57,8 @@ On Windows, `desktop\build-windows.bat` (double-click) does all of this in a loc
 installer, Inno Setup 6 (`winget install JRSoftware.InnoSetup`); it uses no GitHub Actions minutes.
 
 Actions minutes: on a private repository macOS minutes count ten times and Windows twice.
-Pull requests therefore run CI once and build only the Windows installer; the three-system
-build runs for a release or by hand (Actions → Desktop app → Run workflow).
+While the repository is private, pull requests therefore run CI once and build only the Windows
+installer; while it is public (free minutes) they build every system. The full build also runs for a release or by hand (Actions → Desktop app → Run workflow).
 
 Publish a release: push a tag (`git tag v0.2.1 && git push origin v0.2.1`), or on
 github.com open Releases → Draft a new release → choose a new tag such as `v0.2.1`

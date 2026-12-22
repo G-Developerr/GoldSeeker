@@ -76,8 +76,8 @@ export function Palette({ agentName, onClose }: { agentName: string; onClose: ()
   }
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-start justify-center bg-black/70 px-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Αναζήτηση" onKeyDown={onKey} className="w-full max-w-xl overflow-hidden rounded-2xl border border-ink-600 bg-ink-900 shadow-2xl">
+    <div className="no-print fixed inset-0 z-50 flex animate-fade items-start justify-center bg-black/70 px-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label="Αναζήτηση" onKeyDown={onKey} className="w-full max-w-xl animate-pop overflow-hidden rounded-2xl border border-ink-600 bg-ink-900 shadow-2xl">
         <input
           ref={input}
           role="combobox"
