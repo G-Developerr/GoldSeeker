@@ -105,7 +105,8 @@ disk failure does not take the backups with it.
 Every backup opens only with this install's encryption key. Download the **recovery key** once
 (same page, after your password) and keep it offline. On a new computer, put it in
 `encryption.key` in the data folder (desktop) or in `GOLDSEEKER_ENCRYPTION_KEYS` (Docker) before
-the first start, then restore the backup file.
+the first start, then restore the backup file. A backup from an older version of the app opens in a
+newer one (it is upgraded on the way in); a backup from a newer version needs that version.
 
 Extra, for Docker: a raw PostgreSQL dump encrypted with a passphrase:
 

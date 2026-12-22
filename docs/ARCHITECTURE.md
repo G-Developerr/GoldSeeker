@@ -186,6 +186,14 @@ provider status, backups and disk space into the System Health page. Each tick,
 restore drill (full restore into an in-memory SQLite database). `services/reports.py`
 computes the monthly reports on request from immutable records.
 
+0.11: `services/benchmark.py` answers "is this better than buying a fixed amount of BTC and ETH
+every month?" for the paper account (same starting money) and for the real portfolio (same euros
+on the same days; money from a sale that was used again is not new money). Both sides use the same
+Binance daily closes in euro, the venue's fee and half spread, and are worth what selling would
+bring. An unknown fee or price gives no result. `services/weekly.py` writes the weekly review when
+the chosen Sunday hour has passed (or when the app opens later), with prices as they were at that
+hour; without a connection it waits up to 24 hours.
+
 ## Time
 
 All timestamps are stored in UTC (`UTCDateTime` rejects naive datetimes) and

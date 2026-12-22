@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BenchmarkCard } from "@/components/benchmark";
 import { Alert, Card, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
 import { athens, money, percent, quantity } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -50,6 +51,8 @@ export default function PnlPage() {
           <p className="mt-2 text-xs text-ink-400">{lossCheck.text}</p>
         </Card>
       )}
+
+      <BenchmarkCard kind="portfolio" />
 
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
         <Card title="Ανά μήνα">

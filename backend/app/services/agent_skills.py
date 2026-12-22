@@ -33,6 +33,7 @@ from app.providers.registry import record_status
 from app.providers.rss import FEED_LABEL
 from app.services import agent_nlu as nlu
 from app.services import (
+    benchmark,
     daily_report,
     health,
     history,
@@ -45,6 +46,7 @@ from app.services import (
     sizing,
     venues,
     watchlist,
+    weekly,
 )
 from app.services import fundamentals as fundamentals_svc
 from app.services import portfolio as portfolio_svc
@@ -1210,6 +1212,52 @@ def paper_account(ctx: Ctx) -> Section:
     return Section("\n".join(lines), links, ["Πόσο ακριβή είναι τα σήματα;", "Πώς δουλεύει ο κανόνας;"], src, True)
 
 
+def monthly_buy(ctx: Ctx) -> Section:
+    """The owner's moves against a fixed monthly purchase of BTC and ETH."""
+    links = [("Paper Trading", "/paper"), ("Κέρδη / Ζημιές", "/pnl")]
+    r = benchmark.both(ctx.db, ctx.user, paper.BinancePrices(ctx.live.binance))
+    src = ["Οι κινήσεις σου (μόνο σε αυτόν τον υπολογιστή)", "Binance (ημερήσιες τιμές)"]
+    if not r["paper"] and not r["portfolio"]:
+        return Section("Δεν υπάρχει κάτι να συγκρίνω ακόμα. Άνοιξε εικονικό λογαριασμό στο Paper Trading: από εκείνη τη μέρα θα μετράω και τι θα έκανε μια σταθερή μηνιαία αγορά BTC/ETH με τα ίδια χρήματα.", links, ["Τι είναι το DCA;"], src, True)
+    parts = []
+    for key, title in (("paper", "Εικονικός λογαριασμός"), ("portfolio", "Αληθινές αγορές")):
+        c = r[key]
+        if not c:
+            continue
+        if not c["known"]:
+            parts.append(f"{title}: δεν μπορώ να κάνω τη σύγκριση. {c['reason']}")
+            continue
+        share = c["plan"]["btc_pct"]
+        how = f"{eur(c['plan']['monthly_eur'])} τον μήνα" if key == "paper" else "τα ίδια ευρώ, τις ίδιες μέρες"
+        lines = [f"{title}, {count(c['days'], 'ημέρα', 'ημέρες')}:", f"• Εσύ: {eur(c['mine']['value_eur'])} ({pct(c['mine']['return_pct'])})",
+                 f"• Σταθερή αγορά ({how}, {share}% BTC / {100 - share}% ETH): {eur(c['simple']['value_eur'])} ({pct(c['simple']['return_pct'])})", c["verdict"]["text"]]
+        parts.append("\n".join(lines))
+    parts.append("Και οι δύο πληρώνουν τις ίδιες χρεώσεις.")
+    return Section("\n\n".join(parts), links, ["Πώς πάει το paper trading;", "Πόσο ακριβή είναι τα σήματα;"], src, True)
+
+
+def week(ctx: Ctx) -> Section:
+    """The last weekly review; the running week when asked for it or when there is none yet."""
+    links = [("Η εβδομάδα σου", "/weekly")]
+    last = weekly.latest(ctx.db, ctx.user)
+    running = last is None or nlu.has(ctx.plan.tokens, "μεχρι τωρα|στιγμησ|σημερα", "ωσ τωρα", "παει")
+    if running:
+        d = weekly.compose(ctx.db, ctx.user, paper.BinancePrices(ctx.live.binance), utcnow() - weekly.WEEK, utcnow())
+        lead = "Οι τελευταίες 7 ημέρες μέχρι τώρα"
+    else:
+        d = last.data  # type: ignore[union-attr]
+        lead = f"Η εβδομάδα έως Κυριακή {last.week_end:%d/%m}"  # type: ignore[union-attr]
+    parts = [f"{lead}: {d['headline']}"]
+    for s in d["sections"]:
+        if s["key"] in ("research", "results", "paper", "portfolio"):
+            parts.append(f"{s['title']}\n" + "\n".join(f"• {ln}" for ln in s["lines"][:3]))
+    if d["todo"]:
+        parts.append("Για την επόμενη εβδομάδα\n" + "\n".join(f"• {t['text']}" for t in d["todo"][:4]))
+    if running:
+        parts.append(f"Η επόμενη ανασκόπηση γράφεται {when(weekly.next_due(ctx.db, utcnow()))}.")
+    return Section("\n\n".join(parts), links, ["Νικάμε τη σταθερή μηνιαία αγορά;", "Τι βρήκες σήμερα;"], ["Εβδομαδιαία ανασκόπηση (μόνο σε αυτόν τον υπολογιστή)"], True)
+
+
 def watch(ctx: Ctx) -> Section:
     links = [("Παρακολούθηση", "/watchlist")]
     items = watchlist.items(ctx.db, ctx.user)
@@ -1388,6 +1436,7 @@ def schedule(ctx: Ctx) -> Section:
     nxt = scheduler.next_run_at(ctx.db)
     lines.append("Επόμενη σάρωση: " + (when(nxt) if nxt > now else "σε λίγα λεπτά") + " (κάθε 3 ώρες, όσο η εφαρμογή είναι ανοιχτή).")
     lines.append(f"Επόμενη ημερήσια σύνοψη: {when(daily_report.next_due_at(ctx.db, now))}.")
+    lines.append(f"Επόμενη εβδομαδιαία ανασκόπηση: {when(weekly.next_due(ctx.db, now))}.")
     last = news.last_fetch(ctx.db)
     if last:
         lines.append(f"Ειδήσεις: τις έφερα {ago(last)}.")
@@ -1496,7 +1545,8 @@ def intro_text(name: str) -> str:
         "• εξηγήσω μια κίνηση: «γιατί έπεσε το BTC;»\n"
         "• υπολογίσω: «αν βάλω 100€ στο ETH και ανέβει 10%;»\n"
         "• ψάξω ειδήσεις: «ειδήσεις για ETF»\n"
-        "• σου πω πώς πας: «πώς πάει το χαρτοφυλάκιό μου;»\n\n"
+        "• σου πω πώς πας: «πώς πάει το χαρτοφυλάκιό μου;»\n"
+        "• κλείσω την εβδομάδα: «πώς πήγε η εβδομάδα μου;»\n\n"
         "Δεν αγοράζω ποτέ τίποτα μόνος μου και δεν ξεπερνάω τα όρια προστασίας σου."
     )
 
@@ -1532,7 +1582,7 @@ def other(ctx: Ctx) -> Section:
 SKILLS: dict[str, Callable[[Ctx], Section]] = {
     "asset": asset, "price": price, "levels": levels, "why": why, "risk": risk, "fundamentals": fundamentals, "compare": compare, "screen": screen,
     "candidates": candidates, "market": market, "btc_trend": btc_trend, "changes": changes, "news": news_search, "limits": limits, "portfolio": portfolio,
-    "paper": paper_account, "watchlist": watch, "accuracy": accuracy, "rule": rule_info, "scenario": scenario, "fees": fees, "concept": concept,
+    "paper": paper_account, "dca": monthly_buy, "weekly": week, "watchlist": watch, "accuracy": accuracy, "rule": rule_info, "scenario": scenario, "fees": fees, "concept": concept,
     "schedule": schedule, "health": health_info, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
 }  # fmt: skip
 # One clear question per topic, offered when the assistant is not sure what was meant.
@@ -1541,6 +1591,7 @@ EXAMPLE = {
     "risk": "Είναι ασφαλές το {coin};", "fundamentals": "Θεμελιώδη του {coin}", "compare": "Σύγκρινε BTC με ETH", "screen": "Ποια έχουν το καλύτερο σκορ;",
     "candidates": "Τι βρήκες σήμερα;", "market": "Πώς πάει η αγορά;", "btc_trend": "Πότε θα ξαναβγούν σήματα;", "changes": "Τι άλλαξε από χθες;",
     "news": "Τι ειδήσεις υπάρχουν;", "limits": "Πόσα μπορώ να βάλω;", "portfolio": "Πώς πάει το χαρτοφυλάκιό μου;", "paper": "Πώς πάει το paper trading;",
+    "dca": "Νικάμε τη σταθερή μηνιαία αγορά BTC/ETH;", "weekly": "Πώς πήγε η εβδομάδα μου;",
     "watchlist": "Δείξε τη λίστα παρακολούθησης", "accuracy": "Πόσο ακριβή είναι τα σήματα;", "rule": "Πώς δουλεύει ο κανόνας;",
     "scenario": "Αν βάλω 100€ και ανέβει 10%;", "fees": "Τι χρεώσεις έχει η πλατφόρμα μου;", "concept": "Τι είναι το RSI;", "schedule": "Πότε είναι η επόμενη σάρωση;",
     "health": "Δουλεύουν όλα κανονικά;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
@@ -1566,7 +1617,7 @@ def run(ctx: Ctx) -> Answer:
         for word in plan.unknown[:2]:
             sections.append(_outside(ctx, word))
         if not plan.coins:
-            keep = [i for i in plan.intents if i in ("news", "limits", "portfolio", "paper", "concept", "rule")]
+            keep = [i for i in plan.intents if i in ("news", "limits", "portfolio", "paper", "dca", "weekly", "concept", "rule")]
             sections += [SKILLS[i](ctx) for i in keep]
             return _join(sections)
     for intent in plan.intents:
