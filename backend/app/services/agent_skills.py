@@ -24,6 +24,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
+from app.core.format import eur as format_eur
 from app.models import AssetAssessment, AssetFundamentals, BacktestRun, NewsItem, ResearchCycle, User
 from app.providers.base import ProviderError
 from app.providers.binance import Binance
@@ -130,18 +131,11 @@ def default_live() -> Live:
 def num(v: float | None, digits: int = 2) -> str:
     if v is None:
         return "—"
-    return f"{v:,.{digits}f}".replace(",", "\u202f").replace(".", ",")
+    return f"{v:,.{digits}f}".translate(str.maketrans(",.", ".,"))
 
 
 def eur(v: Any) -> str:
-    if v is None:
-        return "—"
-    v = float(v)
-    if abs(v) >= 1 or v == 0:
-        return f"{num(v)} €"
-    s = f"{v:.12f}" if abs(v) < 1e-4 else f"{v:.6f}"
-    digits = re.match(r"-?0\.0*\d{1,4}", s)
-    return f"{(digits.group(0) if digits else s).replace('.', ',')} €"
+    return "—" if v is None else format_eur(v)
 
 
 def pct(v: float | None) -> str:
