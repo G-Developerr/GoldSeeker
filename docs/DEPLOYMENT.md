@@ -19,6 +19,8 @@ Start-menu shortcuts, uninstaller; built with Inno Setup). On macOS move
   (Linux); override with `GOLDSEEKER_DATA_DIR`. It holds `goldseeker.db` (SQLite,
   WAL mode), `encryption.key` (created on first start, owner-only permissions)
   and `goldseeker.log`.
+* The app refuses to start when `encryption.key` is missing but the database exists:
+  put the recovery key back there. A new key would not open the existing data.
 * **Back up `goldseeker.db` and `encryption.key` together**, with the program
   closed. The key sits on the same disk as the data, so use full-disk encryption
   (BitLocker / FileVault) to protect it at rest.

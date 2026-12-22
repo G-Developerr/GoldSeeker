@@ -70,6 +70,13 @@ function toAthens(utcSeconds: number): number {
 const priceFmt = (v: number) =>
   new Intl.NumberFormat("el-GR", Math.abs(v) >= 1 ? { maximumFractionDigits: 2, minimumFractionDigits: 2 } : { maximumSignificantDigits: 4 }).format(v) + " €";
 
+/** Smallest price step of the axis. The library's default (1 cent) leaves coins far below 1 cent with no labels. */
+function priceFormatFor(candles: ChartCandle[]) {
+  const top = Math.max(...candles.map((c) => c.h));
+  const precision = top >= 1 || !(top > 0) ? 2 : Math.min(15, Math.ceil(-Math.log10(top)) + 3);
+  return { type: "price" as const, precision, minMove: 10 ** -precision, base: 10 ** precision };
+}
+
 export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCandle[]; levels?: ChartLevels; height?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const legend = useRef<HTMLDivElement>(null);
@@ -106,7 +113,9 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
         candles.map((c) => ({ time: time(c.t), value: c.v, color: c.c >= c.o ? "rgba(63,178,127,0.35)" : "rgba(229,83,75,0.35)" })),
       );
 
+      const priceFormat = priceFormatFor(candles);
       const series = chart.addSeries(lc.CandlestickSeries, {
+        priceFormat,
         upColor: COLORS.up,
         downColor: COLORS.down,
         borderUpColor: COLORS.up,
@@ -119,6 +128,7 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
 
       for (const e of EMA_LEGEND) {
         const line = chart.addSeries(lc.LineSeries, {
+          priceFormat,
           color: e.color,
           lineWidth: 1,
           priceLineVisible: false,

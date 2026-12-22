@@ -73,6 +73,15 @@ def klines_payload(closes: list[float], interval_ms: int = DAY_MS) -> list[list]
     return rows
 
 
+def _in_range(closes: list[float], q: dict[str, str]) -> list[list]:
+    """Daily candles up to today, only those asked for (questions about a past period)."""
+    now = int(datetime.now(UTC).timestamp() * 1000)
+    shift = (now // DAY_MS + 1) * DAY_MS - int(datetime(2026, 12, 1, tzinfo=UTC).timestamp() * 1000)
+    rows = [[r[0] + shift, *r[1:]] for r in klines_payload(closes)]
+    start, end = int(q["startTime"]), int(q.get("endTime", now))
+    return [r for r in rows if start <= r[0] <= end][: int(q["limit"])]
+
+
 @dataclass
 class Coin:
     symbol: str
@@ -89,6 +98,7 @@ class Coin:
 @dataclass
 class FakeMarket:
     coins: list[Coin]
+    unlisted: list[Coin] = field(default_factory=list)  # outside the top 250: only found by search
     fail: set[str] = field(default_factory=set)  # e.g. {"coingecko", "binance", "global", "klines:SOLUSDT"}
     spreads: dict[str, float] = field(default_factory=dict)  # pair -> spread %
     calls: list[str] = field(default_factory=list)
@@ -112,6 +122,23 @@ class FakeMarket:
                         }
                     }
                 )
+            if path.endswith("/search"):
+                word = q["query"].lower()
+                every = [*self.coins, *self.unlisted]
+                hits = [c for c in every if word in c.symbol.lower() or word in (c.name or c.symbol).lower()]
+                return _json(
+                    {
+                        "coins": [
+                            {
+                                "id": c.symbol.lower(),
+                                "symbol": c.symbol,
+                                "name": c.name or c.symbol.title(),
+                                "market_cap_rank": 300,
+                            }
+                            for c in hits
+                        ]
+                    }
+                )
             if path.endswith("/coins/markets"):
                 if q.get("page") not in (None, "1"):
                     return _json([])
@@ -133,8 +160,17 @@ class FakeMarket:
                             "last_updated": now,
                             "circulating_supply": 1_000_000.0,
                             "sparkline_in_7d": {"price": series(c.kind, 168)},
+                            "ath_change_percentage": -50.0,
                         }
-                        for i, c in enumerate(self.coins)
+                        for i, c in enumerate(
+                            self.coins
+                            if "ids" not in q
+                            else [
+                                c
+                                for c in [*self.coins, *self.unlisted]
+                                if c.symbol.lower() in q["ids"].split(",")
+                            ]
+                        )
                     ]
                 )
         if host == "data-api.binance.vision":
@@ -165,11 +201,25 @@ class FakeMarket:
                 sym = q["symbol"]
                 if f"klines:{sym}" in self.fail:
                     return httpx.Response(400)
+                if sym == "EURUSDT":
+                    days = [1 / self.eur_per_usdt] * 1000
+                    return _json(_in_range(days, q))
                 coin = next(c for c in self.coins if f"{c.symbol}USDT" == sym)
+                if "startTime" in q and q["interval"] == "1d":
+                    return _json(_in_range(series(coin.kind, coin.days), q))
                 n = int(q["limit"]) if q["interval"] == "1d" else 200
                 n = min(n, coin.days) if q["interval"] == "1d" else n
                 closes = series(coin.kind, n)
                 return _json(klines_payload(closes, DAY_MS if q["interval"] == "1d" else DAY_MS // 6))
+            if path == "/api/v3/ticker/price":
+                sym = q["symbol"]
+                if sym == "EURUSDT":
+                    return _json({"symbol": sym, "price": f"{1 / self.eur_per_usdt}"})
+                hit = next((c for c in self.coins if sym in (f"{c.symbol}USDT", f"{c.symbol}EUR")), None)
+                if hit is None or not hit.binance:
+                    return httpx.Response(400)
+                rate = self.eur_per_usdt if sym.endswith("EUR") else 1
+                return _json({"symbol": sym, "price": f"{series(hit.kind, hit.days)[-1] * rate}"})
             if path == "/api/v3/ticker/bookTicker":
                 if f"book:{q['symbol']}" in self.fail:
                     return httpx.Response(400)

@@ -43,7 +43,7 @@ export function FundamentalsView({ f }: { f: Fundamentals }) {
   return (
     <div className="space-y-4">
       {f.red_flags.length > 0 && (
-        <Card title="Κόκκινες σημαίες" subtitle="Δεν αλλάζουν ακόμα το σκορ (αυτό έρχεται στη Φάση 4), αλλά τις λαμβάνεις υπόψη πριν από οτιδήποτε.">
+        <Card title="Κόκκινες σημαίες" subtitle="Μετράνε στο σκορ: οι προσοχές το χαμηλώνουν και οι κρίσιμες μπλοκάρουν την αναβάθμιση του νομίσματος.">
           <ul className="space-y-1.5 text-sm">
             {f.red_flags.map((r) => (
               <li key={r.code} className="flex gap-2.5">

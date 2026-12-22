@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Alert, Badge, Button, Card, Field, Input, cx } from "@/components/ui";
 import { api } from "@/lib/api";
-import { athens, money, price } from "@/lib/format";
+import { athens, money, price, quantity } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import type { ImportPreview, ImportRow } from "@/lib/types";
 
@@ -46,6 +46,8 @@ export function RevolutImport({ onSaved }: { onSaved: () => Promise<void> | void
     if (r) {
       setPreview(r);
       setChosen(new Set(r.rows.filter((x) => x.status === "new").map((x) => x.line)));
+    } else {
+      reset(); // so the same file can be chosen again after fixing it
     }
   }
 
@@ -122,7 +124,7 @@ export function RevolutImport({ onSaved }: { onSaved: () => Promise<void> | void
                         {r.kind ? (r.kind === "buy" ? "Αγορά" : "Πώληση") : r.type} <span className="font-medium">{r.symbol}</span>
                         {r.name && <span className="ml-1 text-xs text-ink-400">{r.name}</span>}
                       </td>
-                      <td className="py-1.5 pr-3 text-right tabular-nums">{r.quantity ?? "—"}</td>
+                      <td className="py-1.5 pr-3 text-right tabular-nums">{quantity(r.quantity)}</td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{r.price_eur ? price(Number(r.price_eur)) : "—"}</td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{money(r.fee_eur)}</td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{money(r.total_eur)}</td>

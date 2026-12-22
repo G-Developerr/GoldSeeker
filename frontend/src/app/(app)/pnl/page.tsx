@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Alert, Card, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
-import { athens, money, percent } from "@/lib/format";
+import { athens, money, percent, quantity } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { PortfolioSummary, RiskOverview } from "@/lib/types";
 
@@ -46,7 +46,7 @@ export default function PnlPage() {
             <span>Ζημιές μήνα {money(lossCheck.used)}</span>
             <span className="text-ink-400">όριο {money(lossCheck.limit)}</span>
           </div>
-          <ProgressBar value={lossCheck.used ?? 0} max={lossCheck.limit} />
+          <ProgressBar value={lossCheck.used ?? 0} max={lossCheck.limit} label={lossCheck.label} />
           <p className="mt-2 text-xs text-ink-400">{lossCheck.text}</p>
         </Card>
       )}
@@ -129,7 +129,7 @@ export default function PnlPage() {
                   <tr key={e.tx_id} className="border-t border-ink-800">
                     <td className="py-1 pr-3 text-ink-300">{athens(e.at)}</td>
                     <td className="py-1 pr-3 font-medium">{e.symbol}</td>
-                    <td className="py-1 pr-3 text-right tabular-nums">{e.quantity}</td>
+                    <td className="py-1 pr-3 text-right tabular-nums">{quantity(e.quantity)}</td>
                     <td className="py-1 pr-3 text-right tabular-nums">{money(e.proceeds_eur)}</td>
                     <td className="py-1 pr-3 text-right tabular-nums">{money(e.cost_eur)}</td>
                     <td className={cx("py-1 text-right tabular-nums", signTone(e.pnl_eur))}>{money(e.pnl_eur)}</td>

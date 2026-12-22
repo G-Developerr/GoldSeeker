@@ -170,7 +170,7 @@ export function ScenarioPanel({ coingeckoId }: { coingeckoId?: string }) {
         <Button variant="ghost" onClick={() => load(DEFAULT_AMOUNTS)} disabled={act.busy}>
           Σενάρια €50 – €1.000
         </Button>
-        <Input className="w-32" inputMode="decimal" placeholder="Δικό σου ποσό" value={custom} onChange={(e) => setCustom(e.target.value)} />
+        <Input className="w-32" inputMode="decimal" placeholder="Δικό σου ποσό" aria-label="Δικό σου ποσό σε ευρώ" value={custom} onChange={(e) => setCustom(e.target.value)} />
         <Button variant="ghost" onClick={addCustom} disabled={act.busy}>
           Υπολογισμός
         </Button>

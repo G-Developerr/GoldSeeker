@@ -438,7 +438,18 @@ export interface AgentMessage {
   model: string | null;
   cost_eur: string | null;
   note: string | null;
+  /** About holdings or the paper account: stored encrypted, never sent to an AI model. */
+  private: boolean;
+  links: { label: string; href: string }[];
+  ask: string[];
+  sources: string[];
   created_at: string;
+}
+
+export interface OllamaModels {
+  running: boolean;
+  models: string[];
+  selected: string | null;
 }
 
 // ---------------- Phase 4 ----------------

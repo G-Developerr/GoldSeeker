@@ -20,7 +20,7 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
-from app.api.deps import auth_rate_limit  # noqa: E402
+from app.api.deps import auth_rate_limit, secret_rate_limit  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.crypto import reset_cipher  # noqa: E402
 from app.core.db import Base, configure_engine, session_factory  # noqa: E402
@@ -37,6 +37,7 @@ def _fresh_db() -> Iterator[None]:
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     auth_rate_limit.reset()
+    secret_rate_limit.reset()
     import shutil
     from pathlib import Path
 

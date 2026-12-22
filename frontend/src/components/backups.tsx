@@ -37,7 +37,7 @@ export function BackupsCard() {
   const [target, setTarget] = useState<Target | null>(null);
   const [confirm, setConfirm] = useState({ password: "", text: "" });
   const [keyPw, setKeyPw] = useState("");
-  const [key, setKey] = useState<{ key: string; key_id: string } | null>(null);
+  const [key, setKey] = useState<{ key: string; key_id: string; keys: number } | null>(null);
 
   if (error) return <Card title="Κρυπτογραφημένα backups"><Alert tone="critical">{error}</Alert></Card>;
   if (!data) return <Card title="Κρυπτογραφημένα backups"><p className="text-sm text-ink-400">Φόρτωση…</p></Card>;
@@ -95,7 +95,7 @@ export function BackupsCard() {
   }
 
   async function showKey() {
-    const r = await act.run(() => post<{ key: string; key_id: string }>("/api/system/recovery-key", { password: keyPw }));
+    const r = await act.run(() => post<{ key: string; key_id: string; keys: number }>("/api/system/recovery-key", { password: keyPw }));
     if (r) {
       setKey(r);
       setKeyPw("");
@@ -104,7 +104,7 @@ export function BackupsCard() {
 
   function downloadKey() {
     if (!key) return;
-    const text = `GoldSeeker κλειδί ανάκτησης (κλειδί ${key.key_id})\n\n${key.key}\n\nΦύλαξέ το εκτός υπολογιστή (χαρτί, USB, password manager). Χωρίς αυτό κανένα backup δεν ανοίγει.\nΣε νέα εγκατάσταση: βάλε το στο αρχείο encryption.key του φακέλου δεδομένων πριν ξεκινήσεις την εφαρμογή.\n`;
+    const text = `GoldSeeker κλειδί ανάκτησης (κλειδί ${key.key_id})\n\n${key.key}\n\nΦύλαξέ το εκτός υπολογιστή (χαρτί, USB, password manager). Χωρίς αυτό κανένα backup δεν ανοίγει.\n${key.keys > 1 ? `Περιέχει ${key.keys} κλειδιά με κόμμα ανάμεσα: χρειάζονται όλα, μαζί.\n` : ""}Σε νέα εγκατάσταση: βάλε το στο αρχείο encryption.key του φακέλου δεδομένων πριν ξεκινήσεις την εφαρμογή.\n`;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
     a.download = `goldseeker-recovery-key-${key.key_id}.txt`;
@@ -119,7 +119,7 @@ export function BackupsCard() {
       className="lg:col-span-2"
     >
       <div id="backups" className="scroll-mt-24 space-y-5">
-        {msg && <Alert tone="success">{msg}</Alert>}
+        {msg && !act.error && <Alert tone="success">{msg}</Alert>}
         {act.error && <Alert tone="critical">{act.error}</Alert>}
 
         <div className="grid gap-3 sm:grid-cols-3">
@@ -186,7 +186,11 @@ export function BackupsCard() {
               τωρινής κατάστασης. Μετά συνδέεσαι ξανά.
             </p>
             <Field label="Ή ανέβασε αρχείο .gsbk (π.χ. από άλλο υπολογιστή)">
-              <Input type="file" accept=".gsbk" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} disabled={act.busy} />
+              <Input type="file" accept=".gsbk" onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = ""; // so the same file can be chosen again
+                  if (file) void upload(file);
+                }} disabled={act.busy} />
             </Field>
             {target && (
               <div className="space-y-2 rounded-lg bg-ink-850 p-3">

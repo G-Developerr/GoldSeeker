@@ -30,9 +30,27 @@ const small = new Intl.NumberFormat("el-GR", { style: "currency", currency: "EUR
 const num1 = new Intl.NumberFormat("el-GR", { maximumFractionDigits: 1 });
 
 /** Asset prices: enough precision for small-cap coins (0,0001234 €). */
-export function price(v: number | null | undefined): string {
-  if (v === null || v === undefined || !Number.isFinite(v)) return "—";
-  return Math.abs(v) >= 1 ? eur.format(v) : small.format(v);
+export function price(v: string | number | null | undefined): string {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = Number(v);
+  if (!Number.isFinite(n)) return "—";
+  return Math.abs(n) >= 1 ? eur.format(n) : small.format(n);
+}
+
+const qty = new Intl.NumberFormat("el-GR", { maximumFractionDigits: 12 });
+
+/** Coin quantities, every digit kept: "1234.5" → "1.234,5". */
+export function quantity(v: string | number | null | undefined): string {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? qty.format(n) : "—";
+}
+
+/** Plain Greek number with up to `max` decimals (at least `min`): 0.2134 → "0,213". */
+export function number(v: string | number | null | undefined, max = 2, min = 0): string {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = Number(v);
+  return Number.isFinite(n) ? new Intl.NumberFormat("el-GR", { maximumFractionDigits: max, minimumFractionDigits: min }).format(n) : "—";
 }
 
 /** Market caps and volumes: 1,5 τρισ. € */
@@ -57,4 +75,30 @@ export function number1(v: number | null | undefined): string {
 export function shortDay(iso: string): string {
   const [y, m, d] = iso.slice(0, 10).split("-");
   return d && m && y ? `${d}/${m}/${y.slice(2)}` : iso;
+}
+
+const athensParts = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Athens",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** Athens wall time of an instant, as "2026-03-27T14:05" (what a datetime-local box takes). */
+export function athensLocal(at: Date): string {
+  const p = Object.fromEntries(athensParts.formatToParts(at).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+
+/** The reverse: Athens wall time from a datetime-local box → UTC ISO, or null if it is not a date. */
+export function athensToIso(local: string): string | null {
+  const wall = Date.parse(`${local}Z`);
+  if (!Number.isFinite(wall)) return null;
+  const offset = (utc: number) => Date.parse(`${athensLocal(new Date(utc))}Z`) - Math.floor(utc / 60000) * 60000;
+  // Second pass: the first guess can sit on the other side of a daylight-saving change.
+  const guess = wall - offset(wall);
+  return new Date(wall - offset(guess)).toISOString();
 }

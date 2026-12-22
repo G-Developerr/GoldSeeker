@@ -13,7 +13,8 @@ goldseeker-backup-YYYYMMDD-HHMMSS.gsbk. Written to a temp file and renamed (atom
 
 The restore drill decrypts the newest backup, loads it into a throw-away in-memory
 database built from the current models, checks every table's row count against the
-manifest and that encrypted values still decrypt. Nothing in the real database changes.
+manifest, that no row points to a missing one (a real restore would refuse it) and that
+encrypted values still decrypt. Nothing in the real database changes.
 
 Restore replaces every table's rows with the backup's, in one transaction, after taking
 a safety backup of the current state. Login sessions are never backed up: after a
@@ -61,7 +62,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.crypto import DecryptionError, get_cipher
-from app.core.db import Base, EncryptedJSON, EncryptedText, UTCDateTime, utcnow
+from app.core.db import Base, EncryptedJSON, EncryptedText, UTCDateTime, sqlite_file, utcnow
 from app.models import BackupRun
 from app.services.app_settings import get_setting, set_setting
 
@@ -80,6 +81,7 @@ DRILL_EVERY = timedelta(days=7)
 KEEP_DEFAULT, KEEP_MIN, KEEP_MAX = 14, 3, 365
 CONFIRM_TEXT = "ΕΠΑΝΑΦΟΡΑ"
 CHUNK = 500
+INTERRUPTED = "Διακόπηκε: η εφαρμογή έκλεισε πριν τελειώσει"
 
 _lock = threading.Lock()
 
@@ -95,9 +97,9 @@ def default_dir() -> Path:
     s = get_settings()
     if s.backup_dir:
         return Path(s.backup_dir).expanduser()
-    url = s.database_url
-    if url.startswith("sqlite:///") and url not in ("sqlite:///:memory:",):
-        return Path(url.removeprefix("sqlite:///")).expanduser().resolve().parent / "backups"
+    db_file = sqlite_file(s.database_url)
+    if db_file is not None:
+        return db_file.expanduser().resolve().parent / "backups"
     return Path("backups").resolve()
 
 
@@ -249,9 +251,12 @@ def dump(db: Session) -> dict[str, Any]:
 
     md = MetaData()
     db.rollback()
-    # One consistent snapshot of all tables (SQLite reads from one transaction anyway).
+    # One consistent snapshot of all tables: without it a write between two SELECTs could leave a
+    # row in the backup whose parent is missing. The caller ends the transaction (rollback).
     opts = {"isolation_level": "REPEATABLE READ"} if db.get_bind().dialect.name == "postgresql" else {}
     conn = db.connection(execution_options=opts)
+    if conn.dialect.name == "sqlite" and not conn.connection.driver_connection.in_transaction:  # type: ignore[union-attr]
+        conn.exec_driver_sql("BEGIN")  # Python's sqlite3 opens one only before a write
     out: dict[str, Any] = {
         "format": FORMAT, "app_version": APP_VERSION, "created_at": utcnow().isoformat(),
         "alembic": _alembic_rev(conn), "dialect": conn.dialect.name, "tables": {}, "counts": {},
@@ -346,10 +351,13 @@ def file_path(db: Session, name: str) -> Path:
     return p
 
 
-def _apply_retention(folder: Path, keep: int) -> list[str]:
-    files = sorted((p for p in folder.iterdir() if NAME_RE.match(p.name)), key=lambda p: p.name, reverse=True)
+def _apply_retention(folder: Path, keep: int, just_written: Path) -> list[str]:
+    """Keep the newest `keep` files. The one just written always counts as the newest, even if the
+    clock was wrong and other names carry a later date."""
+    files = sorted((p for p in folder.iterdir() if NAME_RE.match(p.name) and p.name != just_written.name),
+                   key=lambda p: p.name, reverse=True)
     removed = []
-    for p in files[keep:]:
+    for p in files[max(0, keep - 1):]:
         try:
             p.unlink()
             removed.append(p.name)
@@ -389,12 +397,17 @@ def create(db: Session, trigger: str = "manual", now: datetime | None = None) ->
                 f.flush()
                 os.fsync(f.fileno())
             os.replace(tmp, path)
-            removed = _apply_retention(folder, cfg["keep"])
+            # A safety backup deletes nothing: the owner may be restoring the oldest file.
+            removed = [] if trigger == "pre_restore" else _apply_retention(folder, cfg["keep"], path)
+            if not path.is_file() or path.stat().st_size != len(blob):
+                raise BackupError("Το αρχείο του backup δεν βρέθηκε μετά την εγγραφή.")
         except BackupError as e:
+            db.rollback()
             _finish(db, run, ok=False, error=str(e))
             raise
         except Exception as e:  # noqa: BLE001
             log.exception("Backup failed")
+            db.rollback()  # a failed statement leaves PostgreSQL's transaction unusable
             _finish(db, run, ok=False, error=type(e).__name__)
             raise BackupError(f"Το backup απέτυχε ({type(e).__name__}).") from e
     run.file_name, run.size_bytes = path.name, len(blob)
@@ -424,6 +437,10 @@ def verify(blob: bytes) -> tuple[dict[str, Any], DrillResult]:
                 got = conn.execute(select(func.count()).select_from(Base.metadata.tables[name])).scalar()
                 if got != expected:
                     raise BackupError(f"Ο πίνακας {name} έχει {got} γραμμές αντί για {expected}.")
+            orphan = conn.execute(text("PRAGMA foreign_key_check")).first()
+            if orphan is not None:
+                raise BackupError(f"Ο πίνακας {orphan[0]} έχει γραμμές που δείχνουν σε στοιχεία που λείπουν ({orphan[2]}): "
+                                  "το backup δεν μπορεί να επαναφερθεί.")
             checked = 0
             cipher = get_cipher()
             for t in tables():
@@ -454,6 +471,7 @@ def drill(db: Session, trigger: str = "manual", name: str | None = None, now: da
     run = BackupRun(kind="drill", trigger=trigger, started_at=now, status="running", detail={})
     db.add(run)
     db.commit()
+    target = name
     try:
         files = list_files(db)
         if not files:
@@ -470,6 +488,12 @@ def drill(db: Session, trigger: str = "manual", name: str | None = None, now: da
     except BackupError as e:
         _finish(db, run, ok=False, error=str(e))
         raise
+    except Exception as e:  # noqa: BLE001 - an unreadable file or a database error is a failed drill
+        log.exception("Restore drill failed")
+        db.rollback()
+        run.file_name = target
+        _finish(db, run, ok=False, error=type(e).__name__)
+        raise BackupError(f"Η δοκιμή επαναφοράς απέτυχε ({type(e).__name__}).") from e
     run.rows = res.rows
     run.detail = {"tables": res.tables, "encrypted_checked": res.encrypted_checked,
                   "backup_created_at": data.get("created_at"), "app_version": data.get("app_version")}
@@ -523,6 +547,16 @@ def restore(
 # ------------------------------------------------------------------ schedule
 
 
+def release_interrupted(db: Session) -> int:
+    """At startup: a run still marked as running belongs to a process that is gone (one process,
+    docs/ARCHITECTURE.md). It counts as failed, so it is retried and never shown as a success."""
+    rows = db.scalars(select(BackupRun).where(BackupRun.status == "running")).all()
+    for r in rows:
+        r.status, r.finished_at, r.error = "failed", utcnow(), INTERRUPTED
+    db.commit()
+    return len(rows)
+
+
 def _last(db: Session, kind: str, ok_only: bool = True) -> BackupRun | None:
     q = select(BackupRun).where(BackupRun.kind == kind)
     if ok_only:
@@ -539,7 +573,7 @@ def is_due(db: Session, now: datetime) -> bool:
     if last is None:
         ok = _last(db, "backup")
         return ok is None or now - ok.started_at >= every
-    if last.status == "failed":  # retry a failed scheduled backup after an hour, not every minute
+    if last.status != "ok":  # retry a failed (or interrupted) backup after an hour, not every minute
         return now - last.started_at >= timedelta(hours=1)
     return now - last.started_at >= every
 
@@ -550,7 +584,7 @@ def drill_due(db: Session, now: datetime) -> bool:
     last = _last(db, "drill", ok_only=False)
     if last is None:
         return True
-    if last.status == "failed":
+    if last.status != "ok":
         return now - last.started_at >= timedelta(hours=6)
     return now - last.started_at >= DRILL_EVERY
 

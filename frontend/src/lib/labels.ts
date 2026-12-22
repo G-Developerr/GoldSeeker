@@ -1,3 +1,4 @@
+import { number, shortDay } from "./format";
 import type { ProtectionKey } from "./types";
 
 export const PHASE_LABEL: Record<string, { label: string; tone: "loss" | "warn" | "gain" }> = {
@@ -102,6 +103,26 @@ export function fieldLabel(path: string): string {
       return FIELD_LABEL[part] ?? part;
     })
     .join(" · ");
+}
+
+export const HORIZON_LABEL: Record<string, string> = { weeks: "Εβδομάδες", months: "Μήνες", years: "Χρόνια" };
+
+const FREE_TEXT = new Set(["label", "occupation", "employment_status"]);
+
+/** A profile value as the owner reads it: "housing" → "Στέγη", true → "Ναι", "1234.50" → "1.234,5". */
+export function fieldValue(path: string, value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (Array.isArray(value) && value.length === 0) return "κανένα";
+  if (typeof value === "boolean") return value ? "Ναι" : "Όχι";
+  const v = String(value);
+  const key = path.split(".").pop() ?? path;
+  if (FREE_TEXT.has(key)) return v;
+  if (key === "category") return CATEGORY_LABEL[v] ?? v;
+  if (key === "kind") return INCOME_KIND_LABEL[v] ?? v;
+  if (key === "horizon") return HORIZON_LABEL[v] ?? v;
+  if (key === "protection_profile") return PROTECTION_LABEL[v as ProtectionKey]?.label ?? v;
+  if (/^\d{4}-\d{2}-\d{2}/.test(v)) return shortDay(v);
+  return /^-?\d+(\.\d+)?$/.test(v) ? number(v) : v;
 }
 
 // ---------------- Phase 2 ----------------

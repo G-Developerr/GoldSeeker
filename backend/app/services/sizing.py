@@ -3,10 +3,11 @@
 
 Deterministic. The suggested amount is the SMALLEST of:
   1. size so that hitting the stop loses at most the allowed risk, fees included
-     (risk = min(max risk per position, what is left of the monthly loss limit));
+     (risk = min(max risk per position, what is left of the monthly loss limit), minus what the
+     part of this coin already held would lose at the same stop);
   2. what is left of this month's crypto budget (+ an approved Opportunity Fund amount for
      this asset only);
-  3. headroom under the maximum crypto exposure;
+  3. headroom under the maximum crypto exposure, counting the recorded holdings;
   4. concentration: at most MAX_ASSET_SHARE of crypto capital in one asset;
   5. correlation: at most MAX_CORRELATED_SHARE of crypto capital in assets moving together
      (correlation >= 0.8, unknown counts as correlated).
@@ -32,7 +33,11 @@ from app.services import opportunity_fund as fund_svc
 from app.services import portfolio as port_svc
 from app.services import profile as profile_svc
 from app.services import venues as venue_svc
-from app.services.finance_engine import compute_summary, position_size_for_stop
+from app.services.finance_engine import (
+    compute_summary,
+    position_size_for_stop,
+    with_recorded_holdings,
+)
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -40,6 +45,7 @@ MAX_ASSET_SHARE = Decimal("0.40")
 MAX_CORRELATED_SHARE = Decimal("0.60")
 MIN_SENSIBLE_ORDER_EUR = Decimal("10")
 HEAVY_FEES_PCT = Decimal("1.5")
+USUAL_ORDER_EUR = Decimal("50")  # for comparing fees when the budget is not known
 MIN_STOP_PCT = Decimal("1")
 MAX_STOP_PCT = Decimal("25")
 
@@ -48,7 +54,9 @@ BLOCKER_EL = {
     "paper_only": "Πρώτα το αποθεματικό έκτακτης ανάγκης: τώρα μόνο paper trading, πραγματικά χρήματα €0.",
     "deficit": "Τα έξοδα καλύπτουν ή ξεπερνούν το εισόδημα: δεν επενδύουμε τίποτα.",
     "drawdown_freeze": "Πάγωμα νέων αγορών: το χαρτοφυλάκιο έπεσε πάνω από το όριο πτώσης σου.",
-    "drawdown_unknown": "Άγνωστη τρέχουσα αξία χαρτοφυλακίου (λείπει τιμή): δεν ελέγχεται το πάγωμα, άρα όχι νέα αγορά.",
+    "exposure_full": "Η έκθεσή σου σε κρυπτό έφτασε το μέγιστο που όρισες: καμία νέα αγορά.",
+    "no_budget": "Το μηνιαίο ποσό για κρυπτό στο οικονομικό σου προφίλ είναι €0.",
+    "drawdown_unknown": "Άγνωστη τρέχουσα αξία χαρτοφυλακίου (λείπει ή είναι παλιά κάποια τιμή): δεν ελέγχεται το πάγωμα, άρα όχι νέα αγορά.",
     "monthly_loss_reached": "Έφτασες το μέγιστο μηνιαίο όριο ζημιάς: καμία νέα αγορά μέχρι τον επόμενο μήνα.",
     "max_positions": "Έχεις ήδη τον μέγιστο αριθμό ανοιχτών θέσεων του προφίλ σου.",
     "budget_used": "Ο μηνιαίος προϋπολογισμός για κρυπτό έχει εξαντληθεί.",
@@ -60,7 +68,7 @@ BLOCKER_EL = {
 }
 
 LIMIT_EL = {
-    "risk": "Ρίσκο μέχρι το stop (με χρεώσεις)",
+    "risk": "Ρίσκο μέχρι το stop (με χρεώσεις και όσα έχεις ήδη)",
     "budget": "Υπόλοιπο μηνιαίου προϋπολογισμού",
     "exposure": "Περιθώριο μέγιστης έκθεσης σε κρυπτό",
     "concentration": f"Έως {int(MAX_ASSET_SHARE * 100)}% του κεφαλαίου σε ένα νόμισμα",
@@ -100,6 +108,8 @@ def build_context(db: Session, user: User) -> Context:
     profile = profile_svc.get_active_profile(db, user)
     summary = compute_summary(profile) if profile else None
     port = port_svc.summary(db, user)
+    if profile is not None and summary is not None:
+        summary = with_recorded_holdings(profile, summary, port["_raw"]["held_value"])
     fund = None
     if summary is not None:
         fund = fund_svc.state(
@@ -110,17 +120,21 @@ def build_context(db: Session, user: User) -> Context:
     return Context(user, profile, summary, port, fund, venues, active, venue_svc.get_mode(db))
 
 
-def choose_venue(db: Session, ctx: Context, symbol: str) -> tuple[Venue | None, str]:
+def choose_venue(db: Session, ctx: Context, symbol: str, amount: Decimal = USUAL_ORDER_EUR) -> tuple[Venue | None, str]:
+    """`amount` matters: a minimum fee can make the "cheap" venue the expensive one for a small order."""
     if ctx.venue_mode != "cheapest_enabled":
         return ctx.active_venue, "active"
-    best: tuple[Decimal, Venue] | None = None
+    best: tuple[tuple[bool, Decimal], Venue] | None = None
     for v in ctx.venues:
         listed = listing_svc.get_listed(db, v.key)
         if listed is not None and symbol not in listed:
             continue
-        pct, _ = round_trip_pct(v)
-        if pct is not None and (best is None or pct < best[0]):
-            best = (pct, v)
+        e = venue_svc.estimate_round_trip(v, amount)
+        if not e.known or e.round_trip_eur is None:
+            continue
+        rank = (e.reason == "spread_not_included", e.round_trip_eur)  # an unknown spread is a cost too
+        if best is None or rank < best[0]:
+            best = (rank, v)
     return (best[1], "cheapest") if best else (ctx.active_venue, "active")
 
 
@@ -145,6 +159,14 @@ def monthly_loss_left(ctx: Context) -> Decimal:
     return max(ZERO, ctx.summary.max_monthly_loss + min(ZERO, realized))
 
 
+def held_loss_at(p: port_svc.Position | None, stop: Decimal, venue: Venue | None) -> Decimal:
+    """What the part already held would lose if sold at `stop`, sell costs included (0 if it gains)."""
+    if p is None or p.quantity <= 0:
+        return ZERO
+    proceeds = port_svc.money(p.quantity * stop)
+    return max(ZERO, p.cost - proceeds + (port_svc._sell_fee(venue, proceeds) or ZERO))  # noqa: SLF001
+
+
 def size(
     db: Session,
     ctx: Context,
@@ -157,8 +179,8 @@ def size(
     symbol = symbol.upper()
     blockers: list[str] = []
     warnings: list[str] = []
-    venue, venue_basis = choose_venue(db, ctx, symbol)
     s = ctx.summary
+    venue, venue_basis = choose_venue(db, ctx, symbol, budget_left(ctx) or USUAL_ORDER_EUR)
     out: dict[str, Any] = {
         "symbol": symbol,
         "amount_eur": "0.00",
@@ -172,6 +194,8 @@ def size(
         "stop_pct": None,
         "loss_at_stop_eur": None,
         "round_trip_fee_pct": None,
+        "effective_fee_pct": None,
+        "held_loss_at_stop_eur": None,
         "risk_budget_eur": None,
         "capital_eur": None,
         "fund_extra_eur": None,
@@ -180,15 +204,17 @@ def size(
         blockers.append("no_profile")
     elif s.phase == "deficit":
         blockers.append("deficit")
-    elif not s.real_money_allowed:
+    elif s.phase != "invest":
         blockers.append("paper_only")
+    elif not s.real_money_allowed:
+        blockers.append("exposure_full" if s.crypto_cap_reason == "max_crypto_exposure" else "no_budget")
     if venue is None:
         blockers.append("no_venue")
     if entry_eur is None or entry_eur <= 0:
         blockers.append("no_price")
     if stop_eur is None or entry_eur is None or stop_eur <= 0 or stop_eur >= entry_eur:
         blockers.append("no_stop")
-    if s is None or blockers and blockers[0] in ("no_profile", "deficit", "paper_only"):
+    if s is None or blockers and blockers[0] in ("no_profile", "deficit", "paper_only", "exposure_full", "no_budget"):
         return _labelled(out)
 
     limits = s.limits
@@ -226,7 +252,9 @@ def size(
     entry, stop = Decimal(str(entry_eur)), Decimal(str(stop_eur))
     stop_pct = (entry - stop) / entry * 100
     out["stop_pct"] = float(round(stop_pct, 2))
-    risk = min(_m(capital * limits.max_risk_per_position_pct), loss_left)
+    held_loss = held_loss_at(held.get(symbol), stop, venue)
+    out["held_loss_at_stop_eur"] = str(_m(held_loss)) if symbol in held else None
+    risk = max(ZERO, min(_m(capital * limits.max_risk_per_position_pct), loss_left) - held_loss)
     out["risk_budget_eur"] = str(_m(risk))
 
     candidates: dict[str, Decimal] = {
@@ -264,6 +292,9 @@ def size(
     out["amount_eur"] = str(amount)
     fee_cost = amount * rt_pct / 100 + 2 * min_fee
     out["loss_at_stop_eur"] = str((amount * stop_pct / 100 + fee_cost).quantize(CENT))
+    if venue is not None:
+        real_cost = venue_svc.estimate_round_trip(venue, amount).round_trip_pct
+        out["effective_fee_pct"] = str(real_cost) if real_cost is not None else None
     if amount < MIN_SENSIBLE_ORDER_EUR:
         warnings.append("small_order")
     if amount > 0 and fee_cost / amount * 100 > HEAVY_FEES_PCT:

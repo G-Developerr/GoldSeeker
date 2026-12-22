@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import auth_rate_limit, client_ip, current_user, session_token
+from app.api.deps import auth_rate_limit, client_ip, current_user, secret_rate_limit, session_token
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.security import WeakPasswordError
@@ -119,7 +119,7 @@ def me(user: User = Depends(current_user)) -> MeOut:
     return _me(user)
 
 
-@router.post("/password")
+@router.post("/password", dependencies=[Depends(secret_rate_limit)])
 def change_password(body: PasswordChangeIn, request: Request, user: User = Depends(current_user),
                     db: Session = Depends(get_db)) -> dict:
     try:
@@ -154,7 +154,7 @@ def totp_confirm(body: TotpCodeIn, user: User = Depends(current_user),
     return {"ok": True}
 
 
-@router.post("/totp/disable")
+@router.post("/totp/disable", dependencies=[Depends(secret_rate_limit)])
 def totp_disable(body: TotpDisableIn, user: User = Depends(current_user),
                  db: Session = Depends(get_db)) -> dict:
     try:

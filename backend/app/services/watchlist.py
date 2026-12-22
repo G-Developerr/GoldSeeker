@@ -3,17 +3,20 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import AssetAssessment, ResearchCycle, User, WatchlistItem
+from app.core.format import eur
+from app.models import AssetAssessment, ResearchCycle, SignalLedgerEntry, User, WatchlistItem
 from app.services import audit, scoring
 
 MAX_ITEMS = 100
 NEAR_INVALIDATION = 1.03
+SIGNAL_LEVEL_FOR = timedelta(days=30)
 
 
 class WatchlistError(ValueError):
@@ -22,6 +25,33 @@ class WatchlistError(ValueError):
 
 def _done():  # type: ignore[no-untyped-def]
     return ResearchCycle.status.in_(("completed", "partial"))
+
+
+def fixed_invalidation(db: Session, coingecko_id: str, cycle_id: int, at: datetime) -> float | None:
+    """The invalidation level that was set BEFORE cycle `cycle_id` (which started `at`), in euro.
+
+    A cycle's own level is always below the price it was computed from, so comparing the two can
+    never show a break. The reference is the higher of: the level of the latest published signal
+    (30 days) and the level of the previous finished cycle that analysed the coin."""
+    signal = db.scalars(
+        select(SignalLedgerEntry.invalidation)
+        .where(SignalLedgerEntry.coingecko_id == coingecko_id, SignalLedgerEntry.cycle_id < cycle_id,
+               SignalLedgerEntry.created_at >= at - SIGNAL_LEVEL_FOR)
+        .order_by(SignalLedgerEntry.id.desc()).limit(1)
+    ).first()
+    previous = None
+    for t in db.scalars(
+        select(AssetAssessment.technical)
+        .join(ResearchCycle, ResearchCycle.id == AssetAssessment.cycle_id)
+        .where(AssetAssessment.coingecko_id == coingecko_id, AssetAssessment.cycle_id < cycle_id, _done(),
+               ResearchCycle.started_at >= at - SIGNAL_LEVEL_FOR)
+        .order_by(AssetAssessment.cycle_id.desc()).limit(30)
+    ):
+        previous = (t or {}).get("invalidation_eur")
+        if previous:
+            break
+    known = [v for v in (signal, previous) if v]
+    return max(known) if known else None
 
 
 def add(db: Session, user: User, coingecko_id: str) -> WatchlistItem:
@@ -92,17 +122,17 @@ def items(db: Session, user: User) -> list[dict[str, Any]]:
         latest = hist[0][0] if hist else None
         t = (latest.technical or {}) if latest else {}
         price = latest.price_eur if latest else None
+        inv = fixed_invalidation(db, it.coingecko_id, latest.cycle_id, hist[0][1]) if latest else None
         alerts = []
         if price is not None:
             if it.alert_below_eur is not None and price <= it.alert_below_eur:
                 alerts.append({"code": "below", "label": f"Η τιμή έπεσε στο ή κάτω από το €{it.alert_below_eur:g} που όρισες"})
             if it.alert_above_eur is not None and price >= it.alert_above_eur:
                 alerts.append({"code": "above", "label": f"Η τιμή έφτασε στο ή πάνω από το €{it.alert_above_eur:g} που όρισες"})
-            inv = t.get("invalidation_eur")
             if inv and price <= inv:
-                alerts.append({"code": "invalidated", "label": "Κάτω από το επίπεδο ακύρωσης: η τεχνική ιδέα ακυρώθηκε"})
+                alerts.append({"code": "invalidated", "label": f"Κάτω από το προηγούμενο επίπεδο ακύρωσης ({eur(inv)}): η τεχνική ιδέα ακυρώθηκε"})
             elif inv and price <= inv * NEAR_INVALIDATION:
-                alerts.append({"code": "near_invalidation", "label": "Πολύ κοντά στο επίπεδο ακύρωσης (έως 3%)"})
+                alerts.append({"code": "near_invalidation", "label": f"Πολύ κοντά στο προηγούμενο επίπεδο ακύρωσης ({eur(inv)}, έως 3%)"})
         ev = (latest.evaluation or {}) if latest else {}
         out.append(
             {
@@ -125,6 +155,7 @@ def items(db: Session, user: User) -> list[dict[str, Any]]:
                 "support_eur": t.get("support_eur"),
                 "resistance_eur": t.get("resistance_eur"),
                 "invalidation_eur": t.get("invalidation_eur"),
+                "invalidation_reference_eur": inv,  # set by an earlier cycle: what the alerts compare with
                 "alerts": alerts,
                 "history": [
                     {"at": at, "technical_score": a.technical_score, "composite_score": a.composite_score,

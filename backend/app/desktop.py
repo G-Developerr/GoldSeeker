@@ -66,14 +66,28 @@ def default_data_dir() -> Path:
     return Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share") / "goldseeker"
 
 
+class KeyFileError(RuntimeError):
+    """Shown to the owner as it is (Greek)."""
+
+
+KEY_HELP = ("Βάλε εκεί το κλειδί ανάκτησης που φύλαξες (ή το ίδιο το αρχείο από αντίγραφο) και ξανάνοιξε την "
+            "εφαρμογή. Χωρίς αυτό τα κρυπτογραφημένα δεδομένα δεν ανοίγουν. Μη σβήσεις τη βάση.")
+
+
 def ensure_key(data_dir: Path) -> str:
-    """Read the encryption key, creating it (owner-only permissions) on first start."""
+    """Read the encryption key, creating it (owner-only permissions) on first start.
+
+    A missing key next to an existing database is an error: a new one would open nothing in it,
+    and data written from then on would hide the loss."""
     path = data_dir / KEY_FILE
     if path.exists():
         key = path.read_text(encoding="ascii").strip()
         if not key:
-            raise RuntimeError(f"{path} is empty. Restore it from your backup.")
+            raise KeyFileError(f"Το αρχείο {path} είναι άδειο. {KEY_HELP}")
         return key
+    db_path = data_dir / DB_FILE
+    if db_path.exists() and db_path.stat().st_size > 0:
+        raise KeyFileError(f"Λείπει το αρχείο {path}, ενώ η βάση σου υπάρχει. {KEY_HELP}")
     key = base64.urlsafe_b64encode(os.urandom(32)).decode("ascii")
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="ascii") as f:
@@ -83,9 +97,12 @@ def ensure_key(data_dir: Path) -> str:
 
 def configure_environment(data_dir: Path, port: int, web_dir: Path) -> None:
     """Settings for a local single-user install (read by app.core.config)."""
+    from app.core.db import sqlite_url
+
     os.environ["GOLDSEEKER_ENV"] = "production"
-    os.environ["GOLDSEEKER_DATABASE_URL"] = f"sqlite:///{(data_dir / DB_FILE).as_posix()}"
-    os.environ.setdefault("GOLDSEEKER_ENCRYPTION_KEYS", ensure_key(data_dir))
+    os.environ["GOLDSEEKER_DATABASE_URL"] = sqlite_url(data_dir / DB_FILE)
+    if not os.environ.get("GOLDSEEKER_ENCRYPTION_KEYS"):
+        os.environ["GOLDSEEKER_ENCRYPTION_KEYS"] = ensure_key(data_dir)
     # Plain http is fine here: the server only listens on 127.0.0.1.
     os.environ["GOLDSEEKER_COOKIE_SECURE"] = "false"
     os.environ["GOLDSEEKER_CORS_ORIGINS"] = f"http://{HOST}:{port}"
@@ -98,8 +115,9 @@ def migrate(db_url: str) -> None:
 
     # No ini file: alembic's logging config would otherwise replace ours.
     cfg = Config()
-    cfg.set_main_option("script_location", str(resource_dir() / "alembic"))
-    cfg.set_main_option("sqlalchemy.url", db_url)
+    # The config file format gives % a meaning; a folder name may contain one.
+    cfg.set_main_option("script_location", str(resource_dir() / "alembic").replace("%", "%%"))
+    cfg.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
     command.upgrade(cfg, "head")
 
 
@@ -279,8 +297,11 @@ def main() -> int:
         return _run(data_dir)
     except Exception as e:  # noqa: BLE001 - never vanish silently
         log.exception("GoldSeeker stopped because of an error")
+        reason = f"Το GoldSeeker σταμάτησε λόγω σφάλματος ({type(e).__name__})."
+        if isinstance(e, KeyFileError):
+            reason = str(e)
         show_message(
-            f"Το GoldSeeker σταμάτησε λόγω σφάλματος ({type(e).__name__}).\n\n"
+            f"{reason}\n\n"
             f"Λεπτομέρειες στο αρχείο goldseeker.log στον φάκελο:\n{data_dir}",
             error=True,
         )

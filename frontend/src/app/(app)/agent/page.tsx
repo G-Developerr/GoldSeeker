@@ -7,18 +7,19 @@ import { Alert, Badge, Button, Card, cx, Field, Input, Select, Spinner } from "@
 import { del, post, put } from "@/lib/api";
 import { athens, money } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import type { AgentBrain, AgentMessage, AgentStatus } from "@/lib/types";
+import type { AgentBrain, AgentMessage, AgentStatus, OllamaModels } from "@/lib/types";
 
 const SUGGESTIONS = [
   "Τι βρήκες στην τελευταία σάρωση;",
-  "Πες μου για το BTC",
-  "Τι ειδήσεις υπάρχουν;",
-  "Πόσα μπορώ να επενδύσω αυτόν τον μήνα;",
-  "Πώς ενεργοποιώ το Claude;",
+  "Ποια ανέβηκαν πιο πολύ σήμερα;",
+  "Σύγκρινε BTC με ETH",
+  "Γιατί κινήθηκε το BTC;",
+  "Αν βάλω 100€ στο ETH και ανέβει 10%;",
+  "Ειδήσεις για ETF",
 ];
 
 const BRAIN_OPTIONS: { value: AgentBrain; label: string }[] = [
-  { value: "auto", label: "Αυτόματα (Claude αν έχει εγκεκριμένο όριο, αλλιώς δωρεάν)" },
+  { value: "auto", label: "Αυτόματα (Claude αν έχει εγκεκριμένο όριο, αλλιώς δωρεάν· Ollama όταν δεν είμαι σίγουρος)" },
   { value: "local", label: "Μόνο δωρεάν απαντήσεις" },
   { value: "ollama", label: "Ollama (τοπικό μοντέλο στον υπολογιστή σου)" },
   { value: "claude", label: "Claude (μόνο με κλειδί και όριο στον Κανόνα #1)" },
@@ -28,7 +29,25 @@ function brainTone(b: AgentMessage["brain"]): "gold" | "gain" | "default" {
   return b === "claude" ? "gold" : b === "ollama" ? "gain" : "default";
 }
 
-function Bubble({ m, name }: { m: AgentMessage; name: string }) {
+function Chips({ items, onPick, disabled }: { items: string[]; onPick: (q: string) => void; disabled?: boolean }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {items.map((s) => (
+        <button
+          key={s}
+          type="button"
+          disabled={disabled}
+          onClick={() => onPick(s)}
+          className="rounded-full border border-ink-700 px-3 py-1 text-xs text-ink-300 hover:border-gold-500 hover:text-gold-300 disabled:opacity-50"
+        >
+          {s}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Bubble({ m, name, onAsk }: { m: AgentMessage; name: string; onAsk?: (q: string) => void }) {
   if (m.role === "user") {
     return (
       <div className="flex justify-end">
@@ -44,16 +63,79 @@ function Bubble({ m, name }: { m: AgentMessage; name: string }) {
       <div className="min-w-0 max-w-[85%]">
         <div className="whitespace-pre-wrap break-words rounded-2xl rounded-tl-md border border-ink-700 bg-ink-850 px-4 py-2.5 text-sm leading-relaxed text-ink-100">
           {m.content}
+          {m.links.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-ink-700 pt-2 text-xs">
+              {m.links.map((l) => (
+                <Link key={l.href} href={l.href} className="text-gold-300 hover:underline">
+                  {l.label} →
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-2 px-1 text-[11px] text-ink-400">
           <span>{name}</span>
+          {m.private && <Badge tone="gain">Ιδιωτικό: έμεινε στον υπολογιστή σου</Badge>}
           {m.brain && <Badge tone={brainTone(m.brain)}>{BRAIN_LABEL[m.brain] ?? m.brain}</Badge>}
           {m.cost_eur && Number(m.cost_eur) > 0 && <span>κόστος {money(m.cost_eur)}</span>}
           {m.created_at && <span>{athens(m.created_at)}</span>}
         </div>
+        {m.sources.length > 0 && <div className="mt-1 px-1 text-[11px] text-ink-400">Πηγές: {m.sources.join(" · ")}</div>}
         {m.note && <div className="mt-1 px-1 text-[11px] text-warn">{m.note}</div>}
+        {onAsk && m.ask.length > 0 && (
+          <div className="mt-2 px-1">
+            <Chips items={m.ask} onPick={onAsk} />
+          </div>
+        )}
       </div>
     </div>
+  );
+}
+
+function LocalModel({ onChanged }: { onChanged: () => void }) {
+  const ollama = useApi<OllamaModels>("/api/agent/ollama");
+  const action = useAction();
+  const o = ollama.data;
+
+  async function choose(model: string) {
+    if (await action.run(() => put("/api/agent/settings", { ollama_model: model }))) {
+      void ollama.reload();
+      onChanged();
+    }
+  }
+
+  return (
+    <Card title="Τοπικό μοντέλο (Ollama)" subtitle="Δωρεάν · τρέχει στον υπολογιστή σου, τα δεδομένα δεν φεύγουν από αυτόν">
+      {action.error && <Alert tone="critical">{action.error}</Alert>}
+      {ollama.error && <Alert tone="critical">{ollama.error}</Alert>}
+      {!o && !ollama.error && <Spinner />}
+      {o && !o.running && (
+        <div className="space-y-2 text-sm text-ink-300">
+          <p>Δεν βρήκα το Ollama να τρέχει σε αυτόν τον υπολογιστή. Είναι προαιρετικό: βοηθάει σε ελεύθερες ερωτήσεις.</p>
+          <ol className="ml-5 list-decimal space-y-1">
+            <li>Εγκατέστησε το Ollama από το ollama.com.</li>
+            <li>Κατέβασε από εκεί ένα μοντέλο που χωράει στη μνήμη σου (με 8 GB μνήμη, έως περίπου 4 δισ. παραμέτρους).</li>
+            <li>Γύρισε εδώ και πάτα «Έλεγχος ξανά».</li>
+          </ol>
+          <Button variant="ghost" onClick={() => void ollama.reload()}>
+            Έλεγχος ξανά
+          </Button>
+        </div>
+      )}
+      {o?.running && (
+        <Field label="Μοντέλο" hint="Τα μοντέλα «cloud» του Ollama δεν εμφανίζονται: τρέχουν αλλού και μπορεί να χρεώνουν.">
+          <Select value={o.selected ?? ""} onChange={(e) => void choose(e.target.value)} disabled={action.busy}>
+            <option value="">Κανένα</option>
+            {o.selected && !o.models.includes(o.selected) && <option value={o.selected}>{o.selected} (δεν βρέθηκε)</option>}
+            {o.models.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      )}
+    </Card>
   );
 }
 
@@ -123,10 +205,13 @@ function Settings({ status, onChanged }: { status: AgentStatus; onChanged: () =>
             </Select>
           </Field>
           <p className="mt-2 text-xs text-ink-400">
-            Ollama: {status.ollama.configured ? `ρυθμισμένο (${status.ollama.model})` : "δεν έχει ρυθμιστεί"}.
+            Οι δωρεάν απαντήσεις βγαίνουν από τα δεδομένα της εφαρμογής και από δημόσιες πηγές. Ερωτήσεις για το
+            χαρτοφυλάκιο και το paper trading απαντιούνται πάντα εδώ και δεν στέλνονται ποτέ σε AI.
           </p>
         </div>
       </Card>
+
+      <LocalModel onChanged={onChanged} />
 
       <Card title="Σύνδεση με Claude" subtitle="Πληρωμή ανά χρήση · μόνο με το δικό σου ΟΚ (Κανόνας #1)">
         <div className="space-y-2 text-sm text-ink-300">
@@ -225,8 +310,9 @@ export default function AgentPage() {
     setPending(null);
     if (r) {
       history.setData([...(history.data ?? []), r.question, r.answer]);
+      void status.reload(); // message count and Claude spend in the settings tab
     } else {
-      setText(q); // keep the question so it can be re-sent
+      setText((t) => (t.trim() ? t : q)); // keep the question so it can be re-sent
     }
   }
 
@@ -248,7 +334,7 @@ export default function AgentPage() {
       : status.data.claude_ready && (status.data.brain === "auto" || status.data.brain === "claude")
         ? "Claude (μέσα στο όριό σου)"
         : status.data.ollama.configured && status.data.brain !== "claude"
-          ? "Ollama (τοπικό)"
+          ? "Δωρεάν, με Ollama για ελεύθερες ερωτήσεις"
           : "Δωρεάν απαντήσεις"
     : "";
 
@@ -296,8 +382,8 @@ export default function AgentPage() {
                 </div>
               </div>
             )}
-            {messages.map((m) => (
-              <Bubble key={m.id} m={m} name={name} />
+            {messages.map((m, i) => (
+              <Bubble key={m.id} m={m} name={name} onAsk={i === messages.length - 1 && !pending ? (q) => void send(q) : undefined} />
             ))}
             {pending && (
               <>
@@ -306,7 +392,7 @@ export default function AgentPage() {
                 </div>
                 <div className="flex items-center gap-3 text-sm text-ink-400">
                   <AgentAvatar size={32} />
-                  <span className="animate-pulse">{name}: ψάχνω τα δεδομένα…</span>
+                  <span className="animate-pulse">{name}: ψάχνω παντού…</span>
                 </div>
               </>
             )}
@@ -320,16 +406,8 @@ export default function AgentPage() {
               </div>
             )}
             {messages.length === 0 && !pending && (
-              <div className="mb-3 flex flex-wrap gap-2">
-                {SUGGESTIONS.map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => void send(s)}
-                    className="rounded-full border border-ink-700 px-3 py-1 text-xs text-ink-300 hover:border-gold-500 hover:text-gold-300"
-                  >
-                    {s}
-                  </button>
-                ))}
+              <div className="mb-3">
+                <Chips items={SUGGESTIONS} onPick={(q) => void send(q)} />
               </div>
             )}
             <form
@@ -340,6 +418,7 @@ export default function AgentPage() {
               className="flex items-end gap-2"
             >
               <textarea
+                aria-label={`Ερώτηση προς ${name}`}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={onKey}

@@ -98,7 +98,7 @@ def _paper_months(db: Session, user: User, start: datetime, end: datetime) -> di
         try:
             rp = port.replay([paper_svc._tx(t) for t in rows])  # noqa: SLF001
         except port.PortfolioError:
-            continue
+            return {}  # unknown, not a total that silently leaves an account out
         for t in rows:
             if start <= t.executed_at < end:
                 m = out[month_key(t.executed_at)]

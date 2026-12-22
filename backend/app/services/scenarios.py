@@ -8,6 +8,7 @@ rounded up. Unknown venue fees -> no numbers at all.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from decimal import ROUND_UP, Decimal
 from typing import Any
 
@@ -31,12 +32,12 @@ def _row(v: Venue, amount: Decimal, move_pct: Decimal, order: str, label: str) -
     buy_fee = _up(buy_fee)
     spread = _up(amount * (v.spread_estimate_pct or Decimal("0")) / 100)
     coins_value = amount - buy_fee
-    exit_value = (coins_value * (1 + move_pct / 100)).quantize(CENT)
+    exit_value = max(Decimal("0"), coins_value * (1 + move_pct / 100)).quantize(CENT)
     sell_fee = side_fee(v, exit_value, order) if exit_value > 0 else Decimal("0")
     if sell_fee is None:
         return None
-    sell_fee = _up(sell_fee)
-    net = exit_value - sell_fee - spread - amount
+    sell_fee = min(_up(sell_fee), exit_value)
+    net = max(exit_value - sell_fee - spread, Decimal("0")) - amount  # you cannot lose more than you put in
     return {
         "label": label,
         "move_pct": float(move_pct),
@@ -47,6 +48,22 @@ def _row(v: Venue, amount: Decimal, move_pct: Decimal, order: str, label: str) -
     }
 
 
+def _breakeven(v: Venue, amount: Decimal, order: str) -> float | None:
+    """Smallest price rise (in steps of 0.01%) after which nothing is lost, sell fee on the higher value included."""
+    coins_value = amount - _up(side_fee(v, amount, order) or Decimal("0"))
+    if coins_value <= 0:
+        return None
+    need = amount + _up(amount * (v.spread_estimate_pct or Decimal("0")) / 100)
+    exit_value = need
+    for _ in range(50):  # the fee depends on the exit value: repeat until it settles
+        nxt = need + _up(side_fee(v, exit_value, order) or Decimal("0"))
+        if nxt <= exit_value:
+            break
+        exit_value = nxt
+    pct = (exit_value / coins_value - 1) * 100
+    return float(max(Decimal("0"), pct).quantize(CENT, rounding=ROUND_UP))
+
+
 def simulate(
     v: Venue,
     amount: Decimal,
@@ -55,31 +72,33 @@ def simulate(
     stop: float | None = None,
     target: float | None = None,
     max_loss_eur: Decimal | None = None,
+    moves: Sequence[float] | None = None,
 ) -> dict[str, Any]:
+    """Results after fees. `moves` replaces the default price moves and the stop / target rows."""
     if amount <= 0 or amount > MAX_AMOUNT:
         raise ValueError(f"Το ποσό πρέπει να είναι από €0,01 έως €{MAX_AMOUNT:,.0f}".replace(",", "."))
     order = "limit" if v.supports_limit_orders else "market"
     rows: list[dict[str, Any]] = []
     specials: list[tuple[str, Decimal]] = []
-    if entry and stop and 0 < stop < entry:
+    if moves is None and entry and stop and 0 < stop < entry:
         specials.append(("Στο επίπεδο ακύρωσης (stop)", (Decimal(str(stop)) / Decimal(str(entry)) - 1) * 100))
-    if entry and target and target > entry:
+    if moves is None and entry and target and target > entry:
         specials.append(("Στην αντίσταση (στόχος έρευνας)", (Decimal(str(target)) / Decimal(str(entry)) - 1) * 100))
     for label, mv in specials:
         r = _row(v, amount, mv.quantize(Decimal("0.01")), order, label)
         if r is None:
             return _unknown(v, amount)
         rows.append(r)
-    for mv in DEFAULT_MOVES:
-        r = _row(v, amount, Decimal(mv), order, f"{'+' if mv > 0 else ''}{mv}%")
+    for mv in DEFAULT_MOVES if moves is None else moves:
+        step = Decimal(str(round(mv, 2)))
+        r = _row(v, amount, step, order, f"{step.normalize():+f}%".replace(".", ","))
         if r is None:
             return _unknown(v, amount)
         rows.append(r)
     zero = _row(v, amount, Decimal("0"), order, "0%")
     assert zero is not None
     cost = -Decimal(zero["net_eur"])  # what a round trip costs with no price change
-    coins_value = amount - _up(side_fee(v, amount, order) or Decimal("0"))
-    breakeven = float(round(cost / coins_value * 100, 2)) if coins_value > 0 else None
+    breakeven = _breakeven(v, amount, order)
     if max_loss_eur is not None:
         for r in rows:
             r["exceeds_limit"] = Decimal(r["net_eur"]) < -max_loss_eur

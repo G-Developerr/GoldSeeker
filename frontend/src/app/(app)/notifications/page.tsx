@@ -88,7 +88,7 @@ function Inbox() {
       title={`Ειδοποιήσεις${data ? ` · ${data.unread} αδιάβαστες` : ""}`}
       subtitle="Όλες μένουν εδώ. Ό,τι επιλέξεις στέλνεται και στο Telegram ή στο email σου."
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Select className="w-36" value={unreadOnly ? "unread" : "all"} onChange={(e) => setUnreadOnly(e.target.value === "unread")} aria-label="Φίλτρο">
             <option value="all">Όλες</option>
             <option value="unread">Αδιάβαστες</option>
@@ -268,6 +268,19 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
   const act = useAction();
   const [saved, setSaved] = useState(false);
 
+  // Adding or removing a channel (cards below) can switch it on or off: follow that, keep the other unsaved choices.
+  const [serverChannels, setServerChannels] = useState(s.channels);
+  if (s.channels !== serverChannels) {
+    const moved = Object.fromEntries(Object.entries(s.channels).filter(([c, on]) => on !== serverChannels[c as keyof typeof s.channels]));
+    setServerChannels(s.channels);
+    setDraft((d) => ({ ...d, channels: { ...d.channels, ...moved } }));
+  }
+
+  function change(next: NotificationSettings) {
+    setSaved(false);
+    setDraft(next);
+  }
+
   async function save() {
     setSaved(false);
     const r = await act.run(() =>
@@ -281,6 +294,7 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
     );
     if (r) {
       onSaved(r);
+      setDraft(r);
       setSaved(true);
     }
   }
@@ -298,7 +312,7 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
                 className={check}
                 checked={draft.channels[c]}
                 disabled={!s.channel_state[c].configured}
-                onChange={(e) => setDraft({ ...draft, channels: { ...draft.channels, [c]: e.target.checked } })}
+                onChange={(e) => change({ ...draft, channels: { ...draft.channels, [c]: e.target.checked } })}
               />
               <span className={s.channel_state[c].configured ? "text-ink-100" : "text-ink-400"}>
                 {CHANNEL_EL[c]} {!s.channel_state[c].configured && "(ρύθμισέ το πρώτα παρακάτω)"}
@@ -308,7 +322,7 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
           <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-ink-400">Τι να σου στέλνω</h3>
           {Object.entries(s.kind_labels).map(([k, label]) => (
             <label key={k} className="flex items-center gap-2 py-1 text-sm text-ink-200">
-              <input type="checkbox" className={check} checked={draft.kinds[k] ?? false} onChange={(e) => setDraft({ ...draft, kinds: { ...draft.kinds, [k]: e.target.checked } })} />
+              <input type="checkbox" className={check} checked={draft.kinds[k] ?? false} onChange={(e) => change({ ...draft, kinds: { ...draft.kinds, [k]: e.target.checked } })} />
               {label}
             </label>
           ))}
@@ -316,27 +330,27 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
         <div>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Ώρες ησυχίας (ώρα Ελλάδας)</h3>
           <label className="flex items-center gap-2 py-1 text-sm text-ink-200">
-            <input type="checkbox" className={check} checked={draft.quiet.enabled} onChange={(e) => setDraft({ ...draft, quiet: { ...draft.quiet, enabled: e.target.checked } })} />
+            <input type="checkbox" className={check} checked={draft.quiet.enabled} onChange={(e) => change({ ...draft, quiet: { ...draft.quiet, enabled: e.target.checked } })} />
             Χωρίς μηνύματα αυτές τις ώρες
           </label>
           <div className="mt-2 flex items-end gap-3">
             <Field label="Από">
-              <Input type="time" className="w-32" value={draft.quiet.start} onChange={(e) => setDraft({ ...draft, quiet: { ...draft.quiet, start: e.target.value } })} />
+              <Input type="time" className="w-32" value={draft.quiet.start} onChange={(e) => change({ ...draft, quiet: { ...draft.quiet, start: e.target.value } })} />
             </Field>
             <Field label="Έως">
-              <Input type="time" className="w-32" value={draft.quiet.end} onChange={(e) => setDraft({ ...draft, quiet: { ...draft.quiet, end: e.target.value } })} />
+              <Input type="time" className="w-32" value={draft.quiet.end} onChange={(e) => change({ ...draft, quiet: { ...draft.quiet, end: e.target.value } })} />
             </Field>
           </div>
           <p className="mt-2 text-xs text-ink-400">
             Ό,τι προκύψει τότε περιμένει και έρχεται μετά σε ένα συγκεντρωτικό μήνυμα.{s.in_quiet_hours && " Τώρα είναι ώρες ησυχίας."}
           </p>
           <label className="mt-3 flex items-center gap-2 py-1 text-sm text-ink-200">
-            <input type="checkbox" className={check} checked={draft.critical_during_quiet} onChange={(e) => setDraft({ ...draft, critical_during_quiet: e.target.checked })} />
+            <input type="checkbox" className={check} checked={draft.critical_during_quiet} onChange={(e) => change({ ...draft, critical_during_quiet: e.target.checked })} />
             Τα κρίσιμα (π.χ. hack σε νόμισμα που έχεις) να έρχονται αμέσως, ακόμα και τη νύχτα
           </label>
           <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-ink-400">Ημερήσια σύνοψη</h3>
           <Field label="Ώρα" hint="Φτιάχνεται από τον πιο πρόσφατο κύκλο έρευνας, όσο η εφαρμογή είναι ανοιχτή.">
-            <Select className="w-32" value={draft.daily_report_hour} onChange={(e) => setDraft({ ...draft, daily_report_hour: Number(e.target.value) })}>
+            <Select className="w-32" value={draft.daily_report_hour} onChange={(e) => change({ ...draft, daily_report_hour: Number(e.target.value) })}>
               {Array.from({ length: 24 }, (_, h) => (
                 <option key={h} value={h}>
                   {String(h).padStart(2, "0")}:00
@@ -375,8 +389,7 @@ export default function NotificationsPage() {
         {error && <Alert tone="critical">{error}</Alert>}
         {data && (
           <>
-            {/* Re-created when the saved settings change, so the form starts from them. */}
-            <Preferences key={JSON.stringify(data)} s={data} onSaved={setData} />
+            <Preferences s={data} onSaved={setData} />
             <div className="grid gap-6 lg:grid-cols-2">
               <TelegramCard s={data} onSaved={setData} />
               <EmailCard s={data} onSaved={setData} />

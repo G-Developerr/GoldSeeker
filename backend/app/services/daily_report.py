@@ -285,11 +285,12 @@ def build(db: Session, now: datetime | None = None) -> DailyReport | None:
     return r
 
 
+def hour_passed(db: Session, now: datetime) -> bool:
+    return athens_local(now).hour >= report_hour(db)
+
+
 def is_due(db: Session, now: datetime) -> bool:
-    local = athens_local(now)
-    if local.hour < report_hour(db):
-        return False
-    return db.scalar(select(DailyReport.id).where(DailyReport.day == local.date())) is None
+    return hour_passed(db, now) and db.scalar(select(DailyReport.id).where(DailyReport.day == athens_day(now))) is None
 
 
 def next_due_at(db: Session, now: datetime) -> datetime:

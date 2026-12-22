@@ -13,8 +13,8 @@ injection), secrets leaking into Git, and unintended spending.
 |---|---|
 | Data at rest | AES-256-GCM field encryption (financial profile, TOTP secret). Random 96-bit nonce per value, authenticated (tampering detected). Key id prefix allows **key rotation**: first key in `GOLDSEEKER_ENCRYPTION_KEYS` encrypts, all decrypt. App refuses to start without a valid key. |
 | Passwords | Argon2id; minimum 12 chars with 3 character classes; constant-ish timing for unknown users. |
-| Login abuse | Lockout after 5 failures (15 min), shared by wrong passwords and wrong 2FA codes; rate limit on auth endpoints; generic error messages; all attempts audited. The rate limiter keys on the TCP peer address and deliberately ignores `X-Forwarded-For`: behind the bundled Next.js proxy every request shares one peer, so the limit acts as a global login limit. That is intended for a single-owner app. Trusting a forwarded header would let an attacker pick a fresh "IP" on every request and bypass the limit. |
-| 2FA | TOTP (RFC 6238) with QR enrolment; disabling requires password + current code. |
+| Login abuse | Lockout after 5 failures (15 min), shared by wrong passwords and wrong 2FA codes; rate limit on auth endpoints, and 5 tries per 5 minutes on every signed-in action that asks for the password again (change password, disable 2FA, delete financial data); generic error messages; all attempts audited. The rate limiter keys on the TCP peer address and deliberately ignores `X-Forwarded-For`: behind the bundled Next.js proxy every request shares one peer, so the limit acts as a global login limit. That is intended for a single-owner app. Trusting a forwarded header would let an attacker pick a fresh "IP" on every request and bypass the limit. |
+| 2FA | TOTP (RFC 6238) with QR enrolment; disabling requires password + current code. A code is accepted once for login or disabling (RFC 6238 5.2). |
 | Sessions | Random 256-bit token in an `httpOnly`, `SameSite=Strict`, `Secure` (configurable for local http) cookie; only its SHA-256 is stored; 12 h expiry, or 30 days when the owner ticks "remember me" at login; revocation; password change revokes other sessions. |
 | CSRF | SameSite=Strict plus a mandatory custom header (`X-GoldSeeker-CSRF`) on every state-changing request; CORS limited to configured origins. |
 | Headers | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on API responses. API docs disabled in production. |
@@ -53,13 +53,21 @@ tracking will use public addresses or read-only API keys only.
   `<data folder>/window`; deleting the data folder removes it. The app itself never stores the
   password: only the username is remembered for the login form.
 
-* The assistant ("Τζίνι") has no tools: it can only answer in text. Its facts are the latest
+* The assistant ("Τζίνι") answers with read-only skills (`services/agent_skills.py`): none can change
+  data, buy or spend. Questions are understood offline (`services/agent_nlu.py`). Live lookups send
+  only a coin's name or trading pair to CoinGecko, Binance, DeFiLlama or GitHub.
+* Answers about holdings, the paper account or a position size are `private`: answered on this
+  computer only, stored encrypted, never sent to Claude or Ollama, and left out of the history a
+  model sees later.
+* A language model, when used, gets no tools: it can only answer in text. Figures in its answer that
+  are not in the app's facts are flagged to the owner. Its facts are the skill's answer, the latest
   research cycle, one asset's assessment and red flags, recent headlines and the computed limits
   (crypto cap, max monthly loss, risk per position, drawdown freeze). Income, expenses, savings
   and debts are never part of it (covered by `tests/test_agent.py`).
 * Claude (paid) is used only with a saved key **and** an approved Rule #1 budget; the key is
   stored encrypted in `provider_secrets`, passed explicitly to the SDK (no credentials are picked
   up from the machine) and never returned by the API. Saving or deleting it is audited.
+* Ollama's "cloud" models are not offered: they run on other people's servers and may cost money.
 * Without "remember me" the session cookie has no `Max-Age` (ends with the window); the server
   ends the session after 12 hours either way. With it, 30 days.
 
@@ -90,7 +98,9 @@ tracking will use public addresses or read-only API keys only.
 * Backups (Phase 7) never contain login sessions; a restore signs everyone out. A restore needs
   the owner's password and a typed confirmation, checks the file in a throw-away database first
   and takes a safety backup of the current state. The recovery key is shown only after the
-  password is entered again (rate limited, audited). Job errors from jobs that touch money
+  password is entered again (rate limited, audited); after a key rotation it holds every key,
+  comma separated, because older rows still need the older ones. The drill also refuses a backup
+  whose rows point to missing ones. Job errors from jobs that touch money
   (paper trading, backups) keep only the exception type, so no amount reaches the health log
   (covered by `tests/test_phase7.py`). Backup files are downloaded only by the owner, and only
   names matching the backup pattern are served (no path traversal).
