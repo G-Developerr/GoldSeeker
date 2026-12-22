@@ -132,7 +132,7 @@ def test_market_research_and_signal_results(db: Session) -> None:
     results = section(d, "results")
     assert "έκλεισαν 7 ημέρες: 1, κερδοφόρα 1, μέση απόδοση +6,0%, +4,0% σε σχέση με το Bitcoin" in results and "λίγα για συμπεράσματα" in results
     assert d["headline"] == "Bitcoin +10,0% · 1 νέο σήμα"
-    assert any("κλειστή" in t["text"] for t in d["todo"])
+    assert any("κλειστός" in t["text"] for t in d["todo"])
 
 
 def test_no_scan_is_not_reported_as_no_signal(db: Session) -> None:

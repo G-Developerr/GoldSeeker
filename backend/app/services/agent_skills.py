@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app import background
 from app.core.db import utcnow
 from app.core.format import eur as format_eur
 from app.models import AssetAssessment, AssetFundamentals, BacktestRun, NewsItem, ResearchCycle, User
@@ -1434,17 +1435,34 @@ def schedule(ctx: Ctx) -> Section:
         lines.append("Δεν έχει γίνει ακόμα σάρωση.")
     now = utcnow()
     nxt = scheduler.next_run_at(ctx.db)
-    lines.append("Επόμενη σάρωση: " + (when(nxt) if nxt > now else "σε λίγα λεπτά") + " (κάθε 3 ώρες, όσο η εφαρμογή είναι ανοιχτή).")
+    lines.append("Επόμενη σάρωση: " + (when(nxt) if nxt > now else "σε λίγα λεπτά") + " (κάθε 3 ώρες" + (", και με κλειστό παράθυρο)." if background.current else ", όσο η εφαρμογή τρέχει)."))
     lines.append(f"Επόμενη ημερήσια σύνοψη: {when(daily_report.next_due_at(ctx.db, now))}.")
     lines.append(f"Επόμενη εβδομαδιαία ανασκόπηση: {when(weekly.next_due(ctx.db, now))}.")
     last = news.last_fetch(ctx.db)
     if last:
         lines.append(f"Ειδήσεις: τις έφερα {ago(last)}.")
-    lines.append("Αν ήταν κλειστή, κάνει σάρωση μόλις ξανανοίξει. Για φρέσκια τιμή ρώτα με απευθείας, π.χ. «πόσο έχει το BTC;».")
+    lines.append("Με κλειστό ή κοιμισμένο υπολογιστή δεν γίνεται σάρωση· κάνω μία μόλις ξανανοίξει. Για φρέσκια τιμή ρώτα με απευθείας, π.χ. «πόσο έχει το BTC;».")
     return Section("\n".join(lines), [("Κέντρο Έρευνας", "/research")], ["Τι βρήκες στην τελευταία σάρωση;", "Πόσο έχει το BTC;"])
 
 
+WINDOW_CLOSED = ("παρασκηνι*|ελαχιστοποι*", "κλειστ*|κλεινω|κλεισω|κλεισει εφαρμογη|παραθυρο|υπολογιστη*|pc")
+
+
+def window_closed(ctx: Ctx) -> Section:
+    """Does it keep working when the window, or the computer, is closed?"""
+    if background.current is None:
+        text = "Δουλεύω όσο τρέχει το πρόγραμμα. Το ελαχιστοποιημένο παράθυρο δεν αλλάζει τίποτα."
+    elif background.read_config(background.current.data_dir)["background"]:
+        text = "Ναι, δουλεύω και με κλειστό ή ελαχιστοποιημένο παράθυρο: έρευνα κάθε 3 ώρες, ειδοποιήσεις, stop του paper trading, συνόψεις και backups. Θα με βρεις στο εικονίδιο δίπλα στο ρολόι."
+    else:
+        text = "Τώρα όχι: έχεις επιλέξει να σταματώ όταν κλείνει το παράθυρο. Αλλάζει στην Υγεία Συστήματος. Ελαχιστοποιημένος δουλεύω κανονικά."
+    text += "\nΜε τον υπολογιστή κλειστό ή σε αναστολή δεν τρέχει τίποτα· συνεχίζω μόλις ξανανοίξει."
+    return Section(text, [("Υγεία Συστήματος", "/health")], ["Πότε είναι η επόμενη σάρωση;"], ["Ρυθμίσεις της εφαρμογής"])
+
+
 def health_info(ctx: Ctx) -> Section:
+    if nlu.has(ctx.plan.tokens, *WINDOW_CLOSED):
+        return window_closed(ctx)
     r = health.report(ctx.db)
     bad = [c for c in r["checks"] if c["status"] != "ok"]
     lines = [f"GoldSeeker {r['version']}: " + ("όλα δουλεύουν κανονικά." if not bad else f"{count(len(bad), 'σημείο θέλει', 'σημεία θέλουν')} προσοχή.")]

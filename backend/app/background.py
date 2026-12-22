@@ -1,0 +1,347 @@
+"""Desktop app: the part that keeps working while the window is closed (Windows).
+
+GoldSeeker runs as two processes of the same program:
+
+- the engine (`--background`): server, research every 3 hours, alerts, paper stops, reports,
+  backups, and an icon next to the clock. Starts with Windows unless the owner turns it off.
+- the window: only a screen onto the engine. Closing it stops nothing.
+
+`--quit` stops the engine (the installer calls it before replacing files). The engine writes a
+random token to `control.json` in the data folder; only a program that can read that folder
+(the same Windows user) can stop it this way. The dashboard's own button needs the owner's login.
+
+A computer that is off or asleep runs nothing: the engine catches up when it wakes.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hmac
+import json
+import logging
+import os
+import secrets
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+from typing import IO, Any
+
+log = logging.getLogger("goldseeker.background")
+
+HOST = "127.0.0.1"
+CONTROL_FILE = "control.json"
+CONFIG_FILE = "desktop.json"
+ENGINE_LOCK = "engine.lock"
+WINDOW_LOCK = "window.lock"
+CONTROL_HEADER = "x-goldseeker-control"
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+DEFAULTS = {"background": True, "autostart": True, "told": False}
+TOLD = "Δουλεύω και με κλειστό παράθυρο. Για να με κλείσεις εντελώς: δεξί κλικ σε αυτό το εικονίδιο."
+
+
+def supported() -> bool:
+    """Windows only for now; GOLDSEEKER_BACKGROUND=1 turns it on elsewhere (tests)."""
+    return sys.platform == "win32" or os.environ.get("GOLDSEEKER_BACKGROUND") == "1"
+
+
+def self_command(*args: str) -> list[str]:
+    base = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "app.desktop"]
+    return [*base, *args]
+
+
+# --- the owner's choices ---------------------------------------------------------------------
+
+
+def read_config(data_dir: Path) -> dict[str, bool]:
+    stored: Any = None
+    with contextlib.suppress(OSError, ValueError):
+        stored = json.loads((data_dir / CONFIG_FILE).read_text(encoding="utf-8"))
+    if not isinstance(stored, dict):
+        stored = {}
+    return {k: stored[k] if isinstance(stored.get(k), bool) else d for k, d in DEFAULTS.items()}
+
+
+def _write_json(path: Path, value: dict[str, Any]) -> None:
+    tmp = path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(value, f)
+    tmp.replace(path)
+
+
+def write_config(data_dir: Path, **changes: bool) -> dict[str, bool]:
+    config = {**read_config(data_dir), **changes}
+    _write_json(data_dir / CONFIG_FILE, config)
+    return config
+
+
+# --- one engine, one window --------------------------------------------------------------------
+
+
+class FileLock:
+    """Held by a running process; the system releases it even after a crash."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self._file: IO[bytes] | None = None
+
+    def acquire(self) -> bool:
+        f = self.path.open("a+b")
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            f.close()
+            return False
+        self._file = f
+        return True
+
+    def release(self) -> None:
+        if self._file is not None:
+            self._file.close()
+            self._file = None
+
+
+def lock_is_free(path: Path) -> bool:
+    lock = FileLock(path)
+    if not lock.acquire():
+        return False
+    lock.release()
+    return True
+
+
+def _wait(condition: Callable[[], bool], timeout_s: float) -> bool:
+    deadline = time.monotonic() + timeout_s
+    while not condition():
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.3)
+    return True
+
+
+# --- start with Windows -----------------------------------------------------------------------
+
+
+def _autostart_name() -> str | None:
+    """None when the start-up entry must be left alone: other systems, a source checkout or a test folder."""
+    if sys.platform != "win32":
+        return None
+    name = os.environ.get("GOLDSEEKER_AUTOSTART_NAME")
+    if name:
+        return name
+    installed = getattr(sys, "frozen", False) and not os.environ.get("GOLDSEEKER_DATA_DIR")
+    return "GoldSeeker" if installed else None
+
+
+def sync_autostart(config: dict[str, bool]) -> None:
+    """Make the start-up entry match the owner's choice (and this program's folder)."""
+    name = _autostart_name()
+    if name is None or sys.platform != "win32":
+        return
+    import winreg
+
+    try:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+            if config["background"] and config["autostart"]:
+                command = subprocess.list2cmdline(self_command("--background"))
+                winreg.SetValueEx(key, name, 0, winreg.REG_SZ, command)
+            else:
+                with contextlib.suppress(FileNotFoundError):
+                    winreg.DeleteValue(key, name)
+    except OSError:
+        log.warning("Could not change the Windows start-up entry", exc_info=True)
+
+
+def autostart_blocked() -> bool:
+    """Turned off by the owner in Task Manager or Windows Settings: respected, only shown."""
+    name = _autostart_name()
+    if name is None or sys.platform != "win32":
+        return False
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, APPROVED_KEY) as key:
+            value, _ = winreg.QueryValueEx(key, name)
+    except OSError:
+        return False
+    return bool(value) and bool(value[0] & 1)
+
+
+# --- the engine -------------------------------------------------------------------------------
+
+
+class Engine:
+    """The running background process, as seen by the API."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.data_dir = data_dir
+        self.token = secrets.token_urlsafe(32)
+        self.stopping = threading.Event()
+
+    def stop(self) -> None:
+        log.info("Asked to stop")
+        self.stopping.set()
+
+    def token_ok(self, given: str | None) -> bool:
+        return given is not None and hmac.compare_digest(given.encode(), self.token.encode())
+
+    def announce(self, port: int, version: str) -> None:
+        _write_json(self.data_dir / CONTROL_FILE,
+                    {"pid": os.getpid(), "port": port, "version": version, "token": self.token})
+
+    def retract(self) -> None:
+        with contextlib.suppress(OSError):
+            (self.data_dir / CONTROL_FILE).unlink()
+
+
+current: Engine | None = None  # set only inside the background process
+
+
+def read_control(data_dir: Path) -> dict[str, Any] | None:
+    try:
+        c = json.loads((data_dir / CONTROL_FILE).read_text(encoding="utf-8"))
+        return c if isinstance(c["port"], int) and isinstance(c["token"], str) else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def start_engine(data_dir: Path) -> subprocess.Popen[bytes]:
+    flags = 0
+    if sys.platform == "win32":
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    # The engine outlives this process: PyInstaller must treat it as a separate program.
+    env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
+    cwd = data_dir if getattr(sys, "frozen", False) else None  # never keep the installer's folder in use
+    return subprocess.Popen(  # noqa: S603 - this same program
+        self_command("--background"), env=env, cwd=cwd, creationflags=flags, close_fds=True,
+        start_new_session=sys.platform != "win32",
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+
+
+def stop_engine(data_dir: Path, timeout_s: float = 30.0) -> bool:
+    """Ask the engine to stop and wait until it has. True when none is running any more."""
+    asked: str | None = None
+
+    def stopped() -> bool:
+        nonlocal asked
+        if lock_is_free(data_dir / ENGINE_LOCK):
+            return True
+        control = read_control(data_dir)  # appears once the engine is up: it may still be starting
+        if control is not None and control["token"] != asked:
+            asked = control["token"]
+            _ask_to_stop(control)
+        return False
+
+    return _wait(stopped, timeout_s)
+
+
+def _ask_to_stop(control: dict[str, Any]) -> None:
+    req = urllib.request.Request(  # noqa: S310 - always http on this computer
+        f"http://{HOST}:{control['port']}/api/desktop/stop", method="POST", data=b"",
+        headers={CONTROL_HEADER: control["token"], "x-goldseeker-csrf": "1"})
+    try:
+        urllib.request.urlopen(req, timeout=5).close()  # noqa: S310
+    except (urllib.error.URLError, OSError):
+        log.warning("The engine did not accept the stop request", exc_info=True)
+
+
+def quit_all(data_dir: Path) -> int:
+    """`--quit`: the engine stops, and an open window closes itself when the engine is gone."""
+    if not data_dir.is_dir():
+        return 0
+    ok = stop_engine(data_dir)
+    return 0 if ok and _wait(lambda: lock_is_free(data_dir / WINDOW_LOCK), 15) else 1
+
+
+# --- the icon next to the clock ----------------------------------------------------------------
+
+
+class Tray:
+    """Best effort: without an icon the engine still works and the dashboard can stop it."""
+
+    def __init__(self, icon_file: Path, open_window: Callable[[], None], stop: Callable[[], None]) -> None:
+        import pystray
+        from PIL import Image
+
+        menu = pystray.Menu(
+            pystray.MenuItem("Άνοιγμα GoldSeeker", lambda: open_window(), default=True),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Κλείσιμο εντελώς (σταματά η έρευνα)", lambda: stop()),
+        )
+        with Image.open(icon_file) as image:
+            small = image.convert("RGBA").resize((64, 64), Image.Resampling.LANCZOS)
+        self.icon = pystray.Icon("GoldSeeker", small, "GoldSeeker: δουλεύει στο παρασκήνιο", menu)
+        self.shown = threading.Event()
+        self._closed = threading.Event()
+        self.icon.run_detached(self._show)
+
+    def _show(self, icon: Any) -> None:
+        # Right after sign-in the taskbar may not exist yet.
+        while not self._closed.is_set():
+            try:
+                icon.visible = True
+            except Exception:  # noqa: BLE001
+                log.info("The taskbar is not ready for the icon yet", exc_info=True)
+                self._closed.wait(5)
+                continue
+            log.info("Tray icon ready")
+            self.shown.set()
+            return
+
+    def message(self, title: str, text: str) -> None:
+        if self.shown.wait(15):
+            self.icon.notify(text[:250], title[:60])
+
+    def close(self) -> None:
+        self._closed.set()
+        with contextlib.suppress(Exception):
+            self.icon.stop()
+
+
+def make_tray(icon_file: Path, open_window: Callable[[], None], stop: Callable[[], None]) -> Tray | None:
+    if sys.platform != "win32":
+        return None
+    try:
+        return Tray(icon_file, open_window, stop)
+    except Exception:  # noqa: BLE001
+        log.warning("No tray icon", exc_info=True)
+        return None
+
+
+def focus_window(data_dir: Path) -> None:
+    """Bring the window that is already open to the front."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    with contextlib.suppress(Exception):
+        pid = int((data_dir / "window.pid").read_text(encoding="ascii"))
+        user32 = ctypes.windll.user32
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def visit(hwnd: int, _: int) -> bool:
+            owner = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(owner))
+            if owner.value != pid or not user32.IsWindowVisible(wintypes.HWND(hwnd)):
+                return True
+            if user32.IsIconic(wintypes.HWND(hwnd)):
+                user32.ShowWindow(wintypes.HWND(hwnd), 9)  # SW_RESTORE
+            user32.SetForegroundWindow(wintypes.HWND(hwnd))
+            return False
+
+        user32.EnumWindows(visit, 0)

@@ -350,7 +350,7 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
             Τα κρίσιμα (π.χ. hack σε νόμισμα που έχεις) να έρχονται αμέσως, ακόμα και τη νύχτα
           </label>
           <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-ink-400">Ημερήσια σύνοψη</h3>
-          <Field label="Ώρα" hint="Φτιάχνεται από τον πιο πρόσφατο κύκλο έρευνας, όσο η εφαρμογή είναι ανοιχτή.">
+          <Field label="Ώρα" hint="Φτιάχνεται από τον πιο πρόσφατο κύκλο έρευνας. Αν ο υπολογιστής είναι κλειστός, μόλις ανοίξει.">
             <Select className="w-32" value={draft.daily_report_hour} onChange={(e) => change({ ...draft, daily_report_hour: Number(e.target.value) })}>
               {Array.from({ length: 24 }, (_, h) => (
                 <option key={h} value={h}>
@@ -360,7 +360,7 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
             </Select>
           </Field>
           <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-ink-400">Εβδομαδιαία ανασκόπηση</h3>
-          <Field label="Κάθε Κυριακή στις" hint="Αν η εφαρμογή είναι κλειστή, γράφεται μόλις ανοίξει.">
+          <Field label="Κάθε Κυριακή στις" hint="Αν ο υπολογιστής είναι κλειστός, γράφεται μόλις ανοίξει.">
             <Select className="w-32" value={draft.weekly_review_hour} onChange={(e) => change({ ...draft, weekly_review_hour: Number(e.target.value) })}>
               {Array.from({ length: 24 }, (_, h) => (
                 <option key={h} value={h}>

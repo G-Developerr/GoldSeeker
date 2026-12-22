@@ -55,7 +55,7 @@ tracking → Phase 6.
 - [x] Own window (Edge WebView2 / WebKit), Windows installer, gold-on-black icon
 - [x] "Remember me" (30-day session) kept in the window's own profile inside the data folder
 
-Still in Phase 8: tray icon, start with the computer, code signing (paid: Rule #1),
+Still in Phase 8: background mode on macOS and Linux, code signing (paid: Rule #1),
 auto-update.
 
 ## Phase 3 — Fundamentals, news & charts (mostly done)
@@ -185,6 +185,15 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
       portfolio, warnings, Rule #1 and what is left to do; written once, encrypted
 - [x] Two new assistant topics (the comparison and the week); held-out score unchanged at 83 %
 - [x] Backups made by an older version are upgraded and open in the new one
+
+## Between phases — Works with the window closed (0.12.0) ✅
+
+- [x] Windows: a background engine separate from the window; closing the window stops nothing
+- [x] Icon next to the clock (open, close completely, new notifications by title only)
+- [x] Starts with Windows without a window; both choices in System Health
+- [x] The installer stops the engine before an update or removal (`--quit`)
+- [x] CI on real Windows: window closed, engine alive, single instance, start-up entry, clean stop,
+      install, update while running, uninstall
 
 ## Phase 8 — Distribution
 
