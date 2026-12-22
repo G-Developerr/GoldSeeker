@@ -45,8 +45,11 @@ input, select, textarea {
 
 /* Printing (Historical Reports → PDF): only the page content, on white paper. */
 @media print {
+  @page {
+    margin: 12mm;
+  }
   aside,
-  header,
+  header:not(section header),
   .no-print {
     display: none !important;
   }
@@ -62,6 +65,23 @@ input, select, textarea {
     break-inside: avoid;
     background: #fff !important;
     border-color: #ccc !important;
+  }
+  section.print-flow {
+    break-inside: auto;
+  }
+  section header {
+    break-after: avoid;
+  }
+  tr {
+    break-inside: avoid;
+    border-color: #ccc !important;
+  }
+  table {
+    min-width: 0 !important;
+    font-size: 8.5pt !important;
+  }
+  .overflow-x-auto {
+    overflow: visible !important;
   }
   .text-ink-100,
   .text-ink-200,

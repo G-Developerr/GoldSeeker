@@ -15,12 +15,12 @@ from app.models import (
     SpendLedgerEntry,
     User,
 )
-from app.services import audit, research
+from app.services import audit, privacy, research
 from app.services import venues as venue_svc
 
 router = APIRouter(prefix="/api", tags=["system"])
 
-APP_VERSION = "0.12.0"
+APP_VERSION = "0.13.0"
 
 
 @router.get("/health")
@@ -76,6 +76,7 @@ def export_data(request: Request, user: User = Depends(owner_user),
         "audit_log": [{"action": a.action, "detail": a.detail, "created_at": a.created_at.isoformat()}
                       for a in db.scalars(select(AuditLog).where(AuditLog.user_id == user.id)).all()],
     }
+    payload |= privacy.records(db, user)
     audit.record(db, "privacy.export", user_id=user.id, ip=client_ip(request))
     db.commit()
     return Response(

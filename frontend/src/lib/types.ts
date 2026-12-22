@@ -1261,3 +1261,126 @@ export type ImportRow = {
 };
 
 export type ImportPreview = { counts: Partial<Record<ImportRow["status"], number>>; rows: ImportRow[] };
+
+export type JournalSource = "real" | "paper" | "idea";
+export type JournalAction = "buy" | "sell" | "skip" | "hold";
+
+export interface JournalResult {
+  days: number;
+  due_at: string;
+  status: "waiting" | "done" | "unavailable";
+  return_pct?: number;
+  btc_pct?: number | null;
+  worst_pct?: number | null;
+  best_pct?: number | null;
+  reason?: string;
+  verdict: "right" | "wrong" | "even" | null;
+}
+
+export interface JournalEntry {
+  id: number;
+  source: JournalSource;
+  action: JournalAction;
+  symbol: string;
+  coingecko_id: string | null;
+  decided_at: string;
+  created_at: string;
+  horizon_days: number;
+  trade_deleted: boolean;
+  reasons: string[];
+  confidence: number;
+  text: string | null;
+  against: string | null;
+  lesson: string | null;
+  system: { status: string | null; score: number | null; btc_trend: string | null } | null;
+  results: JournalResult[];
+  editable: boolean;
+  not_counted: string | null;
+}
+
+export interface JournalPending {
+  source: "real" | "paper";
+  trade_id: number;
+  action: "buy" | "sell";
+  symbol: string;
+  decided_at: string;
+  counts_until: string;
+}
+
+export interface JournalGroup {
+  key: string;
+  n: number;
+  right: number;
+  wrong: number;
+  even: number;
+  right_pct: number | null;
+  avg_move_pct: number | null;
+  avg_vs_btc_pct: number | null;
+  state: "early" | "good" | "bad" | "mixed";
+}
+
+export interface JournalData {
+  entries: JournalEntry[];
+  pending: JournalPending[];
+  stats: {
+    total: Omit<JournalGroup, "key">;
+    by_reason: JournalGroup[];
+    by_confidence: JournalGroup[];
+    by_action: JournalGroup[];
+    by_source: JournalGroup[];
+    entries: number;
+    waiting: number;
+    not_counted: number;
+    next_at: string | null;
+    min_n: number;
+    lines: string[];
+  };
+  options: {
+    reasons: Record<string, string>;
+    confidence: Record<string, string>;
+    actions: Record<string, string>;
+    sources: Record<string, string>;
+    horizons: number[];
+    max_reasons: number;
+    even_pct: number;
+  };
+}
+
+export interface StatementRow {
+  id: number;
+  at: string;
+  kind: "buy" | "sell";
+  symbol: string;
+  quantity: string;
+  price_eur: string;
+  fee_eur: string;
+  total_eur: string;
+  venue: string | null;
+  cost_average_eur: string | null;
+  result_average_eur: string | null;
+  cost_fifo_eur: string | null;
+  result_fifo_eur: string | null;
+}
+
+export interface StatementHolding {
+  symbol: string;
+  quantity: string;
+  cost_average_eur: string;
+  cost_fifo_eur: string;
+}
+
+export interface YearStatement {
+  year: number;
+  years: number[];
+  in_progress: boolean;
+  generated_at: string;
+  buys: number;
+  sells: number;
+  totals: Record<string, string>;
+  rows: StatementRow[];
+  coins: ({ symbol: string } & Record<string, string>)[];
+  opening: StatementHolding[];
+  closing: StatementHolding[];
+  warnings: string[];
+  not_included: string[];
+}

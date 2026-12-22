@@ -23,6 +23,7 @@ from app.services import (
     channels,
     daily_report,
     jobs,
+    journal,
     notifications,
     outcomes,
     paper,
@@ -249,6 +250,7 @@ def ensure_daily_report(
 
 
 OUTCOMES_EVERY = timedelta(minutes=15)
+JOURNAL_NEWS = timedelta(days=7)
 _last_outcomes: datetime | None = None
 
 
@@ -279,6 +281,41 @@ def run_paper(
             severity="info", link="/paper", factory=factory, now=now,
         )
     return len(closed)
+
+
+JOURNAL_EVERY = timedelta(minutes=15)
+_last_journal: datetime | None = None
+
+
+def run_journal(
+    db: Session, now: datetime | None = None, source: outcomes.SourceFactory = outcomes.default_source,
+    factory: channels.ChannelFactory = channels.default_factory,
+) -> object:
+    """Measure the decisions that came due, at most every JOURNAL_EVERY (one process). The message
+    never says how the decision went: that, and the owner's own words, stay inside the app."""
+    global _last_journal
+    now = now or utcnow()
+    if _last_journal is not None and timedelta(0) <= now - _last_journal < JOURNAL_EVERY:
+        return jobs.SKIPPED
+    if not journal.due(db, now):
+        return jobs.SKIPPED
+    _last_journal = now
+    fetch, close = source()
+    try:
+        ready = journal.run(db, fetch, now)
+    finally:
+        close()
+    for r in ready:
+        user = db.get(User, r.user_id)
+        # Only a review day that has just come: catching up on an old decision is not news.
+        if user is None or now - (r.decided_at + timedelta(days=r.horizon_days)) > JOURNAL_NEWS:
+            continue
+        notifications.notify(
+            db, user, "journal", f"journal:{r.id}", f"Πέρασαν {r.horizon_days} ημέρες από μια απόφασή σου ({r.symbol})",
+            "Δες τι έκανε η τιμή από τότε και γράψε τι έμαθες.",
+            link="/journal", window=timedelta(days=365), factory=factory, now=now,
+        )
+    return len(ready)
 
 
 WEEKLY_EVERY = timedelta(minutes=10)
@@ -344,13 +381,14 @@ def _flush_all(db: Session, factory: channels.ChannelFactory, now: datetime | No
 
 def tick(now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory) -> None:
     """Every scheduler tick: the daily report when due, messages held during quiet hours,
-    signal outcomes that came due, paper-trading stops, backups and the restore drill.
+    signal outcomes and decisions that came due, paper-trading stops, backups and the restore drill.
     Each step is recorded for the System Health page and can never stop the others."""
     with session_factory()() as db:
         jobs.run(db, "daily_report", ensure_daily_report, now, factory)
         jobs.run(db, "notifications", _flush_all, factory, now)
         jobs.run(db, "outcomes", run_outcomes, now)
         jobs.run(db, "paper", run_paper, now, paper.default_prices, factory, sensitive=True)
+        jobs.run(db, "journal", run_journal, now, outcomes.default_source, factory, sensitive=True)
         jobs.run(db, "weekly", run_weekly, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "backup", run_backups, now, factory, sensitive=True)
         jobs.run(db, "drill", run_drill, now, factory, sensitive=True)

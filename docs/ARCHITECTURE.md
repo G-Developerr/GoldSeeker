@@ -194,6 +194,12 @@ bring. An unknown fee or price gives no result. `services/weekly.py` writes the 
 the chosen Sunday hour has passed (or when the app opens later), with prices as they were at that
 hour; without a connection it waits up to 24 hours.
 
+0.13: `services/journal.py` keeps the reason behind each decision and measures it after 7, 30 and 90
+days with the same code as the signal outcomes (first price after the decision, euro, next to
+Bitcoin). A sale or a decision not to buy is right when the price falls. Moves under 1 % are neither.
+Reasons are judged only after 8 counted decisions. `services/statement.py` builds the yearly statement
+from the recorded trades with average cost and FIFO; every total is the sum of its rounded rows.
+
 ## Time
 
 All timestamps are stored in UTC (`UTCDateTime` rejects naive datetimes) and
