@@ -24,7 +24,7 @@ injection), secrets leaking into Git, and unintended spending.
 | Secrets | Only via environment variables; `.env` is git-ignored; `.env.example` contains no values; gitleaks runs in CI. |
 | Dependencies | Pinned versions; `pip-audit` and `npm audit` in CI. |
 | Containers | Non-root users; only the web UI is published, bound to `127.0.0.1`. |
-| Backups | `scripts/backup.sh` produces `pg_dump` output encrypted with AES-256 (PBKDF2, 600k iterations). Restoring also needs the encryption key. |
+| Backups | In-app (Phase 7): every table copied as stored (encrypted columns stay ciphertext), gzip, then AES-256-GCM under an HKDF-SHA256 key derived from the app key; owner-only file permissions, atomic write, checksum recorded, weekly restore drill. `scripts/backup.sh` (Docker) is an extra `pg_dump` encrypted with a passphrase (PBKDF2, 600k iterations). Every restore also needs the encryption key. |
 | Spending | Rule #1 spend guard (see ARCHITECTURE.md). Concurrent billable calls reserve their estimate (`guarded_spend`) so two calls cannot together exceed an approved cap. |
 | Trading | No exchange connection exists. Live trading is out of scope; any future integration must be read-only first, never request withdrawal permissions, and have its own approval system, limits and kill switch. |
 
@@ -84,6 +84,13 @@ tracking will use public addresses or read-only API keys only.
   Unknown venue fees refuse a paper trade or a backtest instead of assuming zero.
 * Signal outcomes are written once and cannot be updated or deleted, like the signal ledger.
   Outcomes, paper prices and backtests use Binance public market data (free, no key).
+* Backups (Phase 7) never contain login sessions; a restore signs everyone out. A restore needs
+  the owner's password and a typed confirmation, checks the file in a throw-away database first
+  and takes a safety backup of the current state. The recovery key is shown only after the
+  password is entered again (rate limited, audited). Job errors from jobs that touch money
+  (paper trading, backups) keep only the exception type, so no amount reaches the health log
+  (covered by `tests/test_phase7.py`). Backup files are downloaded only by the owner, and only
+  names matching the backup pattern are served (no path traversal).
 
 ## Operational guidance
 

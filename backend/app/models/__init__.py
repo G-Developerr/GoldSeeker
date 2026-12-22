@@ -22,10 +22,14 @@ from app.models.portfolio import (
 from app.models.research_data import AssetFundamentals, AssetSparkline, NewsItem, SupplySnapshot
 from app.models.settings import AppSetting
 from app.models.spend import ProviderBudget, SpendLedgerEntry, SpendRequest
+from app.models.system import BackupRun, JobFailure, JobStatus
 from app.models.user import User, UserSession
 from app.models.venue import Venue
 
 __all__ = [
+    "BackupRun",
+    "JobFailure",
+    "JobStatus",
     "AssetPriceHistory",
     "FundApproval",
     "PortfolioSnapshot",

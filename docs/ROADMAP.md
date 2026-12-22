@@ -134,10 +134,24 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
       BTC / equal-weight buy-and-hold / cash, in- vs out-of-sample gap, calibration by status, stated
       limits (technical part only, survivorship bias)
 
-## Phase 7 — ERP completion
+## Phase 7 — ERP completion (0.8.0) ✅
 
-Historical reports, system health (provider freshness, job failures, AI cost),
-scheduled encrypted backups, restore drill.
+- [x] Historical reports, month by month (Athens calendar): research cycles, signals and episodes,
+      7/30-day outcomes in euro (average, median, hit rate, vs BTC, Brier), paper trading, the
+      owner's buys/sells/realized P&L/fees, Rule #1 spend; unknown months stay empty, not 0;
+      CSV for Excel (decimal comma, BOM) and print-to-PDF
+- [x] System health: database and size, last successful cycle, 7-day cycle results, provider
+      failures/staleness, background jobs (last success/failure, consecutive failures, 7-day error
+      log without amounts), backups and restore drill, free disk space, notification delivery,
+      outcome backlog, Rule #1 spend and local AI
+- [x] Encrypted backups: logical copy of every table (SQLite and PostgreSQL alike), encrypted
+      columns stay ciphertext inside, whole file gzip + AES-256-GCM under an HKDF key from the app
+      key, atomic write, owner-only permissions; daily/weekly/off, retention, folder of choice
+- [x] Restore drill: weekly (and on demand) full restore of the newest backup into a throw-away
+      in-memory database, row counts against the manifest, encrypted values decrypt, checksum
+      against the recorded one; failures are notifications
+- [x] Restore from a listed backup or an uploaded file: checked by the drill first, safety backup of
+      the current state, one transaction, sessions cleared; recovery key for another computer
 
 ## Phase 8 — Distribution
 

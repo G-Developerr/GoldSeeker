@@ -41,3 +41,33 @@ body {
 input, select, textarea {
   color-scheme: dark;
 }
+
+/* Printing (Historical Reports → PDF): only the page content, on white paper. */
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+    color: #111 !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  section {
+    break-inside: avoid;
+    background: #fff !important;
+    border-color: #ccc !important;
+  }
+  .text-ink-100,
+  .text-ink-200,
+  .text-ink-300 {
+    color: #111 !important;
+  }
+  .text-ink-400 {
+    color: #555 !important;
+  }
+}

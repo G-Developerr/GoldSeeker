@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     # After each cycle: refresh news and the fundamentals of the candidates (free sources).
     research_enrich_after_cycle: bool = True
 
+    # Encrypted backups (Phase 7). Empty = "backups" next to the SQLite file, else ./backups.
+    # The owner can pick another folder in the app (Security page).
+    backup_dir: str = ""
+
     # Built static dashboard to serve from this process (desktop app). Empty = API only.
     frontend_dir: str = ""
 

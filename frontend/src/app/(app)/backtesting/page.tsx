@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalibrationView, LineChart, Pct } from "@/components/learning";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
 import { post } from "@/lib/api";
-import { athens, change } from "@/lib/format";
+import { athens, change, shortDay } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { ASSET_STATUS } from "@/lib/labels";
 import type { BacktestList, BacktestRun } from "@/lib/types";
@@ -108,7 +108,7 @@ function Result({ run }: { run: BacktestRun }) {
         <Stat label="Ίσα μερίδια / μετρητά" value={<><Pct v={b.equal_weight.return_pct} /> / 0%</>} hint={`μέγ. πτώση ${b.equal_weight.max_drawdown_pct}%`} />
       </div>
       <Card title="Απόδοση στις περιόδους δοκιμής" subtitle={`${r.period.from} έως ${r.period.to} (${r.period.days} ημέρες). Σε ευρώ, μετά από χρεώσεις ${run.params.fee_pct}% και slippage ${run.params.slippage_pct}% ανά κίνηση.`}>
-        <LineChart labels={r.chart.days} series={series} />
+        <LineChart labels={r.chart.days.map(shortDay)} series={series} height={280} />
       </Card>
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Υπερπροσαρμογή (overfitting)" subtitle="Οι ρυθμίσεις διαλέγονται στην εκπαίδευση· αν εκεί πάνε πολύ καλύτερα από τη δοκιμή, η «καλή» εικόνα ήταν τύχη.">

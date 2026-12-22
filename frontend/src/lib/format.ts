@@ -44,10 +44,17 @@ export function compactMoney(v: number | null | undefined): string {
 /** Signed change: +3,2% */
 export function change(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
-  return `${v > 0 ? "+" : ""}${num1.format(v)}%`;
+  const r = Math.round(v * 10) / 10 || 0; // never "-0%" or "+0%" for a change that rounds to nothing
+  return `${r > 0 ? "+" : ""}${num1.format(r)}%`;
 }
 
 export function number1(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   return num1.format(v);
+}
+
+/** "2026-03-27" → "27/03/26" (a calendar day, no time zone maths). */
+export function shortDay(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  return d && m && y ? `${d}/${m}/${y.slice(2)}` : iso;
 }
