@@ -302,9 +302,9 @@ def test_backup_of_an_older_version_opens(db: Session) -> None:
     acc = account(db, u, 5)
     trade(db, acc, "buy", 3, "2", "50")
     _signal(db)
-    blob = _made_by(db, "0010", ("weekly_reviews",))
+    blob = _made_by(db, "0010", ("weekly_reviews", "decision_entries"))
     data, res = backups.verify(blob)
-    assert data["alembic"] == "0011" and data["app_version"] == "0.10.0" and data["counts"]["weekly_reviews"] == 0 and res.rows > 0
+    assert data["alembic"] == "0012" and data["app_version"] == "0.10.0" and data["counts"]["weekly_reviews"] == 0 and res.rows > 0
     db.add(WeeklyReview(user_id=u.id, week_end=date(2026, 12, 20), data={"x": 1}, engine_version="1"))
     db.execute(text("DELETE FROM paper_trades"))
     db.commit()

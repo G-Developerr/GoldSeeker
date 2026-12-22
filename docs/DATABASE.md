@@ -119,6 +119,14 @@ settings (schedule, how many to keep, folder) are the `app_settings` row `backup
 The comparison with a fixed monthly purchase is computed when asked and not stored; its amount and
 BTC share are part of the encrypted `paper_accounts.data` (`dca`).
 
+## 0.13 table (migration 0012)
+
+| Table | Purpose |
+|---|---|
+| `decision_entries` | One per decision: source (`real`, `paper`, `idea`), action, coin, trade link (unique; set to NULL if the trade is deleted), `decided_at`, `created_at`, `horizon_days`, `next_check_at`. `data` is **encrypted JSON**: reasons, confidence, the owner's words, the lesson, what the research said then, and the 7/30/90-day results |
+
+The yearly statement is computed from `portfolio_transactions` when asked and is not stored.
+
 ## Planned tables
 
 | Phase | Tables |
