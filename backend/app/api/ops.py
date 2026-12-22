@@ -170,8 +170,10 @@ def backup_restore(body: RestoreIn, request: Request, user: User = Depends(owner
     # The audit log itself was replaced by the backup's: record the restore again afterwards.
     audit.record(db, "backup.restored", ip=client_ip(request), source=source, rows=run.rows)
     db.commit()
+    again = (run.detail or {}).get("budgets_revoked")
     return {"ok": True, "rows": run.rows, "safety_backup": (run.detail or {}).get("safety_backup"),
-            "message": "Η επαναφορά ολοκληρώθηκε. Συνδέσου ξανά."}
+            "message": "Η επαναφορά ολοκληρώθηκε. Συνδέσου ξανά."
+            + (" Τα όρια πληρωμών του backup έκλεισαν: ισχύουν μόνο αν τα εγκρίνεις ξανά στον Κανόνα #1." if again else "")}
 
 
 class PasswordIn(BaseModel):

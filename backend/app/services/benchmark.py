@@ -100,27 +100,37 @@ class Simple:
     fees: Decimal = ZERO
     spent: Decimal = ZERO
     purchases: int = 0
+    waiting: dict[str, Decimal] = field(default_factory=dict)  # too little to buy with: stays in cash until the next purchase
 
-    def buy(self, amount: Decimal, prices: Prices, day: date) -> None:
-        """Spend `amount`, fees included."""
+    def buy(self, amount: Decimal, prices: Prices, day: date, *, regular: bool = False) -> None:
+        """Spend `amount`, fees included. `regular`: the full monthly amount, which must be enough by itself."""
         for sym, share in (("BTC", self.btc_pct), ("ETH", 100 - self.btc_pct)):
-            part = amount * share / 100
+            part = amount * share / 100 + self.waiting.get(sym, ZERO)
             if part <= 0:
                 continue
             price = prices.eur(PAIRS[sym], day)
             if price is None:
                 raise BenchmarkError(f"Δεν υπάρχει τιμή του {sym} για τις {day:%d/%m/%Y} αυτή τη στιγμή (Binance).")
             fee = _fee(self.venue, part)
+            if fee >= part and not regular:
+                self.waiting[sym] = part
+                continue
             if fee >= part:
                 raise BenchmarkError("Το μηνιαίο ποσό είναι τόσο μικρό που το τρώει η χρέωση της πλατφόρμας.")
             fill = price * (1 + paper._half_spread(self.venue))  # noqa: SLF001 - the paper account's own costs
             self.units[sym] = self.units.get(sym, ZERO) + (part - fee) / fill
             self.fees += fee
+            self.waiting[sym] = ZERO
         self.spent += amount
         self.purchases += 1
 
     def value(self, prices: Prices, day: date) -> Decimal | None:
-        return _worth({PAIRS[s]: q for s, q in self.units.items()}, self.venue, prices, day)
+        coins = _worth({PAIRS[s]: q for s, q in self.units.items()}, self.venue, prices, day)
+        return None if coins is None else coins + self.cash
+
+    @property
+    def cash(self) -> Decimal:
+        return sum(self.waiting.values(), ZERO)
 
 
 def _fee(venue: Venue | None, amount: Decimal) -> Decimal:
@@ -274,7 +284,7 @@ def paper_comparison(db: Session, user: User, src: paper.PriceSource, now: datet
                 i += 1
             if day in due and left >= 1:
                 amount = min(monthly, left)
-                simple.buy(amount, prices, day)
+                simple.buy(amount, prices, day, regular=amount == monthly)
                 left -= amount
             for name, out, coins, money in (("mine", mine_v, _worth(h, venue, prices, day), cash), ("simple", simple_v, simple.value(prices, day), left)):
                 out.append(None if coins is None else coins + money)
@@ -291,7 +301,7 @@ def paper_comparison(db: Session, user: User, src: paper.PriceSource, now: datet
 
     mine = _side(a, start, sum((x.fee_eur for _, x in txs), ZERO), max_drawdown_pct=_drawdown(mine_v, start), avg_in_market_pct=avg("mine"), trades=len(txs))
     other = _side(b, start, simple.fees, max_drawdown_pct=_drawdown(simple_v, start), avg_in_market_pct=avg("simple"),
-                  purchases=simple.purchases, spent_eur=str(port.money(simple.spent)), cash_eur=str(port.money(left)))
+                  purchases=simple.purchases, spent_eur=str(port.money(simple.spent)), cash_eur=str(port.money(left + simple.cash)))
     return {
         **head, "known": True, "reason": None, "venue_name": venue.name if venue else None, "mine": mine, "simple": other,
         "diff_eur": str(port.money(a - b)), "verdict": _verdict(mine["return_pct"] or 0, other["return_pct"] or 0, a - b, head["days"], bool(txs)),
@@ -361,6 +371,8 @@ def portfolio_comparison(db: Session, user: User, src: paper.PriceSource, now: d
             coins = _worth(h, venue, prices, day)
             a, b = coins + pool if coins is not None else None, simple.value(prices, day)
             rows.append({"day": day.isoformat(), "mine": _pct(a, put_in) if a is not None else None, "simple": _pct(b, put_in) if b is not None else None})
+        if not simple.units:
+            raise BenchmarkError("Τα ποσά είναι τόσο μικρά που τα τρώει η χρέωση της πλατφόρμας.")
     except BenchmarkError as e:
         return {**head, **_unknown(str(e))}
     if a is None or b is None:

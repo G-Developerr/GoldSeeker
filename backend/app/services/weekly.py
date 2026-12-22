@@ -25,7 +25,6 @@ from app.core.db import utcnow
 from app.core.format import eur
 from app.core.timeutil import athens_local, athens_to_utc
 from app.models import (
-    BackupRun,
     Notification,
     PaperTrade,
     ResearchCycle,
@@ -35,7 +34,7 @@ from app.models import (
     User,
     WeeklyReview,
 )
-from app.services import benchmark, history, journal, outcomes, paper
+from app.services import benchmark, history, journal, outcomes, paper, today
 from app.services import portfolio as port
 from app.services.app_settings import get_setting, set_setting
 from app.services.daily_report import REGIME_EL, STATUS_EL
@@ -58,6 +57,10 @@ Lines = list[str]
 def review_hour(db: Session) -> int:
     v = get_setting(db, HOUR_KEY, DEFAULT_HOUR)
     return v if isinstance(v, int) and 0 <= v <= 23 else DEFAULT_HOUR
+
+
+# When a closed window has surely been measured: the last candle must be published, then the job runs.
+MEASURED_AFTER = outcomes.SETTLE + timedelta(minutes=15)
 
 
 def set_review_hour(db: Session, hour: int) -> None:
@@ -100,7 +103,7 @@ def _plain(v: float) -> str:
 
 
 def _signed(v: Decimal) -> str:
-    c = port.money(v)
+    c = port.shown(v)
     return f"{'+' if c > 0 else '-' if c < 0 else ''}{eur(abs(c))}"
 
 
@@ -171,8 +174,9 @@ def _results(db: Session, start: datetime, end: datetime) -> tuple[dict[str, Any
     """Signals whose 7 or 30 days were measured this week (first appearances only)."""
     signals = {s.id: s for s in db.scalars(select(SignalLedgerEntry)).all()}
     episodes = outcomes.episode_ids(list(signals.values()))
+    # A window counts from the moment it could be measured: one that closed an hour before the last review was not in it.
     rows = [o for o in db.scalars(select(SignalOutcome).where(
-        SignalOutcome.horizon_days.in_(HORIZONS), SignalOutcome.window_end >= start, SignalOutcome.window_end < end,
+        SignalOutcome.horizon_days.in_(HORIZONS), SignalOutcome.window_end >= start - MEASURED_AFTER, SignalOutcome.window_end < end - MEASURED_AFTER,
     )).all() if o.signal_id in episodes and o.status == "done" and o.return_eur_pct is not None]
     lines: Lines = []
     data: dict[str, Any] = {}
@@ -320,8 +324,6 @@ def _alerts(db: Session, user: User, start: datetime, end: datetime) -> Lines:
 
 def _todo(db: Session, user: User, facts: dict[str, Any], start: datetime, end: datetime, since: datetime) -> list[dict[str, str]]:
     """What is worth doing next week. Reminders about the process, never "buy" or "sell"."""
-    from app.services import risk  # local: risk imports a lot
-
     out: list[dict[str, str]] = []
 
     def add(text: str, link: str) -> None:
@@ -332,30 +334,11 @@ def _todo(db: Session, user: User, facts: dict[str, Any], start: datetime, end: 
         add("Λείπουν αρκετές σαρώσεις: ο υπολογιστής ήταν κλειστός ή σε αναστολή, ή το GoldSeeker είχε κλείσει εντελώς. Τότε δεν ψάχνω και δεν ελέγχω τα stop του paper trading.", "/research")
     if facts["research"]["failed"] >= 5:
         add("Πολλές σαρώσεις απέτυχαν. Δες ποια πηγή δεν απαντούσε.", "/data-sources")
-    ov = risk.overview(db, user)
-    if not ov["has_profile"]:
-        add("Συμπλήρωσε και έγκρινε το Οικονομικό Προφίλ, για να υπολογίζονται τα όριά σου.", "/finance")
-    for c in ov["checks"]:
-        if c["state"] == "blocked" and c["code"] != "monthly_budget":
-            add(f"Έφτασες το όριο «{c['label']}». Καμία νέα αγορά μέχρι να αλλάξει.", "/risk")
-        elif c["state"] == "warn" and c["code"] != "monthly_budget":
-            add(f"Είσαι κοντά στο όριο «{c['label']}».", "/risk")
-    acc = paper.active_account(db, user)
-    if acc is None:
-        add("Άνοιξε εικονικό λογαριασμό: οι πρώτοι μήνες του πλάνου είναι μόνο εκεί.", "/paper")
-    else:
-        stops = (acc.data or {}).get("stops") or {}
-        held = [p.symbol for p in port.replay([paper._tx(t) for t in paper.trades(db, acc)]).positions.values() if p.quantity > 0]  # noqa: SLF001
-        bare = sorted(s for s in held if not (stops.get(s) or {}).get("stop_eur"))
-        if bare:
-            add(f"Βάλε stop στις εικονικές θέσεις χωρίς stop: {', '.join(bare)}.", "/paper")
-        if not held and facts["market"]["btc_trend"] == "above" and facts["research"]["new_signals"]:
-            add("Υπήρξαν νέα σήματα και δεν έχεις εικονική θέση: δοκίμασε ένα στο Paper Trading, με stop.", "/opportunities")
-    if silent := [x for x in journal.pending(db, user, end) if x["decided_at"] < end]:
-        add(f"Γράψε στο ημερολόγιο γιατί έκανες {_n(len(silent), 'κίνηση', 'κινήσεις')} ({', '.join(sorted({x['symbol'] for x in silent}))}). Μετράει μόνο αν γραφτεί μέσα σε 48 ώρες.", "/journal")
-    last = db.scalars(select(BackupRun).where(BackupRun.kind == "backup", BackupRun.status == "ok").order_by(BackupRun.started_at.desc()).limit(1)).first()
-    if last is None or end - last.started_at > WEEK:
-        add("Δεν υπάρχει πρόσφατο backup. Κάνε ένα και κράτα αντίγραφο έξω από τον υπολογιστή.", "/security#backups")
+    for x in today.standing(db, user, end):
+        add(x["text"], x["link"])
+    acc, held = today.paper_held(db, user)
+    if acc and not held and facts["market"]["btc_trend"] == "above" and facts["research"]["new_signals"]:
+        add("Υπήρξαν νέα σήματα και δεν έχεις εικονική θέση: δοκίμασε ένα στο Paper Trading, με stop.", "/opportunities")
     return out
 
 
@@ -416,12 +399,19 @@ def weeks(db: Session, user: User, limit: int = 104) -> list[date]:
     return list(db.scalars(select(WeeklyReview.week_end).where(WeeklyReview.user_id == user.id).order_by(WeeklyReview.week_end.desc()).limit(limit)).all())
 
 
+def _start(db: Session, user: User, week_end: date, end: datetime) -> datetime:
+    """Where the previous review stopped, so no hour is lost or counted twice (clock changes, another review hour)."""
+    last = get(db, user, week_end - WEEK)
+    at = datetime.fromisoformat(last.data["end"]) if last is not None and last.data.get("end") else _sunday(week_end - WEEK, review_hour(db))
+    return at if at < end else end - WEEK
+
+
 def write(db: Session, user: User, src: paper.PriceSource, week_end: date, end: datetime, now: datetime) -> WeeklyReview:
     """Commits. Returns the existing one when that week is already written."""
     existing = get(db, user, week_end)
     if existing is not None:
         return existing
-    r = WeeklyReview(user_id=user.id, week_end=week_end, created_at=now, data=compose(db, user, src, end - WEEK, end), engine_version=ENGINE_VERSION)
+    r = WeeklyReview(user_id=user.id, week_end=week_end, created_at=now, data=compose(db, user, src, _start(db, user, week_end, end), end), engine_version=ENGINE_VERSION)
     db.add(r)
     try:
         db.commit()

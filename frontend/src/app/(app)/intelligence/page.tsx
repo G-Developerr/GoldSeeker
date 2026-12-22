@@ -90,7 +90,7 @@ function Changes({ diff, labels }: { diff: ReportDiff; labels: Record<string, st
     });
   if (diff.price_moves?.length)
     rows.push({
-      label: "Τιμές από χθες",
+      label: "Τιμές από την προηγούμενη σύνοψη",
       content: diff.price_moves.slice(0, 6).map((x, i) => (
         <span key={x.coingecko_id}>
           {i > 0 && ", "}
@@ -139,7 +139,7 @@ function Report({ r }: { r: DailyReport }) {
           label="Κύκλοι 24ώρου"
           value={`${r.cycles_24h.completed + r.cycles_24h.partial}/${r.cycles_24h.total}`}
           tone={r.cycles_24h.failed ? "warn" : "default"}
-          hint={r.cycles_24h.failed ? `${r.cycles_24h.failed} απέτυχαν` : "Όλοι ολοκληρώθηκαν"}
+          hint={r.cycles_24h.failed ? `${r.cycles_24h.failed} απέτυχαν` : r.cycles_24h.total ? "Όλοι ολοκληρώθηκαν" : "Δεν έγινε καμία σάρωση"}
         />
       </div>
 

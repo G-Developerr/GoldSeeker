@@ -376,6 +376,11 @@ CUES: dict[str, list[tuple[str, float]]] = {
         ("λογιστ*", 4), ("εφορι*", 4), ("φορολογ*", 4), ("φορο|φοροσ|φορουσ", 3), ("ετησι* κατασταση|αναφορα|αρχειο", 4), ("ετησι*", 2.4), ("φορολογικη δηλωση", 3), ("να δηλωσω", 3), ("δηλωνω|δηλωσω", 2.6), ("fifo", 3.6), ("υπεραξι*", 3.4),
         ("εξαγωγη κινησε*", 3.2), ("κινησεισ excel|csv|pdf|αρχειο", 3.2), ("κινησε* χρονιασ|ετουσ", 3.4), ("κερδη|ζημιεσ ετουσ|χρονιασ", 3), ("τελουσ ετουσ|χρονιασ", 2.6), ("tax*", 3.6), ("accountant", 3.6), ("statement", 3), ("realized gains", 3),
     ],
+    "today": [
+        ("τι να|πρεπει|εχω κανω|κανουμε|κοιταξω|δω|φτιαξω σημερα|τωρα|πρωτα", 4), ("τι εχω|εχουμε να κανω|κανουμε", 3.8), ("εκκρεμ*", 4), ("δουλειεσ|δουλεια σημερα|μου", 2.6), ("επομεν* βημα|κινηση|βηματα", 4), ("απο που ν|να αρχισω|ξεκινησω", 3.8),
+        ("στοχοσ|στοχο|στοχοι|στοχουσ|στοχων μου|μασ", 4), ("στοχοι|στοχουσ|στοχων", 2.8), ("σερι*", 4), ("streak*", 4), ("goals", 3.6), ("my goal|goals|progress", 3), ("προοδο*", 3.2), ("οροσημ*", 3.6), ("πειθαρχι*", 3), ("με τι ασχοληθω", 4), ("κατι|τιποτα για μενα|εμενα|εμασ", 2.8), ("στη μεση", 2.8), ("ειχα|εχω|εμεινα μεινει", 2.6), ("τι να|πρεπει κανω εγω", 3.6), ("todo|to do", 3.6), ("θελει προσοχη|κατι απο εμενα|μενα", 3.6),
+        ("λειπει|λειπουν στην ασφαλεια|απο εμενα", 2.6), ("what should i do", 4), ("αποθεματικ* γεμισ*|γεμιζει", 3.6),
+    ],
     "watchlist": [
         ("το|να παρακολουθω|παρακολουθησω", 3), ("εχω βαλει στο ματι", 3.6), ("στο ματι", 3), ("αστερακι*", 3), ("προσθεσε", 2), ("βαλτο", 2.4),
         ("watchlist*", 3.6), ("παρακολουθ*", 2.6), ("λιστα παρακολουθησησ", 4), ("λιστα μου", 3.2), ("αγαπημεν*", 2.6), ("εχω βαλει να βλεπω|παρακολουθ*", 3.4), ("αυτα που βλεπω|κοιταω", 3), ("γουοτσλιστ", 3.6), ("ακολουθ*", 1.7),
@@ -432,7 +437,7 @@ CUES: dict[str, list[tuple[str, float]]] = {
 }  # fmt: skip
 
 ALL_INTENTS = tuple(CUES)
-PRIVATE_INTENTS = frozenset({"portfolio", "paper", "dca", "weekly", "journal", "statement"})
+PRIVATE_INTENTS = frozenset({"portfolio", "paper", "dca", "weekly", "journal", "statement", "today"})
 # These mean nothing without a coin: a follow-up borrows the coin of the previous question.
 NEEDS_COIN = frozenset({"asset", "price", "levels", "fundamentals", "compare"})
 COIN_FRIENDLY = NEEDS_COIN | {"why", "risk", "news", "scenario", "forecast", "watchlist", "journal"}
@@ -800,6 +805,7 @@ SAME = (
     {"weekly", "changes"}, {"weekly", "market"}, {"weekly", "portfolio"}, {"weekly", "paper"}, {"weekly", "schedule"}, {"weekly", "news"}, {"weekly", "health"},
     {"journal", "portfolio"}, {"journal", "why"}, {"journal", "accuracy"}, {"journal", "paper"}, {"journal", "asset"}, {"journal", "dca"}, {"journal", "rule"}, {"journal", "price"},
     {"statement", "portfolio"}, {"statement", "fees"}, {"statement", "concept"}, {"statement", "scenario"}, {"statement", "cost"}, {"statement", "asset"}, {"statement", "price"}, {"statement", "weekly"}, {"statement", "levels"},
+    {"today", "weekly"}, {"today", "candidates"}, {"today", "limits"}, {"today", "health"}, {"today", "schedule"}, {"today", "journal"}, {"today", "levels"}, {"today", "changes"}, {"today", "paper"}, {"today", "portfolio"}, {"today", "intro"},
 )  # fmt: skip
 
 

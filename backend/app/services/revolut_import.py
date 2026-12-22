@@ -35,7 +35,7 @@ from app.core.db import utcnow
 from app.core.locks import money_lock
 from app.core.timeutil import athens_to_utc
 from app.models import AssetAssessment, PortfolioTransaction, User, Venue
-from app.services import audit
+from app.services import audit, journal
 from app.services import portfolio as port
 
 VENUE_KEY = "revolut_x"
@@ -464,15 +464,19 @@ def _commit_locked(db: Session, user: User, raw: bytes, lines: set[int]) -> int:
     chosen.sort(key=_order)
     existing = port.transactions(db, user)
     top = max((t.id for t in existing), default=0)
-    port.replay([*existing, *(r.tx(top + i) for i, r in enumerate(chosen, 1))])  # every sell is covered
+    after = [*existing, *(r.tx(top + i) for i, r in enumerate(chosen, 1))]
+    port.replay(after)  # every sell is covered
     venue = db.scalar(select(Venue.key).where(Venue.key == VENUE_KEY))
-    port.before_change(db, user, min(r.executed_at for r in chosen if r.executed_at))
+    port.before_change(db, user, min(r.executed_at for r in chosen if r.executed_at), existing, after)
+    added = []
     for r in chosen:
-        db.add(PortfolioTransaction(
+        added.append(PortfolioTransaction(
             user_id=user.id, kind=r.kind or "", symbol=r.symbol, coingecko_id=r.coingecko_id, venue_key=venue, executed_at=r.executed_at,
             data={"quantity": str(r.quantity), "price_eur": str(r.price_eur), "fee_eur": str(r.fee_eur), "note": "Εισαγωγή από Revolut X", "from_fund": False},
         ))
+        db.add(added[-1])
         db.flush()  # ids follow the time order
+    journal.relink(db, user, added)
     audit.record(db, "portfolio.imported", user_id=user.id, source=VENUE_KEY, rows=len(chosen))
     db.commit()
     return len(chosen)

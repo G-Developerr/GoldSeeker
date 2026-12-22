@@ -46,8 +46,13 @@ def _r(v: float | None, n: int = 2) -> float | None:
     return None if v is None else round(v, n)
 
 
+def _spent(v: Decimal) -> str:
+    """Every part of a cent that was paid is shown."""
+    return str(port.shown(v) if port.shown(v) == v else v)
+
+
 def _money(v: Decimal | None) -> str | None:
-    return None if v is None else str(port.money(v))
+    return None if v is None else str(port.shown(v))
 
 
 def _range(year: int) -> tuple[datetime, datetime]:
@@ -206,7 +211,7 @@ def monthly(db: Session, user: User, year: int) -> dict[str, Any]:
                 "received_eur": _money(rm["received_eur"]), "realized_eur": _money(rm["realized_eur"]),
                 "fees_eur": _money(rm["fees_eur"]), "value_end_eur": _money(rm.get("value_end_eur")),
             },
-            "spend_eur": _money(spent),
+            "spend_eur": _spent(spent),
             "notifications": sum(1 for t in notes if month_key(t) == key),
         })
 
@@ -220,7 +225,7 @@ def monthly(db: Session, user: User, year: int) -> dict[str, Any]:
         "paper_realized_eur": _money(sum((p["realized_eur"] for p in paper_m.values()), Decimal(0))) if paper_m else None,
         "portfolio_realized_eur": _money(sum((p["realized_eur"] for p in port_m.values()), Decimal(0))) if port_m else None,
         "portfolio_invested_eur": _money(sum((p["invested_eur"] for p in port_m.values()), Decimal(0))) if port_m else None,
-        "spend_eur": _money(sum((e.amount_eur for e in spends), Decimal(0))),
+        "spend_eur": _spent(sum((e.amount_eur for e in spends), Decimal(0))),
     }
     return {"year": year, "years": years(db, user), "months": months, "totals": totals, "horizons": list(HORIZONS),
             "generated_at": now}

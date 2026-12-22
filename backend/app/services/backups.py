@@ -545,6 +545,35 @@ def drill(db: Session, trigger: str = "manual", name: str | None = None, now: da
     return _finish(db, run, ok=True)
 
 
+_PAID = ("provider_key", "amount_eur", "description", "created_at")
+_AGREED = ("provider_key", "monthly_cap_eur", "approved_at")
+
+
+def _spend_now(conn: Connection) -> tuple[list[tuple[Any, ...]], set[tuple[Any, ...]]]:
+    """What has been paid and which budgets the owner allows, before a restore replaces everything."""
+    ledger, budgets = (_raw_table(Base.metadata.tables[n], MetaData()) for n in ("spend_ledger", "provider_budgets"))
+    paid = [tuple(r) for r in conn.execute(select(*(ledger.c[c] for c in _PAID)))]
+    agreed = {tuple(r) for r in conn.execute(select(*(budgets.c[c] for c in _AGREED)).where(budgets.c.status == "active"))}
+    return paid, agreed
+
+
+def _keep_rule_one(conn: Connection, paid: list[tuple[Any, ...]], agreed: set[tuple[Any, ...]]) -> int:
+    """Rule #1 survives a restore: money already spent stays in the ledger, and a budget from the backup is
+    active only if the owner allows it today as well. Returns how many budgets need a new OK."""
+    ledger, budgets = (_raw_table(Base.metadata.tables[n], MetaData()) for n in ("spend_ledger", "provider_budgets"))
+    known = {tuple(r) for r in conn.execute(select(*(ledger.c[c] for c in _PAID)))}
+    missing = [dict(zip(_PAID, r, strict=True)) for r in paid if r not in known]
+    if missing:
+        raw = _raw_table(Base.metadata.tables["spend_ledger"], MetaData(), list(_PAID))
+        conn.execute(raw.insert(), missing)  # without the id and the budget: both may now belong to other rows
+    old = [r for r in conn.execute(select(budgets.c.id, *(budgets.c[c] for c in _AGREED)).where(budgets.c.status == "active"))
+           if tuple(r[1:]) not in agreed]
+    for r in old:
+        t = Base.metadata.tables["provider_budgets"]
+        conn.execute(t.update().where(t.c.id == r[0]).values(status="revoked", revoked_at=utcnow()))
+    return len(old)
+
+
 def restore(
     db: Session, blob: bytes, trigger: str = "upload", now: datetime | None = None, file_name: str | None = None
 ) -> BackupRun:
@@ -569,11 +598,13 @@ def restore(
             engine = db.get_bind()
             with engine.begin() as conn:  # type: ignore[union-attr]
                 md = MetaData()
+                paid, agreed = _spend_now(conn)
                 conn.execute(Base.metadata.tables["user_sessions"].delete())
                 for t in reversed(tables()):
                     conn.execute(_raw_table(t, md).delete())
                 rows = _load(conn, data)
                 _reset_sequences(conn)
+                revoked = _keep_rule_one(conn, paid, agreed)
         except Exception as e:  # noqa: BLE001
             log.exception("Restore failed")
             db.rollback()
@@ -585,7 +616,7 @@ def restore(
     done = db.get(BackupRun, run_id)
     assert done is not None
     done.rows = rows
-    done.detail = {**(done.detail or {}), "tables": res.tables}
+    done.detail = {**(done.detail or {}), "tables": res.tables, "budgets_revoked": revoked}
     return _finish(db, done, ok=True)
 
 

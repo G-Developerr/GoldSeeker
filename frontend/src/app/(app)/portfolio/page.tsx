@@ -1,15 +1,17 @@
 "use client";
 
+import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
 import { DataState } from "@/components/data-state";
 import { JournalNudge } from "@/components/journal";
+import { NumberChoice } from "@/components/number-choice";
 import { RevolutImport } from "@/components/revolut-import";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
 import { del, post } from "@/lib/api";
 import { athens, athensLocal, athensToIso, money, percent, price, quantity } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { normaliseAmount } from "@/lib/numbers";
+import { normaliseAmount, readAmount, toAmountText, twoReadings } from "@/lib/numbers";
 import type { AssetRow, FundState, PortfolioSummary, PortfolioTx, Venue } from "@/lib/types";
 
 function tone(v: string | null | undefined): "gain" | "loss" | "default" {
@@ -18,57 +20,86 @@ function tone(v: string | null | undefined): "gain" | "loss" | "default" {
   return n > 0 ? "gain" : n < 0 ? "loss" : "default";
 }
 
+const OTHER = "other";
+const BLANK = { quantity: "", price_eur: "", total_eur: "", fee_eur: "", note: "", from_fund: false };
+
+/** What the boxes say, or the message about the first one that is missing or unclear. */
+function readTx(f: { kind: string; by: string; quantity: string; price_eur: string; total_eur: string; fee_eur: string }): { quantity: string; price: string; fee: string; total: number } | string {
+  if (twoReadings(f.quantity) || (f.by === "price" && twoReadings(f.price_eur))) return "Διάλεξε ποιον αριθμό εννοείς (κάτω από το κουτί)";
+  const quantity = readAmount(f.quantity);
+  if (!quantity) return "Γράψε πόσα νομίσματα ήταν, π.χ. 0,05";
+  const fee = readAmount(f.fee_eur, true);
+  if (fee === null) return "Γράψε τη χρέωση από την απόδειξη. Αν δεν είχε καθόλου, γράψε 0.";
+  if (fee === undefined) return "Η χρέωση δεν είναι σωστός αριθμός, π.χ. 0,45";
+  if (f.by === "price") {
+    const price = readAmount(f.price_eur);
+    if (!price) return "Γράψε την τιμή του ενός νομίσματος σε ευρώ";
+    return { quantity, price, fee, total: Number(quantity) * Number(price) + (f.kind === "buy" ? 1 : -1) * Number(fee) };
+  }
+  const total = readAmount(f.total_eur);
+  if (!total) return f.kind === "buy" ? "Γράψε πόσα ευρώ έδωσες συνολικά" : "Γράψε πόσα ευρώ πήρες συνολικά";
+  const worth = f.kind === "buy" ? Number(total) - Number(fee) : Number(total) + Number(fee);
+  if (worth <= 0) return "Η χρέωση είναι μεγαλύτερη από το ποσό";
+  // Twelve digits: multiplied back by the quantity it gives the same cents.
+  return { quantity, price: normaliseAmount(toAmountText(Number((worth / Number(quantity)).toPrecision(12)))), fee, total: Number(total) };
+}
+
 function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue[]; onSaved: () => void }) {
   const act = useAction();
   const active = venues.find((v) => v.is_active)?.key ?? "";
   const [f, setF] = useState({
     kind: "buy" as "buy" | "sell",
-    coingecko_id: "",
+    by: "total" as "total" | "price",
+    coin: "",
     symbol: "",
-    quantity: "",
-    price_eur: "",
-    fee_eur: "0",
     executed_at: athensLocal(new Date()), // always Greek time, whatever the device is set to
     venue_key: null as string | null, // null = not chosen yet: the active venue (it may load later)
-    note: "",
-    from_fund: false,
+    ...BLANK,
   });
+  const [done, setDone] = useState<string | null>(null);
   const venue = f.venue_key ?? active;
-  const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
+  const set = (k: keyof typeof f, v: string | boolean) => {
+    setDone(null);
+    act.setError(null);
+    setF((x) => ({ ...x, [k]: v }));
+  };
+  // A symbol typed by hand that the research knows is that coin; two coins with the same symbol are not guessed.
+  const typed = f.symbol.trim().toUpperCase();
+  const same = f.coin === OTHER ? assets.filter((a) => a.symbol === typed) : [];
+  const asset = f.coin === OTHER ? (same.length === 1 ? same[0] : undefined) : assets.find((a) => a.coingecko_id === f.coin);
+  const symbol = asset?.symbol ?? (f.coin === OTHER ? typed : "");
+  const read = readTx(f);
+  const sentence = (r: { quantity: string; price: string; fee: string; total: number }) =>
+    `${f.kind === "buy" ? "Αγορά" : "Πώληση"} ${quantity(r.quantity)} ${symbol} προς ${price(r.price)} το ένα, ${f.kind === "buy" ? "έδωσες" : "πήρες"} ${money(r.total)}, με χρέωση ${money(r.fee)} μέσα`;
 
   async function save() {
-    const asset = assets.find((a) => a.coingecko_id === f.coingecko_id);
-    const symbol = asset?.symbol ?? f.symbol.trim().toUpperCase();
-    if (!symbol) {
-      act.setError("Διάλεξε νόμισμα ή γράψε το σύμβολό του");
-      return;
-    }
+    setDone(null);
+    if (!symbol) return act.setError(f.coin === OTHER ? "Γράψε το σύμβολο του νομίσματος" : "Διάλεξε νόμισμα");
+    if (same.length > 1) return act.setError(`Υπάρχουν ${same.length} νομίσματα με το σύμβολο ${typed}: διάλεξε το σωστό από τη λίστα`);
+    if (typeof read === "string") return act.setError(read);
     const executedAt = athensToIso(f.executed_at);
-    if (!executedAt) {
-      act.setError("Συμπλήρωσε ημερομηνία και ώρα");
-      return;
-    }
+    if (!executedAt) return act.setError("Συμπλήρωσε ημερομηνία και ώρα");
     const ok = await act.run(() =>
       post("/api/portfolio/transactions", {
         kind: f.kind,
         symbol,
         coingecko_id: asset?.coingecko_id ?? null,
         venue_key: venue || null,
-        quantity: normaliseAmount(f.quantity),
-        price_eur: normaliseAmount(f.price_eur),
-        fee_eur: normaliseAmount(f.fee_eur || "0"),
+        quantity: read.quantity,
+        price_eur: read.price,
+        fee_eur: read.fee,
         executed_at: executedAt,
         note: f.note || null,
         from_fund: f.kind === "buy" && f.from_fund,
       }),
     );
     if (ok !== undefined) {
-      setF((x) => ({ ...x, quantity: "", price_eur: "", fee_eur: "0", note: "", from_fund: false }));
+      setDone(`Καταχωρίστηκε: ${sentence(read)}.`);
+      setF((x) => ({ ...x, ...BLANK }));
       onSaved();
     }
   }
 
-  const total = Number(normaliseAmount(f.quantity)) * Number(normaliseAmount(f.price_eur));
   return (
     <Card title="Καταχώριση αγοράς ή πώλησης" subtitle="Γράψε ό,τι έκανες στην πλατφόρμα σου. Το GoldSeeker δεν αγοράζει και δεν πουλάει ποτέ μόνο του.">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -79,20 +110,51 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
           </Select>
         </Field>
         <Field label="Νόμισμα">
-          <Select value={f.coingecko_id} onChange={(e) => set("coingecko_id", e.target.value)}>
-            <option value="">Άλλο (γράψε σύμβολο)</option>
+          <Select value={f.coin} onChange={(e) => set("coin", e.target.value)}>
+            <option value="">Διάλεξε νόμισμα</option>
             {assets.map((a) => (
               <option key={a.coingecko_id} value={a.coingecko_id}>
                 {a.symbol} · {a.name}
               </option>
             ))}
+            <option value={OTHER}>Άλλο (γράψε σύμβολο)</option>
           </Select>
         </Field>
-        {!f.coingecko_id && (
-          <Field label="Σύμβολο" hint="Χωρίς σύνδεση με την έρευνα δεν θα ξέρουμε την τρέχουσα τιμή.">
+        {f.coin === OTHER && (
+          <Field label="Σύμβολο" hint={asset ? `Βρέθηκε στην έρευνα: ${asset.name}` : "Αν δεν το ξέρει η έρευνα, η τρέχουσα τιμή του θα είναι άγνωστη."}>
             <Input value={f.symbol} maxLength={24} onChange={(e) => set("symbol", e.target.value)} />
           </Field>
         )}
+        <div>
+          <Field label="Πόσα νομίσματα">
+            <Input inputMode="decimal" placeholder="π.χ. 0,05" value={f.quantity} onChange={(e) => set("quantity", e.target.value)} />
+          </Field>
+          <NumberChoice value={f.quantity} onPick={(v) => set("quantity", v)} />
+        </div>
+        <Field label="Ξέρω">
+          <Select value={f.by} onChange={(e) => set("by", e.target.value)}>
+            <option value="total">το συνολικό ποσό</option>
+            <option value="price">την τιμή του ενός</option>
+          </Select>
+        </Field>
+        {f.by === "total" ? (
+          <Field label={f.kind === "buy" ? "Πόσα € έδωσες συνολικά" : "Πόσα € πήρες συνολικά"} hint={f.kind === "buy" ? "Μαζί με τη χρέωση" : "Αφού κρατήθηκε η χρέωση"}>
+            <Input inputMode="decimal" value={f.total_eur} onChange={(e) => set("total_eur", e.target.value)} />
+          </Field>
+        ) : (
+          <div>
+            <Field label="Τιμή του ενός (€)">
+              <Input inputMode="decimal" value={f.price_eur} onChange={(e) => set("price_eur", e.target.value)} />
+            </Field>
+            <NumberChoice value={f.price_eur} onPick={(v) => set("price_eur", v)} />
+          </div>
+        )}
+        <Field label="Χρέωση (€)" hint="Από την απόδειξη. Αν δεν είχε, γράψε 0.">
+          <Input inputMode="decimal" value={f.fee_eur} onChange={(e) => set("fee_eur", e.target.value)} />
+        </Field>
+        <Field label="Ημερομηνία και ώρα (Ελλάδας)">
+          <Input type="datetime-local" value={f.executed_at} onChange={(e) => set("executed_at", e.target.value)} />
+        </Field>
         <Field label="Πλατφόρμα">
           <Select value={venue} onChange={(e) => set("venue_key", e.target.value)}>
             <option value="">—</option>
@@ -103,19 +165,7 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
             ))}
           </Select>
         </Field>
-        <Field label="Ποσότητα">
-          <Input inputMode="decimal" value={f.quantity} onChange={(e) => set("quantity", e.target.value)} />
-        </Field>
-        <Field label="Τιμή ανά μονάδα (€)">
-          <Input inputMode="decimal" value={f.price_eur} onChange={(e) => set("price_eur", e.target.value)} />
-        </Field>
-        <Field label="Χρέωση (€)" hint="Όπως τη δείχνει η πλατφόρμα στην απόδειξη.">
-          <Input inputMode="decimal" value={f.fee_eur} onChange={(e) => set("fee_eur", e.target.value)} />
-        </Field>
-        <Field label="Ημερομηνία και ώρα (Ελλάδας)">
-          <Input type="datetime-local" value={f.executed_at} onChange={(e) => set("executed_at", e.target.value)} />
-        </Field>
-        <Field label="Σημείωση">
+        <Field label="Σημείωση (προαιρετικό)">
           <Input value={f.note} maxLength={300} onChange={(e) => set("note", e.target.value)} />
         </Field>
         {f.kind === "buy" && (
@@ -129,8 +179,13 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
         <Button onClick={save} disabled={act.busy}>
           Καταχώριση
         </Button>
-        {Number.isFinite(total) && total > 0 && <span className="text-xs text-ink-400">Αξία χωρίς χρέωση: {money(total)}</span>}
+        {symbol && typeof read !== "string" && <span className="text-sm text-ink-200">{sentence(read)}.</span>}
       </div>
+      {done && (
+        <div className="mt-3">
+          <Alert tone="success">{done}</Alert>
+        </div>
+      )}
       {act.error && (
         <div className="mt-3">
           <Alert tone="critical">{act.error}</Alert>
@@ -223,8 +278,10 @@ export default function PortfolioPage() {
   async function refreshAll() {
     await Promise.all([sum.reload(), txs.reload(), fund.reload()]);
   }
-  async function remove(id: number) {
-    const ok = await act.run(() => del(`/api/portfolio/transactions/${id}`));
+  async function remove(t: PortfolioTx) {
+    const what = `${t.kind === "buy" ? "αγορά" : "πώληση"} ${quantity(t.quantity)} ${t.symbol} στις ${athens(t.executed_at)}`;
+    if (!window.confirm(`Διαγραφή: ${what}; Αλλάζουν τα κέρδη και η ετήσια κατάσταση, και δεν αναιρείται.`)) return;
+    const ok = await act.run(() => del(`/api/portfolio/transactions/${t.id}`));
     if (ok !== undefined) await refreshAll();
   }
 
@@ -373,7 +430,7 @@ export default function PortfolioPage() {
                     <td className="py-1.5 pr-3 text-right tabular-nums">{money(t.fee_eur)}</td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{money(t.total_eur)}</td>
                     <td className="py-1.5 text-right">
-                      <Button variant="danger" className="px-2 py-0.5 text-xs" onClick={() => remove(t.id)} disabled={act.busy}>
+                      <Button variant="danger" className="px-2 py-0.5 text-xs" onClick={() => remove(t)} disabled={act.busy}>
                         Διαγραφή
                       </Button>
                     </td>
@@ -385,6 +442,7 @@ export default function PortfolioPage() {
           )}
         </DataState>
       </Card>
+      <Glossary terms={["drawdown", "spread"]} />
     </>
   );
 }

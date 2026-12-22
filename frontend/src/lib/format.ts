@@ -12,6 +12,13 @@ export function money(v: string | number | null | undefined): string {
   return Number.isFinite(n) ? eur.format(n) : "—";
 }
 
+/** Money that was really spent: an amount under a cent is shown, never as 0,00 €. */
+export function spent(v: string | number | null | undefined): string {
+  const n = Number(v ?? NaN);
+  if (!(n > 0 && n < 1)) return money(v);
+  return new Intl.NumberFormat("el-GR", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n);
+}
+
 /** `fraction` true when the value is 0..1 (e.g. "0.015" -> 1,5%). */
 export function percent(v: string | number | null | undefined, fraction = false): string {
   if (v === null || v === undefined || v === "") return "—";

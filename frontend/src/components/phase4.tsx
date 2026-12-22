@@ -75,7 +75,7 @@ export function SizingView({ s }: { s: Sizing }) {
   return (
     <div className="space-y-2 text-sm">
       <div className="flex items-baseline justify-between">
-        <span className="text-xs text-ink-400">Προτεινόμενο μέγιστο ποσό (Πράκτορας G)</span>
+        <span className="text-xs text-ink-400">Προτεινόμενο μέγιστο ποσό</span>
         <span className={cx("text-lg font-semibold tabular-nums", amount > 0 ? "text-gold-400" : "text-ink-400")}>{money(s.amount_eur)}</span>
       </div>
       {s.venue_name && (
@@ -122,7 +122,7 @@ export function ValidationView({ v }: { v: Validation }) {
   return (
     <div className="space-y-1.5 text-xs">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-ink-400">Ελεγκτής (Πράκτορας H)</span>
+        <span className="text-ink-400">Έλεγχος του σχεδίου</span>
         <VerdictBadge v={v} />
       </div>
       <ul className="space-y-1">
@@ -234,9 +234,9 @@ export function ScenarioPanel({ coingeckoId }: { coingeckoId?: string }) {
 }
 
 /** One-click add to the watchlist. */
-export function WatchButton({ coingeckoId }: { coingeckoId: string }) {
+export function WatchButton({ coingeckoId, watched = false }: { coingeckoId: string; watched?: boolean }) {
   const act = useAction();
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(watched ? "Στην Παρακολούθηση" : null);
   async function add() {
     try {
       await post("/api/watchlist", { coingecko_id: coingeckoId });
