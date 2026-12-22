@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 from datetime import datetime, time, timedelta
 from typing import Any
 
@@ -25,6 +26,10 @@ from app.services import channels
 from app.services.app_settings import get_setting, set_setting
 
 log = logging.getLogger("goldseeker.notifications")
+
+# Called with the title of each new notification the owner wants to hear about now. The desktop
+# app shows it next to the clock; titles never contain amounts.
+on_new: list[Callable[[str], None]] = []
 
 # kind -> (Greek label, default for Telegram/email)
 KINDS: dict[str, tuple[str, bool]] = {
@@ -115,10 +120,14 @@ def in_quiet_hours(prefs: dict[str, Any], now: datetime | None = None) -> bool:
     return start <= t < end if start < end else (t >= start or t < end)
 
 
+def _waits(n: Notification, prefs: dict[str, Any], now: datetime) -> bool:
+    return in_quiet_hours(prefs, now) and not (n.severity == "critical" and prefs["critical_during_quiet"])
+
+
 def _deliver(
     db: Session, n: Notification, prefs: dict[str, Any], factory: channels.ChannelFactory, now: datetime
 ) -> None:
-    quiet = in_quiet_hours(prefs, now) and not (n.severity == "critical" and prefs["critical_during_quiet"])
+    quiet = _waits(n, prefs, now)
     result: dict[str, str] = {}
     errors: list[str] = []
     for c in channels.CHANNELS:
@@ -178,8 +187,15 @@ def notify(
     )
     db.add(n)
     db.commit()  # stored first: a failing channel never loses the in-app notification
-    _deliver(db, n, get_prefs(db, user), factory, now)
+    prefs = get_prefs(db, user)
+    _deliver(db, n, prefs, factory, now)
     db.commit()
+    if prefs["kinds"].get(kind) and not _waits(n, prefs, now):
+        for show in on_new:
+            try:
+                show(n.title)
+            except Exception:  # noqa: BLE001 - the message is already in the app
+                log.warning("Could not show a notification on this computer", exc_info=True)
     return n
 
 

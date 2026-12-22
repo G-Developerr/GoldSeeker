@@ -108,7 +108,7 @@ export default function WeeklyPage() {
       )}
       {d && (
         <p className="mt-6 text-xs text-ink-400">
-          Επόμενη ανασκόπηση: {athens(d.next_at)} · Αν η εφαρμογή είναι κλειστή εκείνη την ώρα, γράφεται μόλις ανοίξει.{" "}
+          Επόμενη ανασκόπηση: {athens(d.next_at)} · Αν ο υπολογιστής είναι κλειστός εκείνη την ώρα, γράφεται μόλις ανοίξει.{" "}
           <Link href="/notifications" className="underline">Αλλαγή ώρας</Link>
         </p>
       )}
