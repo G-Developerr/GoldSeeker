@@ -16,6 +16,8 @@ function tickMark(time: unknown, type: number): string {
 const volFmt = (v: number) => new Intl.NumberFormat("el-GR", { notation: "compact", maximumFractionDigits: 1 }).format(v);
 /** How many of the newest candles to show at first (the rest is one scroll / zoom away). */
 const INITIAL_BARS = 180;
+const NARROW = 520; // px: phones
+const NARROW_BARS = 90;
 
 export type ChartCandle = {
   t: number; // UTC seconds
@@ -70,6 +72,11 @@ function toAthens(utcSeconds: number): number {
 const priceFmt = (v: number) =>
   new Intl.NumberFormat("el-GR", Math.abs(v) >= 1 ? { maximumFractionDigits: 2, minimumFractionDigits: 2 } : { maximumSignificantDigits: 4 }).format(v) + " €";
 
+const wholeFmt = new Intl.NumberFormat("el-GR", { maximumFractionDigits: 0 });
+
+/** On a phone the axis would take a third of the chart: no cents for prices in the thousands, no euro sign. */
+const shortFmt = (v: number) => (Math.abs(v) >= 1000 ? wholeFmt.format(v) : priceFmt(v).replace(" €", ""));
+
 /** Smallest price step of the axis. The library's default (1 cent) leaves coins far below 1 cent with no labels. */
 function priceFormatFor(candles: ChartCandle[]) {
   const top = Math.max(...candles.map((c) => c.h));
@@ -89,6 +96,7 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
 
     void import("lightweight-charts").then((lc) => {
       if (disposed) return;
+      const narrow = el.clientWidth < NARROW;
       const chart = lc.createChart(el, {
         height,
         autoSize: true,
@@ -97,7 +105,9 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
         rightPriceScale: { borderColor: COLORS.border },
         timeScale: { borderColor: COLORS.border, timeVisible: true, secondsVisible: false, tickMarkFormatter: tickMark },
         crosshair: { mode: lc.CrosshairMode.Normal },
-        localization: { locale: "el-GR", priceFormatter: priceFmt },
+        localization: { locale: "el-GR", priceFormatter: narrow ? shortFmt : priceFmt },
+        // A finger that moves up or down scrolls the page, not the price.
+        handleScroll: { vertTouchDrag: false },
       });
 
       const time = (t: number) => toAthens(t) as import("lightweight-charts").UTCTimestamp;
@@ -181,11 +191,13 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
         show(i ?? candles.length - 1);
       });
 
-      if (candles.length > INITIAL_BARS + 40) {
-        chart.timeScale().setVisibleLogicalRange({ from: candles.length - INITIAL_BARS, to: candles.length + 2 });
+      const bars = narrow ? NARROW_BARS : INITIAL_BARS;
+      if (candles.length > bars + 40) {
+        chart.timeScale().setVisibleLogicalRange({ from: candles.length - bars, to: candles.length + 2 });
       } else {
         chart.timeScale().fitContent();
       }
+      el.firstElementChild?.classList.add("animate-fade");
       cleanup = () => chart.remove();
     });
 
@@ -199,7 +211,7 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
     <div className="relative">
       <div
         ref={legend}
-        className="pointer-events-none absolute left-2 top-1 z-10 flex flex-wrap gap-x-2 text-[11px] tabular-nums text-ink-300"
+        className="pointer-events-none z-10 mb-2 flex min-h-8 flex-wrap gap-x-2 text-[11px] tabular-nums text-ink-300 sm:absolute sm:left-2 sm:top-1 sm:mb-0 sm:min-h-0"
       />
       <div ref={box} style={{ height }} className="w-full" />
     </div>

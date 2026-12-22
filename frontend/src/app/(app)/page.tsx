@@ -45,7 +45,7 @@ function AskBox() {
     router.push("/agent");
   };
   return (
-    <div className="rounded-xl border border-ink-700 bg-linear-to-br from-ink-850 to-ink-900 p-4">
+    <div className="enter rounded-xl border border-ink-700 bg-linear-to-br from-ink-850 to-ink-900 p-4">
       <form
         className="flex items-center gap-3"
         onSubmit={(e: FormEvent) => {
@@ -78,7 +78,7 @@ function AskBox() {
 function Coins({ coins }: { coins: TodayCoin[] }) {
   if (coins.length === 0) return null;
   return (
-    <ul className="flex gap-4 overflow-x-auto pb-2" aria-label="Τα νομίσματά σου">
+    <ul className="enter flex gap-4 overflow-x-auto pb-2" aria-label="Τα νομίσματά σου">
       {coins.map((c) => {
         const st = COIN_STATE[c.state];
         const about = `${c.name}, ${c.kinds.map((k) => COIN_KIND[k]).join(", ")}. ${c.note ?? st.label}`;
@@ -133,7 +133,7 @@ function Steps({ steps }: { steps: TodayStep[] }) {
 
 function Goal({ g, wide }: { g: TodayGoal; wide: boolean }) {
   return (
-    <Link href={g.link} className={cx("flex items-center gap-4 rounded-xl border border-ink-700 bg-linear-to-br from-gold-500/8 to-transparent p-4 transition-colors hover:border-gold-600", wide && "xl:col-span-2")}>
+    <Link href={g.link} className={cx("enter flex items-center gap-4 rounded-xl border border-ink-700 bg-linear-to-br from-gold-500/8 to-transparent p-4 hover:-translate-y-0.5 hover:border-gold-600", wide && "xl:col-span-2")}>
       <Ring pct={g.pct} label={g.label} size={72} />
       <span className="min-w-0 flex-1">
         <span className="block text-xs text-ink-400">{g.label}</span>
@@ -150,7 +150,7 @@ function Goal({ g, wide }: { g: TodayGoal; wide: boolean }) {
 
 function Tile({ href, label, value, hint, children }: { href: string; label: string; value: ReactNode; hint: ReactNode; children?: ReactNode }) {
   return (
-    <Link href={href} className="flex min-w-0 flex-col rounded-xl border border-ink-700 bg-linear-to-b from-ink-850 to-ink-900 p-4 transition-colors hover:border-gold-600">
+    <Link href={href} className="enter flex min-w-0 flex-col rounded-xl border border-ink-700 bg-linear-to-b from-ink-850 to-ink-900 p-4 hover:-translate-y-0.5 hover:border-gold-600">
       <span className="text-[11px] uppercase tracking-wider text-ink-400">{label}</span>
       <span className="mt-1 truncate text-xl font-semibold tabular-nums text-ink-100">{value}</span>
       <span className="mt-0.5 text-xs text-ink-400">{hint}</span>
@@ -159,7 +159,7 @@ function Tile({ href, label, value, hint, children }: { href: string; label: str
   );
 }
 
-const tone = (v: number | null | undefined) => (v === null || v === undefined || v === 0 ? "gold" : v > 0 ? "gain" : "loss");
+const tone = (v: number | null | undefined) => (v === null || v === undefined || Math.abs(v) < 0.05 ? "gold" : v > 0 ? "gain" : "loss");
 
 function Tiles({ t }: { t: TodayOverview }) {
   const { paper, portfolio, btc } = t.cards;

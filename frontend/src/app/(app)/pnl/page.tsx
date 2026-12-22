@@ -34,7 +34,7 @@ export default function PnlPage() {
           </a>
         }
       />
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Πραγματοποιημένα (σύνολο)" value={money(data.totals.realized_eur)} tone={Number(data.totals.realized_eur) >= 0 ? "gain" : "loss"} />
         <Stat label="Μη πραγματοποιημένα" value={money(data.totals.unrealized_eur)} hint={data.totals.unrealized_eur === null ? "Λείπει τιμή ή χρέωση πώλησης" : "Αν πουλούσες τώρα, μετά τη χρέωση"} />
         <Stat label="Αυτόν τον μήνα" value={money(data.month.realized_eur)} tone={Number(data.month.realized_eur) >= 0 ? "default" : "loss"} hint={monthLabel(data.month.key)} />
@@ -69,7 +69,7 @@ export default function PnlPage() {
                       <span className={cx("tabular-nums", signTone(m.pnl_eur))}>{money(m.pnl_eur)}</span>
                     </div>
                     <div className="mt-1 h-1.5 rounded-full bg-ink-800">
-                      <div className={cx("h-full rounded-full", v >= 0 ? "bg-gain" : "bg-loss")} style={{ width: `${(Math.abs(v) / maxAbs) * 100}%` }} />
+                      <div className={cx("h-full origin-left animate-grow rounded-full", v >= 0 ? "bg-gain" : "bg-loss")} style={{ width: `${(Math.abs(v) / maxAbs) * 100}%` }} />
                     </div>
                   </li>
                 );

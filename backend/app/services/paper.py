@@ -22,6 +22,8 @@ Amounts are stored encrypted like the real portfolio and never logged or sent to
 from __future__ import annotations
 
 import logging
+import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -92,6 +94,57 @@ def default_prices() -> tuple[PriceSource, Callable[[], None]]:
 
     b = Binance(on_status=record_status)
     return BinancePrices(b), b.close
+
+
+class ViewCache:
+    """Prices for a screen that is only looked at, kept for a moment so that going back and forth
+    between pages (above all on a phone) does not ask the exchange again every time.
+    Never used for a buy, a sale or the check of the levels: those always ask now."""
+
+    PRICE_SECONDS = 20.0
+    CANDLE_SECONDS = 120.0
+    MOST = 300
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._kept: dict[tuple, tuple[float, Any]] = {}
+        self._lock = threading.Lock()
+
+    def get(self, key: tuple, seconds: float, ask: Callable[[], Any]) -> Any:
+        now = self._clock()
+        with self._lock:
+            hit = self._kept.get(key)
+        if hit and now - hit[0] < seconds:
+            return hit[1]
+        value = ask()
+        if value:  # no answer is not an answer: ask again next time
+            with self._lock:
+                if len(self._kept) >= self.MOST:
+                    self._kept.clear()
+                self._kept[key] = (now, value)
+        return value
+
+
+@dataclass
+class ViewPrices:
+    src: PriceSource
+    cache: ViewCache
+
+    def price(self, pair: str) -> float | None:
+        return self.cache.get(("price", pair), ViewCache.PRICE_SECONDS, lambda: self.src.price(pair))
+
+    def candles(self, pair: str, interval: str, start: datetime, end: datetime) -> list[Any]:
+        # `end` is "now" on these screens, so it only counts to the minute that the entry lives.
+        key = ("candles", pair, interval, start)
+        return self.cache.get(key, ViewCache.CANDLE_SECONDS, lambda: self.src.candles(pair, interval, start, end))
+
+
+_VIEW = ViewCache()
+
+
+def view_prices() -> tuple[PriceSource, Callable[[], None]]:
+    src, close = default_prices()
+    return ViewPrices(src, _VIEW), close
 
 
 def _d(v: Any) -> Decimal:

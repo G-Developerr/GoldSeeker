@@ -2,9 +2,8 @@
 
 Starts the API and the dashboard on http://127.0.0.1 (never reachable from other
 machines), keeps the data in the user's application-data folder (SQLite) and opens
-its own window. On Windows the server is a separate background process, so research, alerts and
-reports go on with the window closed (see `app/background.py`); elsewhere they run while the
-program is open.
+its own window (on Linux the browser). The server is a separate background process, so research,
+alerts and reports go on with the window closed (see `app/background.py`).
 
 Data folder (override with GOLDSEEKER_DATA_DIR):
   Windows  %LOCALAPPDATA%\\GoldSeeker
@@ -117,6 +116,8 @@ def configure_environment(data_dir: Path, port: int, web_dir: Path) -> None:
     os.environ["GOLDSEEKER_COOKIE_SECURE"] = "false"
     os.environ["GOLDSEEKER_CORS_ORIGINS"] = f"http://{HOST}:{port}"
     os.environ["GOLDSEEKER_FRONTEND_DIR"] = str(web_dir)
+    os.environ["GOLDSEEKER_DESKTOP_DATA_DIR"] = str(data_dir)
+    os.environ["GOLDSEEKER_DESKTOP_PORT"] = str(port)
 
 
 def alembic_config(db_url: str) -> Config:
@@ -263,20 +264,29 @@ def open_window(webview, url: str, storage_dir: Path, engine_port: int | None = 
 
     def check_and_close() -> None:
         """Build check: the window loads the dashboard, reports it, then closes."""
-        loaded = window.events.loaded.wait(90)
-        title, href = None, None
-        for _ in range(30):  # the first start creates the window profile: give the page time
-            if not loaded:
-                break
-            title = window.evaluate_js("document.title")
-            href = window.evaluate_js("location.href")
-            if title:
-                break
-            time.sleep(1)
-        log.info("Window self-test: page=%s", href)
-        log.info("Window self-test: loaded=%s title=%s", loaded, title)
-        log.info("Window storage kept in %s: %s", storage_dir, storage_dir.is_dir())
-        time.sleep(2)
+
+        def ask(expression: str) -> str | None:
+            # `run_js`, not `evaluate_js`: that one wraps the question in eval(), which the page's
+            # Content-Security-Policy refuses on macOS.
+            answer = window.run_js(expression)
+            return str(answer) if answer else None
+
+        try:
+            loaded = window.events.loaded.wait(90)
+            title, href = None, None
+            for _ in range(30):  # the first start creates the window profile: give the page time
+                if not loaded:
+                    break
+                title, href = ask("document.title"), ask("location.href")
+                if title:
+                    break
+                time.sleep(1)
+            log.info("Window self-test: page=%s", href)
+            log.info("Window self-test: loaded=%s title=%s", loaded, title)
+            log.info("Window storage kept in %s: %s", storage_dir, storage_dir.is_dir())
+            time.sleep(2)
+        except Exception:  # noqa: BLE001 - the check reads the log; a window left open would only hang it
+            log.exception("Window self-test failed")
         window.destroy()
 
     def close_with_engine() -> None:
@@ -303,7 +313,8 @@ def run_server_in_background(port: int):  # type: ignore[no-untyped-def]
     from app.main import app
 
     server = uvicorn.Server(
-        uvicorn.Config(app, host=HOST, port=port, log_config=None, log_level="warning", access_log=False)
+        uvicorn.Config(app, host=HOST, port=port, log_config=None, log_level="warning", access_log=False,
+                       proxy_headers=False)
     )
     thread = threading.Thread(target=server.run, name="goldseeker-server", daemon=True)
     thread.start()
@@ -366,6 +377,7 @@ def run_engine(data_dir: Path, port: int) -> int:
 
     engine = background.Engine(data_dir)
     background.current = engine
+    background.stop_on_sign_out(engine)
     server, thread = run_server_in_background(port)
     tray = None
     try:
@@ -379,8 +391,9 @@ def run_engine(data_dir: Path, port: int) -> int:
         if tray is not None:
             notifications.on_new.append(lambda title: tray.message("GoldSeeker", title))
             if not config["told"]:
-                tray.message("Το GoldSeeker δουλεύει στο παρασκήνιο", background.TOLD)
-                background.write_config(data_dir, told=True)
+                told = background.TOLD if sys.platform == "win32" else background.TOLD_NO_ICON
+                if tray.message("Το GoldSeeker δουλεύει στο παρασκήνιο", told):
+                    background.write_config(data_dir, told=True)
         while not engine.stopping.wait(5):
             if not thread.is_alive():
                 raise RuntimeError("The local server stopped by itself")
@@ -419,6 +432,13 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
     control = background.read_control(data_dir)
     if control is not None and control.get("version") != APP_VERSION and not background.stop_engine(data_dir):
         log.warning("The engine of version %s did not stop", control.get("version"))
+    running = background.read_control(data_dir)
+    if (running is not None and running["port"] != port and running.get("version") == APP_VERSION
+            and is_goldseeker(running["port"])):
+        # It started with the computer, where this window's GOLDSEEKER_PORT is not known.
+        log.info("The engine already works on port %s", running["port"])
+        port = running["port"]
+        url = f"http://{HOST}:{port}/"
     if port_in_use(port):
         if not is_goldseeker(port):
             return _port_taken(port)
@@ -432,7 +452,9 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
                 raise RuntimeError("The background engine did not start within 90 seconds")
             time.sleep(0.3)
 
+    background.add_to_menu(resource_dir() / "icons" / "goldseeker.png")
     if webview is None:
+        print(f"Το GoldSeeker δουλεύει στο παρασκήνιο: {url}")
         webbrowser.open(url)
         return 0
     try:
@@ -457,7 +479,11 @@ def _run(data_dir: Path) -> int:
     # Server only, no window (tests, or running it as a background service).
     headless = os.environ.get("GOLDSEEKER_NO_BROWSER") == "1"
     webview = None if headless else _load_webview()
-    if background.supported() and not headless:
+    # Linux has no window of its own, so nothing whose closing could stop the engine: always the
+    # engine, closed from System Health. Elsewhere the browser is only a fallback, with a dialog.
+    in_background = (webview is not None or sys.platform == "linux"
+                     or background.read_config(data_dir)["background"])
+    if background.supported() and not headless and in_background:
         return run_window(data_dir, port, url, webview)
 
     if port_in_use(port):

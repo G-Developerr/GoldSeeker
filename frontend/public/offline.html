@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="el">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#07080b" />
+    <title>GoldSeeker</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: #07080b; color: #e7eaf0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+      main { max-width: 24rem; padding: 1.5rem; }
+      img { display: block; margin: 0 auto 1.25rem; }
+      h1 { font-size: 1.25rem; margin: 0 0 .5rem; text-align: center; }
+      p, li { color: #a3abbd; }
+      ul { padding-left: 1.2rem; }
+      li { margin: .4rem 0; }
+      button { width: 100%; min-height: 3rem; margin-top: 1rem; border: 0; border-radius: .6rem; background: #d4a73a; color: #07080b; font: inherit; font-weight: 600; }
+      small { display: block; margin-top: 1rem; color: #7b8499; text-align: center; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/icons/icon-192.png" width="72" height="72" alt="" />
+      <h1>Ο υπολογιστής σου δεν απαντά</h1>
+      <p>Το GoldSeeker τρέχει στον υπολογιστή σου και από εδώ απλώς το βλέπεις. Έλεγξε με τη σειρά:</p>
+      <ul>
+        <li>Το Tailscale είναι ανοιχτό και συνδεδεμένο σε αυτή τη συσκευή.</li>
+        <li>Ο υπολογιστής είναι ανοιχτός, όχι σε αναστολή, και έχει internet.</li>
+        <li>Το GoldSeeker τρέχει στον υπολογιστή.</li>
+      </ul>
+      <button type="button" id="again">Δοκίμασε ξανά</button>
+      <small>Δοκιμάζω και μόνο μου. Κανένα στοιχείο σου δεν αποθηκεύεται σε αυτή τη συσκευή.</small>
+    </main>
+    <script>
+      const again = () => location.reload();
+      document.getElementById("again").addEventListener("click", again);
+      setInterval(async () => {
+        if (document.hidden) return;
+        try {
+          const r = await fetch("/api/health", { cache: "no-store" });
+          if (r.ok) again();
+        } catch {
+          // still away
+        }
+      }, 10000);
+    </script>
+  </body>
+</html>

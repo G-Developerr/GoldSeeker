@@ -3,9 +3,10 @@
 Usage: python desktop/smoke_test.py [--window] [path to the GoldSeeker executable]
 Uses a temporary data folder and port, never the real ones.
 --window opens the real app window (Windows/macOS), checks that the dashboard
-loaded in it, and lets the app close it. On Windows it then checks the background
-engine: still working with the window closed, only one of them, start-up entry, --quit.
---background checks the engine alone (also possible on Linux, without a window).
+loaded in it, and lets the app close it. It then checks the background engine: still
+working with the window closed, only one of them, start-up entry, --quit. On macOS it
+also opens the app a second time the way Finder does, while the engine is running.
+--background checks the engine alone (Linux, without a window).
 """
 
 from __future__ import annotations
@@ -60,8 +61,7 @@ def window_test(exe: Path) -> int:
         "the window did not load the dashboard"
     )
     assert "falling back to the browser" not in log
-    if sys.platform == "win32":
-        engine_checks(exe, data, env, tray=True)
+    engine_checks(exe, data, env)
     print("window test passed")
     return 0
 
@@ -74,6 +74,18 @@ def answers() -> bool:
 
 
 def startup_entry(name: str, delete: bool = False) -> str | None:
+    if sys.platform != "win32":
+        if sys.platform == "darwin":
+            file = (
+                Path.home() / "Library/LaunchAgents" / f"app.{name.lower()}.engine.plist"
+            )
+        else:
+            config = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
+            file = Path(config) / "autostart" / f"{name.lower()}.desktop"
+        text = file.read_text(encoding="utf-8") if file.is_file() else None
+        if delete:
+            file.unlink(missing_ok=True)
+        return text
     import winreg
 
     path = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -88,7 +100,23 @@ def startup_entry(name: str, delete: bool = False) -> str | None:
         return value
 
 
-def engine_checks(exe: Path, data: Path, env: dict[str, str], tray: bool) -> None:
+def open_from_finder(exe: Path, data: Path, env: dict[str, str]) -> None:
+    """The engine is the same program as the app: macOS must still open a window for the owner."""
+    log = data / "goldseeker.log"
+    shown = "Window self-test: loaded=True"
+    before = log.read_text(encoding="utf-8", errors="replace").count(shown)
+    ours = [f"{k}={v}" for k, v in env.items() if k.startswith("GOLDSEEKER_")]
+    args = [part for value in ours for part in ("--env", value)]
+    subprocess.run(["open", *args, str(exe.parents[2])], timeout=60, check=True)
+    deadline = time.monotonic() + 90
+    while log.read_text(encoding="utf-8", errors="replace").count(shown) <= before:
+        assert time.monotonic() < deadline, "no window when opened again from Finder"
+        time.sleep(1)
+    time.sleep(5)  # it closes itself
+    print("opened again from Finder")
+
+
+def engine_checks(exe: Path, data: Path, env: dict[str, str]) -> None:
     """The window is closed: the engine must still answer, alone, until --quit."""
     log = data / "goldseeker.log"
     try:
@@ -99,11 +127,13 @@ def engine_checks(exe: Path, data: Path, env: dict[str, str], tray: bool) -> Non
         assert again.returncode == 0 and answers()
         now = json.loads((data / "control.json").read_text(encoding="utf-8"))
         assert now["pid"] == control["pid"], "a second engine started"
-        if tray:
-            text = log.read_text(encoding="utf-8", errors="replace")
+        text = log.read_text(encoding="utf-8", errors="replace")
+        entry = startup_entry(env["GOLDSEEKER_AUTOSTART_NAME"], delete=True)
+        assert entry and exe.name in entry and "--background" in entry, entry
+        if sys.platform == "win32":
             assert "Tray icon ready" in text, "no icon next to the clock"
-            entry = startup_entry(env["GOLDSEEKER_AUTOSTART_NAME"], delete=True)
-            assert entry and "GoldSeeker.exe" in entry and entry.endswith("--background"), entry
+        if sys.platform == "darwin":
+            open_from_finder(exe, data, env)
     finally:
         started = time.monotonic()
         stop = subprocess.run([str(exe), "--quit"], env=env, timeout=90, check=False)
@@ -119,14 +149,14 @@ def background_test(exe: Path) -> int:
         **os.environ,
         "GOLDSEEKER_DATA_DIR": str(data),
         "GOLDSEEKER_PORT": str(PORT),
-        "GOLDSEEKER_BACKGROUND": "1",
+        "GOLDSEEKER_AUTOSTART_NAME": "GoldSeekerTest",
         "GOLDSEEKER_BROWSER": "1",
         "BROWSER": "true",
         "GOLDSEEKER_RESEARCH_SCHEDULER_ENABLED": "false",
     }
     opened = subprocess.run([str(exe)], env=env, timeout=120, check=False)
     assert opened.returncode == 0, f"app exited with code {opened.returncode}"
-    engine_checks(exe, data, env, tray=False)
+    engine_checks(exe, data, env)
     return 0
 
 

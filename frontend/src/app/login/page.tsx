@@ -37,7 +37,7 @@ export default function LoginPage() {
         }
         get<{ setup_required: boolean }>("/api/auth/status")
           .then((r) => setSetupRequired(r.setup_required))
-          .catch(() => setError("Ο server δεν απαντά. Τρέχει το backend;"));
+          .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
       });
   }, [router]);
 
@@ -83,10 +83,10 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-screen place-items-center bg-[radial-gradient(ellipse_at_top,rgba(212,167,58,0.12),transparent_60%)] px-4">
+    <div className="grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_top,rgba(212,167,58,0.12),transparent_60%)] px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <BrandMark size={56} className="mx-auto" />
+          <BrandMark size={56} className="mx-auto animate-pop" />
           <h1 className="mt-4 text-2xl font-semibold">
             Gold<span className="text-gold-400">Seeker</span>
           </h1>
@@ -100,9 +100,9 @@ export default function LoginPage() {
             <Spinner />
           </div>
         ) : (
-          <form onSubmit={submit} className="space-y-4 rounded-xl border border-ink-700 bg-ink-900/80 p-6">
+          <form onSubmit={submit} className="enter space-y-4 rounded-xl border border-ink-700 bg-ink-900/80 p-6">
             <Field label="Όνομα χρήστη">
-              <Input autoComplete="username" name="username" value={username} onChange={(e) => setUsername(e.target.value)} required minLength={3} />
+              <Input autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} name="username" value={username} onChange={(e) => setUsername(e.target.value)} required minLength={3} />
             </Field>
             <Field label="Κωδικός" hint={setupRequired ? "Τουλάχιστον 12 χαρακτήρες, με 3 από: πεζά, κεφαλαία, αριθμούς, σύμβολα." : undefined}>
               <Input
@@ -132,8 +132,8 @@ export default function LoginPage() {
                 onChange={(e) => setRemember(e.target.checked)}
               />
               <span>
-                Να με θυμάσαι σε αυτόν τον υπολογιστή
-                <span className="block text-xs text-ink-400">Η σύνδεση μένει ανοιχτή 30 ημέρες. Μην το επιλέγεις σε κοινόχρηστο υπολογιστή.</span>
+                Να με θυμάσαι σε αυτή τη συσκευή
+                <span className="block text-xs text-ink-400">Η σύνδεση μένει ανοιχτή 30 ημέρες. Μην το επιλέγεις σε κοινόχρηστη συσκευή.</span>
               </span>
             </label>
             {error && <Alert tone="critical">{error}</Alert>}

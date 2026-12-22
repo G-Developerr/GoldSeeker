@@ -183,3 +183,51 @@ def test_changing_the_plan_keeps_the_paper_levels(db: Session) -> None:
     benchmark.set_plan(db, u, D("120"), 100)
     now = paper.active_account(db, u)
     assert now is not None and now.data["stops"]["SOL"]["stop_eur"] == "90" and benchmark.plan_of(now)["monthly_eur"] == "120"
+
+
+# ---------------------------------------------------------------- prices kept for a moment
+
+
+class CountingPrices:
+    def __init__(self, value=100.0):
+        self.value, self.asked = value, []
+
+    def price(self, pair):
+        self.asked.append(pair)
+        return self.value
+
+    def candles(self, pair, interval, start, end):
+        self.asked.append((pair, interval))
+        return [1] if self.value else []
+
+
+def test_view_prices_are_asked_once_and_then_again_after_a_moment():
+    now = [0.0]
+    src, cache = CountingPrices(), paper.ViewCache(lambda: now[0])
+    view = paper.ViewPrices(src, cache)
+    day = datetime(2026, 1, 1, tzinfo=UTC)
+    for _ in range(3):
+        assert paper.ViewPrices(src, cache).price("BTCEUR") == 100.0
+        view.candles("BTCEUR", "1d", day, day)
+    assert src.asked == ["BTCEUR", ("BTCEUR", "1d")]
+    now[0] = paper.ViewCache.PRICE_SECONDS + 1
+    view.price("BTCEUR")
+    assert len(src.asked) == 3
+
+
+def test_view_prices_never_keep_a_missing_answer():
+    src = CountingPrices(None)
+    view = paper.ViewPrices(src, paper.ViewCache(lambda: 0.0))
+    assert view.price("BTCEUR") is None and view.price("BTCEUR") is None
+    assert len(src.asked) == 2
+
+
+def test_only_the_screens_use_kept_prices():
+    from app.api import learning
+
+    assert learning.get_view_factory(paper.default_prices) is paper.view_prices
+    other = lambda: (CountingPrices(), lambda: None)  # noqa: E731
+    assert learning.get_view_factory(other) is other
+    uses = {r.endpoint.__name__ for r in learning.router.routes
+            if any(d.call is learning.get_view_factory for d in r.dependant.dependencies)}
+    assert uses == {"get_paper", "get_benchmark"}

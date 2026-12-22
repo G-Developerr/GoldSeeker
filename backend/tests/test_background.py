@@ -35,13 +35,16 @@ def engine(tmp_path: Path) -> Iterator[background.Engine]:
 
 def test_server_install_has_no_background_mode(owner_client: TestClient) -> None:
     assert owner_client.get("/api/desktop").json() == {
-        "supported": False, "background": False, "autostart": False, "autostart_blocked": False}
+        "supported": False, "background": False, "autostart": False, "autostart_blocked": False,
+        "autostart_available": False, "system": background.system_name()}
     assert owner_client.put("/api/desktop", json={"autostart": True}).status_code == 404
     assert owner_client.post("/api/desktop/quit").status_code == 404
     assert owner_client.post("/api/desktop/stop").status_code == 404
 
 
-def test_owner_choices(owner_client: TestClient, engine: background.Engine) -> None:
+def test_owner_choices(owner_client: TestClient, engine: background.Engine, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert owner_client.get("/api/desktop").json()["autostart"] is False  # a source checkout has no start-up entry
+    monkeypatch.setattr(background, "autostart_available", lambda: True)
     state = owner_client.get("/api/desktop").json()
     assert state["supported"] and state["background"] and state["autostart"]
     assert owner_client.put("/api/desktop", json={"autostart": False}).json()["autostart"] is False
@@ -96,9 +99,13 @@ def test_only_one_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert background.lock_is_free(tmp_path / background.ENGINE_LOCK)
 
 
-def test_stop_waits_for_the_process_not_only_for_the_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    if sys.platform != "win32" and not hasattr(os, "pidfd_open"):
-        pytest.skip("no way to watch a process here")
+@pytest.mark.parametrize("like_mac", [False, True])
+def test_stop_waits_for_the_process_not_only_for_the_lock(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, like_mac: bool) -> None:
+    if like_mac:
+        if sys.platform == "win32":
+            pytest.skip("not on Windows")
+        monkeypatch.delattr(os, "pidfd_open", raising=False)
     code = (
         "import sys, time; from pathlib import Path; from app import background as b\n"
         "lock = b.FileLock(Path(sys.argv[1]) / b.ENGINE_LOCK); lock.acquire(); print('up', flush=True)\n"
@@ -158,9 +165,70 @@ def test_closing_the_window_stops_the_engine_only_when_asked(tmp_path: Path, mon
     assert stops == [tmp_path]
 
 
+def test_the_window_finds_the_engine_on_its_own_port(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.api.system import APP_VERSION
+
+    (tmp_path / background.CONTROL_FILE).write_text(json.dumps({"port": 8765, "token": "t", "version": APP_VERSION}))
+    opened: list[str] = []
+    monkeypatch.setattr(desktop, "is_goldseeker", lambda p: p == 8765)
+    monkeypatch.setattr(desktop, "port_in_use", lambda p: p == 8765)
+    monkeypatch.setattr(background, "start_engine", lambda d: pytest.fail("a second engine"))
+    monkeypatch.setattr(desktop.webbrowser, "open", opened.append)
+    assert desktop.run_window(tmp_path, 9000, "http://127.0.0.1:9000/", None) == 0
+    assert opened == ["http://127.0.0.1:8765/"]
+
+
+def test_linux_always_gets_the_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    background.write_config(tmp_path, background=False)
+    monkeypatch.setattr(desktop.sys, "platform", "linux")
+    monkeypatch.setattr(desktop, "_load_webview", lambda: None)
+    monkeypatch.setattr(background, "supported", lambda: True)
+    monkeypatch.setattr(desktop, "run_window", lambda *a: 42)
+    monkeypatch.setattr(desktop.sys, "argv", ["goldseeker"])
+    monkeypatch.delenv("GOLDSEEKER_NO_BROWSER", raising=False)
+    assert desktop._run(tmp_path) == 42
+
+
 def test_the_startup_entry_is_left_alone_outside_the_installed_app(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GOLDSEEKER_AUTOSTART_NAME", raising=False)
     assert background._autostart_name() is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows keeps it in the registry")
+@pytest.mark.parametrize("system", ["darwin", "linux"])
+def test_starts_with_the_computer_on_mac_and_linux(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, system: str) -> None:
+    import plistlib
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("GOLDSEEKER_AUTOSTART_NAME", "GoldSeekerTest")
+    monkeypatch.setattr(sys, "platform", system)
+    program = '/opt/my "gold" 100%/$x/GoldSeeker'
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", program)
+    on = {"background": True, "autostart": True}
+    background.sync_autostart(on)
+    path = background.startup_file("GoldSeekerTest")
+    if system == "darwin":
+        assert path.parent == tmp_path / "Library" / "LaunchAgents"
+        entry = plistlib.loads(path.read_bytes())
+        assert entry["ProgramArguments"] == [program, "--background"] and entry["RunAtLoad"] is True
+    else:
+        assert path.parent == tmp_path / "config" / "autostart"
+        line = next(x for x in path.read_text().splitlines() if x.startswith("Exec="))
+        assert line == r'''Exec="/opt/my \\"gold\\" 100%%/\\$x/GoldSeeker" "--background"'''
+    background.sync_autostart({**on, "autostart": False})
+    assert not path.exists()
+
+
+def test_a_mac_app_that_was_not_moved_leaves_no_startup_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+    for k in ("GOLDSEEKER_AUTOSTART_NAME", "GOLDSEEKER_DATA_DIR"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", "/private/var/folders/x/AppTranslocation/1/d/GoldSeeker.app/Contents/MacOS/GoldSeeker")
+    assert background._autostart_name() is None
+    monkeypatch.setattr(sys, "executable", "/Applications/GoldSeeker.app/Contents/MacOS/GoldSeeker")
+    assert background._autostart_name() == "GoldSeeker"
 
 
 def test_messages_by_the_clock(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:

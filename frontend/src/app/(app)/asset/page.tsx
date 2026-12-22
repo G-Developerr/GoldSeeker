@@ -88,7 +88,7 @@ function AssetView() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Τιμή" value={price(a.price_eur)} hint={`CoinGecko · ${athens(a.price_retrieved_at)}`} />
         <Stat
           label="Μεταβολή"
@@ -120,7 +120,7 @@ function AssetView() {
                 <div key={k} className="flex items-center gap-2 text-xs">
                   <span className="w-12 text-ink-400">{label}</span>
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-700">
-                    <div className="h-full rounded-full bg-gold-500" style={{ width: `${((t.components[k] ?? 0) / max) * 100}%` }} />
+                    <div className="h-full origin-left animate-grow rounded-full bg-gold-500" style={{ width: `${((t.components[k] ?? 0) / max) * 100}%` }} />
                   </div>
                   <span className="w-10 text-right tabular-nums text-ink-300">
                     {t.sufficient_data ? `${t.components[k] ?? 0}/${max}` : "—"}

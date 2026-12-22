@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Card, cx, Field, Input, PageHeader, Select, Spinner, Stat } from "@/components/ui";
 import { post, put } from "@/lib/api";
+import { scrollStyle } from "@/lib/device";
 import { athens, money } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { normaliseAmount } from "@/lib/numbers";
@@ -174,7 +175,7 @@ export default function FinancePage() {
     save.setError(blank);
     if (blank) return;
     setAt(to);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: scrollStyle() });
   }
 
   // Compared by value: the server writes 900 as "900.00".
@@ -192,7 +193,7 @@ export default function FinancePage() {
       setSaved(true);
       setGuided(false);
       await prof.reload();
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: scrollStyle() });
     }
   }
 

@@ -18,6 +18,10 @@ from app.services.app_settings import set_setting
 
 _totp_lock = threading.Lock()
 
+REMOTE_NEEDS_TOTP = (
+    "Από άλλη συσκευή μπαίνεις μόνο με 2FA. Άνοιξέ το πρώτα στον υπολογιστή, στη σελίδα Ασφάλεια."
+)
+
 
 class AuthError(Exception):
     """Generic auth failure. Message is safe to show to the client."""
@@ -67,6 +71,7 @@ def login(
     ip: str | None,
     user_agent: str | None,
     remember: bool = False,
+    remote: bool = False,
 ) -> LoginResult:
     s = get_settings()
     now = utcnow()
@@ -100,6 +105,8 @@ def login(
         fail("bad_password")
         raise AuthError("Λάθος όνομα χρήστη ή κωδικός")
 
+    if remote and not user.totp_enabled:
+        raise AuthError(REMOTE_NEEDS_TOTP)
     if user.totp_enabled:
         if not totp_code:
             raise TotpRequiredError("Χρειάζεται ο κωδικός 2FA")
@@ -209,15 +216,41 @@ def totp_confirm(db: Session, user: User, code: str) -> None:
     db.commit()
 
 
-def totp_disable(db: Session, user: User, password: str, code: str) -> None:
-    # One answer for both, so a guesser never learns that the password alone was right.
+def confirm_owner(db: Session, user: User, password: str, code: str) -> None:
+    """The password and a fresh 2FA code, asked again before something that opens a door.
+
+    One answer for both, so a guesser never learns that the password alone was right."""
     wrong = AuthError("Λάθος κωδικός πρόσβασης ή κωδικός 2FA (κάθε κωδικός 2FA ισχύει μία φορά)")
+    if not user.totp_enabled:
+        raise AuthError("Άνοιξε πρώτα το 2FA στη σελίδα Ασφάλεια")
     if not security.verify_password(user.password_hash, password):
         raise wrong
     try:
         _use_totp(db, user, code)
     except AuthError:
         raise wrong from None
+
+
+def revoke_session(db: Session, user: User, session_id: int) -> bool:
+    for sess in user.sessions:
+        if sess.id == session_id and sess.revoked_at is None:
+            sess.revoked_at = utcnow()
+            return True
+    return False
+
+
+def revoke_other_devices(user: User) -> int:
+    """Every session that did not start on this computer."""
+    n = 0
+    for sess in user.sessions:
+        if sess.revoked_at is None and sess.ip not in (None, "127.0.0.1", "::1"):
+            sess.revoked_at = utcnow()
+            n += 1
+    return n
+
+
+def totp_disable(db: Session, user: User, password: str, code: str) -> None:
+    confirm_owner(db, user, password, code)
     user.totp_enabled = False
     user.totp_secret = None
     audit.record(db, "auth.totp_disabled", user_id=user.id)
