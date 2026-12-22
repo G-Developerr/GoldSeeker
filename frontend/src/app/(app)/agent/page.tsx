@@ -294,13 +294,20 @@ export default function AgentPage() {
   const [pending, setPending] = useState<string | null>(null);
   const [tab, setTab] = useState<"chat" | "settings">("chat");
   const action = useAction();
-  const endRef = useRef<HTMLDivElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const opened = useRef(false);
   const name = status.data?.name ?? "Τζίνι";
   const messages = history.data ?? [];
 
+  // The newest message is always in view: at once when the page opens, gliding afterwards.
+  const loaded = Boolean(status.data && history.data);
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length, pending]);
+    const box = boxRef.current;
+    if (tab !== "chat") opened.current = false;
+    if (!box || !loaded || tab !== "chat") return;
+    box.scrollTo({ top: box.scrollHeight, behavior: opened.current ? "smooth" : "instant" });
+    opened.current = true;
+  }, [messages.length, pending, loaded, tab]);
 
   async function send(question: string) {
     const q = question.trim();
@@ -388,7 +395,7 @@ export default function AgentPage() {
 
       {tab === "chat" && (
         <Card className="flex h-[calc(100dvh-13.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-72 flex-col p-0! lg:h-[calc(100dvh-11rem)]">
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
+          <div ref={boxRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
             {(history.loading || status.loading) && !history.data && (
               <div className="grid place-items-center py-10">
                 <Spinner />
@@ -417,7 +424,6 @@ export default function AgentPage() {
                 </div>
               </>
             )}
-            <div ref={endRef} />
           </div>
 
           <div className="border-t border-ink-800 p-3 sm:p-4">

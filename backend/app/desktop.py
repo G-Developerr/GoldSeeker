@@ -264,20 +264,29 @@ def open_window(webview, url: str, storage_dir: Path, engine_port: int | None = 
 
     def check_and_close() -> None:
         """Build check: the window loads the dashboard, reports it, then closes."""
-        loaded = window.events.loaded.wait(90)
-        title, href = None, None
-        for _ in range(30):  # the first start creates the window profile: give the page time
-            if not loaded:
-                break
-            title = window.evaluate_js("document.title")
-            href = window.evaluate_js("location.href")
-            if title:
-                break
-            time.sleep(1)
-        log.info("Window self-test: page=%s", href)
-        log.info("Window self-test: loaded=%s title=%s", loaded, title)
-        log.info("Window storage kept in %s: %s", storage_dir, storage_dir.is_dir())
-        time.sleep(2)
+
+        def ask(expression: str) -> str | None:
+            # `run_js`, not `evaluate_js`: that one wraps the question in eval(), which the page's
+            # Content-Security-Policy refuses on macOS.
+            answer = window.run_js(expression)
+            return str(answer) if answer else None
+
+        try:
+            loaded = window.events.loaded.wait(90)
+            title, href = None, None
+            for _ in range(30):  # the first start creates the window profile: give the page time
+                if not loaded:
+                    break
+                title, href = ask("document.title"), ask("location.href")
+                if title:
+                    break
+                time.sleep(1)
+            log.info("Window self-test: page=%s", href)
+            log.info("Window self-test: loaded=%s title=%s", loaded, title)
+            log.info("Window storage kept in %s: %s", storage_dir, storage_dir.is_dir())
+            time.sleep(2)
+        except Exception:  # noqa: BLE001 - the check reads the log; a window left open would only hang it
+            log.exception("Window self-test failed")
         window.destroy()
 
     def close_with_engine() -> None:
