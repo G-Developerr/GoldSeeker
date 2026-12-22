@@ -2,7 +2,9 @@
 
 Starts the API and the dashboard on http://127.0.0.1 (never reachable from other
 machines), keeps the data in the user's application-data folder (SQLite) and opens
-the browser. The research cycle runs every few hours while the program is open.
+its own window. On Windows the server is a separate background process, so research, alerts and
+reports go on with the window closed (see `app/background.py`); elsewhere they run while the
+program is open.
 
 Data folder (override with GOLDSEEKER_DATA_DIR):
   Windows  %LOCALAPPDATA%\\GoldSeeker
@@ -17,10 +19,12 @@ without it the encrypted financial profile cannot be read.
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import logging
 import os
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -29,6 +33,8 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from app import background
 
 if TYPE_CHECKING:
     from alembic.config import Config
@@ -135,12 +141,18 @@ def port_in_use(port: int) -> bool:
         return s.connect_ex((HOST, port)) == 0
 
 
-def is_goldseeker(port: int) -> bool:
+def running_version(port: int) -> str | None:
+    """The version of the GoldSeeker that answers on this port, or None."""
     try:
         with urllib.request.urlopen(f"http://{HOST}:{port}/api/health", timeout=2) as r:
-            return "research_engine" in json.loads(r.read().decode("utf-8"))
-    except (urllib.error.URLError, OSError, ValueError):
-        return False
+            health = json.loads(r.read().decode("utf-8"))
+            return str(health["version"]) if "research_engine" in health else None
+    except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def is_goldseeker(port: int) -> bool:
+    return running_version(port) is not None
 
 
 def wait_until_ready(port: int, timeout_s: float = 60.0) -> bool:
@@ -159,7 +171,6 @@ def _fix_std_streams() -> None:
     if sys.stderr is None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
     if sys.platform == "win32":
-        import contextlib
         import ctypes
 
         with contextlib.suppress(Exception):  # cosmetic only
@@ -180,8 +191,6 @@ def show_message(text: str, error: bool = False) -> None:
             flags = 0x10 if error else 0x40  # MB_ICONERROR / MB_ICONINFORMATION
             ctypes.windll.user32.MessageBoxW(None, text, "GoldSeeker", flags)  # type: ignore[attr-defined]
         elif sys.platform == "darwin":
-            import subprocess
-
             safe = text.replace("\\", "\\\\").replace('"', "'")
             subprocess.run(  # noqa: S603 - fixed program; the text is our own message, escaped
                 [
@@ -230,8 +239,11 @@ def _enable_password_saving(window) -> None:  # type: ignore[no-untyped-def]
         log.info("Password saving not available in this window", exc_info=True)
 
 
-def open_window(webview, url: str, storage_dir: Path) -> None:  # type: ignore[no-untyped-def]
-    """Blocks until the owner closes the GoldSeeker window."""
+def open_window(webview, url: str, storage_dir: Path, engine_port: int | None = None) -> None:  # type: ignore[no-untyped-def]
+    """Blocks until the owner closes the GoldSeeker window.
+
+    With `engine_port` the window belongs to a separate background engine, and closes itself
+    when that engine stops ("close completely", or an update being installed)."""
     webview.settings["ALLOW_DOWNLOADS"] = True  # privacy export
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
     window = webview.create_window(
@@ -266,6 +278,18 @@ def open_window(webview, url: str, storage_dir: Path) -> None:  # type: ignore[n
         log.info("Window storage kept in %s: %s", storage_dir, storage_dir.is_dir())
         time.sleep(2)
         window.destroy()
+
+    def close_with_engine() -> None:
+        missed = 0
+        while missed < 3:
+            time.sleep(1)
+            missed = 0 if port_in_use(engine_port or 0) else missed + 1
+        log.info("The engine stopped: closing the window")
+        with contextlib.suppress(Exception):  # already closed
+            window.destroy()
+
+    if engine_port is not None:
+        threading.Thread(target=close_with_engine, name="goldseeker-engine-watch", daemon=True).start()
 
     # The window keeps its own profile (session cookie, saved login) inside the GoldSeeker data
     # folder, so "remember me" survives restarts. Deleting the data folder forgets everything.
@@ -317,12 +341,124 @@ def main() -> int:
         return 1
 
 
+def _port_taken(port: int) -> int:
+    show_message(
+        f"Η θύρα {port} χρησιμοποιείται από άλλο πρόγραμμα.\n"
+        "Κλείσε το άλλο πρόγραμμα ή όρισε άλλη θύρα με τη μεταβλητή GOLDSEEKER_PORT.",
+        error=True,
+    )
+    return 1
+
+
+def run_engine(data_dir: Path, port: int) -> int:
+    """`--background`: everything except the window, until the owner closes GoldSeeker completely."""
+    lock = background.FileLock(data_dir / background.ENGINE_LOCK)
+    if not lock.acquire():
+        log.info("The background engine is already running")
+        return 0
+    if port_in_use(port):
+        return 0 if is_goldseeker(port) else _port_taken(port)
+    configure_environment(data_dir, port, web_dir())
+    migrate(os.environ["GOLDSEEKER_DATABASE_URL"])
+
+    from app.api.system import APP_VERSION
+    from app.services import notifications
+
+    engine = background.Engine(data_dir)
+    background.current = engine
+    server, thread = run_server_in_background(port)
+    tray = None
+    try:
+        if not wait_until_ready(port):
+            raise RuntimeError("The local server did not start within 60 seconds")
+        engine.announce(port, APP_VERSION)
+        config = background.read_config(data_dir)
+        background.sync_autostart(config)
+        log.info("GoldSeeker %s works in the background on port %s (data: %s)", APP_VERSION, port, data_dir)
+        tray = background.make_tray(resource_dir() / "icons" / "goldseeker.png", _open_from_tray, engine.stop)
+        if tray is not None:
+            notifications.on_new.append(lambda title: tray.message("GoldSeeker", title))
+            if not config["told"]:
+                tray.message("Το GoldSeeker δουλεύει στο παρασκήνιο", background.TOLD)
+                background.write_config(data_dir, told=True)
+        while not engine.stopping.wait(5):
+            if not thread.is_alive():
+                raise RuntimeError("The local server stopped by itself")
+    finally:
+        engine.retract()
+        if tray is not None:
+            tray.close()
+        server.should_exit = True
+        thread.join(timeout=10)
+        log.info("The background engine stopped")
+    if thread.is_alive() or threading.active_count() > 1:
+        # A research cycle can take minutes. Cutting it is safe: nothing half-done is kept in the
+        # database, and the next start counts it as failed and tries again.
+        logging.shutdown()
+        os._exit(0)
+    lock.release()
+    return 0
+
+
+def _open_from_tray() -> None:
+    subprocess.Popen(  # noqa: S603 - this same program
+        background.self_command(), env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}, close_fds=True)
+
+
+def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ignore[no-untyped-def]
+    """The window (or the browser) onto the background engine, which is started if needed."""
+    from app.api.system import APP_VERSION
+
+    window_lock = background.FileLock(data_dir / background.WINDOW_LOCK)
+    if webview is not None and not window_lock.acquire():
+        log.info("The window is already open: showing it")
+        background.focus_window(data_dir)
+        return 0
+    (data_dir / "window.pid").write_text(str(os.getpid()), encoding="ascii")
+
+    control = background.read_control(data_dir)
+    if control is not None and control.get("version") != APP_VERSION and not background.stop_engine(data_dir):
+        log.warning("The engine of version %s did not stop", control.get("version"))
+    if port_in_use(port):
+        if not is_goldseeker(port):
+            return _port_taken(port)
+    else:
+        engine = background.start_engine(data_dir)
+        deadline = time.monotonic() + 90
+        while not is_goldseeker(port):
+            if engine.poll():  # it has already shown the reason
+                return 1
+            if time.monotonic() > deadline:
+                raise RuntimeError("The background engine did not start within 90 seconds")
+            time.sleep(0.3)
+
+    if webview is None:
+        webbrowser.open(url)
+        return 0
+    try:
+        open_window(webview, url, data_dir / "window", engine_port=port)
+    except Exception:  # noqa: BLE001 - e.g. Edge WebView2 missing: use the browser
+        log.warning("Native window failed; falling back to the browser", exc_info=True)
+        webbrowser.open(url)
+        return 0
+    if not background.read_config(data_dir)["background"]:
+        background.stop_engine(data_dir)
+    log.info("Window closed")
+    return 0
+
+
 def _run(data_dir: Path) -> int:
     port = int(os.environ.get("GOLDSEEKER_PORT", DEFAULT_PORT))
     url = f"http://{HOST}:{port}/"
+    if "--quit" in sys.argv[1:]:
+        return background.quit_all(data_dir)
+    if "--background" in sys.argv[1:]:
+        return run_engine(data_dir, port)
     # Server only, no window (tests, or running it as a background service).
     headless = os.environ.get("GOLDSEEKER_NO_BROWSER") == "1"
     webview = None if headless else _load_webview()
+    if background.supported() and not headless:
+        return run_window(data_dir, port, url, webview)
 
     if port_in_use(port):
         if is_goldseeker(port):  # already running: just show it again
@@ -332,12 +468,7 @@ def _run(data_dir: Path) -> int:
             elif not headless:
                 webbrowser.open(url)
             return 0
-        show_message(
-            f"Η θύρα {port} χρησιμοποιείται από άλλο πρόγραμμα.\n"
-            "Κλείσε το άλλο πρόγραμμα ή όρισε άλλη θύρα με τη μεταβλητή GOLDSEEKER_PORT.",
-            error=True,
-        )
-        return 1
+        return _port_taken(port)
 
     configure_environment(data_dir, port, web_dir())
     migrate(os.environ["GOLDSEEKER_DATABASE_URL"])

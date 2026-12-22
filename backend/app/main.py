@@ -16,6 +16,7 @@ from app.api import (
     agent,
     auth,
     automation,
+    desktop,
     finance,
     learning,
     news,
@@ -32,6 +33,7 @@ from app.core.config import get_settings
 from app.core.crypto import get_cipher
 from app.core.db import session_factory
 from app.services import backups
+from app.services import research as research_svc
 from app.services.portfolio import PortfolioError
 from app.services.scheduler import scheduler_loop
 from app.services.venues import seed_venues
@@ -46,6 +48,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     with session_factory()() as db:
         seed_venues(db)
         backups.release_interrupted(db)
+        research_svc.release_interrupted(db)
     task = asyncio.create_task(scheduler_loop()) if get_settings().research_scheduler_enabled else None
     yield
     if task:
@@ -103,6 +106,7 @@ def create_app() -> FastAPI:
         automation.router,
         learning.router,
         ops.router,
+        desktop.router,
         finance.router,
         venues.router,
         spend.router,

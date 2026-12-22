@@ -2,3 +2,6 @@
 pyinstaller==6.22.3
 # Native app window (Windows: Edge WebView2, macOS: WebKit). Linux builds use the browser.
 pywebview==6.2.1; sys_platform == "win32" or sys_platform == "darwin"
+# Icon next to the clock, for the background engine (Windows).
+pystray==0.19.5; sys_platform == "win32"
+pillow==13.0.0; sys_platform == "win32"

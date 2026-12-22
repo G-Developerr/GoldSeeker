@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect } from "react";
+import { BackgroundCard } from "@/components/background-card";
 import { Alert, Badge, Card, cx, PageHeader, Spinner, Stat } from "@/components/ui";
 import { athens, money } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -70,6 +71,8 @@ export default function HealthPage() {
           σε λειτουργία {uptime(data.uptime_seconds)}
         </div>
       </div>
+
+      <BackgroundCard />
 
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {data.checks.map((c) => {
