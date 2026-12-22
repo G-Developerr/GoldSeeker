@@ -13,5 +13,7 @@ def eur(v: float | Decimal | str | None) -> str:
     if abs(f) >= 1:
         s = f"{f:,.2f}".replace(",", "\x00").replace(".", ",").replace("\x00", ".")
     else:
-        s = f"{f:.6g}".replace(".", ",")
+        # Four significant digits, at least two decimals. Decimal never writes 3.34e-06.
+        whole, _, dec = f"{Decimal(f'{f:.4g}'):f}".partition(".")
+        s = f"{whole},{dec.rstrip('0').ljust(2, '0')}"
     return f"{s} €"

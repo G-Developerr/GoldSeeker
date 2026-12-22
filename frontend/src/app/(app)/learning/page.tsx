@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { DataState } from "@/components/data-state";
 import { CalibrationView, Pct } from "@/components/learning";
 import { Alert, Badge, Button, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
-import { athens, change, price } from "@/lib/format";
+import { athens, change, percent, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { ASSET_STATUS } from "@/lib/labels";
 import type { OutcomeStats, SignalOutcome, SignalRow } from "@/lib/types";
@@ -95,16 +96,16 @@ export default function LearningPage() {
             </div>
           )}
           <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Έκλεισαν πάνω από την είσοδο" value={h.hit_rate_pct === null ? "—" : `${h.hit_rate_pct}%`} hint={`σε ευρώ, ${HORIZON_LABEL[h.days]} μετά`} tone="gold" />
+            <Stat label="Έκλεισαν πάνω από την είσοδο" value={percent(h.hit_rate_pct)} hint={`σε ευρώ, ${HORIZON_LABEL[h.days]} μετά`} tone="gold" />
             <Stat label="Μέση απόδοση" value={<Pct v={h.avg_return_pct} />} hint={`Διάμεσος ${change(h.median_return_pct)} · από ${change(h.worst_pct)} έως ${change(h.best_pct)}`} />
-            <Stat label="Νίκησαν το BTC" value={h.beat_btc_pct === null ? "—" : `${h.beat_btc_pct}%`} hint={`Μέση διαφορά ${change(h.avg_excess_vs_btc_pct)} · BTC ${change(h.avg_btc_pct)} · ETH ${change(h.avg_eth_pct)} · μετρητά 0%`} />
+            <Stat label="Νίκησαν το BTC" value={percent(h.beat_btc_pct)} hint={`Μέση διαφορά ${change(h.avg_excess_vs_btc_pct)} · BTC ${change(h.avg_btc_pct)} · ETH ${change(h.avg_eth_pct)} · μετρητά 0%`} />
             <Stat label="Χειρότερο / καλύτερο ενδιάμεσα" value={<><Pct v={h.avg_mae_pct} /> / <Pct v={h.avg_mfe_pct} /></>} hint="Μέσο MAE / MFE: πόσο έπεσε ή ανέβηκε στο μεταξύ" />
           </div>
           <div className="mb-6 grid gap-6 lg:grid-cols-2">
             <Card title="Stop και στόχος" subtitle="Αν η τιμή άγγιξε το επίπεδο ακύρωσης (stop) ή την αντίσταση (στόχο) μέσα στο διάστημα.">
               <ul className="space-y-2 text-sm">
-                <li className="flex justify-between"><span>Άγγιξαν το stop</span><span className="tabular-nums">{h.stop_hit_pct === null ? "—" : `${h.stop_hit_pct}%`}</span></li>
-                <li className="flex justify-between"><span>Ο στόχος ήρθε πριν από το stop</span><span className="tabular-nums">{h.target_first_pct === null ? "—" : `${h.target_first_pct}%`}</span></li>
+                <li className="flex justify-between"><span>Άγγιξαν το stop</span><span className="tabular-nums">{percent(h.stop_hit_pct)}</span></li>
+                <li className="flex justify-between"><span>Ο στόχος ήρθε πριν από το stop</span><span className="tabular-nums">{percent(h.target_first_pct)}</span></li>
                 <li className="flex justify-between text-ink-400"><span>Μετρήσεις χωρίς δεδομένα (π.χ. το ζεύγος σταμάτησε)</span><span className="tabular-nums">{h.n_unavailable}</span></li>
               </ul>
             </Card>
@@ -124,7 +125,7 @@ export default function LearningPage() {
                     <tr key={k} className="border-t border-ink-800">
                       <td className="py-1">{ASSET_STATUS[k]?.label ?? k}</td>
                       <td className="py-1 text-right tabular-nums">{v.n_eur}</td>
-                      <td className="py-1 text-right tabular-nums">{v.hit_rate_pct === null ? "—" : `${v.hit_rate_pct}%`}</td>
+                      <td className="py-1 text-right tabular-nums">{percent(v.hit_rate_pct)}</td>
                       <td className="py-1 text-right"><Pct v={v.avg_return_pct} /></td>
                       <td className="py-1 text-right"><Pct v={v.avg_excess_vs_btc_pct} /></td>
                     </tr>
@@ -143,54 +144,52 @@ export default function LearningPage() {
         title="Κάθε σήμα και τι έγινε μετά"
         subtitle="Απόδοση σε ευρώ από την πρώτη τιμή μετά τη δημοσίευση. Πέρνα το ποντίκι πάνω από έναν αριθμό για λεπτομέρειες."
       >
-        {sigs.loading && !sigs.data ? (
-          <Spinner />
-        ) : !sigs.data || sigs.data.items.length === 0 ? (
-          <p className="text-sm text-ink-400">Δεν υπάρχουν σήματα ακόμα.</p>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-xs text-ink-400">
-                  <tr className="text-left">
-                    <th className="py-1 pr-3 font-medium">Δημοσίευση</th>
-                    <th className="py-1 pr-3 font-medium">Νόμισμα</th>
-                    <th className="py-1 pr-3 font-medium">Ετικέτα</th>
-                    <th className="py-1 pr-3 text-right font-medium">Σκορ</th>
-                    <th className="py-1 pr-3 text-right font-medium">Τιμή</th>
-                    {[1, 7, 30, 90, 180].map((d) => (
-                      <th key={d} className="py-1 pr-3 text-right font-medium">{d}η</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {sigs.data.items.map((s) => (
-                    <tr key={s.id} className="border-t border-ink-800">
-                      <td className="py-1 pr-3 text-ink-300">{athens(s.created_at)}</td>
-                      <td className="py-1 pr-3">
-                        <Link href={`/asset?id=${s.coingecko_id}`} className="font-medium hover:text-gold-300">{s.symbol}</Link>
-                        {!s.episode && <span className="ml-1 text-[10px] text-ink-500">επανάληψη</span>}
-                      </td>
-                      <td className="py-1 pr-3"><Badge tone={ASSET_STATUS[s.status]?.tone ?? "default"}>{ASSET_STATUS[s.status]?.label ?? s.status}</Badge></td>
-                      <td className="py-1 pr-3 text-right tabular-nums">{s.score ?? "—"}</td>
-                      <td className="py-1 pr-3 text-right tabular-nums">{price(s.price_eur)}</td>
-                      {[1, 7, 30, 90, 180].map((d) => (
-                        <td key={d} className={cx("py-1 pr-3 text-right")}><OutcomeCell o={s.outcomes[String(d)]} /></td>
+        <DataState of={sigs} isEmpty={(d) => d.items.length === 0} empty={<p className="text-sm text-ink-400">Δεν υπάρχουν σήματα ακόμα.</p>}>
+          {(d) => (
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-xs text-ink-400">
+                    <tr className="text-left">
+                      <th className="py-1 pr-3 font-medium">Δημοσίευση</th>
+                      <th className="py-1 pr-3 font-medium">Νόμισμα</th>
+                      <th className="py-1 pr-3 font-medium">Ετικέτα</th>
+                      <th className="py-1 pr-3 text-right font-medium">Σκορ</th>
+                      <th className="py-1 pr-3 text-right font-medium">Τιμή</th>
+                      {[1, 7, 30, 90, 180].map((day) => (
+                        <th key={day} className="py-1 pr-3 text-right font-medium">{day}η</th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="mt-3 flex items-center justify-between text-xs text-ink-400">
-              <span>{offset + 1}–{Math.min(offset + PAGE, sigs.data.total)} από {sigs.data.total}</span>
-              <div className="flex gap-2">
-                <Button variant="ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Νεότερα</Button>
-                <Button variant="ghost" disabled={offset + PAGE >= sigs.data.total} onClick={() => setOffset(offset + PAGE)}>Παλαιότερα</Button>
+                  </thead>
+                  <tbody>
+                    {d.items.map((s) => (
+                      <tr key={s.id} className="border-t border-ink-800">
+                        <td className="py-1 pr-3 text-ink-300">{athens(s.created_at)}</td>
+                        <td className="py-1 pr-3">
+                          <Link href={`/asset?id=${s.coingecko_id}`} className="font-medium hover:text-gold-300">{s.symbol}</Link>
+                          {!s.episode && <span className="ml-1 text-[10px] text-ink-500">επανάληψη</span>}
+                        </td>
+                        <td className="py-1 pr-3"><Badge tone={ASSET_STATUS[s.status]?.tone ?? "default"}>{ASSET_STATUS[s.status]?.label ?? s.status}</Badge></td>
+                        <td className="py-1 pr-3 text-right tabular-nums">{s.score ?? "—"}</td>
+                        <td className="py-1 pr-3 text-right tabular-nums">{price(s.price_eur)}</td>
+                        {[1, 7, 30, 90, 180].map((day) => (
+                          <td key={day} className={cx("py-1 pr-3 text-right")}><OutcomeCell o={s.outcomes[String(day)]} /></td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            </div>
-          </>
-        )}
+              <div className="mt-3 flex items-center justify-between text-xs text-ink-400">
+                <span>{offset + 1}–{Math.min(offset + PAGE, d.total)} από {d.total}</span>
+                <div className="flex gap-2">
+                  <Button variant="ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Νεότερα</Button>
+                  <Button variant="ghost" disabled={offset + PAGE >= d.total} onClick={() => setOffset(offset + PAGE)}>Παλαιότερα</Button>
+                </div>
+              </div>
+            </>
+          )}
+        </DataState>
       </Card>
     </>
   );

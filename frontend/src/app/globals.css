@@ -7,6 +7,7 @@
   --color-ink-800: #161a23;
   --color-ink-700: #222836;
   --color-ink-600: #323a4d;
+  --color-ink-500: #6f788d;
   --color-ink-400: #7b8499;
   --color-ink-300: #a3abbd;
   --color-ink-200: #cdd2dd;
@@ -67,7 +68,8 @@ input, select, textarea {
   .text-ink-300 {
     color: #111 !important;
   }
-  .text-ink-400 {
+  .text-ink-400,
+  .text-ink-500 {
     color: #555 !important;
   }
 }

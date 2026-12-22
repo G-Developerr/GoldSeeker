@@ -1,7 +1,8 @@
 """Correlation of daily returns between assets (for the correlated-exposure limit).
 
 Most crypto moves with BTC: two "different" coins can be the same bet. Correlation comes from
-the cached daily closes of the last research cycle, aligned by date. Fewer than MIN_OVERLAP
+the cached daily closes of the last research cycle, aligned by date (only the days after the last
+missing candle: closes are stored without dates, so a gap would shift them). Fewer than MIN_OVERLAP
 common days = unknown, and unknown is treated as correlated by the sizing rules (safe side).
 """
 
@@ -17,6 +18,14 @@ from app.models import AssetPriceHistory
 
 MIN_OVERLAP = 60
 HIGH_CORRELATION = 0.8
+
+
+def contiguous_closes(days: list[tuple[date, float]]) -> list[float]:
+    """The closes of the latest unbroken run of days (oldest first), up to the last day."""
+    start = len(days) - 1
+    while start > 0 and days[start][0] - days[start - 1][0] == timedelta(days=1):
+        start -= 1
+    return [c for _, c in days[max(start, 0):]]
 
 
 def _returns_by_day(last_day: date, closes: list[float]) -> dict[date, float]:

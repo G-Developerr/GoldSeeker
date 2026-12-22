@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
+from app.core.locks import money_lock
 from app.core.timeutil import athens_to_utc
 from app.models import AssetAssessment, PortfolioTransaction, User, Venue
 from app.services import audit
@@ -451,6 +452,11 @@ def commit(db: Session, user: User, raw: bytes, lines: set[int]) -> int:
     """Import the chosen lines, all or nothing. Returns how many were added."""
     if not lines:
         raise ImportFileError("Διάλεξε τουλάχιστον μία κίνηση")
+    with money_lock:  # a double click must not import the same rows twice
+        return _commit_locked(db, user, raw, lines)
+
+
+def _commit_locked(db: Session, user: User, raw: bytes, lines: set[int]) -> int:
     rows = analyse(db, user, raw)
     chosen = [r for r in rows if r.line in lines and r.status in ("new", "possible_duplicate")]
     if len(chosen) != len(lines):
@@ -460,6 +466,7 @@ def commit(db: Session, user: User, raw: bytes, lines: set[int]) -> int:
     top = max((t.id for t in existing), default=0)
     port.replay([*existing, *(r.tx(top + i) for i, r in enumerate(chosen, 1))])  # every sell is covered
     venue = db.scalar(select(Venue.key).where(Venue.key == VENUE_KEY))
+    port.before_change(db, user, min(r.executed_at for r in chosen if r.executed_at))
     for r in chosen:
         db.add(PortfolioTransaction(
             user_id=user.id, kind=r.kind or "", symbol=r.symbol, coingecko_id=r.coingecko_id, venue_key=venue, executed_at=r.executed_at,

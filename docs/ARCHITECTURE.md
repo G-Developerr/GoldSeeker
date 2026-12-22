@@ -24,6 +24,8 @@ personal finance platform. Guiding principles, in priority order:
                ├─ providers/*               free data adapters: CoinGecko, Binance, Kraken, Crypto.com (Phase 2)
                ├─ services/research         funnel scan, filters, technicals, signal ledger (Phase 2)
                ├─ services/scheduler        3-hour cycle, DB lock, stale-cycle recovery (Phase 2)
+               ├─ services/agent_nlu        understands questions offline: topic, coins, numbers, follow-ups (0.10)
+               ├─ services/agent_skills     read-only lookups that write the assistant's answers (0.10)
                └─ ai/*                      optional local LLM narrative; agents B–H (Phase 3–4)
 ```
 
@@ -79,6 +81,8 @@ rounded down; costs are rounded up.
 active owner-approved budget with remaining room, authorisation raises
 `SpendNotApproved`. Unanswered requests expire and count as rejections. The
 ledger always records the real cost; overruns are audited and block further use.
+A paid call that was sent but never answered is recorded at the reserved maximum
+and never retried automatically: it may have been billed.
 
 **Venues.** Each venue has a fee model (maker/taker or flat), optional minimum
 fee and spread estimate, limit-order support and MiCA status. One venue is
@@ -136,19 +140,22 @@ At request time, agent G (`services/sizing.py`) sizes a position from the
 owner's limits: min(risk-to-stop incl. fees, monthly budget left, exposure
 headroom, 40 % per asset, 60 % in correlated assets), with blockers for the
 reserve phase, drawdown freeze, monthly loss, open positions and unknown fees.
+Read-check-write steps on money records (transactions, imports, fund approvals,
+paper trades, daily readings) run under one lock each (`core/locks.py`): the app
+is a single process, and two requests must not pass the same check twice.
 Agent H (`services/validator.py`) can only say no: stale price, stop over 25 %,
 reward/risk under 1.5 after fees, owner limits, insufficient evidence.
 Scenarios (`services/scenarios.py`) are "if the price moves X %" tables after
 fees, never probabilities.
 
 Phase 5 (`services/automation.py`): after every cycle the app checks, per owner,
-new upgraded candidates, watchlist alerts, held assets below their invalidation
-level, critical headlines for held/watched/candidate assets, risk limits (warn
+new upgraded candidates, watchlist alerts, held assets below the invalidation
+level an earlier cycle or signal had set (never the one computed from today's price), critical headlines for held/watched/candidate assets, risk limits (warn
 at 75 %, blocked at 100 %) and pending Rule #1 requests, and stores a
 notification for each (`services/notifications.py`). A `dedup_key` and a window
 per kind stop repeats. Telegram/email delivery (`services/channels.py`) follows
 the owner's choices; during quiet hours messages are held and sent afterwards as
-one digest. Every scheduler tick also builds the daily report
+one digest; a channel that does not answer keeps them held and is retried. Every scheduler tick also builds the daily report
 (`services/daily_report.py`) once per Athens day after the chosen hour, from the
 latest finished cycle, with a diff against the previous report. All of it is
 best effort and never affects research.
@@ -161,6 +168,7 @@ Phase 6 (learning): every scheduler tick, at most every 15 minutes,
 passed from Binance candles of the signal's own pair (entry = first open after
 publication, exit = last close before the horizon, euro via EURUSDT, MAE/MFE,
 stop/target order, BTC/ETH over the same window) and stores each outcome once.
+Nothing is stored while Binance is unreachable: a network failure is not a result.
 Statistics count episodes (first signal of a coin after 7+ days) and include a
 Brier score against the base rate. `services/paper.py` runs a virtual euro
 account at live prices with the venue's fees and checks paper stops/targets every

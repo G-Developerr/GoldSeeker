@@ -84,7 +84,7 @@ def test_zero_candidates_is_a_valid_result(seeded: Session) -> None:
 
 def test_universe_failure_fails_openly(seeded: Session) -> None:
     c = _run(seeded, FakeMarket(default_coins(), fail={"coingecko"}))
-    assert c.status == "failed" and "universe unavailable" in (c.error or "")
+    assert c.status == "failed" and "δεν φορτώθηκε" in (c.error or "")
     assert c.finished_at is not None
     assert seeded.scalars(select(AssetAssessment)).all() == []
 
@@ -130,7 +130,7 @@ def test_cycle_lock_and_stale_release(seeded: Session) -> None:
     seeded.commit()
     c2 = research.start_cycle(seeded, "scheduled")
     seeded.refresh(c)
-    assert c.status == "failed" and "heartbeat" in (c.error or "")
+    assert c.status == "failed" and "Διακόπηκε" in (c.error or "")
     assert c2.status == "running"
 
 

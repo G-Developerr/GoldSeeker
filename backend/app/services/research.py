@@ -45,6 +45,7 @@ from app.services import fundamentals as fundamentals_svc
 from app.services import listings as listing_svc
 from app.services import news as news_svc
 from app.services import rule, scoring
+from app.services.correlation import contiguous_closes
 from app.services.filters import FilterConfig, reject_reasons
 from app.services.technical import TechnicalAssessment, analyse, technical_status
 from app.services.venues import get_mode
@@ -86,19 +87,21 @@ class CycleConfig:
     filters: FilterConfig = FilterConfig()
 
 
-def _release_stale(db: Session) -> None:
+def release_stale(db: Session) -> None:
+    """A cycle without a heartbeat for 30 minutes stopped with its process. It ended at its last
+    heartbeat, so the scheduler's retry after a failure counts from there."""
     now = utcnow()
     for c in db.scalars(select(ResearchCycle).where(ResearchCycle.status == "running")):
         if now - c.heartbeat_at > STALE_LOCK:
             c.status = "failed"
-            c.finished_at = now
-            c.error = "Interrupted (no heartbeat for 30 minutes)"
+            c.finished_at = c.heartbeat_at
+            c.error = "Διακόπηκε (κανένα σημάδι λειτουργίας για 30 λεπτά)"
     db.commit()
 
 
 def start_cycle(db: Session, trigger: str) -> ResearchCycle:
     """Create a running cycle, refusing to overlap with another one."""
-    _release_stale(db)
+    release_stale(db)
     if db.scalar(select(ResearchCycle).where(ResearchCycle.status == "running")):
         raise CycleAlreadyRunning("A research cycle is already running")
     active = db.scalar(select(Venue).where(Venue.is_active.is_(True)))
@@ -252,8 +255,13 @@ def _fundamental_flags(
         return None, []
     if row is None or not (row.data or {}).get("detail"):
         return None, []
-    v = fundamentals_svc.view(db, row)
-    return [f for f in v["red_flags"] if not f["code"].startswith("news_")], list(row.errors or [])
+    flags = [f for f in fundamentals_svc.view(db, row)["red_flags"] if not f["code"].startswith("news_")]
+    # A source that never answered could hide a red flag, so the factor is unknown, not "clean".
+    # A veto that is already known still applies.
+    vetoed = any(f["code"] in scoring.FUNDAMENTAL_VETOES for f in flags)
+    if fundamentals_svc.unknown_sources(row) and not vetoed:
+        return None, list(row.errors or [])
+    return flags, list(row.errors or [])
 
 
 def _news_flags(db: Session, symbol: str) -> list[tuple[str, str]] | None:
@@ -303,7 +311,7 @@ def run_cycle(
         try:
             rows, retrieved_at = providers.coingecko.markets(pages=cfg.universe_pages)
         except ProviderError as e:
-            cycle.status, cycle.error = "failed", f"Market universe unavailable: {e}"
+            cycle.status, cycle.error = "failed", f"Η λίστα των νομισμάτων δεν φορτώθηκε: {e}"
             cycle.finished_at = utcnow()
             cycle.data_warnings = warnings
             db.commit()
@@ -375,7 +383,7 @@ def run_cycle(
                 history[row.coingecko_id] = (
                     row.symbol,
                     done[-1].open_time.date(),
-                    [c.close for c in done[-PRICE_HISTORY_DAYS:]],
+                    contiguous_closes([(c.open_time.date(), c.close) for c in done[-PRICE_HISTORY_DAYS:]]),
                 )
             if (
                 ta.sufficient_data
@@ -593,7 +601,7 @@ def run_cycle(
         cycle = db.get(ResearchCycle, cycle.id) or cycle
         cycle.status, cycle.error, cycle.finished_at = (
             "failed",
-            f"Unexpected error: {type(e).__name__}",
+            f"Απρόβλεπτο σφάλμα: {type(e).__name__}",
             utcnow(),
         )
         cycle.data_warnings = warnings

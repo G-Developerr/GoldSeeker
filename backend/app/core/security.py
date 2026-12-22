@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
+import time
 
 import pyotp
 from argon2 import PasswordHasher
@@ -20,7 +22,7 @@ class WeakPasswordError(ValueError):
 
 def validate_password_strength(password: str) -> None:
     if len(password) < MIN_PASSWORD_LENGTH:
-        raise WeakPasswordError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters")
+        raise WeakPasswordError(f"Ο κωδικός πρέπει να έχει τουλάχιστον {MIN_PASSWORD_LENGTH} χαρακτήρες")
     classes = sum(
         [
             any(c.islower() for c in password),
@@ -31,7 +33,7 @@ def validate_password_strength(password: str) -> None:
     )
     if classes < 3:
         raise WeakPasswordError(
-            "Password must mix at least 3 of: lowercase, uppercase, digits, symbols"
+            "Ο κωδικός πρέπει να έχει τουλάχιστον 3 από αυτά: πεζά, κεφαλαία, αριθμούς, σύμβολα"
         )
 
 
@@ -66,8 +68,15 @@ def totp_uri(secret: str, username: str) -> str:
     return pyotp.TOTP(secret).provisioning_uri(name=username, issuer_name="GoldSeeker")
 
 
-def verify_totp(secret: str, code: str) -> bool:
+def totp_step(secret: str, code: str) -> int | None:
+    """The 30-second step `code` belongs to (now, or one step either side), None when it is wrong."""
     code = code.strip().replace(" ", "")
-    if not code.isdigit() or len(code) != 6:
-        return False
-    return pyotp.TOTP(secret).verify(code, valid_window=1)
+    if not (code.isascii() and code.isdigit()) or len(code) != 6:
+        return None
+    totp = pyotp.TOTP(secret)
+    now = int(time.time()) // totp.interval
+    found = None
+    for step in (now - 1, now, now + 1):
+        if hmac.compare_digest(totp.generate_otp(step), code):
+            found = step
+    return found

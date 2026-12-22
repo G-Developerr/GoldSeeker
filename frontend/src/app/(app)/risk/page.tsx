@@ -28,7 +28,7 @@ function CheckRow({ c }: { c: RiskCheck }) {
         <span>Τώρα {fmt(c.used, c.unit)}</span>
         <span>Όριο {fmt(c.limit, c.unit)}</span>
       </div>
-      {c.used !== null && c.limit !== null && <ProgressBar value={c.used} max={c.limit} />}
+      {c.used !== null && c.limit !== null && <ProgressBar value={c.used} max={c.limit} label={c.label} />}
       <p className="mt-1.5 text-xs text-ink-400">{c.text}</p>
     </div>
   );
@@ -157,7 +157,7 @@ export default function RiskPage() {
         </Card>
       )}
 
-      <WeightsEditor key={JSON.stringify(r.weights)} r={r} onSaved={reload} />
+      <WeightsEditor r={r} onSaved={reload} />
     </>
   );
 }

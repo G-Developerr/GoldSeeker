@@ -30,9 +30,14 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (init.body && !headers.has("content-type")) headers.set("content-type", "application/json");
   if (method !== "GET" && method !== "HEAD") headers.set("x-goldseeker-csrf", "1");
 
-  const res = await fetch(path, { ...init, method, headers, credentials: "same-origin", cache: "no-store" });
+  let res: Response;
+  try {
+    res = await fetch(path, { ...init, method, headers, credentials: "same-origin", cache: "no-store" });
+  } catch {
+    throw new ApiError(0, "Δεν υπάρχει σύνδεση με το GoldSeeker. Έλεγξε ότι η εφαρμογή είναι ανοιχτή και δοκίμασε ξανά.", "network");
+  }
   if (!res.ok) {
-    let detail: unknown = res.statusText;
+    let detail: unknown = `Το GoldSeeker δεν μπόρεσε να απαντήσει (σφάλμα ${res.status}). Δοκίμασε ξανά σε λίγο.`;
     try {
       detail = (await res.json()).detail;
     } catch {

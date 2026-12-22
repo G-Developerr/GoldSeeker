@@ -90,6 +90,8 @@ def build_app(web: Path) -> Path:
         f"{web}{sep}web",
         "--add-data",
         f"{BACKEND / 'alembic'}{sep}alembic",
+        "--add-data",
+        f"{BACKEND / 'app' / 'services' / 'agent_nlu_model.json'}{sep}app/services",
         "--collect-submodules",
         "app",
         "--collect-submodules",

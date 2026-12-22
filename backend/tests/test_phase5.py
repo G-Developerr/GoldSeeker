@@ -238,10 +238,11 @@ def test_after_cycle_notifies_once_per_event(db: Session) -> None:
     _profile(db, u)
     _enable(db, u)
     now = utcnow()
+    _cycle(db, now - timedelta(hours=3), [{"id": "ethereum", "symbol": "ETH", "stage": "analysed", "price": 9.0, "inv": 8.0}])
     c = _cycle(db, now - timedelta(minutes=10), [
         {"id": "solana", "symbol": "SOL", "score": 80, "status": "POTENTIAL OPPORTUNITY"},
-        {"id": "cardano", "symbol": "ADA", "stage": "analysed", "price": 7.0, "inv": 8.0},
-        {"id": "ethereum", "symbol": "ETH", "stage": "analysed", "price": 5.0, "inv": 8.0},
+        {"id": "cardano", "symbol": "ADA", "stage": "analysed", "price": 7.0, "inv": 6.0},
+        {"id": "ethereum", "symbol": "ETH", "stage": "analysed", "price": 5.0, "inv": 4.0},
     ])
     db.add(WatchlistItem(user_id=u.id, coingecko_id="cardano", symbol="ADA", name="Cardano", alert_below_eur=7.5))
     db.add(NewsItem(source="coindesk", url="https://x/1", title="Exchange hack drains SOL bridge", fetched_at=now,

@@ -2,15 +2,18 @@
 
 Chat messages hold the owner's questions and the assistant's answers. The app never puts
 financial profile data (income, expenses, savings) into them; answers quote computed limits
-only. Provider keys are encrypted at rest and never returned by the API.
+only. Questions and answers about holdings or the paper account are `private`: their text is
+kept in `secret` (encrypted), `content` stays empty, and no AI model ever sees them.
+Provider keys are encrypted at rest and never returned by the API.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import Integer, Numeric, String, Text
+from sqlalchemy import JSON, Boolean, Integer, Numeric, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, EncryptedText, UTCDateTime, utcnow
@@ -28,6 +31,14 @@ class AgentMessage(Base):
     cost_eur: Mapped[Decimal | None] = mapped_column(Numeric(12, 6), nullable=True)
     note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
+    private: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    secret: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
+    # {"links": [{label, href}], "ask": [follow-up questions], "sources": [labels]}: no private data
+    meta: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+
+    @property
+    def text(self) -> str:
+        return self.secret if self.private and self.secret is not None else self.content
 
 
 class ProviderSecret(Base):

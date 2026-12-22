@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { DataState } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Spinner, Stat } from "@/components/ui";
 import { del, post } from "@/lib/api";
 import { athens, money } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { PROVIDER_CATEGORY } from "@/lib/labels";
+import { readAmount } from "@/lib/numbers";
 import type { ProviderRow, SpendOverview } from "@/lib/types";
 
 interface LedgerRow {
@@ -32,9 +34,23 @@ export default function RuleOnePage() {
     await Promise.all([ov.reload(), ledger.reload()]);
   }
 
+  async function decide(id: number, approve: boolean) {
+    const ok = await act.run(() => post(`/api/spend/requests/${id}/decision`, { approve }));
+    if (ok !== undefined) await refresh();
+  }
+
+  async function revoke(key: string) {
+    const ok = await act.run(() => del(`/api/spend/budgets/${key}`));
+    if (ok !== undefined) await refresh();
+  }
+
   async function approveBudget() {
     if (!budgetFor) return;
-    const value = cap.trim().replace(",", ".");
+    const value = readAmount(cap);
+    if (!value) {
+      act.setError("Γράψε ένα θετικό ποσό σε ευρώ, π.χ. 5 ή 5,50");
+      return;
+    }
     if (!window.confirm(`Εγκρίνεις έως ${money(value)} τον μήνα για ${budgetFor.name}; Δεν θα ξεπεραστεί ποτέ.`)) return;
     const ok = await act.run(() => post("/api/spend/budgets", { provider_key: budgetFor.key, monthly_cap_eur: value }));
     if (ok) {
@@ -47,7 +63,7 @@ export default function RuleOnePage() {
   return (
     <>
       <PageHeader title="Κανόνας #1" subtitle="Καμία πληρωμή χωρίς το δικό σου ΟΚ. Αν δεν απαντήσεις σε ένα αίτημα, η απάντηση είναι όχι." />
-      {act.error && <div className="mb-4"><Alert tone="critical">{act.error}</Alert></div>}
+      {act.error && !budgetFor && <div className="mb-4"><Alert tone="critical">{act.error}</Alert></div>}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Stat label="Ξοδεύτηκαν αυτόν τον μήνα" value={money(ov.data.total_spent_this_month_eur)} tone={Number(ov.data.total_spent_this_month_eur) > 0 ? "warn" : "gain"} />
@@ -66,8 +82,8 @@ export default function RuleOnePage() {
                   <div className="text-xs text-ink-400">Λήγει (= όχι) {athens(r.expires_at)}</div>
                 </div>
                 <div className="flex gap-2">
-                  <Button onClick={async () => (await act.run(() => post(`/api/spend/requests/${r.id}/decision`, { approve: true }))) && refresh()}>Έγκριση</Button>
-                  <Button variant="ghost" onClick={async () => (await act.run(() => post(`/api/spend/requests/${r.id}/decision`, { approve: false }))) && refresh()}>Απόρριψη</Button>
+                  <Button onClick={() => decide(r.id, true)} disabled={act.busy}>Έγκριση</Button>
+                  <Button variant="ghost" onClick={() => decide(r.id, false)} disabled={act.busy}>Απόρριψη</Button>
                 </div>
               </li>
             ))}
@@ -90,9 +106,9 @@ export default function RuleOnePage() {
               </div>
               <div className="flex gap-2">
                 {p.locked ? (
-                  <Button variant="ghost" onClick={() => { setBudgetFor(p); setCap(""); }}>Έγκριση ορίου</Button>
+                  <Button variant="ghost" onClick={() => { setBudgetFor(p); setCap(""); act.setError(null); }}>Έγκριση ορίου</Button>
                 ) : (
-                  <Button variant="danger" onClick={async () => (await act.run(() => del(`/api/spend/budgets/${p.key}`))) && refresh()}>Ανάκληση</Button>
+                  <Button variant="danger" onClick={() => revoke(p.key)} disabled={act.busy}>Ανάκληση</Button>
                 )}
               </div>
             </div>
@@ -104,7 +120,8 @@ export default function RuleOnePage() {
               <Input inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} className="w-40" autoFocus />
             </Field>
             <Button onClick={approveBudget} disabled={act.busy || !cap.trim()}>Εγκρίνω</Button>
-            <Button variant="ghost" onClick={() => setBudgetFor(null)}>Άκυρο</Button>
+            <Button variant="ghost" onClick={() => { setBudgetFor(null); act.setError(null); }}>Άκυρο</Button>
+            {act.error && <div className="w-full"><Alert tone="critical">{act.error}</Alert></div>}
           </div>
         )}
       </Card>
@@ -121,21 +138,23 @@ export default function RuleOnePage() {
       </Card>
 
       <Card title="Βιβλίο εξόδων" subtitle="Κάθε σεντ που ξοδεύτηκε, με ημερομηνία και αιτία.">
-        {!ledger.data || ledger.data.length === 0 ? (
-          <p className="text-sm text-ink-400">Δεν έχει ξοδευτεί τίποτα.</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-ink-400"><tr><th className="py-1.5">Πότε</th><th>Υπηρεσία</th><th>Αιτία</th><th className="text-right">Ποσό</th></tr></thead>
-            <tbody>
-              {ledger.data.map((r, i) => (
-                <tr key={i} className="border-t border-ink-800">
-                  <td className="py-2">{athens(r.created_at)}</td><td>{r.provider_key}</td><td>{r.description}</td>
-                  <td className="text-right tabular-nums">{money(r.amount_eur)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+        <DataState of={ledger} isEmpty={(rows) => rows.length === 0} empty={<p className="text-sm text-ink-400">Δεν έχει ξοδευτεί τίποτα.</p>}>
+          {(rows) => (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[460px] text-sm">
+                <thead className="text-left text-xs text-ink-400"><tr><th className="py-1.5">Πότε</th><th>Υπηρεσία</th><th>Αιτία</th><th className="text-right">Ποσό</th></tr></thead>
+                <tbody>
+                  {rows.map((r, i) => (
+                    <tr key={i} className="border-t border-ink-800">
+                      <td className="py-2">{athens(r.created_at)}</td><td>{r.provider_key}</td><td>{r.description}</td>
+                      <td className="text-right tabular-nums">{money(r.amount_eur)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </DataState>
       </Card>
     </>
   );

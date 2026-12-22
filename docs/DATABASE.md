@@ -56,7 +56,12 @@ Migration 0004 also indexes `asset_assessments.coingecko_id` for the asset page.
 | `agent_messages` | Chat with the named assistant: role (user/agent), text, which "brain" answered (local / ollama / claude), model, cost in € when paid, a short note (e.g. why Claude was not used) |
 | `provider_secrets` | API keys entered in the app (the Claude API key). `secret` is AES-256-GCM encrypted (`EncryptedText`) and never returned by the API |
 
-The assistant's name and brain preference are `app_settings` rows (`agent.name`, `agent.brain`).
+The assistant's name, brain and local model are `app_settings` rows (`agent.name`, `agent.brain`,
+`agent.ollama_model`).
+
+Migration 0010 adds three columns to `agent_messages`: `private` (the message is about holdings, the
+paper account or a position size), `secret` (its text, AES-256-GCM encrypted; `content` is then empty)
+and `meta` (links, sources and suggested questions; never private data).
 
 ## Phase 4 tables (migration 0006)
 
@@ -66,7 +71,7 @@ The assistant's name and brain preference are `app_settings` rows (`agent.name`,
 | `asset_price_history` | Cache: ~120 completed daily closes per analysed asset (replaced every cycle), for correlations |
 | `watchlist_items` | Assets the owner follows; `note` is encrypted (`EncryptedText`); optional price alerts |
 | `portfolio_transactions` | Buys/sells the owner recorded by hand. Quantity, price, fee, note and "from fund" live in encrypted `data` (`EncryptedJSON`); kind, symbol, date stay plain for queries |
-| `portfolio_snapshots` | One encrypted reading per day (performance index, value, money in/out) for the drawdown freeze |
+| `portfolio_snapshots` | One encrypted reading per day (worth of one unit, the day's best, value, money in/out) for the drawdown freeze |
 | `fund_approvals` | The owner's OK to use the Opportunity Fund for one asset: encrypted amount, 7-day expiry, one use, revocable |
 
 Scoring weights are the `app_settings` row `scoring.weights`; each cycle records the weights it used.
@@ -76,7 +81,7 @@ Scoring weights are the `app_settings` row `scoring.weights`; each cycle records
 | Table | Purpose |
 |---|---|
 | `daily_reports` | One per Europe/Athens day: market facts from the latest finished cycle (candidates, scores, prices, invalidation levels, red-flag headlines, cycles of the last 24 h) and the diff against the previous report. No personal data; written once |
-| `notifications` | Per user: kind, severity, `dedup_key` (same event not repeated within its window), encrypted `title`/`body`, link, read time and per-channel delivery state (`off`, `held` during quiet hours, `sent`, `failed`) |
+| `notifications` | Per user: kind, severity, `dedup_key` (same event not repeated within its window), encrypted `title`/`body`, link, read time and per-channel delivery state (`off`, `held` during quiet hours or until a channel answers again, `sent`, `failed`) |
 
 Telegram and email credentials are encrypted rows in `provider_secrets` (`notify_telegram`,
 `notify_email`); notification preferences are the `app_settings` row `notifications:<user id>`,

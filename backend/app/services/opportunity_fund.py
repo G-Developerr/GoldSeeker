@@ -57,6 +57,12 @@ def _cap_at(db: Session, user: User, before) -> Decimal | None:  # type: ignore[
     return s.crypto_monthly_cap if s.phase == "invest" else None
 
 
+def _months_before(key: str, n: int) -> str:
+    y, m = (int(x) for x in key.split("-"))
+    total = y * 12 + m - 1 - n
+    return f"{total // 12}-{total % 12 + 1:02d}"
+
+
 def state(db: Session, user: User, txs: list[Tx], current_cap: Decimal, real_money_allowed: bool) -> dict[str, Any]:
     first = db.scalar(
         select(FinancialProfileVersion.decided_at)
@@ -72,25 +78,32 @@ def state(db: Session, user: User, txs: list[Tx], current_cap: Decimal, real_mon
     this_month = month_key(now)
     months: list[dict[str, Any]] = []
     accrued = ZERO
+    hard_cap = money(current_cap * FUND_MONTHS_CAP) if real_money_allowed else ZERO
+    ceiling = current_cap * FUND_MONTHS_CAP
+    balance = ZERO
+
+    def bought(key: str, from_fund: bool) -> Decimal:
+        return sum(
+            (t.cash for t in txs if t.kind == "buy" and t.from_fund is from_fund and month_key(t.executed_at) == key), ZERO
+        )
+
     if first is not None:
-        m = month_key(first)
-        count = 0
-        while m < this_month and count < MAX_MONTHS_BACK:
+        m = max(month_key(first), _months_before(this_month, MAX_MONTHS_BACK))
+        while m < this_month:
             end = month_start_utc(next_month(m))
             cap = _cap_at(db, user, end)
-            spent = sum(
-                (t.cash for t in txs if t.kind == "buy" and not t.from_fund and month_key(t.executed_at) == m), ZERO
-            )
+            spent = bought(m, False)
             unused = max(ZERO, (cap or ZERO) - spent)
             accrued += unused
+            # Month by month, so a full fund never "remembers" money above its cap.
+            balance = min(max(ZERO, balance - bought(m, True)) + unused, ceiling)
             months.append(
                 {"month": m, "cap_eur": str(cap) if cap is not None else None,
                  "spent_eur": str(money(spent)), "unused_eur": str(money(unused))}
             )
-            m, count = next_month(m), count + 1
+            m = next_month(m)
     used = sum((t.cash for t in txs if t.kind == "buy" and t.from_fund), ZERO)
-    hard_cap = money(current_cap * FUND_MONTHS_CAP) if real_money_allowed else ZERO
-    balance = money(max(ZERO, min(accrued - used, hard_cap)))
+    balance = money(max(ZERO, min(balance - bought(this_month, True), hard_cap)))
     approvals = active_approvals(db, user)
     reserved = sum((Decimal(a.data["amount_eur"]) for a in approvals), ZERO)
     available = max(ZERO, balance - reserved)
@@ -128,6 +141,7 @@ def active_approval(db: Session, user: User, symbol: str) -> FundApproval | None
 
 
 def approve(db: Session, user: User, symbol: str, amount: Decimal, fund_state: dict[str, Any]) -> FundApproval:
+    """Call inside `money_lock`, with a `fund_state` read inside it too."""
     symbol = symbol.upper()
     if fund_state["frozen"]:
         raise FundError("Το Ταμείο Ευκαιριών είναι παγωμένο: πραγματικά χρήματα δεν επιτρέπονται τώρα")

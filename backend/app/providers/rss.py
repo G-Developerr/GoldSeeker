@@ -8,15 +8,19 @@ the owner as links; they are never fed to an AI as instructions.
 from __future__ import annotations
 
 import html
+import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from defusedxml import ElementTree
 
 from app.providers.base import HttpProvider, ProviderDataError
+
+log = logging.getLogger("goldseeker.rss")
 
 
 @dataclass(frozen=True)
@@ -62,7 +66,10 @@ def _date(text: str | None) -> datetime | None:
             d = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))  # Atom
         except ValueError:
             return None
-    return d.astimezone(UTC) if d.tzinfo else d.replace(tzinfo=UTC)
+    try:
+        return d.astimezone(UTC) if d.tzinfo else d.replace(tzinfo=UTC)
+    except OverflowError:  # a date at the edge of the calendar
+        return None
 
 
 def clean_url(url: str) -> str:
@@ -76,6 +83,29 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
+def _headline(source: str, item: Any) -> Headline | None:
+    fields: dict[str, str] = {}
+    for child in item:
+        name = _local(child.tag)
+        if name == "link" and child.get("href"):
+            fields.setdefault("link", child.get("href") or "")
+        elif name not in fields:
+            text = "".join(child.itertext())
+            if text:
+                fields[name] = text
+    url = clean_url((fields.get("link") or "").strip())
+    title = plain(fields.get("title"), 300)
+    if not title or not url.startswith("https://") or len(url) > 1000:
+        return None
+    return Headline(
+        source=source,
+        title=title,
+        url=url,
+        summary=plain(fields.get("description") or fields.get("summary"), 600),
+        published_at=_date(fields.get("pubDate") or fields.get("published") or fields.get("updated")),
+    )
+
+
 def parse_feed(source: str, body: bytes, limit: int = 60) -> list[Headline]:
     try:
         root = ElementTree.fromstring(body)
@@ -85,28 +115,14 @@ def parse_feed(source: str, body: bytes, limit: int = 60) -> list[Headline]:
     for item in root.iter():
         if _local(item.tag) not in ("item", "entry"):
             continue
-        fields: dict[str, str] = {}
-        for child in item:
-            name = _local(child.tag)
-            if name == "link" and child.get("href"):
-                fields.setdefault("link", child.get("href") or "")
-            elif name not in fields:
-                text = "".join(child.itertext())
-                if text:
-                    fields[name] = text
-        url = clean_url((fields.get("link") or "").strip())
-        title = plain(fields.get("title"), 300)
-        if not title or not url.startswith("https://") or len(url) > 1000:
+        try:
+            headline = _headline(source, item)
+        except Exception as e:  # noqa: BLE001 - untrusted input: a malformed item is dropped, not the feed
+            log.info("rss:%s: item skipped (%s)", source, type(e).__name__)
             continue
-        out.append(
-            Headline(
-                source=source,
-                title=title,
-                url=url,
-                summary=plain(fields.get("description") or fields.get("summary"), 600),
-                published_at=_date(fields.get("pubDate") or fields.get("published") or fields.get("updated")),
-            )
-        )
+        if headline is None:
+            continue
+        out.append(headline)
         if len(out) >= limit:
             break
     return out

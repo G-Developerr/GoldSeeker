@@ -13,7 +13,10 @@ has passed, the price path is read from the signal's own Binance pair and stored
 - benchmarks over the same window: BTC and ETH in euro, cash = 0 %.
 
 Missing candles are retried for a few days; after that the outcome is stored as "unavailable"
-with the reason. Nothing is estimated.
+with the reason. Nothing is estimated. An outcome is never changed later, so a failed request is
+not stored as "no data": while Binance as a whole does not answer (offline computer, outage)
+nothing is stored at all, and a pair that fails while Binance answers is retried for three days
+counted from its first failure (`outcomes.failing_since` in the settings table).
 
 Statistics count "episodes" by default: the research runs every 3 hours, so the same coin can be
 published many times in a row. An episode is a signal with no earlier signal for that coin in the
@@ -40,6 +43,7 @@ from app.core.db import utcnow
 from app.models import SignalLedgerEntry, SignalOutcome
 from app.providers.binance import Candle
 from app.services import history
+from app.services.app_settings import get_setting, set_setting
 
 log = logging.getLogger("goldseeker.outcomes")
 
@@ -48,6 +52,7 @@ HORIZONS = (1, 7, 30, 90, 180)
 INTERVAL_FOR = {1: "1h", 7: "1h", 30: "4h", 90: "4h", 180: "1d"}
 SETTLE = timedelta(hours=1)  # the last candle must be closed and published
 GIVE_UP_AFTER = timedelta(days=3)
+FAILING_KEY = "outcomes.failing_since"
 MIN_COVERAGE = 0.9
 EPISODE_GAP = timedelta(days=7)
 BATCH = 40
@@ -144,8 +149,21 @@ def pending_count(db: Session, now: datetime | None = None) -> int:
     return len(_due(db, now or utcnow(), 10_000))
 
 
-def evaluate(sig: SignalLedgerEntry, horizon: int, source: history.CandleSource, now: datetime) -> SignalOutcome | None:
-    """The outcome of one signal at one horizon, or None to retry later."""
+class RequestFailed(Exception):
+    """A request the outcome needs did not get an answer: nothing is known yet."""
+
+
+def _ask(source: history.CandleSource, pair: str, interval: str, start: datetime, end: datetime, final: bool) -> list[Candle] | None:
+    raw = history.safe(lambda: source(pair, interval, start, end))
+    if raw is None and not final:
+        raise RequestFailed(pair)
+    return raw
+
+
+def evaluate(sig: SignalLedgerEntry, horizon: int, source: history.CandleSource, now: datetime, final: bool = False) -> SignalOutcome | None:
+    """The outcome of one signal at one horizon, or None to retry later.
+
+    Raises RequestFailed when a request fails, unless `final`: then what failed is stored as unknown."""
     base: dict[str, Any] = {"signal_id": sig.id, "horizon_days": horizon, "engine_version": ENGINE_VERSION, "evaluated_at": now}
     due = sig.created_at + timedelta(days=horizon)
     give_up = now >= due + GIVE_UP_AFTER
@@ -155,9 +173,9 @@ def evaluate(sig: SignalLedgerEntry, horizon: int, source: history.CandleSource,
     interval = INTERVAL_FOR[horizon]
     start, end = history.ceil_to(sig.created_at, interval), due
     expected = history.expected_count(interval, start, end)
-    raw = history.safe(lambda: source(pair, interval, start, end))
+    raw = _ask(source, pair, interval, start, end, final)
     if raw is None:
-        return SignalOutcome(**base, status="unavailable", reason="provider_error", pair=pair) if give_up else None
+        return SignalOutcome(**base, status="unavailable", reason="provider_error", pair=pair)
     candles = history.closed_in(raw, interval, start, end)
     if expected == 0 or len(candles) < max(1, int(expected * MIN_COVERAGE)):
         return SignalOutcome(**base, status="unavailable", reason="candles_missing", pair=pair, interval=interval) if give_up else None
@@ -165,7 +183,7 @@ def evaluate(sig: SignalLedgerEntry, horizon: int, source: history.CandleSource,
     p = _path(candles)
     quote = history.quote_of(pair)
     # EURUSDT: converts USD-stablecoin pairs and the BTC/ETH benchmarks (needed for EUR pairs too).
-    fx_raw = history.safe(lambda: source(history.EURUSDT, interval, start, end))
+    fx_raw = _ask(source, history.EURUSDT, interval, start, end, final)
     fx = history.closed_in(fx_raw, interval, start, end) if fx_raw else None
     if fx and len(fx) < expected * MIN_COVERAGE:
         fx = None
@@ -182,7 +200,7 @@ def evaluate(sig: SignalLedgerEntry, horizon: int, source: history.CandleSource,
         if bpair == pair:
             b = eur_ret
         else:
-            braw = history.safe(lambda bpair=bpair: source(bpair, interval, start, end))
+            braw = _ask(source, bpair, interval, start, end, final)
             bc = history.closed_in(braw, interval, start, end) if braw else []
             if len(bc) >= expected * MIN_COVERAGE:
                 b = _eur_return(_path(bc).ret, "USDT", fx)
@@ -213,11 +231,31 @@ def evaluate_due(db: Session, source: history.CandleSource, now: datetime | None
     """Evaluate up to `limit` due outcomes; commits each one. Returns how many were stored."""
     now = now or utcnow()
     stored = 0
-    for sig, h in _due(db, now, limit):
-        out = evaluate(sig, h, source, now)
+    failing: dict[str, str] = dict(get_setting(db, FAILING_KEY, {}) or {})
+    for n, (sig, h) in enumerate(_due(db, now, limit)):
+        key = f"{sig.id}:{h}"
+        try:
+            out = evaluate(sig, h, source, now)
+        except RequestFailed as e:
+            # A different window each time, so a cached answer never stands in for a live one.
+            probe_from = now - timedelta(days=3 + n)
+            if history.safe(lambda t=probe_from: source(BENCHMARKS["btc"], "1d", t, now)) is None:
+                log.info("Binance does not answer: outcomes wait")
+                break
+            since = failing.get(key)
+            if since is None or now - datetime.fromisoformat(since) < GIVE_UP_AFTER:
+                if since is None:
+                    log.info("Outcome %s: no answer for %s, retrying for %s", key, e, GIVE_UP_AFTER)
+                    failing[key] = now.isoformat()
+                    set_setting(db, FAILING_KEY, dict(failing))
+                    db.commit()
+                continue
+            out = evaluate(sig, h, source, now, final=True)
         if out is None:
             continue
         db.add(out)
+        if failing.pop(key, None) is not None:
+            set_setting(db, FAILING_KEY, dict(failing))
         db.commit()
         stored += 1
     return stored

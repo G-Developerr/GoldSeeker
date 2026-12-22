@@ -13,7 +13,7 @@ from app.ai.llm import default_llm
 from app.api.deps import current_user, owner_user
 from app.core.db import get_db
 from app.models import AgentMessage, User
-from app.services import agent
+from app.services import agent, agent_skills
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
@@ -28,9 +28,15 @@ def get_claude_factory() -> agent.ClaudeFactory:
     return claude_ai.ClaudeChat
 
 
+def get_live_factory() -> agent_skills.LiveFactory:
+    """Overridable in tests (no network)."""
+    return agent_skills.default_live
+
+
 class SettingsIn(BaseModel):
     name: str | None = Field(default=None, max_length=40)
     brain: str | None = Field(default=None, pattern="^(auto|local|ollama|claude)$")
+    ollama_model: str | None = Field(default=None, max_length=120)
 
 
 class KeyIn(BaseModel):
@@ -45,7 +51,11 @@ def _msg(m: AgentMessage) -> dict[str, Any]:
     return {
         "id": m.id,
         "role": m.role,
-        "content": m.content,
+        "content": m.text,
+        "private": m.private,
+        "links": (m.meta or {}).get("links", []),
+        "ask": (m.meta or {}).get("ask", []),
+        "sources": (m.meta or {}).get("sources", []),
         "brain": m.brain,
         "model": m.model,
         "cost_eur": m.cost_eur,
@@ -66,10 +76,20 @@ def get_status(
 @router.put("/settings")
 def update_settings(body: SettingsIn, _: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
     try:
-        agent.set_preferences(db, body.name, body.brain)
+        agent.set_preferences(db, body.name, body.brain, body.ollama_model)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     return {"name": agent.get_name(db), "brain": agent.get_brain(db)}
+
+
+@router.get("/ollama")
+def get_ollama(
+    _: User = Depends(current_user),
+    db: Session = Depends(get_db),
+    llm_factory: agent.LLMFactory = Depends(get_llm_factory),
+) -> dict:
+    """Free models installed on this computer."""
+    return agent.local_models(db, llm_factory)
 
 
 @router.put("/claude-key")
@@ -105,8 +125,9 @@ def chat(
     db: Session = Depends(get_db),
     llm_factory: agent.LLMFactory = Depends(get_llm_factory),
     claude_factory: agent.ClaudeFactory = Depends(get_claude_factory),
+    live_factory: agent_skills.LiveFactory = Depends(get_live_factory),
 ) -> dict:
     if not body.message.strip():
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Γράψε μια ερώτηση")
-    q, a = agent.chat(db, user, body.message, llm_factory, claude_factory)
+    q, a = agent.chat(db, user, body.message, llm_factory, claude_factory, live_factory)
     return {"question": _msg(q), "answer": _msg(a)}

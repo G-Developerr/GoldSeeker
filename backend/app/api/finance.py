@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -10,8 +10,13 @@ from app.api.deps import current_user, owner_user
 from app.core.db import get_db
 from app.models import User
 from app.schemas.finance import FinanceSummary, FinancialProfile
+from app.services import portfolio as portfolio_svc
 from app.services import profile as profile_svc
-from app.services.finance_engine import compute_summary, position_size_for_stop
+from app.services.finance_engine import (
+    compute_summary,
+    position_size_for_stop,
+    with_recorded_holdings,
+)
 from app.services.protection import PROFILES
 
 router = APIRouter(prefix="/api/finance", tags=["finance"])
@@ -75,7 +80,9 @@ def history(user: User = Depends(current_user), db: Session = Depends(get_db)) -
 @router.get("/summary")
 def summary(user: User = Depends(current_user), db: Session = Depends(get_db)) -> FinanceSummary | None:
     p = profile_svc.get_active_profile(db, user)
-    return compute_summary(p) if p else None
+    if p is None:
+        return None
+    return with_recorded_holdings(p, compute_summary(p), portfolio_svc.recorded_value(db, user))
 
 
 @router.get("/protection-profiles")
@@ -84,9 +91,9 @@ def protection_profiles() -> dict:
 
 
 class PositionSizeIn(BaseModel):
-    max_loss_eur: Decimal = Field(gt=0)
-    entry: Decimal = Field(gt=0)
-    stop: Decimal = Field(gt=0)
+    max_loss_eur: Decimal = Field(gt=0, le=Decimal("1e9"))
+    entry: Decimal = Field(gt=0, le=Decimal("1e9"))
+    stop: Decimal = Field(gt=0, le=Decimal("1e9"))
     round_trip_fee_pct: Decimal = Field(ge=0, le=20)
     min_fee_eur: Decimal = Field(default=Decimal("0"), ge=0, le=100)
 
@@ -96,6 +103,10 @@ def position_size(body: PositionSizeIn, _: User = Depends(current_user)) -> dict
     try:
         size = position_size_for_stop(body.max_loss_eur, body.entry, body.stop,
                                       body.round_trip_fee_pct, body.min_fee_eur)
+    except InvalidOperation as e:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Το stop είναι υπερβολικά κοντά στην τιμή εισόδου"
+        ) from e
     except ValueError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
     return {"position_size_eur": size}
