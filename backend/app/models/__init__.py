@@ -4,6 +4,7 @@ from app.models.agent import AgentMessage, ProviderSecret
 from app.models.audit import AuditLog
 from app.models.automation import DailyReport, Notification
 from app.models.finance import FinancialProfileVersion
+from app.models.learning import BacktestRun, PaperAccount, PaperSnapshot, PaperTrade, SignalOutcome
 from app.models.market import (
     AssetAssessment,
     ProviderStatus,
@@ -43,6 +44,11 @@ __all__ = [
     "SignalLedgerEntry",
     "VenueListing",
     "AuditLog",
+    "BacktestRun",
+    "PaperAccount",
+    "PaperSnapshot",
+    "PaperTrade",
+    "SignalOutcome",
     "DailyReport",
     "Notification",
     "FinancialProfileVersion",

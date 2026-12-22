@@ -154,6 +154,19 @@ best effort and never affects research.
 Every cycle and recommendation is written to an immutable signal ledger from
 day one, so calibration (Brier score) has data as early as possible.
 
+Phase 6 (learning): every scheduler tick, at most every 15 minutes,
+`services/outcomes.py` measures the signals whose 1/7/30/90/180-day horizon has
+passed from Binance candles of the signal's own pair (entry = first open after
+publication, exit = last close before the horizon, euro via EURUSDT, MAE/MFE,
+stop/target order, BTC/ETH over the same window) and stores each outcome once.
+Statistics count episodes (first signal of a coin after 7+ days) and include a
+Brier score against the base rate. `services/paper.py` runs a virtual euro
+account at live prices with the venue's fees and checks paper stops/targets every
+5 minutes. `services/backtest.py` replays `technical.analyse` day by day on
+daily candles in a background thread, chooses parameters per training window
+(walk-forward) and reports only the following test windows, next to the live
+rule run unchanged and buy-and-hold benchmarks.
+
 ## Time
 
 All timestamps are stored in UTC (`UTCDateTime` rejects naive datetimes) and

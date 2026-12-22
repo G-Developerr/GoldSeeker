@@ -60,11 +60,22 @@ class Binance(HttpProvider):
             )
         return out
 
-    def klines(self, symbol: str, interval: str = "1d", limit: int = 365) -> list[Candle]:
+    def klines(
+        self,
+        symbol: str,
+        interval: str = "1d",
+        limit: int = 365,
+        start: datetime | None = None,
+        end: datetime | None = None,
+    ) -> list[Candle]:
+        """Candles, oldest first. With `start`/`end` (UTC), the candles opening in that range."""
         require(interval in {"15m", "1h", "4h", "1d", "1w"}, self.key, "interval")
-        f = self.get_json(
-            "/api/v3/klines", {"symbol": symbol, "interval": interval, "limit": min(limit, 1000)}
-        )
+        params: dict[str, object] = {"symbol": symbol, "interval": interval, "limit": min(limit, 1000)}
+        if start is not None:
+            params["startTime"] = int(start.timestamp() * 1000)
+        if end is not None:
+            params["endTime"] = int(end.timestamp() * 1000) - 1
+        f = self.get_json("/api/v3/klines", params)
         require(isinstance(f.data, list), self.key, "klines list")
         candles = []
         for row in f.data:
@@ -93,6 +104,14 @@ class Binance(HttpProvider):
             change = ((last - op) / op * 100) if op else None
             out[str(t["symbol"])] = Ticker(str(t["symbol"]), last, qv, change)
         return out
+
+    def price(self, symbol: str) -> float | None:
+        """Last traded price of one pair (None when the answer is unusable)."""
+        f = self.get_json("/api/v3/ticker/price", {"symbol": symbol})
+        if not isinstance(f.data, dict):
+            return None
+        p = to_float(f.data.get("price"))
+        return p if p and p > 0 else None
 
     def spread_pct(self, symbol: str) -> float | None:
         """Best bid/ask spread in percent, from the live order book."""

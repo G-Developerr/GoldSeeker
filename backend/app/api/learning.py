@@ -1,0 +1,219 @@
+# ruff: noqa: E501
+"""Phase 6: learning. Signal outcomes, paper trading, backtesting lab."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from decimal import Decimal
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import current_user, owner_user
+from app.core.db import get_db
+from app.models import BacktestRun, User
+from app.services import backtest, outcomes, paper
+
+router = APIRouter(prefix="/api/learning", tags=["learning"])
+
+SYMBOL = r"^[A-Za-z0-9._\-]{1,24}$"
+CG_ID = r"^[a-z0-9][a-z0-9-]{0,119}$"
+
+
+def get_price_factory() -> paper.PriceFactory:
+    """Overridable in tests (no real network)."""
+    return paper.default_prices
+
+
+def get_backtest_runner() -> backtest.Runner:
+    return backtest.thread_runner
+
+
+@contextmanager
+def _prices(factory: paper.PriceFactory) -> Iterator[paper.PriceSource]:
+    src, close = factory()
+    try:
+        yield src
+    finally:
+        close()
+
+
+def _bad(e: Exception) -> HTTPException:
+    return HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
+
+
+# ---- signal outcomes ---------------------------------------------------------------------------
+
+@router.get("/outcomes")
+def get_outcomes(
+    scope: Literal["episodes", "all"] = "episodes",
+    _: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return outcomes.stats(db, scope)
+
+
+@router.get("/signals")
+def get_signals(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    episodes: bool = False,
+    _: User = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return outcomes.signals_with_outcomes(db, limit, offset, episodes)
+
+
+# ---- paper trading -----------------------------------------------------------------------------
+
+class AccountIn(BaseModel):
+    start_eur: Decimal = Field(ge=10, le=1_000_000, decimal_places=2)
+
+
+class BuyIn(BaseModel):
+    coingecko_id: str = Field(pattern=CG_ID)
+    amount_eur: Decimal = Field(gt=0, le=Decimal("1e6"), decimal_places=2)
+    stop_eur: Decimal | None = Field(default=None, gt=0, le=Decimal("1e9"))
+    target_eur: Decimal | None = Field(default=None, gt=0, le=Decimal("1e9"))
+    signal_id: int | None = Field(default=None, ge=1)
+    note: str | None = Field(default=None, max_length=300)
+
+
+class SellIn(BaseModel):
+    symbol: str = Field(pattern=SYMBOL)
+    percent: Decimal = Field(default=Decimal("100"), gt=0, le=100)
+
+
+class LevelsIn(BaseModel):
+    stop_eur: Decimal | None = Field(default=None, gt=0, le=Decimal("1e9"))
+    target_eur: Decimal | None = Field(default=None, gt=0, le=Decimal("1e9"))
+
+
+def _paper_state(db: Session, user: User, factory: paper.PriceFactory) -> dict[str, Any]:
+    with _prices(factory) as src:
+        s = paper.summary(db, user, src)
+    return {"summary": s, "accounts": paper.history_accounts(db, user)}
+
+
+@router.get("/paper")
+def get_paper(
+    user: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+    factory: Callable = Depends(get_price_factory),
+) -> dict[str, Any]:
+    return _paper_state(db, user, factory)
+
+
+@router.post("/paper/account")
+def open_paper(
+    body: AccountIn,
+    user: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+    factory: Callable = Depends(get_price_factory),
+) -> dict[str, Any]:
+    with _prices(factory) as src:
+        try:
+            paper.open_account(db, user, body.start_eur, src)
+        except paper.PaperError as e:
+            raise _bad(e) from e
+    return _paper_state(db, user, factory)
+
+
+@router.post("/paper/buy")
+def paper_buy(
+    body: BuyIn,
+    user: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+    factory: Callable = Depends(get_price_factory),
+) -> dict[str, Any]:
+    with _prices(factory) as src:
+        try:
+            paper.buy(db, user, src, coingecko_id=body.coingecko_id, amount_eur=body.amount_eur, stop_eur=body.stop_eur,
+                      target_eur=body.target_eur, signal_id=body.signal_id, note=body.note)
+        except paper.PaperError as e:
+            raise _bad(e) from e
+    return _paper_state(db, user, factory)
+
+
+@router.post("/paper/sell")
+def paper_sell(
+    body: SellIn,
+    user: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+    factory: Callable = Depends(get_price_factory),
+) -> dict[str, Any]:
+    with _prices(factory) as src:
+        try:
+            paper.sell(db, user, src, symbol=body.symbol, fraction=body.percent / 100)
+        except paper.PaperError as e:
+            raise _bad(e) from e
+    return _paper_state(db, user, factory)
+
+
+@router.put("/paper/levels/{symbol}")
+def paper_levels(
+    symbol: str,
+    body: LevelsIn,
+    user: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+    factory: Callable = Depends(get_price_factory),
+) -> dict[str, Any]:
+    with _prices(factory) as src:
+        try:
+            paper.set_levels(db, user, src, symbol, body.stop_eur, body.target_eur)
+        except paper.PaperError as e:
+            raise _bad(e) from e
+    return _paper_state(db, user, factory)
+
+
+# ---- backtesting -------------------------------------------------------------------------------
+
+class BacktestIn(BaseModel):
+    symbols: list[str] = Field(min_length=1, max_length=backtest.MAX_SYMBOLS)
+    history_days: int = 1000
+    train_days: int = 365
+    test_days: int = 90
+    fee_pct: float | None = None
+    slippage_pct: float = 0.1
+
+
+@router.get("/backtests")
+def list_backtests(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    backtest.release_stale(db)
+    runs = db.scalars(select(BacktestRun).order_by(BacktestRun.id.desc()).limit(backtest.KEEP_RUNS)).all()
+    return {
+        "runs": [backtest.run_out(r) for r in runs],
+        "suggestions": backtest.suggestions(db),
+        "default_fee_pct": backtest.default_fee_pct(db),
+        "limits": backtest.LIMITS,
+        "max_symbols": backtest.MAX_SYMBOLS,
+        "grid": {"min_score": backtest.GRID_MIN_SCORE, "max_hold": backtest.GRID_MAX_HOLD, "use_target": backtest.GRID_TARGET},
+        "live_rule": backtest.LIVE_RULE,
+    }
+
+
+@router.get("/backtests/{run_id}")
+def get_backtest(run_id: int, _: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    r = db.get(BacktestRun, run_id)
+    if r is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν βρέθηκε η δοκιμή")
+    return backtest.run_out(r, full=True)
+
+
+@router.post("/backtests")
+def start_backtest(
+    body: BacktestIn,
+    user: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+    runner: Callable = Depends(get_backtest_runner),
+) -> dict[str, Any]:
+    try:
+        r = backtest.start(db, user, body.model_dump(), runner)
+    except backtest.BacktestError as e:
+        raise _bad(e) from e
+    db.refresh(r)
+    return backtest.run_out(r)

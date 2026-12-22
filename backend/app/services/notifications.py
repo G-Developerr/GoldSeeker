@@ -35,6 +35,8 @@ KINDS: dict[str, tuple[str, bool]] = {
     "risk": ("Όρια ρίσκου (μηνιαία ζημιά, drawdown, προϋπολογισμός)", True),
     "spend": ("Κανόνας #1: αιτήματα έγκρισης εξόδων", True),
     "daily": ("Η ημερήσια σύνοψη είναι έτοιμη", True),
+    "paper": ("Paper trading: stop ή στόχος έκλεισε εικονική θέση", True),
+    "learning": ("Μάθηση: το backtest τελείωσε", False),
     "system": ("Σύστημα: αποτυχία κύκλου έρευνας", False),
 }
 SEVERITIES = ("info", "warning", "critical")
