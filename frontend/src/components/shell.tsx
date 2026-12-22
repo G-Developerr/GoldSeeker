@@ -20,6 +20,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { href: "/", label: "Επισκόπηση" },
       { href: "/intelligence", label: "Ημερήσια Σύνοψη" },
+      { href: "/weekly", label: "Η εβδομάδα σου" },
       { href: "/market", label: "Αγορά" },
       { href: "/opportunities", label: "Κορυφαίες Ευκαιρίες" },
       { href: "/research", label: "Κέντρο Έρευνας AI" },

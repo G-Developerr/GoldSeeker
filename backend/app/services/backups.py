@@ -16,6 +16,9 @@ database built from the current models, checks every table's row count against t
 manifest, that no row points to a missing one (a real restore would refuse it) and that
 encrypted values still decrypt. Nothing in the real database changes.
 
+A backup made by an older version is first brought up to date: it is loaded into a temporary
+database of that version and the app's own migrations run on it, exactly like an upgrade.
+
 Restore replaces every table's rows with the backup's, in one transaction, after taking
 a safety backup of the current state. Login sessions are never backed up: after a
 restore everyone signs in again.
@@ -30,6 +33,7 @@ import json
 import logging
 import os
 import re
+import tempfile
 import threading
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -62,7 +66,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.crypto import DecryptionError, get_cipher
-from app.core.db import Base, EncryptedJSON, EncryptedText, UTCDateTime, sqlite_file, utcnow
+from app.core.db import Base, EncryptedJSON, EncryptedText, UTCDateTime, sqlite_file, sqlite_url, utcnow
 from app.models import BackupRun
 from app.services.app_settings import get_setting, set_setting
 
@@ -84,6 +88,7 @@ CHUNK = 500
 INTERRUPTED = "Διακόπηκε: η εφαρμογή έκλεισε πριν τελειώσει"
 
 _lock = threading.Lock()
+_upgrade_lock = threading.Lock()  # alembic keeps its context in a module: one run at a time
 
 
 class BackupError(ValueError):
@@ -182,8 +187,9 @@ def _raw_type(col: Column) -> Any:
     return t.impl_instance if isinstance(t, (EncryptedText, EncryptedJSON)) else t
 
 
-def _raw_table(t: Table, md: MetaData) -> Table:
-    return Table(t.name, md, *[Column(c.name, _raw_type(c), primary_key=c.primary_key) for c in t.columns])
+def _raw_table(t: Table, md: MetaData, only: list[str] | None = None) -> Table:
+    columns = [c for c in t.columns if only is None or c.name in only]
+    return Table(t.name, md, *[Column(c.name, _raw_type(c), primary_key=c.primary_key) for c in columns])
 
 
 def _kind(col: Column) -> str:
@@ -301,12 +307,44 @@ def _load(conn: Connection, data: dict[str, Any]) -> int:
         cols = [c for c in block["columns"] if c in by_name]
         kinds = {c: _kind(by_name[c]) for c in cols}
         idx = [block["columns"].index(c) for c in cols]
-        raw = _raw_table(t, md)
+        raw = _raw_table(t, md, cols)
         rows = [{c: _dec(r[i], kinds[c]) for c, i in zip(cols, idx, strict=True)} for r in block["rows"]]
         for i in range(0, len(rows), CHUNK):
             conn.execute(raw.insert(), rows[i: i + CHUNK])
         total += len(rows)
     return total
+
+
+def _brought_up_to_date(data: dict[str, Any]) -> dict[str, Any]:
+    """The same data in this version's layout. Unchanged when it already is, or made without migrations (tests)."""
+    from alembic import command
+    from alembic.script import ScriptDirectory
+
+    from app.desktop import alembic_config
+
+    made_at = data.get("alembic")
+    if not made_at:
+        return data
+    with _upgrade_lock, tempfile.TemporaryDirectory(prefix="gs-upgrade-") as folder:
+        url = sqlite_url(Path(folder) / "old.db")
+        cfg = alembic_config(url)
+        script = ScriptDirectory.from_config(cfg)
+        if made_at == script.get_current_head():
+            return data
+        if made_at not in {r.revision for r in script.walk_revisions()}:
+            raise BackupError("Το backup είναι από νεότερη έκδοση της εφαρμογής: εγκατέστησε πρώτα εκείνη ή νεότερη.")
+        command.upgrade(cfg, made_at)
+        engine = create_engine(url)
+        try:
+            with engine.begin() as conn:
+                _load(conn, data)
+            command.upgrade(cfg, "head")
+            with Session(engine) as old:
+                new = dump(old)
+                old.rollback()
+        finally:
+            engine.dispose()  # Windows cannot delete a file that is still open
+    return {**new, "created_at": data.get("created_at"), "app_version": data.get("app_version")}
 
 
 def _reset_sequences(conn: Connection) -> None:
@@ -428,6 +466,13 @@ class DrillResult:
 def verify(blob: bytes) -> tuple[dict[str, Any], DrillResult]:
     """Full restore into a throw-away in-memory database. Raises BackupError on any problem."""
     data = _parse(blob)
+    try:
+        data = _brought_up_to_date(data)
+    except BackupError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        log.exception("Upgrading an older backup failed")
+        raise BackupError(f"Το backup είναι από παλιότερη έκδοση και η αναβάθμισή του απέτυχε ({type(e).__name__}).") from e
     engine = create_engine("sqlite://")
     try:
         Base.metadata.create_all(engine, tables=tables())
@@ -510,7 +555,7 @@ def restore(
     if data.get("alembic") and current and data["alembic"] != current:
         raise BackupError(
             f"Το backup είναι από άλλη έκδοση βάσης ({data['alembic']}, τώρα {current}). "
-            "Επανέφερέ το στην έκδοση της εφαρμογής που το έφτιαξε ή σε νεότερη, μετά την αναβάθμιση."
+            "Κλείσε και ξανάνοιξε την εφαρμογή για να ολοκληρωθεί η αναβάθμιση και δοκίμασε ξανά."
         )
     safety = create(db, "pre_restore", now)
     run = BackupRun(kind="restore", trigger=trigger, started_at=now or utcnow(), status="running", file_name=file_name,

@@ -110,6 +110,15 @@ Candles are not stored: outcomes, paper checks and backtests read Binance public
 Backups exclude `user_sessions`, `job_status`, `job_failures` and `backup_runs`. The backup
 settings (schedule, how many to keep, folder) are the `app_settings` row `backups`.
 
+## 0.11 table (migration 0011)
+
+| Table | Purpose |
+|---|---|
+| `weekly_reviews` | One per owner and week (`week_end`: the Sunday it closes, Europe/Athens), written once. `data` is **encrypted JSON**: it names paper and real results. The hour is the `app_settings` row `weekly_review_hour` |
+
+The comparison with a fixed monthly purchase is computed when asked and not stored; its amount and
+BTC share are part of the encrypted `paper_accounts.data` (`dca`).
+
 ## Planned tables
 
 | Phase | Tables |

@@ -18,7 +18,17 @@ from app.core.db import session_factory, utcnow
 from app.core.format import eur
 from app.core.timeutil import month_key
 from app.models import AssetAssessment, Notification, ResearchCycle, SpendRequest, User
-from app.services import backups, channels, daily_report, jobs, notifications, outcomes, paper, watchlist
+from app.services import (
+    backups,
+    channels,
+    daily_report,
+    jobs,
+    notifications,
+    outcomes,
+    paper,
+    watchlist,
+    weekly,
+)
 from app.services import news as news_svc
 
 log = logging.getLogger("goldseeker.automation")
@@ -271,6 +281,32 @@ def run_paper(
     return len(closed)
 
 
+WEEKLY_EVERY = timedelta(minutes=10)
+_last_weekly: datetime | None = None
+
+
+def run_weekly(
+    db: Session, now: datetime | None = None, prices: paper.PriceFactory = paper.default_prices,
+    factory: channels.ChannelFactory = channels.default_factory,
+) -> object:
+    """The assistant's weekly review when due (looked at every WEEKLY_EVERY, one process).
+    The message carries market facts only: the owner's own results stay inside the app."""
+    global _last_weekly
+    now = now or utcnow()
+    if _last_weekly is not None and timedelta(0) <= now - _last_weekly < WEEKLY_EVERY:
+        return jobs.SKIPPED
+    _last_weekly = now
+    written = weekly.run(db, _owners(db), prices, now)
+    for user, r in written:
+        lines = [ln for s in r.data["sections"] if s["key"] in ("market", "research") for ln in s["lines"][:2]]
+        notifications.notify(
+            db, user, "weekly", f"weekly:{r.week_end.isoformat()}", f"Η εβδομάδα σου έως {r.week_end.strftime('%d/%m')} είναι έτοιμη",
+            "\n".join([*lines, "Τα αποτελέσματά σου και τι μένει να κάνεις είναι μέσα στην εφαρμογή."]),
+            link="/weekly", window=timedelta(days=30), factory=factory, now=now,
+        )
+    return len(written) if written else jobs.SKIPPED
+
+
 def run_backups(db: Session, now: datetime | None = None,
                 factory: channels.ChannelFactory = channels.default_factory) -> object:
     """Phase 7: the scheduled encrypted backup when due. A failure is a notification."""
@@ -315,6 +351,7 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "notifications", _flush_all, factory, now)
         jobs.run(db, "outcomes", run_outcomes, now)
         jobs.run(db, "paper", run_paper, now, paper.default_prices, factory, sensitive=True)
+        jobs.run(db, "weekly", run_weekly, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "backup", run_backups, now, factory, sensitive=True)
         jobs.run(db, "drill", run_drill, now, factory, sensitive=True)
 
