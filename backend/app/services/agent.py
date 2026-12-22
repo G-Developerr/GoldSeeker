@@ -1,5 +1,5 @@
 # ruff: noqa: E501  (Greek answer texts; splitting them hurts readability)
-"""The named research assistant ("Άργος" by default): chat grounded in GoldSeeker's own data.
+"""The named research assistant ("Τζίνι" by default): chat grounded in GoldSeeker's own data.
 
 Three possible "brains", tried in order:
 1. Claude API — PAID. Used only when the owner saved an API key AND approved a monthly budget
@@ -47,7 +47,8 @@ from app.services.app_settings import get_setting, set_setting
 from app.services.filters import REASON_EL
 from app.services.finance_engine import compute_summary
 
-DEFAULT_NAME = "Άργος"
+DEFAULT_NAME = "Τζίνι"
+OLD_DEFAULT_NAMES = {"Άργος"}  # earlier default: installs that never renamed it follow the new one
 NAME_KEY = "agent.name"
 BRAIN_KEY = "agent.brain"
 BRAINS = ("auto", "local", "ollama", "claude")
@@ -75,7 +76,9 @@ STATUS_EL = {
 
 def get_name(db: Session) -> str:
     name = get_setting(db, NAME_KEY)
-    return name if isinstance(name, str) and name.strip() else DEFAULT_NAME
+    if not isinstance(name, str) or not name.strip() or name.strip() in OLD_DEFAULT_NAMES:
+        return DEFAULT_NAME
+    return name
 
 
 def clean_name(raw: str) -> str:

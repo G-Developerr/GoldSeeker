@@ -81,7 +81,7 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
 
 ## Assistant (0.4.0) ✅
 
-- [x] Named assistant ("Άργος" by default, renamable), in the sidebar and header, with a chat page
+- [x] Named assistant ("Τζίνι" by default, renamable), in the sidebar and header, with a chat page
 - [x] Free answers grounded in the app's data (cycle, candidates, one asset, news, limits)
 - [x] Optional local Ollama; optional Claude API, only with a key and a Rule #1 budget, never
       over the cap; which brain answered and the cost are shown on every answer
