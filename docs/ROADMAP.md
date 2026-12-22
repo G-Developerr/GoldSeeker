@@ -177,6 +177,15 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
 - [x] Full review of the app (money, research and automation, screens): every finding fixed with a
       regression test on the backend (`tests/test_money_fixes.py`, `tests/test_audit_fixes.py`)
 
+## Between phases — Is it worth it? (0.11.0) ✅
+
+- [x] Comparison with a fixed monthly BTC/ETH purchase, for the paper account and the real
+      portfolio: same money, same prices, same fees, daily curve and an honest "too early" note
+- [x] The assistant's weekly review every Sunday: market, research, signal results, paper and real
+      portfolio, warnings, Rule #1 and what is left to do; written once, encrypted
+- [x] Two new assistant topics (the comparison and the week); held-out score unchanged at 83 %
+- [x] Backups made by an older version are upgraded and open in the new one
+
 ## Phase 8 — Distribution
 
 Desktop wrapper, Windows/macOS/Linux builds, GitHub releases, upgrade guide.

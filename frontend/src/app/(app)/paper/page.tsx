@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { BenchmarkCard } from "@/components/benchmark";
 import { DataState } from "@/components/data-state";
 import { LineChart, Pct, signTone } from "@/components/learning";
 import { Alert, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
@@ -313,6 +314,8 @@ function PaperPage() {
               )}
             </Card>
           </div>
+
+          <BenchmarkCard key={`${s.account.id}:${s.trades.length}`} kind="paper" />
 
           <Card title="Όλες οι εικονικές κινήσεις" className="mb-6">
             {s.trades.length === 0 ? (

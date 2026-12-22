@@ -103,7 +103,12 @@ tracking will use public addresses or read-only API keys only.
   whose rows point to missing ones. Job errors from jobs that touch money
   (paper trading, backups) keep only the exception type, so no amount reaches the health log
   (covered by `tests/test_phase7.py`). Backup files are downloaded only by the owner, and only
-  names matching the backup pattern are served (no path traversal).
+  names matching the backup pattern are served (no path traversal). A backup made by an older
+  version is upgraded with the app's own migrations in a temporary folder that is deleted right
+  after (encrypted columns stay ciphertext there); one from a newer version is refused.
+* The weekly review (0.11) is built by code from local records and public prices, stored encrypted
+  and never sent to an AI model. Its notification carries market facts only, and limits from the
+  profile appear in it only as "near" or "reached" (covered by `tests/test_weekly.py`).
 
 ## Operational guidance
 

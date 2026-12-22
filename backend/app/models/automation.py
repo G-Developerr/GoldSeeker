@@ -6,6 +6,8 @@ stored in the report. A report is written once and never changed.
 
 Notification text is stored encrypted: it can name assets the owner holds or watches. It never
 contains amounts from the financial profile or the portfolio.
+
+WeeklyReview is personal (paper account, portfolio), so all of it is stored encrypted.
 """
 
 from __future__ import annotations
@@ -13,10 +15,10 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Date, ForeignKey, Index, Integer, String
+from sqlalchemy import JSON, Date, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base, EncryptedText, UTCDateTime, utcnow
+from app.core.db import Base, EncryptedJSON, EncryptedText, UTCDateTime, utcnow
 
 
 class DailyReport(Base):
@@ -33,6 +35,20 @@ class DailyReport(Base):
     )
     data: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     diff: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    engine_version: Mapped[str] = mapped_column(String(24))
+
+
+class WeeklyReview(Base):
+    """The assistant's review of one week, written once. week_end: the Sunday it closes (Athens)."""
+
+    __tablename__ = "weekly_reviews"
+    __table_args__ = (UniqueConstraint("user_id", "week_end", name="uq_weekly_reviews_user_week"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    week_end: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    data: Mapped[dict[str, Any]] = mapped_column(EncryptedJSON)
     engine_version: Mapped[str] = mapped_column(String(24))
 
 

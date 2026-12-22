@@ -825,7 +825,52 @@ export interface NotificationSettings {
   };
   in_quiet_hours: boolean;
   daily_report_hour: number;
+  weekly_review_hour: number;
 }
+
+export interface WeeklyReviewData {
+  start: string;
+  end: string;
+  headline: string;
+  sections: { key: string; title: string; link: string; lines: string[] }[];
+  todo: { text: string; link: string }[];
+}
+
+export interface WeeklyResponse {
+  review: (WeeklyReviewData & { id: number; week_end: string; created_at: string }) | null;
+  weeks: string[];
+  hour: number;
+  next_at: string;
+}
+
+export interface BenchmarkSide {
+  value_eur: string;
+  profit_eur: string;
+  return_pct: number | null;
+  fees_eur: string;
+  max_drawdown_pct?: number | null;
+  avg_in_market_pct?: number | null;
+  trades?: number;
+  purchases?: number;
+  spent_eur?: string;
+  cash_eur?: string;
+}
+
+export interface Comparison {
+  known: boolean;
+  reason: string | null;
+  since: string;
+  days: number;
+  plan: { monthly_eur?: string; btc_pct: number };
+  venue_name?: string | null;
+  mine?: BenchmarkSide;
+  simple?: BenchmarkSide;
+  diff_eur?: string;
+  verdict?: { code: "idle" | "early" | "even" | "ahead" | "behind"; text: string };
+  curve?: { day: string; mine: number | null; simple: number | null }[];
+}
+
+export type BenchmarkResponse = { paper: Comparison | null; portfolio: Comparison | null };
 
 // ---------------- Phase 6: learning ----------------
 

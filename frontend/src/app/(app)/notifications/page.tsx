@@ -290,6 +290,7 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
         quiet: draft.quiet,
         critical_during_quiet: draft.critical_during_quiet,
         daily_report_hour: draft.daily_report_hour,
+        weekly_review_hour: draft.weekly_review_hour,
       }),
     );
     if (r) {
@@ -351,6 +352,16 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
           <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-ink-400">Ημερήσια σύνοψη</h3>
           <Field label="Ώρα" hint="Φτιάχνεται από τον πιο πρόσφατο κύκλο έρευνας, όσο η εφαρμογή είναι ανοιχτή.">
             <Select className="w-32" value={draft.daily_report_hour} onChange={(e) => change({ ...draft, daily_report_hour: Number(e.target.value) })}>
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>
+                  {String(h).padStart(2, "0")}:00
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-ink-400">Εβδομαδιαία ανασκόπηση</h3>
+          <Field label="Κάθε Κυριακή στις" hint="Αν η εφαρμογή είναι κλειστή, γράφεται μόλις ανοίξει.">
+            <Select className="w-32" value={draft.weekly_review_hour} onChange={(e) => change({ ...draft, weekly_review_hour: Number(e.target.value) })}>
               {Array.from({ length: 24 }, (_, h) => (
                 <option key={h} value={h}>
                   {String(h).padStart(2, "0")}:00

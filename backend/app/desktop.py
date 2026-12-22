@@ -28,6 +28,10 @@ import urllib.error
 import urllib.request
 import webbrowser
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from alembic.config import Config
 
 DEFAULT_PORT = 8765
 HOST = "127.0.0.1"
@@ -109,8 +113,7 @@ def configure_environment(data_dir: Path, port: int, web_dir: Path) -> None:
     os.environ["GOLDSEEKER_FRONTEND_DIR"] = str(web_dir)
 
 
-def migrate(db_url: str) -> None:
-    from alembic import command
+def alembic_config(db_url: str) -> Config:
     from alembic.config import Config
 
     # No ini file: alembic's logging config would otherwise replace ours.
@@ -118,7 +121,13 @@ def migrate(db_url: str) -> None:
     # The config file format gives % a meaning; a folder name may contain one.
     cfg.set_main_option("script_location", str(resource_dir() / "alembic").replace("%", "%%"))
     cfg.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
-    command.upgrade(cfg, "head")
+    return cfg
+
+
+def migrate(db_url: str) -> None:
+    from alembic import command
+
+    command.upgrade(alembic_config(db_url), "head")
 
 
 def port_in_use(port: int) -> bool:
