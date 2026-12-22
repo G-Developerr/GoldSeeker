@@ -215,7 +215,7 @@ def headlines(data: dict[str, Any], diff: dict[str, Any]) -> list[str]:
     out: list[str] = []
     cyc = data["cycle"]
     if cyc.get("stale"):
-        out.append("Προσοχή: ο τελευταίος κύκλος έρευνας είναι παλαιότερος από 26 ώρες. Η εφαρμογή ήταν κλειστή;")
+        out.append("Προσοχή: ο τελευταίος κύκλος έρευνας είναι παλαιότερος από 26 ώρες. Ο υπολογιστής ήταν κλειστός ή σε αναστολή;")
     cands = data["candidates"]
     up = [c["symbol"] for c in cands if c["status"] in UPGRADED]
     if cands:

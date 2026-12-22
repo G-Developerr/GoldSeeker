@@ -46,7 +46,27 @@ Name: "{group}\GoldSeeker"; Filename: "{app}\GoldSeeker.exe"
 Name: "{group}\{cm:UninstallProgram,GoldSeeker}"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\GoldSeeker"; Filename: "{app}\GoldSeeker.exe"; Tasks: desktopicon
 
+[Registry]
+; The app itself adds this entry (start with Windows) and follows the owner's choice; here it is only removed.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "GoldSeeker"; Flags: uninsdeletevalue dontcreatekey
+
 [Run]
 Filename: "{app}\GoldSeeker.exe"; Description: "{cm:LaunchProgram,GoldSeeker}"; Flags: nowait postinstall skipifsilent
 
-; Your data (%LOCALAPPDATA%\GoldSeeker) is NOT removed on uninstall.
+[UninstallRun]
+Filename: "{app}\GoldSeeker.exe"; Parameters: "--quit"; RunOnceId: "StopEngine"
+
+[Code]
+// The engine keeps running with the window closed: stop it before its files are replaced.
+// control.json exists only while a version that understands --quit is running.
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  Result := '';
+  if FileExists(ExpandConstant('{localappdata}\GoldSeeker\control.json')) and
+     FileExists(ExpandConstant('{app}\GoldSeeker.exe')) then
+    Exec(ExpandConstant('{app}\GoldSeeker.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+// Your data (%LOCALAPPDATA%\GoldSeeker) is NOT removed on uninstall.

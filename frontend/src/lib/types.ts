@@ -1139,6 +1139,14 @@ export interface JobRow {
   total_failures: number;
 }
 
+/** The Windows app's background engine; `supported` is false on a server install. */
+export interface DesktopState {
+  supported: boolean;
+  background: boolean;
+  autostart: boolean;
+  autostart_blocked: boolean;
+}
+
 export interface HealthReport {
   status: HealthStatus;
   checked_at: string;

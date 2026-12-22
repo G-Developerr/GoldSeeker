@@ -57,7 +57,10 @@ jobs:
         run: python desktop/build.py
       - name: Smoke test (start the built app, check pages and API)
         run: python desktop/smoke_test.py
-      - name: Window test (the real app window loads the dashboard)
+      - name: Background engine without a window
+        if: runner.os == 'Linux'
+        run: python desktop/smoke_test.py --background
+      - name: Window test (the window loads the dashboard; on Windows the engine outlives it)
         if: runner.os != 'Linux'
         run: python desktop/smoke_test.py --window
       # Uploaded as plain files (no zip around them): one click downloads the file itself.

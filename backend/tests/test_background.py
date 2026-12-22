@@ -1,0 +1,198 @@
+# ruff: noqa: E501
+"""The desktop app's background engine: choices, stopping, single instance, messages by the clock."""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from app import background, desktop
+from app.core.db import utcnow
+from app.models import User
+from app.services import notifications
+
+NOON = datetime(2026, 7, 1, 9, 0, tzinfo=UTC)
+NIGHT = datetime(2026, 7, 1, 23, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def engine(tmp_path: Path) -> Iterator[background.Engine]:
+    background.current = background.Engine(tmp_path)
+    try:
+        yield background.current
+    finally:
+        background.current = None
+
+
+def test_server_install_has_no_background_mode(owner_client: TestClient) -> None:
+    assert owner_client.get("/api/desktop").json() == {
+        "supported": False, "background": False, "autostart": False, "autostart_blocked": False}
+    assert owner_client.put("/api/desktop", json={"autostart": True}).status_code == 404
+    assert owner_client.post("/api/desktop/quit").status_code == 404
+    assert owner_client.post("/api/desktop/stop").status_code == 404
+
+
+def test_owner_choices(owner_client: TestClient, engine: background.Engine) -> None:
+    state = owner_client.get("/api/desktop").json()
+    assert state["supported"] and state["background"] and state["autostart"]
+    assert owner_client.put("/api/desktop", json={"autostart": False}).json()["autostart"] is False
+    state = owner_client.put("/api/desktop", json={"background": False, "autostart": True}).json()
+    assert state["background"] is False and state["autostart"] is False  # nothing to start by itself
+    assert background.read_config(engine.data_dir) == {"background": False, "autostart": True, "told": False}
+    assert not engine.stopping.is_set()
+
+
+def test_quit_needs_the_owner(client: TestClient, engine: background.Engine) -> None:
+    assert client.get("/api/desktop").status_code == 401
+    assert client.post("/api/desktop/quit").status_code == 401
+    assert client.put("/api/desktop", json={"background": False}).status_code == 401
+    assert not engine.stopping.is_set()
+
+
+def test_owner_quits(owner_client: TestClient, engine: background.Engine) -> None:
+    assert owner_client.post("/api/desktop/quit").json() == {"ok": True}
+    assert engine.stopping.is_set()
+
+
+def test_stop_needs_the_token_from_the_data_folder(client: TestClient, engine: background.Engine) -> None:
+    for headers in ({}, {background.CONTROL_HEADER: "wrong"}, {background.CONTROL_HEADER: ""}):
+        assert client.post("/api/desktop/stop", headers=headers).status_code == 403
+    assert not engine.stopping.is_set()
+    engine.announce(8765, "1.2.3")
+    control = background.read_control(engine.data_dir)
+    assert control is not None and control["version"] == "1.2.3"
+    if sys.platform != "win32":
+        assert (engine.data_dir / background.CONTROL_FILE).stat().st_mode & 0o077 == 0
+    assert client.post("/api/desktop/stop", headers={background.CONTROL_HEADER: control["token"]}).status_code == 200
+    assert engine.stopping.is_set()
+    engine.retract()
+    assert background.read_control(engine.data_dir) is None
+
+
+def test_damaged_files_mean_defaults(tmp_path: Path) -> None:
+    for text in ("", "[]", '{"background": "no", "autostart": 0}', "{"):
+        (tmp_path / background.CONFIG_FILE).write_text(text)
+        assert background.read_config(tmp_path) == background.DEFAULTS
+        (tmp_path / background.CONTROL_FILE).write_text(text)
+        assert background.read_control(tmp_path) is None
+
+
+def test_only_one_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    lock = background.FileLock(tmp_path / background.ENGINE_LOCK)
+    assert lock.acquire() and not background.lock_is_free(tmp_path / background.ENGINE_LOCK)
+    monkeypatch.setattr(desktop, "migrate", lambda _: pytest.fail("a second engine touched the database"))
+    assert desktop.run_engine(tmp_path, 1) == 0
+    assert background.stop_engine(tmp_path, timeout_s=0.5) is False  # running, but not reachable
+    lock.release()
+    assert background.lock_is_free(tmp_path / background.ENGINE_LOCK)
+
+
+def test_quit_without_an_engine(tmp_path: Path) -> None:
+    assert background.quit_all(tmp_path / "missing") == 0
+    (tmp_path / background.CONTROL_FILE).write_text(json.dumps({"port": 1, "token": "old", "version": "0"}))
+    assert background.quit_all(tmp_path) == 0  # left over after a crash: nothing to stop
+
+
+def test_window_of_a_new_version_replaces_the_old_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / background.CONTROL_FILE).write_text(json.dumps({"port": 1, "token": "t", "version": "0.0.1"}))
+    calls: list[str] = []
+    monkeypatch.setattr(background, "stop_engine", lambda d: calls.append("stop") or True)
+    monkeypatch.setattr(desktop, "port_in_use", lambda _: False)
+
+    class Started:
+        def poll(self) -> None:
+            return None
+
+    monkeypatch.setattr(background, "start_engine", lambda d: calls.append("start") or Started())
+    monkeypatch.setattr(desktop, "is_goldseeker", lambda _: True)
+    monkeypatch.setattr(desktop.webbrowser, "open", lambda url: calls.append(url))
+    assert desktop.run_window(tmp_path, 8765, "http://x/", None) == 0
+    assert calls == ["stop", "start", "http://x/"]
+
+
+def test_closing_the_window_stops_the_engine_only_when_asked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stops: list[Path] = []
+    monkeypatch.setattr(background, "stop_engine", lambda d: stops.append(d) or True)
+    monkeypatch.setattr(desktop, "port_in_use", lambda _: True)
+    monkeypatch.setattr(desktop, "is_goldseeker", lambda _: True)
+    monkeypatch.setattr(desktop, "open_window", lambda *a, **k: None)
+    assert desktop.run_window(tmp_path, 8765, "http://x/", object()) == 0
+    assert stops == []
+    background.write_config(tmp_path, background=False)
+    # The first window's lock was released when its process ended; here it is the same process.
+    monkeypatch.setattr(background.FileLock, "acquire", lambda self: True)
+    assert desktop.run_window(tmp_path, 8765, "http://x/", object()) == 0
+    assert stops == [tmp_path]
+
+
+def test_the_startup_entry_is_left_alone_outside_the_installed_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GOLDSEEKER_AUTOSTART_NAME", raising=False)
+    assert background._autostart_name() is None
+
+
+def test_messages_by_the_clock(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    u = User(username="o", password_hash="x", role="owner")
+    db.add(u)
+    db.commit()
+    shown: list[str] = []
+
+    def broken(_: str) -> None:
+        raise OSError("no taskbar")
+
+    monkeypatch.setattr(notifications, "on_new", [broken, shown.append])
+    off = lambda db, c: None  # noqa: E731
+
+    def tell(key: str, now: datetime, kind: str = "news", severity: str = "info") -> None:
+        assert notifications.notify(db, u, kind, key, f"τίτλος {key}", "κείμενο", severity=severity, factory=off, now=now)
+
+    tell("a", NOON)
+    assert notifications.notify(db, u, "news", "a", "ξανά", "", factory=off, now=NOON + timedelta(hours=1)) is None
+    tell("b", NIGHT, severity="critical")  # quiet hours
+    tell("c", NOON, kind="learning")  # off by default
+    assert shown == ["τίτλος a"]
+    notifications.set_prefs(db, u, {"critical_during_quiet": True})
+    tell("d", NIGHT, severity="critical")
+    assert shown == ["τίτλος a", "τίτλος d"]
+
+
+def test_commands_point_at_this_program(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert background.self_command("--background")[1:] == ["-m", "app.desktop", "--background"]
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert background.self_command("--quit") == [sys.executable, "--quit"]
+    assert os.path.isabs(sys.executable)
+
+
+def test_a_cycle_cut_by_closing_is_retried(db: Session) -> None:
+    from app.main import create_app
+    from app.models import ResearchCycle
+    from app.services import scheduler
+
+    c = ResearchCycle(trigger="scheduled", engine_version="t", status="running", heartbeat_at=utcnow() - timedelta(minutes=5))
+    db.add(c)
+    db.commit()
+    with TestClient(create_app()):
+        pass
+    db.refresh(c)
+    assert c.status == "failed" and c.finished_at == c.heartbeat_at and "έκλεισε" in (c.error or "")
+    assert scheduler.next_run_at(db) == c.heartbeat_at + scheduler.RETRY_AFTER_FAILURE
+
+
+@pytest.mark.parametrize("question", ["δουλεύεις όταν είναι κλειστή η εφαρμογή;", "αν κλείσω το παράθυρο συνεχίζεις;",
+                                      "τρέχεις στο παρασκήνιο;", "douleueis me kleisto parathiro?"])
+def test_the_assistant_knows(owner_client: TestClient, engine: background.Engine, question: str) -> None:
+    def ask() -> str:
+        return owner_client.post("/api/agent/chat", json={"message": question}).json()["answer"]["content"]
+
+    assert ask().startswith("Ναι, δουλεύω και με κλειστό") and "αναστολή" in ask()
+    background.write_config(engine.data_dir, background=False)
+    assert ask().startswith("Τώρα όχι")
+    background.current = None
+    assert ask().startswith("Δουλεύω όσο τρέχει")

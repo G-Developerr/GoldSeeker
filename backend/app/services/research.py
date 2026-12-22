@@ -99,6 +99,15 @@ def release_stale(db: Session) -> None:
     db.commit()
 
 
+def release_interrupted(db: Session) -> None:
+    """At startup: a cycle still marked as running belongs to a process that is gone (computer turned
+    off, app closed completely). It ended at its last heartbeat and is retried like any failure."""
+    for c in db.scalars(select(ResearchCycle).where(ResearchCycle.status == "running")):
+        c.status, c.finished_at = "failed", c.heartbeat_at
+        c.error = "Διακόπηκε: η εφαρμογή ή ο υπολογιστής έκλεισε πριν τελειώσει"
+    db.commit()
+
+
 def start_cycle(db: Session, trigger: str) -> ResearchCycle:
     """Create a running cycle, refusing to overlap with another one."""
     release_stale(db)

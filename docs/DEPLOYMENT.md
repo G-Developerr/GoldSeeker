@@ -12,8 +12,14 @@ Start-menu shortcuts, uninstaller; built with Inno Setup). On macOS move
 * The bundled Python server serves the API **and** the dashboard (a static
   Next.js export) on `http://127.0.0.1:8765` only. Windows and macOS show it in
   the app's own window (pywebview: Edge WebView2 / WebKit, private mode, no
-  console); closing the window stops the app. If the window cannot open, or on
+  console). If the window cannot open, or on
   Linux, the browser is used instead. Errors are shown in a dialog and logged.
+* **Windows: works with the window closed.** `GoldSeeker.exe` opens only the window and starts the engine
+  (`GoldSeeker.exe --background`: server, scheduler, tray icon) when none is running. The engine starts with
+  Windows through `HKCU\\...\\CurrentVersion\\Run` and stops from the tray icon, from System Health or with
+  `GoldSeeker.exe --quit` (the installer uses that before an update). Choices are kept in `desktop.json`;
+  `control.json` exists while the engine runs. Nothing runs while the computer is off or asleep.
+  On macOS and Linux closing the app stops it.
 * Data folder: `%LOCALAPPDATA%\GoldSeeker` (Windows),
   `~/Library/Application Support/GoldSeeker` (macOS), `~/.local/share/goldseeker`
   (Linux); override with `GOLDSEEKER_DATA_DIR`. It holds `goldseeker.db` (SQLite,
@@ -25,7 +31,7 @@ Start-menu shortcuts, uninstaller; built with Inno Setup). On macOS move
   closed. The key sits on the same disk as the data, so use full-disk encryption
   (BitLocker / FileVault) to protect it at rest.
 * Migrations run automatically at start. Port: `GOLDSEEKER_PORT` (default 8765).
-  Starting it twice just opens the browser on the running instance.
+  Starting it twice shows the window that is already open.
 * The builds are not code-signed (that costs money: Rule #1), so Windows
   SmartScreen and macOS Gatekeeper warn on first start; `ΔΙΑΒΑΣΕ-ΜΕ.txt` explains.
 

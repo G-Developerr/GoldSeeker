@@ -49,6 +49,9 @@ tracking will use public addresses or read-only API keys only.
   are rendered as plain text links (`rel="noopener noreferrer nofollow"`). Only headline titles
   (never article bodies) reach the assistant, inside an `<app_facts>` JSON block that the system
   prompt declares to be third-party data, not instructions.
+* The Windows app keeps working with its window closed. It still listens on `127.0.0.1` only. Stopping it
+  needs the owner's login, the tray icon, or a random token kept in the data folder (`control.json`).
+  Messages next to the clock show the notification's title only, never amounts.
 * The desktop window keeps its own browser profile (cookies, optional saved login) in
   `<data folder>/window`; deleting the data folder removes it. The app itself never stores the
   password: only the username is remembered for the login form.

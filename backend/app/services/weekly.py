@@ -313,7 +313,7 @@ def _todo(db: Session, user: User, facts: dict[str, Any], start: datetime, end: 
 
     expected = CYCLES_PER_WEEK * min(1.0, (end - max(start, since)) / WEEK)
     if facts["research"]["cycles"] < expected / 2:
-        add("Η εφαρμογή ήταν κλειστή αρκετές ώρες. Άφησέ την ανοιχτή όσο μπορείς: κλειστή δεν ψάχνει και δεν ελέγχει τα stop του paper trading.", "/research")
+        add("Λείπουν αρκετές σαρώσεις: ο υπολογιστής ήταν κλειστός ή σε αναστολή, ή το GoldSeeker είχε κλείσει εντελώς. Τότε δεν ψάχνω και δεν ελέγχω τα stop του paper trading.", "/research")
     if facts["research"]["failed"] >= 5:
         add("Πολλές σαρώσεις απέτυχαν. Δες ποια πηγή δεν απαντούσε.", "/data-sources")
     ov = risk.overview(db, user)
