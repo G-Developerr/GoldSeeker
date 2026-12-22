@@ -92,3 +92,6 @@ export function deviceName(ua: string | null): string {
             : null;
   return [system, browser].filter(Boolean).join(" · ") || "Άγνωστη συσκευή";
 }
+
+/** Gliding scroll, or a plain jump for whoever turned animations off on the device. */
+export const scrollStyle = (): ScrollBehavior => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");

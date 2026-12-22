@@ -762,22 +762,38 @@ def _decision(words: Sequence[Token], coins: int) -> list[str] | None:
 
 PHONE = "κινητο|κινητα|κινητου|τηλεφωνο|ταμπλετ|ταμπλετα|smartphone|phone|iphone|αιφον|ipad|android|αντροιντ|tablet"
 MACHINE = "mac|macbook|linux|laptop|λαπτοπ"
+GADGETS = set(f"{PHONE}|{MACHINE}".split("|"))  # never an unknown coin
+ASLEEP = "κλειστ*|κλεινω|κλεισω|κλεισει|αναστολη*|υπνο|παρασκηνι*"
+# The owner's own records and the research: such a question is about them, whatever device it was typed on.
+OWN = ("χαρτοφυλακι*|κερδ*|κερδισ*|λεφτα|χρηματα|ευρω|ευκαιρι*|συνοψη|σημερα|backup*|μπακαπ|αγορασ*|αγοραζ*|πουλησ*|"
+       "πουλαω|τιμη|στοχο*|ημερολογι*|ειδησ*|νεα")
+
+
+def lost_phone(words: Sequence[Token]) -> bool:
+    """«Έχασα το κινητό», not «έχασα λεφτά, το είδα από το κινητό»."""
+    gone = "εχασα|χασα|χασω|χαθηκε|χαθει|εκλεψαν|κλεψανε|κλεψουν|εκλαπη|αλλαξα"
+    return any(_find(cue, words, gap=1)[0] == 1.0 for cue in (f"{gone} {PHONE}", f"{PHONE} χαθηκε|χαθει|εκλαπη|εχασα|αλλαξα"))
 
 
 def _devices(words: Sequence[Token], coins: int) -> bool:
     """«Πώς το ανοίγω στο κινητό;», «έχασα το κινητό μου», «παίζει σε Mac;»: about the owner's other devices."""
     if coins or has(words, "κινητ* μεσ*"):
         return False
-    wish = "ανοιγω|ανοιξω|βαζω|βαλω|βαλουμε|εχω|εχει|υπαρχει|συνδε*|κατεβα*|εγκατ*|δουλευ*|παιζ*|τρεχ*|μπαινω|μπω|βλεπω|δω|γινεται|μπορω|στειλε|στελν*|ειδοποι*|2fa|πωσ"
-    lost = "εχασα|χασα|χαθηκε|εκλεψαν|κλεψανε|εκλαπη|αλλαξα"
+    opens = "ανοιγω|ανοιξω|συνδε*|κατεβα*|εγκατ*|μπαινω|μπω|βλεπω"
+    wish = "βαζω|βαλω|βαλουμε|δουλευ*|παιζ*|τρεχ*|στειλε|στελν*|ειδοποι*|2fa|εφαρμογη|app"
     if says(words, PHONE):
-        return has(words, wish, lost)
-    return says(words, MACHINE) and has(words, "δουλευ*|παιζ*|τρεχ*|εγκατ*|κατεβα*|βαλω|βαζω|υπαρχει|εχει")
+        if lost_phone(words):
+            return True
+        return has(words, opens) or (not says(words, OWN) and has(words, wish, "να|σε|το εχω|δω|χρησιμοποι*"))
+    if says(words, ASLEEP):
+        return False
+    return says(words, MACHINE) and has(words, "δουλευ*|παιζ*|τρεχ*|εγκατ*|κατεβα*|βαλω|βαζω|ανοιγω|ανοιξω|μπω|μπαινω|υπαρχει|εχει")
 
 
 def _single(text: str, coins: Sequence[Coin]) -> Plan:
     tokens = tokenize(text)
     symbols, unknown, coin_idx = find_coins(tokens, coins)
+    unknown = [u for u in unknown if fold(u) not in GADGETS]
     if len(tokens) == 1 and unknown and _scores(tokens, set()):
         unknown = []  # a one-word message that means something («kalimera») is not a coin
     amount = next((t.number for t in tokens if t.unit in ("€", "$")), None)
@@ -829,7 +845,9 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         if i not in taken and i not in coin_idx and t.number is None and len(t.folded) >= 3 and t.folded not in STOP
     ]  # fmt: skip
     decided = None if pct is not None or target is not None else _decision(tokens, len(symbols) + len(unknown))
-    if decided is None and amount is None and _devices(tokens, len(symbols)):
+    if decided is None and not coinish and says(tokens, MACHINE) and says(tokens, ASLEEP):
+        decided = ["health"]  # «τρέχεις με κλειστό laptop;»
+    if decided is None and amount is None and _devices(tokens, len(symbols) + len(unknown)):
         return Plan(intents=["devices"], topic=words, tokens=tokens)
     if decided:
         return Plan(intents=decided, coins=symbols, unknown=unknown, amount_eur=amount, number=plain, quantity=quantity, topic=words, tokens=tokens)

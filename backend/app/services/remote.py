@@ -33,7 +33,7 @@ import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import qrcode
 import qrcode.image.svg
@@ -189,10 +189,16 @@ class Access:
     host: str
     https_port: int
     account: str  # hash
+    target: str  # where Tailscale was told to send the devices; differs from today's after a change of port
 
     @property
     def url(self) -> str:
         return f"https://{self.host}/" if self.https_port == 443 else f"https://{self.host}:{self.https_port}/"
+
+
+class Closed(NamedTuple):
+    told: bool  # Tailscale stopped serving it too
+    saved: bool  # False: the choice did not reach the disk, so a restart would open access again
 
 
 class Remote:
@@ -211,14 +217,15 @@ class Remote:
             d = json.loads(self.path.read_text(encoding="utf-8"))
             if d["enabled"] is not True:
                 return None
-            return Access(str(d["host"]), int(d["https_port"]), str(d["account"]))
+            return Access(str(d["host"]), int(d["https_port"]), str(d["account"]), str(d.get("target") or self.target))
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
     def _save(self, access: Access | None) -> None:
         value: dict[str, Any] = {"enabled": False}
         if access is not None:
-            value = {"enabled": True, "host": access.host, "https_port": access.https_port, "account": access.account}
+            value = {"enabled": True, "host": access.host, "https_port": access.https_port, "account": access.account,
+                     "target": access.target}
         tmp = self.path.with_suffix(".tmp")
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -260,7 +267,11 @@ class Remote:
             if problem:
                 raise RemoteError(*problem)
             serve = _json(["serve", "status", "--json"])
-            free = [p for p in HTTPS_PORTS if _root_target(serve, net.host, p) in (None, self.target)]
+            now = self.access
+            ours = {None, self.target, now.target if now else None}
+            # The address that the phone already knows comes first.
+            ports = sorted(HTTPS_PORTS, key=lambda p: now is None or p != now.https_port)
+            free = [p for p in ports if _root_target(serve, net.host, p) in ours]
             if not free:
                 raise RemoteError("Το Tailscale εξυπηρετεί ήδη άλλα προγράμματα σε αυτόν τον υπολογιστή (θύρες 443 και 8443). "
                                   "Δεν τα πειράζω· ελευθέρωσε μία και δοκίμασε ξανά.")
@@ -275,26 +286,40 @@ class Remote:
             if _is_public(serve, net.host, https_port):
                 run_cli(["serve", f"--https={https_port}", "off"])
                 raise RemoteError("Το Tailscale θα άνοιγε την εφαρμογή σε όλο το διαδίκτυο, οπότε το σταμάτησα. Κλείσε το Funnel.")
-            access = Access(net.host, https_port, _hash(net.login))
-            self._save(access)
+            access = Access(net.host, https_port, _hash(net.login), self.target)
+            try:
+                self._save(access)
+            except OSError as e:
+                run_cli(["serve", f"--https={https_port}", "off"])
+                raise RemoteError("Δεν μπόρεσα να αποθηκεύσω την επιλογή σου στον δίσκο, οπότε η πρόσβαση έμεινε κλειστή. "
+                                  "Δες αν υπάρχει ελεύθερος χώρος και δοκίμασε ξανά.") from e
             log.info("Access from the owner's other devices is on")
             return access
 
-    def turn_off(self) -> bool:
-        """Closed here first, so it is closed even if Tailscale does not answer. True when it was told too."""
+    def turn_off(self) -> Closed:
+        """Closed here first, so it is closed even if Tailscale or the disk does not answer."""
         with self._lock:
-            access = self.access
-            self._save(None)
+            access, self.access = self.access, None
+            saved = True
+            try:
+                self._save(None)
+            except OSError:
+                log.warning("The choice could not be saved", exc_info=True)
+                try:
+                    self.path.unlink(missing_ok=True)  # without the file access is off
+                except OSError:
+                    saved = False
             log.info("Access from the owner's other devices is off")
-            if access is None:
+            return Closed(access is None or self._untell(access), saved)
+
+    def _untell(self, access: Access) -> bool:
+        """Tailscale stops sending the devices here. True when it did, or had nothing of ours."""
+        with contextlib.suppress(RemoteError):
+            serve = _json(["serve", "status", "--json"])
+            if _root_target(serve, access.host, access.https_port) != access.target:
                 return True
-            with contextlib.suppress(RemoteError):
-                serve = _json(["serve", "status", "--json"])
-                target = _root_target(serve, access.host, access.https_port)
-                if target != self.target:  # already gone, or somebody else's
-                    return True
-                return run_cli(["serve", f"--https={access.https_port}", "off"]).code == 0
-            return False
+            return run_cli(["serve", f"--https={access.https_port}", "off"]).code == 0
+        return False
 
     def status(self) -> dict[str, Any]:
         access = self.access

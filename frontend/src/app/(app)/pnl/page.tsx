@@ -69,7 +69,7 @@ export default function PnlPage() {
                       <span className={cx("tabular-nums", signTone(m.pnl_eur))}>{money(m.pnl_eur)}</span>
                     </div>
                     <div className="mt-1 h-1.5 rounded-full bg-ink-800">
-                      <div className={cx("h-full rounded-full", v >= 0 ? "bg-gain" : "bg-loss")} style={{ width: `${(Math.abs(v) / maxAbs) * 100}%` }} />
+                      <div className={cx("h-full origin-left animate-grow rounded-full", v >= 0 ? "bg-gain" : "bg-loss")} style={{ width: `${(Math.abs(v) / maxAbs) * 100}%` }} />
                     </div>
                   </li>
                 );

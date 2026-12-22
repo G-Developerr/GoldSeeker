@@ -7,6 +7,7 @@ import { Alert, Badge, Button, Card, cx, Field, Input, Select, Spinner } from "@
 import { del, post, put } from "@/lib/api";
 import { ASK_EVENT, takeOver } from "@/lib/ask";
 import { athens, money, spent } from "@/lib/format";
+import { scrollStyle } from "@/lib/device";
 import { useAction, useApi } from "@/lib/hooks";
 import type { AgentBrain, AgentMessage, AgentStatus, OllamaModels } from "@/lib/types";
 
@@ -48,7 +49,7 @@ function Chips({ items, onPick, disabled }: { items: string[]; onPick: (q: strin
   );
 }
 
-function Bubble({ m, name, onAsk }: { m: AgentMessage; name: string; onAsk?: (q: string) => void }) {
+function Bubble({ m, name, isNew, onAsk }: { m: AgentMessage; name: string; isNew: boolean; onAsk?: (q: string) => void }) {
   if (m.role === "user") {
     return (
       <div className="flex justify-end">
@@ -59,7 +60,7 @@ function Bubble({ m, name, onAsk }: { m: AgentMessage; name: string; onAsk?: (q:
     );
   }
   return (
-    <div className="flex items-start gap-3">
+    <div className={cx("flex items-start gap-3", isNew && "animate-rise")}>
       <AgentAvatar size={32} />
       <div className="min-w-0 max-w-[85%]">
         <div className="whitespace-pre-wrap break-words rounded-2xl rounded-tl-md border border-ink-700 bg-ink-850 px-4 py-2.5 text-sm leading-relaxed text-ink-100">
@@ -293,6 +294,7 @@ export default function AgentPage() {
   const [text, setText] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [tab, setTab] = useState<"chat" | "settings">("chat");
+  const [answered, setAnswered] = useState<AgentMessage["id"] | null>(null); // the answer that just came
   const action = useAction();
   const boxRef = useRef<HTMLDivElement>(null);
   const opened = useRef(false);
@@ -305,7 +307,7 @@ export default function AgentPage() {
     const box = boxRef.current;
     if (tab !== "chat") opened.current = false;
     if (!box || !loaded || tab !== "chat") return;
-    box.scrollTo({ top: box.scrollHeight, behavior: opened.current ? "smooth" : "instant" });
+    box.scrollTo({ top: box.scrollHeight, behavior: opened.current ? scrollStyle() : "instant" });
     opened.current = true;
   }, [messages.length, pending, loaded, tab]);
 
@@ -317,6 +319,7 @@ export default function AgentPage() {
     const r = await action.run(() => post<{ question: AgentMessage; answer: AgentMessage }>("/api/agent/chat", { message: q }));
     setPending(null);
     if (r) {
+      setAnswered(r.answer.id);
       history.setData([...(history.data ?? []), r.question, r.answer]);
       void status.reload(); // message count and Claude spend in the settings tab
     } else {
@@ -411,16 +414,21 @@ export default function AgentPage() {
               </div>
             )}
             {messages.map((m, i) => (
-              <Bubble key={m.id} m={m} name={name} onAsk={i === messages.length - 1 && !pending ? (q) => void send(q) : undefined} />
+              <Bubble key={m.id} m={m} name={name} isNew={m.id === answered} onAsk={i === messages.length - 1 && !pending ? (q) => void send(q) : undefined} />
             ))}
             {pending && (
               <>
-                <div className="flex justify-end">
+                <div className="flex animate-rise justify-end">
                   <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gold-500/15 px-4 py-2.5 text-sm text-ink-100">{pending}</div>
                 </div>
-                <div className="flex items-center gap-3 text-sm text-ink-400">
-                  <AgentAvatar size={32} />
-                  <span className="animate-pulse">{name}: ψάχνω παντού…</span>
+                <div className="flex animate-rise items-center gap-3 text-sm text-ink-400" role="status">
+                  <AgentAvatar size={32} thinking />
+                  <span>{name}: ψάχνω παντού</span>
+                  <span className="flex gap-1" aria-hidden>
+                    {[0, 1, 2].map((i) => (
+                      <span key={i} className="h-1.5 w-1.5 animate-dot rounded-full bg-gold-500" style={{ animationDelay: `${i * 0.15}s` }} />
+                    ))}
+                  </span>
                 </div>
               </>
             )}

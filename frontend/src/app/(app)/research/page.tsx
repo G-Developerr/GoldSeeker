@@ -539,7 +539,7 @@ function CandidateCard({ a }: { a: AssetRow }) {
                 <span className="w-12 text-ink-400">{label}</span>
                 <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink-700">
                   <div
-                    className="h-full rounded-full bg-gold-500"
+                    className="h-full origin-left animate-grow rounded-full bg-gold-500"
                     style={{
                       width: `${((t.components[k] ?? 0) / max) * 100}%`,
                     }}

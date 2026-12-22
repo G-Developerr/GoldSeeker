@@ -99,6 +99,7 @@ export default function SecurityPage() {
           ) : me.data.totp_enabled ? (
             <div className="space-y-3">
               <p className="text-sm text-ink-300">Για απενεργοποίηση χρειάζεται ο κωδικός σου και ένας τρέχων κωδικός 2FA.</p>
+              <p className="text-xs text-ink-400">Δεν έχεις γραμμένο το κλειδί του 2FA; Απενεργοποίησέ το και ενεργοποίησέ το ξανά: θα σου το δείξει. Χωρίς αυτό, αν χάσεις το κινητό δεν ξαναμπαίνεις.</p>
               <Field label="Κωδικός"><Input type="password" value={disable.password} onChange={(e) => setDisable({ ...disable, password: e.target.value })} /></Field>
               <Field label="Κωδικός 2FA"><Input inputMode="numeric" maxLength={6} value={disable.code} onChange={(e) => setDisable({ ...disable, code: e.target.value })} /></Field>
               <Button variant="danger" onClick={disableTotp} disabled={act.busy}>Απενεργοποίηση 2FA</Button>
@@ -108,6 +109,10 @@ export default function SecurityPage() {
               <p className="text-sm text-ink-300">Σκάναρε τον κωδικό με μια εφαρμογή authenticator (π.χ. Aegis, Google Authenticator) και γράψε τα 6 ψηφία.</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qr.svg} alt="QR 2FA" className="h-44 w-44 rounded-lg bg-white p-2" />
+              <div className="rounded-lg border border-gold-600/50 bg-gold-500/5 p-3 text-sm text-ink-200">
+                <b>Γράψε και αυτό το κλειδί σε χαρτί.</b> Αν χάσεις το κινητό, μόνο με αυτό ξαναμπαίνεις: το βάζεις σε εφαρμογή κωδικών σε άλλη συσκευή. Μην το βγάλεις φωτογραφία.
+                <code className="mt-2 block select-all break-all font-mono text-gold-300">{(new URL(qr.uri).searchParams.get("secret") ?? "").replace(/(.{4})(?=.)/g, "$1 ")}</code>
+              </div>
               <Field label="Κωδικός 2FA"><Input inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} /></Field>
               <Button onClick={confirmTotp} disabled={act.busy || code.length !== 6}>Επιβεβαίωση</Button>
             </div>

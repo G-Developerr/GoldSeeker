@@ -103,6 +103,7 @@ export function LineChart({
               </text>
             </g>
           ))}
+          <g className="animate-reveal">
           {series.map((s) => {
             let d = "";
             s.values.forEach((v, i) => {
@@ -111,6 +112,7 @@ export function LineChart({
             });
             return <path key={s.name} d={d} fill="none" stroke={s.color} strokeWidth={2} strokeLinejoin="round" strokeDasharray={s.dashed ? "5 4" : undefined} />;
           })}
+          </g>
           {hover !== null && (
             <g>
               <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={H - pad.b} stroke="#7b8499" strokeDasharray="3 3" />
@@ -248,7 +250,7 @@ export function CalibrationView({ c, event }: { c: Calibration; event: string })
               </td>
               <td className="py-1 pl-4">
                 <div className="relative h-2 rounded-full bg-ink-800">
-                  <div className="absolute inset-y-0 left-0 rounded-full bg-gold-500/60" style={{ width: `${b.observed_pct}%` }} />
+                  <div className="absolute inset-y-0 left-0 origin-left animate-grow rounded-full bg-gold-500/60" style={{ width: `${b.observed_pct}%` }} />
                   <div className="absolute inset-y-[-3px] w-0.5 bg-ink-100" style={{ left: `${b.predicted_pct}%` }} title="Σιγουριά" />
                 </div>
               </td>

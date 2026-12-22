@@ -18,7 +18,7 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={cx("min-w-0 rounded-xl border border-ink-700 bg-ink-900/80 p-4 sm:p-5", className)}>
+    <section className={cx("enter min-w-0 rounded-xl border border-ink-700 bg-ink-900/80 p-4 sm:p-5", className)}>
       {(title || actions) && (
         <header className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-3 sm:flex-nowrap">
           <div className="min-w-0 flex-1 basis-40 sm:flex-initial sm:basis-auto">
@@ -52,7 +52,7 @@ export function Stat({
     warn: "text-warn",
   }[tone];
   return (
-    <div className="min-w-0 rounded-xl border border-ink-700 bg-ink-900/80 p-3 sm:p-4">
+    <div className="enter min-w-0 rounded-xl border border-ink-700 bg-ink-900/80 p-3 sm:p-4">
       <div className="text-[11px] uppercase tracking-wide text-ink-400 [overflow-wrap:anywhere] sm:text-xs sm:tracking-wider">{label}</div>
       <div className={cx("mt-1.5 text-lg font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-2xl", color)}>{value}</div>
       {hint && <div className="mt-1 text-xs text-ink-400">{hint}</div>}
@@ -74,7 +74,7 @@ export function Button({
     <button
       {...props}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 pointer-coarse:min-h-10 text-sm font-medium transition-colors disabled:cursor-not-allowed",
+        "inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 pointer-coarse:min-h-10 text-sm font-medium enabled:active:scale-[0.97] disabled:cursor-not-allowed",
         styles,
         className,
       )}
@@ -133,21 +133,21 @@ export function Alert({ tone, children }: { tone: "info" | "warning" | "critical
     critical: "border-loss/40 bg-loss/5 text-loss",
     success: "border-gain/40 bg-gain/5 text-gain",
   }[tone];
-  return <div className={cx("whitespace-pre-line rounded-lg border px-3.5 py-2.5 text-sm", styles)}>{children}</div>;
+  return <div className={cx("animate-fade whitespace-pre-line rounded-lg border px-3.5 py-2.5 text-sm", styles)}>{children}</div>;
 }
 
 export function ProgressBar({ value, max, label = "Πρόοδος" }: { value: number; max: number; label?: string }) {
   const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
   return (
     <div className="h-2 w-full overflow-hidden rounded-full bg-ink-700" role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
-      <div className="h-full rounded-full bg-gold-500" style={{ width: `${pct}%` }} />
+      <div className="h-full origin-left animate-grow rounded-full bg-gold-500" style={{ width: `${pct}%` }} />
     </div>
   );
 }
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="enter mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 className="text-xl font-semibold text-ink-100">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-ink-400">{subtitle}</p>}
@@ -158,5 +158,5 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 }
 
 export function Spinner() {
-  return <div className="h-5 w-5 animate-spin rounded-full border-2 border-ink-600 border-t-gold-500" aria-label="Φόρτωση" />;
+  return <div className="spinner h-5 w-5 rounded-full border-2 border-ink-600 border-t-gold-500" aria-label="Φόρτωση" />;
 }

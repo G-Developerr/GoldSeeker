@@ -172,8 +172,13 @@ def watch_exit(pid: object) -> Callable[[], bool]:
             return _nothing_to_wait_for
         return lambda: bool(select.select([fd], [], [], 0)[0])
 
-
     def gone() -> bool:
+        try:
+            # When this window started it, the ended engine stays listed until it is collected here.
+            if os.waitpid(pid, os.WNOHANG)[0] == pid:
+                return True
+        except OSError:  # somebody else's child
+            pass
         try:
             os.kill(pid, 0)  # sends nothing, only asks whether the process is there
         except OSError:
@@ -275,6 +280,11 @@ def sync_autostart(config: dict[str, bool]) -> None:
                     winreg.DeleteValue(key, name)
     except OSError:
         log.warning("Could not change the Windows start-up entry", exc_info=True)
+
+
+def autostart_available() -> bool:
+    """False when no start-up entry can be made, e.g. a Mac app that still runs from the downloads."""
+    return _autostart_name() is not None
 
 
 def autostart_blocked() -> bool:
@@ -423,9 +433,12 @@ class Tray:
             self.shown.set()
             return
 
-    def message(self, title: str, text: str) -> None:
-        if self.shown.wait(15):
-            self.icon.notify(text[:250], title[:60])
+    def message(self, title: str, text: str) -> bool:
+        """True when it was shown."""
+        if not self.shown.wait(15):
+            return False
+        self.icon.notify(text[:250], title[:60])
+        return True
 
     def close(self) -> None:
         self._closed.set()
@@ -436,7 +449,8 @@ class Tray:
 class SystemMessages:
     """macOS and Linux: the system's own notifications, without an icon next to the clock."""
 
-    def message(self, title: str, text: str) -> None:
+    def message(self, title: str, text: str) -> bool:
+        """True when it was shown."""
         # The words are arguments of a fixed command, never part of a script.
         if sys.platform == "darwin":
             command = ["/usr/bin/osascript", "-e", "on run argv", "-e",
@@ -445,13 +459,15 @@ class SystemMessages:
         else:
             program = shutil.which("notify-send")
             if program is None:
-                return
+                return False
             command = [program, "--app-name=GoldSeeker", "--", title[:60], html.escape(text[:250])]
         try:
-            subprocess.run(command, env=clean_environment(), check=False, timeout=10,  # noqa: S603
-                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return subprocess.run(  # noqa: S603
+                command, env=clean_environment(), check=False, timeout=10, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
         except (OSError, subprocess.TimeoutExpired):
             log.info("The system did not show a message", exc_info=True)
+            return False
 
     def close(self) -> None:
         pass

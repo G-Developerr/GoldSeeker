@@ -33,14 +33,20 @@ export function BackgroundCard() {
   const check = "mt-0.5 h-4 w-4 shrink-0 accent-gold-500";
   return (
     <Card title="Δουλεύει και με κλειστό παράθυρο" subtitle="Έρευνα, ειδοποιήσεις, stop του paper trading, συνόψεις και backups συνεχίζουν στο παρασκήνιο." className="mb-6">
-      <label className={row}>
+      {/* On Linux the app is a browser page: no window of its own whose closing could mean anything. */}
+      {data.system !== "linux" && <label className={row}>
         <input type="checkbox" className={check} checked={data.background} disabled={act.busy} onChange={(e) => save({ background: e.target.checked })} />
         <span>Να συνεχίζει όταν κλείνω το παράθυρο</span>
-      </label>
+      </label>}
       <label className={row}>
-        <input type="checkbox" className={check} checked={data.autostart} disabled={act.busy || !data.background} onChange={(e) => save({ autostart: e.target.checked })} />
+        <input type="checkbox" className={check} checked={data.autostart} disabled={act.busy || !data.background || !data.autostart_available} onChange={(e) => save({ autostart: e.target.checked })} />
         <span>
           Να ξεκινά μόνο του όταν ανοίγει ο υπολογιστής
+          {!data.autostart_available && (
+            <span className="block text-xs text-warn">
+              {data.system === "mac" ? "Βάλε πρώτα το GoldSeeker στον φάκελο Εφαρμογές και ξανάνοιξέ το." : "Δεν γίνεται σε αυτή την εγκατάσταση."}
+            </span>
+          )}
           {data.autostart && data.autostart_blocked && (
             <span className="block text-xs text-warn">Το έχεις κλείσει στα Windows: Ρυθμίσεις → Εφαρμογές → Εκκίνηση → GoldSeeker.</span>
           )}
