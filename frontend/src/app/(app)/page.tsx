@@ -1,268 +1,336 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { type FormEvent, type ReactNode, useState } from "react";
+import { AgentAvatar } from "@/components/agent";
 import { DataState } from "@/components/data-state";
-import { Alert, Badge, Card, PageHeader, ProgressBar, Spinner, Stat } from "@/components/ui";
-import { athens, money, percent } from "@/lib/format";
-import { useApi } from "@/lib/hooks";
-import { CAP_REASON, CYCLE_STATUS, PHASE_LABEL, PROTECTION_LABEL, REGIME_LABEL } from "@/lib/labels";
 import { Pct } from "@/components/learning";
-import type { CycleDetail, FinanceSummary, HealthReport, OutcomeStats, PaperState, ResearchSchedule, SpendOverview, Venue } from "@/lib/types";
+import { Alert, Badge, Button, Card, cx, Spinner } from "@/components/ui";
+import { Area, Ring, Segments } from "@/components/visual";
+import { handOver } from "@/lib/ask";
+import { athens, athensLocal, change, money, percent, price, spent } from "@/lib/format";
+import { useApi } from "@/lib/hooks";
+import { ASSET_STATUS, CAP_REASON, PHASE_LABEL } from "@/lib/labels";
+import type { FinanceSummary, HealthReport, ResearchSchedule, SpendOverview, TodayCoin, TodayGoal, TodayOverview, TodayStep, Venue } from "@/lib/types";
 
-const HEALTH: Record<string, { label: string; tone: "gain" | "warn" | "loss" | "default"; dot: string }> = {
-  ok: { label: "Όλα εντάξει", tone: "gain", dot: "bg-gain" },
-  warning: { label: "Θέλει προσοχή", tone: "warn", dot: "bg-warn" },
-  critical: { label: "Πρόβλημα", tone: "loss", dot: "bg-loss" },
-  unknown: { label: "Λίγα στοιχεία ακόμα", tone: "default", dot: "bg-ink-500" },
+const HEALTH: Record<string, { label: string; dot: string }> = {
+  ok: { label: "Όλα εντάξει", dot: "bg-gain" },
+  warning: { label: "Θέλει προσοχή", dot: "bg-warn" },
+  critical: { label: "Πρόβλημα", dot: "bg-loss" },
+  unknown: { label: "Λίγα στοιχεία ακόμα", dot: "bg-ink-500" },
 };
 
-export default function OverviewPage() {
-  const summary = useApi<FinanceSummary | null>("/api/finance/summary");
-  const venues = useApi<{ mode: string; venues: Venue[] }>("/api/venues");
-  const spend = useApi<SpendOverview>("/api/spend/overview");
-  const latest = useApi<CycleDetail | null>("/api/research/cycles/latest");
-  const schedule = useApi<ResearchSchedule>("/api/research/schedule");
-  const health = useApi<HealthReport>("/api/system/health-report");
-  const paper = useApi<PaperState>("/api/learning/paper");
-  const accuracy = useApi<OutcomeStats>("/api/learning/outcomes?scope=episodes");
+const ASK = ["Τι να κάνω σήμερα;", "Πώς πάνε οι στόχοι μου;", "Γιατί κινήθηκε το BTC;"];
 
-  if (summary.loading) {
-    return (
-      <div className="flex justify-center py-20">
-        <Spinner />
-      </div>
-    );
-  }
+const COIN_STATE: Record<TodayCoin["state"], { ring: string; label: string }> = {
+  alert: { ring: "border-loss", label: "ειδοποίηση" },
+  warn: { ring: "border-warn", label: "προσοχή" },
+  signal: { ring: "border-gold-500", label: "υποψήφιο της έρευνας" },
+  calm: { ring: "border-ink-600", label: "τίποτα ιδιαίτερο" },
+};
+const COIN_KIND: Record<TodayCoin["kinds"][number], string> = { real: "το έχεις", paper: "εικονικό", watch: "στη λίστα σου", market: "αγορά" };
 
-  const s = summary.data;
+function greeting(now: string): string {
+  const h = Number(athensLocal(new Date(now)).slice(11, 13));
+  return h >= 5 && h < 13 ? "Καλημέρα" : "Καλησπέρα";
+}
 
+function AskBox() {
+  const router = useRouter();
+  const [text, setText] = useState("");
+  const ask = (q: string) => {
+    if (!q.trim()) return;
+    handOver(q.trim());
+    router.push("/agent");
+  };
   return (
-    <>
-      <PageHeader title="Επισκόπηση" subtitle="Η οικονομική σου εικόνα, τα όρια προστασίας και η κατάσταση του συστήματος, με μια ματιά." />
-
-      {summary.error && !s ? (
-        <Alert tone="critical">{summary.error}</Alert>
-      ) : !s ? (
-        <Card title="Ξεκίνα από το Οικονομικό Προφίλ">
-          <p className="text-sm text-ink-300">
-            Για να υπολογίσει το GoldSeeker πόσα μπορείς να επενδύεις με ασφάλεια, συμπλήρωσε εισόδημα, έξοδα και
-            αποταμιεύσεις. Τα στοιχεία αποθηκεύονται κρυπτογραφημένα και ισχύουν μόνο αφού τα εγκρίνεις.
-          </p>
-          <Link href="/finance" className="mt-4 inline-block rounded-lg bg-gold-500 px-3.5 py-2 text-sm font-medium text-ink-950 hover:bg-gold-400">
-            Συμπλήρωση προφίλ
-          </Link>
-        </Card>
-      ) : (
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={PHASE_LABEL[s.phase].tone}>{PHASE_LABEL[s.phase].label}</Badge>
-            <Badge tone="gold">Προφίλ: {PROTECTION_LABEL[s.limits.key].label}</Badge>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Περίσσευμα μήνα" value={money(s.disposable_income)} hint={`Εισόδημα ${money(s.monthly_income)} · Έξοδα ${money(s.monthly_expenses)}`} />
-            <Stat
-              label="Όριο κρυπτό / μήνα"
-              value={money(s.crypto_monthly_cap)}
-              tone="gold"
-              hint={CAP_REASON[s.crypto_cap_reason] ?? s.crypto_cap_reason}
-            />
-            <Stat label="Μέγιστη ζημιά / μήνα" value={money(s.max_monthly_loss)} tone={Number(s.max_monthly_loss) > 0 ? "warn" : "default"} hint="Σκληρό όριο, δεν παρακάμπτεται" />
-            <Stat label="Αποταμίευση / μήνα" value={money(s.savings_monthly)} tone="gain" hint="Μένει σε ευρώ, εκτός κρυπτό" />
-          </div>
-
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card title="Αποθεματικό έκτακτης ανάγκης" className="lg:col-span-2">
-              <div className="flex items-baseline justify-between text-sm">
-                <span className="text-2xl font-semibold tabular-nums">{money(s.emergency_savings)}</span>
-                <span className="text-ink-400">στόχος {money(s.emergency_target)}</span>
-              </div>
-              <div className="mt-3">
-                <ProgressBar value={Number(s.emergency_savings)} max={Number(s.emergency_target)} label="Αποθεματικό έκτακτης ανάγκης" />
-              </div>
-              <p className="mt-3 text-sm text-ink-300">
-                {Number(s.emergency_gap) > 0 ? (
-                  <>
-                    Λείπουν <b className="text-ink-100">{money(s.emergency_gap)}</b>. Βάζεις{" "}
-                    <b className="text-ink-100">{money(s.reserve_contribution_monthly)}</b> τον μήνα
-                    {s.months_to_full_reserve ? <> και ολοκληρώνεται σε περίπου {s.months_to_full_reserve} μήνες</> : null}.
-                    Μέχρι τότε τα πραγματικά χρήματα σε κρυπτό είναι €0 και δοκιμάζουμε μόνο με paper trading.
-                  </>
-                ) : (
-                  <>Το αποθεματικό είναι πλήρες. Δεν το αγγίζουμε ποτέ για επενδύσεις.</>
-                )}
-              </p>
-            </Card>
-
-            <Card title="Όρια προστασίας">
-              <dl className="space-y-2 text-sm">
-                <Row k="Ρίσκο ανά θέση" v={percent(s.limits.max_risk_per_position_pct, true) + " του κεφαλαίου"} />
-                <Row k="Πάγωμα νέων θέσεων" v={`αν πέσει ${percent(s.limits.drawdown_freeze_pct, true)}`} />
-                <Row k="Μέγιστες ανοιχτές θέσεις" v={String(s.limits.max_open_positions)} />
-                <Row k="Έκθεση σε κρυπτό" v={`${percent(s.crypto_exposure_pct)} / max ${percent(s.max_crypto_exposure_pct)}`} />
-              </dl>
-            </Card>
-          </div>
-
-          {s.warnings.length > 0 && (
-            <div className="space-y-2">
-              {s.warnings.map((w) => (
-                <Alert key={w.code} tone={w.severity}>
-                  {w.message_el}
-                </Alert>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <Card title="Πλατφόρμα αγοράς" actions={<Link href="/venues" className="text-xs text-gold-400 hover:underline">Αλλαγή</Link>}>
-          <DataState of={venues}>
-            {(v) => (
-              <>
-                <div className="text-lg font-semibold">{v.venues.find((x) => x.is_active)?.name ?? "—"}</div>
-                <p className="mt-1 text-xs text-ink-400">
-                  {v.mode === "cheapest_enabled" ? "Λειτουργία: η φθηνότερη από τις ενεργές" : "Λειτουργία: μόνο η ενεργή"}
-                </p>
-              </>
-            )}
-          </DataState>
-        </Card>
-
-        <Card title="Κανόνας #1 · Έξοδα" actions={<Link href="/rule-1" className="text-xs text-gold-400 hover:underline">Λεπτομέρειες</Link>}>
-          <DataState of={spend}>
-            {(sp) => (
-              <>
-                <div className="text-lg font-semibold tabular-nums">{money(sp.total_spent_this_month_eur)}</div>
-                <p className="mt-1 text-xs text-ink-400">ξοδεύτηκαν αυτόν τον μήνα · {sp.pending_requests.length} αιτήματα σε αναμονή</p>
-              </>
-            )}
-          </DataState>
-        </Card>
-
-        <Card title="Κύκλος έρευνας" actions={<Link href="/research" className="text-xs text-gold-400 hover:underline">Άνοιγμα</Link>}>
-          <DataState
-            of={latest}
-            empty={
-              <>
-                <div className="text-lg font-semibold">{schedule.data ? `Κάθε ${schedule.data.interval_hours} ώρες` : "—"}</div>
-                <p className="mt-1 text-xs text-ink-400">Δεν έχει γίνει ακόμη σάρωση. Ξεκίνα μία από το Κέντρο Έρευνας.</p>
-              </>
-            }
-          >
-            {(c) => (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-lg font-semibold tabular-nums">{c.candidates} υποψήφια</span>
-                  <Badge tone={CYCLE_STATUS[c.status]?.tone}>{CYCLE_STATUS[c.status]?.label}</Badge>
-                </div>
-                <p className="mt-1 text-xs text-ink-400">
-                  {REGIME_LABEL[c.market.regime ?? "unknown"].label} · σάρωση {athens(c.started_at)}
-                  {schedule.data?.enabled && <> · επόμενη {athens(schedule.data.next_run_at)}</>}
-                </p>
-              </>
-            )}
-          </DataState>
-        </Card>
+    <div className="rounded-xl border border-ink-700 bg-linear-to-br from-ink-850 to-ink-900 p-4">
+      <form
+        className="flex items-center gap-3"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          ask(text);
+        }}
+      >
+        <AgentAvatar size={36} />
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={2000}
+          aria-label="Ερώτηση στον βοηθό"
+          placeholder="Τι θέλεις να μάθεις σήμερα;"
+          className="min-w-0 flex-1 bg-transparent py-2 text-sm text-ink-100 placeholder:text-ink-400 focus:outline-none"
+        />
+        <Button type="submit" disabled={!text.trim()}>Ρώτα</Button>
+      </form>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {ASK.map((q) => (
+          <button key={q} type="button" onClick={() => ask(q)} className="rounded-full border border-ink-700 px-3 py-1 text-xs text-ink-300 hover:border-gold-500 hover:text-gold-300">
+            {q}
+          </button>
+        ))}
       </div>
-
-      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card title="Υγεία συστήματος" actions={<Link href="/health" className="text-xs text-gold-400 hover:underline">Άνοιγμα</Link>}>
-          <DataState of={health}>
-            {(h) => (
-              <>
-                <div className="flex items-center gap-2 text-lg font-semibold">
-                  <span className={`h-2.5 w-2.5 rounded-full ${HEALTH[h.status].dot}`} />
-                  {HEALTH[h.status].label}
-                </div>
-                <p className="mt-1 text-xs text-ink-400">
-                  {h.checks.filter((c) => c.status === "warning" || c.status === "critical").map((c) => c.title).join(", ") ||
-                    `${h.checks.length} έλεγχοι πέρασαν`}
-                </p>
-              </>
-            )}
-          </DataState>
-        </Card>
-
-        <Card title="Backup" actions={<Link href="/security#backups" className="text-xs text-gold-400 hover:underline">Ρυθμίσεις</Link>}>
-          <DataState of={health}>
-            {(report) => {
-              const b = report.checks.find((c) => c.key === "backup");
-              const d = report.checks.find((c) => c.key === "drill");
-              if (!b) return <span className="text-sm text-ink-400">—</span>;
-              return (
-                <>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-lg font-semibold">{b.at ? athens(b.at) : "Κανένα ακόμα"}</span>
-                  </div>
-                  <p className="mt-1 text-xs text-ink-400">
-                    {d?.status === "ok" ? "Η δοκιμή επαναφοράς πέτυχε" : d?.status === "critical" ? "Η δοκιμή επαναφοράς απέτυχε" : d ? `Δοκιμή επαναφοράς: ${d.detail}` : "Κρυπτογραφημένο"}
-                  </p>
-                </>
-              );
-            }}
-          </DataState>
-        </Card>
-
-        <Card title="Paper trading" actions={<Link href="/paper" className="text-xs text-gold-400 hover:underline">Άνοιγμα</Link>}>
-          <DataState of={paper}>
-            {({ summary: ps }) =>
-              ps ? (
-                <>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-lg font-semibold tabular-nums">{money(ps.equity_eur)}</span>
-                    <Pct v={ps.return_pct} />
-                  </div>
-                  <p className="mt-1 text-xs text-ink-400">
-                    BTC στο ίδιο διάστημα {ps.btc_return_pct === null ? "—" : <Pct v={ps.btc_return_pct} />} · {ps.positions.length} ανοιχτές θέσεις
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="text-lg font-semibold">Δεν ξεκίνησε</div>
-                  <p className="mt-1 text-xs text-ink-400">Εξάσκηση με ψεύτικα χρήματα και αληθινές τιμές. Οι 2 πρώτοι μήνες του πλάνου σου.</p>
-                </>
-              )
-            }
-          </DataState>
-        </Card>
-
-        <Card title="Ακρίβεια σημάτων" actions={<Link href="/learning" className="text-xs text-gold-400 hover:underline">Άνοιγμα</Link>}>
-          <DataState of={accuracy}>
-            {(acc) => {
-              const h = acc.horizons.find((x) => x.days === 30 && x.n_done > 0) ?? acc.horizons.find((x) => x.days === 7 && x.n_done > 0);
-              if (!h)
-                return (
-                  <>
-                    <div className="text-lg font-semibold">Σε αναμονή</div>
-                    <p className="mt-1 text-xs text-ink-400">{acc.pending} μετρήσεις περιμένουν να περάσει ο χρόνος.</p>
-                  </>
-                );
-              return (
-                <>
-                  <div className="flex items-baseline gap-2">
-                    <span className="text-lg font-semibold tabular-nums">{percent(h.hit_rate_pct)}</span>
-                    <span className="text-xs text-ink-400">κερδοφόρα στις {h.days} ημ.</span>
-                  </div>
-                  <p className="mt-1 text-xs text-ink-400">
-                    Μέση απόδοση <Pct v={h.avg_return_pct} /> · {h.n_done} επεισόδια{h.small_sample ? " (μικρό δείγμα)" : ""}
-                  </p>
-                </>
-              );
-            }}
-          </DataState>
-        </Card>
-      </div>
-    </>
+    </div>
   );
 }
 
-function Row({ k, v }: { k: string; v: string }) {
+function Coins({ coins }: { coins: TodayCoin[] }) {
+  if (coins.length === 0) return null;
   return (
-    <div className="flex justify-between gap-4">
-      <dt className="text-ink-400">{k}</dt>
-      <dd className="text-right tabular-nums">{v}</dd>
+    <ul className="flex gap-4 overflow-x-auto pb-2" aria-label="Τα νομίσματά σου">
+      {coins.map((c) => {
+        const st = COIN_STATE[c.state];
+        const about = `${c.name}, ${c.kinds.map((k) => COIN_KIND[k]).join(", ")}. ${c.note ?? st.label}`;
+        const body = (
+          <>
+            <span className={cx("mx-auto grid h-14 w-14 place-items-center rounded-full border-2 bg-ink-850 text-xs font-semibold", st.ring)}>{c.symbol.slice(0, 5)}</span>
+            <span className="mt-1.5 block text-xs"><Pct v={c.change_24h_pct} /></span>
+            <span className="block truncate text-[11px] text-ink-400">{c.note ? st.label : COIN_KIND[c.kinds[0]]}</span>
+          </>
+        );
+        return (
+          <li key={c.coingecko_id ?? c.symbol} className="w-20 shrink-0 text-center">
+            {c.coingecko_id ? (
+              <Link href={`/asset?id=${encodeURIComponent(c.coingecko_id)}`} title={about} aria-label={`${about}. 24 ώρες ${change(c.change_24h_pct)}`} className="block rounded-lg hover:opacity-80">{body}</Link>
+            ) : (
+              <span title={about}>{body}</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const DOT: Record<TodayStep["level"], string> = { urgent: "bg-loss", todo: "bg-gold-500", info: "bg-ink-500" };
+
+function Steps({ steps }: { steps: TodayStep[] }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? steps : steps.slice(0, 4);
+  return (
+    <Card title="Για σήμερα" subtitle={steps.some((s) => s.level !== "info") ? "Με σειρά σημασίας." : undefined}>
+      {!steps.some((s) => s.level !== "info") && (
+        <p className="mb-3 text-sm text-ink-200">Δεν χρειάζεται να κάνεις τίποτα. Και το να περιμένεις είναι απόφαση.</p>
+      )}
+      <ul className="space-y-3">
+        {shown.map((s) => (
+          <li key={s.text} className="flex items-start gap-3 text-sm">
+            <span className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", DOT[s.level])} aria-hidden />
+            <span className="min-w-0 flex-1 break-words text-ink-200">{s.level === "urgent" && <b className="text-loss">Τώρα: </b>}{s.text}</span>
+            <Link href={s.link} className="shrink-0 text-xs text-gold-300 hover:underline">{s.cta} →</Link>
+          </li>
+        ))}
+      </ul>
+      {steps.length > 4 && (
+        <button type="button" onClick={() => setAll(!all)} className="mt-3 text-xs text-ink-400 hover:text-gold-300">
+          {all ? "Λιγότερα" : `Ακόμα ${steps.length - 4}`}
+        </button>
+      )}
+    </Card>
+  );
+}
+
+function Goal({ g, wide }: { g: TodayGoal; wide: boolean }) {
+  return (
+    <Link href={g.link} className={cx("flex items-center gap-4 rounded-xl border border-ink-700 bg-linear-to-br from-gold-500/8 to-transparent p-4 transition-colors hover:border-gold-600", wide && "xl:col-span-2")}>
+      <Ring pct={g.pct} label={g.label} size={72} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs text-ink-400">{g.label}</span>
+        <span className="block text-base font-semibold tabular-nums text-ink-100">
+          {g.unit === "%" ? `${g.value}%` : `${g.value} από ${g.target}`}
+          {g.unit !== "%" && g.key !== "safety" && <span className="text-xs font-normal text-ink-400"> {g.unit}</span>}
+        </span>
+        <span className="my-2 block"><Segments value={g.value} target={g.target} /></span>
+        <span className="block text-xs text-ink-300">{g.text}</span>
+      </span>
+    </Link>
+  );
+}
+
+function Tile({ href, label, value, hint, children }: { href: string; label: string; value: ReactNode; hint: ReactNode; children?: ReactNode }) {
+  return (
+    <Link href={href} className="flex min-w-0 flex-col rounded-xl border border-ink-700 bg-linear-to-b from-ink-850 to-ink-900 p-4 transition-colors hover:border-gold-600">
+      <span className="text-[11px] uppercase tracking-wider text-ink-400">{label}</span>
+      <span className="mt-1 truncate text-xl font-semibold tabular-nums text-ink-100">{value}</span>
+      <span className="mt-0.5 text-xs text-ink-400">{hint}</span>
+      <span className="mt-auto block pt-2">{children}</span>
+    </Link>
+  );
+}
+
+const tone = (v: number | null | undefined) => (v === null || v === undefined || v === 0 ? "gold" : v > 0 ? "gain" : "loss");
+
+function Tiles({ t }: { t: TodayOverview }) {
+  const { paper, portfolio, btc } = t.cards;
+  const s = t.streak;
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Tile
+        href="/journal"
+        label="Σερί πειθαρχίας"
+        value={s.days === null ? "—" : `${s.days} ${s.days === 1 ? "ημέρα" : "ημέρες"}`}
+        hint={s.best !== null && s.days !== null && s.best > s.days ? `Το καλύτερό σου: ${s.best}. ${s.text}` : s.text}
+      />
+      <Tile
+        href="/asset?id=bitcoin"
+        label="Bitcoin"
+        value={btc ? price(btc.price_eur) : "—"}
+        hint={btc ? <><Pct v={btc.change_7d_pct} /> σε 7 ημέρες{btc.trend === "below" ? " · πτωτική τάση" : btc.trend === "above" ? " · ανοδική τάση" : ""}</> : "Θα φανεί μετά την πρώτη σάρωση"}
+      >
+        {btc && <Area points={btc.series} tone={tone(btc.change_7d_pct)} />}
+      </Tile>
+      <Tile
+        href="/paper"
+        label="Paper trading"
+        value={paper ? money(paper.equity_eur) : "Δεν ξεκίνησε"}
+        hint={paper ? <><Pct v={paper.return_pct} /> από την αρχή · {paper.updated_at ? athens(paper.updated_at) : "χωρίς τιμή ακόμα"}</> : "Ψεύτικα χρήματα, αληθινές τιμές"}
+      >
+        {paper && <Area points={paper.series} tone={tone(paper.return_pct)} />}
+      </Tile>
+      <Tile
+        href="/portfolio"
+        label="Χαρτοφυλάκιο"
+        value={portfolio ? money(portfolio.value_eur) : "Κενό"}
+        hint={portfolio ? <><Pct v={portfolio.unrealized_pct} /> στις ανοιχτές θέσεις{portfolio.stale && " · παλιές τιμές"}</> : "Οι αληθινές σου κινήσεις"}
+      >
+        {portfolio && <Area points={portfolio.series} tone={tone(portfolio.unrealized_pct)} />}
+      </Tile>
+    </div>
+  );
+}
+
+function Moved({ moved, isNew }: { moved: number | null; isNew: boolean }) {
+  if (isNew) return <span className="text-xs text-gold-300">νέο</span>;
+  if (moved === null) return null;
+  if (moved === 0) return <span className="text-xs text-ink-400" aria-label="ίδια θέση">=</span>;
+  return (
+    <span className={cx("text-xs tabular-nums", moved > 0 ? "text-gain" : "text-loss")} aria-label={moved > 0 ? `ανέβηκε ${moved} θέσεις` : `έπεσε ${-moved} θέσεις`}>
+      {moved > 0 ? "▲" : "▼"} {Math.abs(moved)}
+    </span>
+  );
+}
+
+function Ranking({ r }: { r: TodayOverview["ranking"] }) {
+  return (
+    <Card title="Κατάταξη της έρευνας" subtitle={r.compared_at ? `Σε σχέση με ${athens(r.compared_at)}` : "Τα υψηλότερα τεχνικά σκορ τώρα"} actions={<Link href="/research" className="text-xs text-gold-400 hover:underline">Όλα</Link>}>
+      {r.rows.length === 0 ? (
+        <p className="text-sm text-ink-400">Θα γεμίσει μετά την πρώτη ολοκληρωμένη σάρωση.</p>
+      ) : (
+        <>
+          <ol className="space-y-1">
+            {r.rows.map((x) => (
+              <li key={x.coingecko_id}>
+                <Link href={`/asset?id=${encodeURIComponent(x.coingecko_id)}`} className={cx("flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-ink-800", x.place === 1 && "bg-gold-500/10")}>
+                  <span className={cx("grid h-6 w-6 shrink-0 place-items-center rounded-full border text-xs", x.place <= 3 ? "border-gold-500 text-gold-300" : "border-ink-600 text-ink-300")}>{x.place}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{x.symbol} <Moved moved={x.moved} isNew={x.is_new} /></span>
+                    <span className="block truncate text-xs text-ink-400">{x.status ? ASSET_STATUS[x.status]?.label ?? x.status : x.name}</span>
+                  </span>
+                  <span className="text-right">
+                    <span className="block font-semibold tabular-nums text-gold-300">{x.score}</span>
+                    <span className="block text-xs"><Pct v={x.change_7d_pct} /></span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-3 text-xs text-ink-400">Τεχνικό σκορ από 0 έως 100 και κίνηση 7 ημερών. Πρώτη θέση δεν σημαίνει «αγόρασε».</p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+function Limits({ s }: { s: FinanceSummary }) {
+  const rows: [string, ReactNode, string][] = [
+    ["Όριο κρυπτό / μήνα", money(s.crypto_monthly_cap), CAP_REASON[s.crypto_cap_reason] ?? s.crypto_cap_reason],
+    ["Μέγιστη ζημιά / μήνα", money(s.max_monthly_loss), "Σκληρό όριο, δεν παρακάμπτεται"],
+    ["Περίσσευμα μήνα", money(s.disposable_income), `Αποταμίευση ${money(s.savings_monthly)}`],
+    ["Πάγωμα νέων θέσεων", percent(s.limits.drawdown_freeze_pct, true), `Σε πτώση. Έως ${s.limits.max_open_positions} θέσεις, ρίσκο ${percent(s.limits.max_risk_per_position_pct, true)} η καθεμία`],
+  ];
+  return (
+    <Card title="Τα όριά σου" actions={<Badge tone={PHASE_LABEL[s.phase].tone}>{PHASE_LABEL[s.phase].label}</Badge>}>
+      <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+        {rows.map(([k, v, hint]) => (
+          <div key={k}>
+            <dt className="text-xs text-ink-400">{k}</dt>
+            <dd className="mt-0.5 text-lg font-semibold tabular-nums">{v}</dd>
+            <dd className="text-xs text-ink-400">{hint}</dd>
+          </div>
+        ))}
+      </dl>
+      {s.warnings.length > 0 && (
+        <div className="mt-4 space-y-2">
+          {s.warnings.map((w) => <Alert key={w.code} tone={w.severity}>{w.message_el}</Alert>)}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function SystemStrip() {
+  const health = useApi<HealthReport>("/api/system/health-report");
+  const spend = useApi<SpendOverview>("/api/spend/overview");
+  const schedule = useApi<ResearchSchedule>("/api/research/schedule");
+  const venues = useApi<{ mode: string; venues: Venue[] }>("/api/venues");
+  const h = health.data;
+  const item = "flex min-w-0 flex-col rounded-lg px-2 py-1 hover:bg-ink-800";
+  const show = (of: { error: string | null; loading: boolean }, v: ReactNode) => (v !== undefined && v !== null ? v : of.error ? "Δεν φορτώθηκε" : of.loading ? "…" : "—");
+  return (
+    <Card>
+      <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <Link href="/health" className={item}>
+          <span className="text-xs text-ink-400">Υγεία συστήματος</span>
+          <span className="flex items-center gap-2">{h && <span className={cx("h-2 w-2 rounded-full", HEALTH[h.status].dot)} aria-hidden />}{show(health, h && HEALTH[h.status].label)}</span>
+        </Link>
+        <Link href="/research" className={item}>
+          <span className="text-xs text-ink-400">Επόμενη σάρωση</span>
+          <span>{show(schedule, schedule.data && (schedule.data.enabled ? athens(schedule.data.next_run_at) : "Μόνο με το χέρι"))}</span>
+        </Link>
+        <Link href="/rule-1" className={item}>
+          <span className="text-xs text-ink-400">Έξοδα του μήνα</span>
+          <span>{show(spend, spend.data && <>{spent(spend.data.total_spent_this_month_eur)}{spend.data.pending_requests.length > 0 && ` · ${spend.data.pending_requests.length} σε αναμονή`}</>)}</span>
+        </Link>
+        <Link href="/venues" className={item}>
+          <span className="text-xs text-ink-400">Πλατφόρμα</span>
+          <span className="truncate">{show(venues, venues.data && (venues.data.venues.find((v) => v.is_active)?.name ?? "Καμία ενεργή"))}</span>
+        </Link>
+      </div>
+    </Card>
+  );
+}
+
+export default function OverviewPage() {
+  const today = useApi<TodayOverview>("/api/today");
+  const summary = useApi<FinanceSummary | null>("/api/finance/summary");
+  if (today.loading && !today.data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  const t = today.data;
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-semibold text-ink-100">{t ? greeting(t.generated_at) : "Επισκόπηση"}</h1>
+      <AskBox />
+      <DataState of={today}>
+        {(d) => (
+          <>
+            <Coins coins={d.coins} />
+            <div className="mt-6 grid gap-6 lg:grid-cols-5">
+              <div className="min-w-0 space-y-6 lg:col-span-3">
+                <Steps steps={d.steps} />
+                <section aria-label="Οι στόχοι σου" className="grid gap-3 xl:grid-cols-2">
+                  {d.goals.map((g, i) => <Goal key={g.key} g={g} wide={d.goals.length % 2 === 1 && i === d.goals.length - 1} />)}
+                </section>
+              </div>
+              <div className="min-w-0 space-y-6 lg:col-span-2">
+                <Tiles t={d} />
+                <Ranking r={d.ranking} />
+              </div>
+            </div>
+          </>
+        )}
+      </DataState>
+      <DataState of={summary}>{(s) => <Limits s={s} />}</DataState>
+      <SystemStrip />
     </div>
   );
 }

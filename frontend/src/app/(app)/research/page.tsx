@@ -1,5 +1,6 @@
 "use client";
 
+import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DataState } from "@/components/data-state";
@@ -196,7 +197,7 @@ export default function ResearchPage() {
                           </Badge>
                         </td>
                         <td className="text-right tabular-nums">
-                          {r.status === "running" ? "…" : r.candidates}
+                          {r.status === "running" ? "…" : r.status === "failed" ? "—" : r.candidates}
                         </td>
                       </tr>
                     ))}
@@ -253,6 +254,7 @@ export default function ResearchPage() {
           </DataState>
         </Card>
       </div>
+      <Glossary terms={["ema200", "veto", "riskoff", "support", "invalidation", "rsi"]} />
     </>
   );
 }
@@ -531,6 +533,7 @@ function CandidateCard({ a }: { a: AssetRow }) {
       {t && (
         <div className="mt-4 grid gap-4 md:grid-cols-3">
           <div className="space-y-1.5">
+            {!t.sufficient_data && <p className="text-xs text-warn">Λίγο ιστορικό τιμών: δεν βαθμολογείται ακόμα.</p>}
             {Object.entries(COMPONENT_LABEL).map(([k, { label, max }]) => (
               <div key={k} className="flex items-center gap-2 text-xs">
                 <span className="w-12 text-ink-400">{label}</span>
@@ -543,7 +546,7 @@ function CandidateCard({ a }: { a: AssetRow }) {
                   />
                 </div>
                 <span className="w-10 text-right tabular-nums text-ink-300">
-                  {t.components[k] ?? 0}/{max}
+                  {t.sufficient_data ? `${t.components[k] ?? 0}/${max}` : "—"}
                 </span>
               </div>
             ))}

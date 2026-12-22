@@ -1,5 +1,6 @@
 "use client";
 
+import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
 import { signTone } from "@/components/learning";
@@ -184,6 +185,7 @@ export default function StatementPage() {
         <ul className="space-y-1 text-sm text-ink-300">{s.not_included.map((x) => <li key={x}>{x}</li>)}</ul>
         <p className="mt-3 text-xs text-ink-400">Βγαίνει από όσα έχεις καταχωρίσει εσύ. Δεν είναι φορολογική συμβουλή ούτε έγγραφο της πλατφόρμας. Κάθε σύνολο είναι το άθροισμα των γραμμών του, στρογγυλεμένων στο λεπτό.</p>
       </Card>
+      <Glossary terms={["fifo"]} />
     </>
   );
 }

@@ -116,6 +116,11 @@ tracking will use public addresses or read-only API keys only.
   and about the yearly statement on this computer only. Its notification carries neither the result nor
   an amount (covered by `tests/test_journal.py`). A thought is locked after 24 hours or once a result
   exists, and it never changes a protection limit.
+* The Overview and the assistant's "today" topic (0.14) use the owner's records on this computer only and
+  are never sent to an AI model. A question typed on the Overview is handed over in session storage, not
+  in the address. A restore never brings back a spending approval that is not allowed today, and never
+  removes spending already recorded (covered by `tests/test_hunt_014.py`). Alerts carry no amounts in
+  their titles.
 * The personal data export contains everything the owner entered, decrypted: portfolio, paper trades,
   journal and assistant messages included. It is served only to the signed-in owner; keep the file private.
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { changeTone, StatusBadge } from "@/components/market";
@@ -135,6 +136,7 @@ export default function MarketPage() {
           </table>
         </div>
       </Card>
+      <Glossary terms={["ema200", "riskoff"]} />
     </>
   );
 }

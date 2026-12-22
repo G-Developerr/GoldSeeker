@@ -200,6 +200,12 @@ Bitcoin). A sale or a decision not to buy is right when the price falls. Moves u
 Reasons are judged only after 8 counted decisions. `services/statement.py` builds the yearly statement
 from the recorded trades with average cost and FIFO; every total is the sum of its rounded rows.
 
+0.14: `services/today.py` builds the first screen from stored records only: no request, nothing saved.
+The streak starts with the first written thought and breaks 48 hours after a trade without one; a day
+without trades counts. `portfolio.before_change` keeps the drawdown when an older trade is added,
+imported or deleted: the fall already measured is carried over, weighted by size. `backups` keeps the
+spend ledger and revokes budgets that are not allowed today when it restores an older copy.
+
 ## Time
 
 All timestamps are stored in UTC (`UTCDateTime` rejects naive datetimes) and

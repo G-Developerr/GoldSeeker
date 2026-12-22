@@ -208,6 +208,18 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
       notifications and assistant messages
 - [x] Printing: card titles were missing and wide tables were cut off
 
+## Between phases — A clearer first screen (0.14.0) ✅
+
+- [x] New Overview: what needs you now, goals with rings, discipline streak, your coins, week-over-week
+      ranking, a box that asks the assistant
+- [x] Goals and streak reward the process (practice, written reasons, safety), never how often you trade
+- [x] Search from anywhere (Ctrl+K): pages, coins or a question for the assistant; menu groups fold
+- [x] Assistant topic "today": what to do now, goals and streak, answered on this computer only
+- [x] Simpler transaction form (total euro and coins), a tap-to-open glossary on 12 pages, questions
+      before deleting, the action log in plain Greek
+- [x] Bug hunt: drawdown after an old-dated trade, Rule #1 after a restore, weekly results window, two
+      rounding rules, repeated or lost notifications, blank expenses counted as zero, "1.234" ambiguity
+
 ## Phase 8 — Distribution
 
 Desktop wrapper, Windows/macOS/Linux builds, GitHub releases, upgrade guide.

@@ -99,6 +99,15 @@ def update(db: Session, user: User, item_id: int, changes: dict[str, Any]) -> Wa
     return item
 
 
+# What leaves the app as a title (next to the clock, in a digest): no amounts (docs/SECURITY.md).
+ALERT_TITLE = {
+    "below": "έπεσε στο όριο τιμής που όρισες",
+    "above": "έφτασε στο όριο τιμής που όρισες",
+    "invalidated": "κάτω από το επίπεδο ακύρωσης",
+    "near_invalidation": "πολύ κοντά στο επίπεδο ακύρωσης",
+}
+
+
 def remove(db: Session, user: User, item_id: int) -> None:
     item = get(db, user, item_id)
     db.delete(item)
@@ -126,9 +135,9 @@ def items(db: Session, user: User) -> list[dict[str, Any]]:
         alerts = []
         if price is not None:
             if it.alert_below_eur is not None and price <= it.alert_below_eur:
-                alerts.append({"code": "below", "label": f"Η τιμή έπεσε στο ή κάτω από το €{it.alert_below_eur:g} που όρισες"})
+                alerts.append({"code": "below", "label": f"Η τιμή έπεσε σε ή κάτω από {eur(it.alert_below_eur)} που όρισες"})
             if it.alert_above_eur is not None and price >= it.alert_above_eur:
-                alerts.append({"code": "above", "label": f"Η τιμή έφτασε στο ή πάνω από το €{it.alert_above_eur:g} που όρισες"})
+                alerts.append({"code": "above", "label": f"Η τιμή έφτασε σε ή πάνω από {eur(it.alert_above_eur)} που όρισες"})
             if inv and price <= inv:
                 alerts.append({"code": "invalidated", "label": f"Κάτω από το προηγούμενο επίπεδο ακύρωσης ({eur(inv)}): η τεχνική ιδέα ακυρώθηκε"})
             elif inv and price <= inv * NEAR_INVALIDATION:

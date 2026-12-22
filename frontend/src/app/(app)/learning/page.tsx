@@ -1,5 +1,6 @@
 "use client";
 
+import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
 import { DataState } from "@/components/data-state";
@@ -191,6 +192,7 @@ export default function LearningPage() {
           )}
         </DataState>
       </Card>
+      <Glossary terms={["brier", "drawdown"]} />
     </>
   );
 }

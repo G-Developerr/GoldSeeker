@@ -6,6 +6,7 @@ import { DataState } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens } from "@/lib/format";
+import { auditDetail, auditLabel } from "@/lib/audit";
 import { useAction, useApi } from "@/lib/hooks";
 import type { Me } from "@/lib/types";
 
@@ -40,6 +41,14 @@ export default function SecurityPage() {
   const audit = useApi<AuditRow[]>("/api/audit?limit=50");
   const act = useAction();
   const [msg, setMsg] = useState<string | null>(null);
+  // Each message appears in the card whose button was pressed.
+  const [where, setWhere] = useState<"totp" | "password" | "sessions" | "delete">("totp");
+  const at = (card: typeof where) => {
+    setWhere(card);
+    setMsg(null);
+  };
+  const note = (card: typeof where) =>
+    where !== card ? null : act.error ? <div className="mt-3"><Alert tone="critical">{act.error}</Alert></div> : msg ? <div className="mt-3"><Alert tone="success">{msg}</Alert></div> : null;
   const [now] = useState(() => Date.now());
 
   const [pw, setPw] = useState({ current: "", next: "", next2: "" });
@@ -49,6 +58,7 @@ export default function SecurityPage() {
   const [del, setDel] = useState({ password: "", confirm: "" });
 
   async function changePassword() {
+    at("password");
     if (pw.next !== pw.next2) return act.setError("Οι νέοι κωδικοί δεν ταιριάζουν.");
     const ok = await act.run(() => post("/api/auth/password", { current_password: pw.current, new_password: pw.next }));
     if (ok) {
@@ -59,16 +69,22 @@ export default function SecurityPage() {
   }
 
   async function revokeOthers() {
+    at("sessions");
     const ok = await act.run(() => post("/api/auth/sessions/revoke-others"));
-    if (ok !== undefined) await sessions.reload();
+    if (ok !== undefined) {
+      setMsg("Οι άλλες συνδέσεις έκλεισαν.");
+      await sessions.reload();
+    }
   }
 
   async function beginTotp() {
+    at("totp");
     const r = await act.run(() => post<{ qr_svg: string; otpauth_uri: string }>("/api/auth/totp/begin"));
     if (r) setQr({ svg: `data:image/svg+xml;base64,${btoa(r.qr_svg)}`, uri: r.otpauth_uri });
   }
 
   async function confirmTotp() {
+    at("totp");
     const ok = await act.run(() => post("/api/auth/totp/confirm", { code }));
     if (ok) {
       setQr(null);
@@ -79,6 +95,7 @@ export default function SecurityPage() {
   }
 
   async function disableTotp() {
+    at("totp");
     const ok = await act.run(() => post("/api/auth/totp/disable", disable));
     if (ok) {
       setDisable({ password: "", code: "" });
@@ -88,6 +105,8 @@ export default function SecurityPage() {
   }
 
   async function deleteFinancial() {
+    at("delete");
+    if (!del.password) return act.setError("Γράψε και τον κωδικό σου.");
     if (!window.confirm("Οριστική διαγραφή όλων των εκδόσεων του οικονομικού προφίλ. Δεν αναιρείται. Συνέχεια;")) return;
     const r = await act.run(() => post<{ deleted_versions: number }>("/api/privacy/delete-financial-data", del));
     if (r) {
@@ -99,8 +118,6 @@ export default function SecurityPage() {
   return (
     <>
       <PageHeader title="Ασφάλεια & Δεδομένα" subtitle="Σύνδεση, 2FA, ενεργές συνεδρίες, κρυπτογραφημένα backups, ιστορικό ενεργειών και τα δεδομένα σου." />
-      {msg && !act.error && <div className="mb-4"><Alert tone="success">{msg}</Alert></div>}
-      {act.error && <div className="mb-4"><Alert tone="critical">{act.error}</Alert></div>}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Έλεγχος ταυτότητας δύο παραγόντων (2FA)" actions={!me.data ? null : me.data.totp_enabled ? <Badge tone="gain">Ενεργό</Badge> : <Badge tone="warn">Ανενεργό</Badge>}>
@@ -127,15 +144,17 @@ export default function SecurityPage() {
               <Button onClick={beginTotp} disabled={act.busy}>Ενεργοποίηση 2FA</Button>
             </div>
           )}
+          {note("totp")}
         </Card>
 
         <Card title="Αλλαγή κωδικού">
           <div className="space-y-3">
             <Field label="Τρέχων κωδικός"><Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
-            <Field label="Νέος κωδικός" hint="Τουλάχιστον 12 χαρακτήρες."><Input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+            <Field label="Νέος κωδικός" hint="Τουλάχιστον 12 χαρακτήρες, με 3 από τα 4: μικρά, κεφαλαία, αριθμούς, σύμβολα."><Input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
             <Field label="Επανάληψη νέου"><Input type="password" autoComplete="new-password" value={pw.next2} onChange={(e) => setPw({ ...pw, next2: e.target.value })} /></Field>
             <Button onClick={changePassword} disabled={act.busy || !pw.current || !pw.next}>Αλλαγή</Button>
           </div>
+          {note("password")}
         </Card>
 
         <Card
@@ -143,6 +162,7 @@ export default function SecurityPage() {
           actions={<Button variant="ghost" onClick={revokeOthers} disabled={act.busy}>Αποσύνδεση των άλλων</Button>}
           className="lg:col-span-2"
         >
+          {where === "sessions" && <div className="mb-3">{note("sessions")}</div>}
           <DataState of={sessions}>
             {(rows) => (
               <div className="overflow-x-auto">
@@ -176,6 +196,7 @@ export default function SecurityPage() {
               <Field label="Κωδικός"><Input type="password" value={del.password} onChange={(e) => setDel({ ...del, password: e.target.value })} /></Field>
               <Field label='Γράψε DELETE για επιβεβαίωση'><Input value={del.confirm} onChange={(e) => setDel({ ...del, confirm: e.target.value })} /></Field>
               <Button variant="danger" onClick={deleteFinancial} disabled={act.busy || del.confirm !== "DELETE"}>Διαγραφή</Button>
+              {note("delete")}
             </div>
           </div>
         </Card>
@@ -185,12 +206,12 @@ export default function SecurityPage() {
         <Card title="Ιστορικό ενεργειών" subtitle="Δεν αλλάζει και δεν διαγράφεται. Δεν περιέχει κωδικούς ή οικονομικά ποσά." className="lg:col-span-2">
           <DataState of={audit}>
             {(rows) => (
-              <ul className="max-h-80 space-y-1 overflow-y-auto font-mono text-xs">
+              <ul className="max-h-80 space-y-1 overflow-y-auto text-xs">
                 {rows.map((a, i) => (
                   <li key={i} className="flex flex-wrap gap-x-3 rounded bg-ink-850 px-2 py-1">
                     <span className="text-ink-400">{athens(a.created_at)}</span>
-                    <span className="text-gold-300">{a.action}</span>
-                    <span className="text-ink-300">{Object.keys(a.detail).length ? JSON.stringify(a.detail) : ""}</span>
+                    <span className="text-ink-200" title={a.action}>{auditLabel(a.action)}</span>
+                    <span className="text-ink-400">{auditDetail(a.detail)}</span>
                   </li>
                 ))}
               </ul>

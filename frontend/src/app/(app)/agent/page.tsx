@@ -5,7 +5,8 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { AGENT_RENAMED, AgentAvatar, BRAIN_LABEL } from "@/components/agent";
 import { Alert, Badge, Button, Card, cx, Field, Input, Select, Spinner } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
-import { athens, money } from "@/lib/format";
+import { ASK_EVENT, takeOver } from "@/lib/ask";
+import { athens, money, spent } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import type { AgentBrain, AgentMessage, AgentStatus, OllamaModels } from "@/lib/types";
 
@@ -77,7 +78,7 @@ function Bubble({ m, name, onAsk }: { m: AgentMessage; name: string; onAsk?: (q:
           <span>{name}</span>
           {m.private && <Badge tone="gain">Ιδιωτικό: έμεινε στον υπολογιστή σου</Badge>}
           {m.brain && <Badge tone={brainTone(m.brain)}>{BRAIN_LABEL[m.brain] ?? m.brain}</Badge>}
-          {m.cost_eur && Number(m.cost_eur) > 0 && <span>κόστος {money(m.cost_eur)}</span>}
+          {m.cost_eur && Number(m.cost_eur) > 0 && <span>κόστος {spent(m.cost_eur)}</span>}
           {m.created_at && <span>{athens(m.created_at)}</span>}
         </div>
         {m.sources.length > 0 && <div className="mt-1 px-1 text-[11px] text-ink-400">Πηγές: {m.sources.join(" · ")}</div>}
@@ -249,7 +250,7 @@ function Settings({ status, onChanged }: { status: AgentStatus; onChanged: () =>
           <div className="rounded-lg border border-ink-700 p-3 text-sm">
             <div className="text-xs text-ink-400">Ξοδεύτηκαν αυτόν τον μήνα</div>
             <div className="text-ink-100">
-              {money(c.spent_this_month_eur)}
+              {spent(c.spent_this_month_eur)}
               {c.remaining_eur !== null && <span className="text-xs text-ink-400"> · απομένουν {money(c.remaining_eur)}</span>}
             </div>
           </div>
@@ -316,6 +317,25 @@ export default function AgentPage() {
     }
   }
 
+  // A question typed in the search box or on the first screen: sent once the conversation is here.
+  const ready = history.data !== null;
+  const sendLatest = useRef(send);
+  useEffect(() => {
+    sendLatest.current = send;
+  });
+  useEffect(() => {
+    if (!ready) return;
+    const take = () => {
+      const q = takeOver();
+      if (!q) return;
+      setTab("chat");
+      void sendLatest.current(q);
+    };
+    take();
+    window.addEventListener(ASK_EVENT, take);
+    return () => window.removeEventListener(ASK_EVENT, take);
+  }, [ready]);
+
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -352,6 +372,7 @@ export default function AgentPage() {
           {(["chat", "settings"] as const).map((t) => (
             <button
               key={t}
+              aria-pressed={tab === t}
               onClick={() => setTab(t)}
               className={cx("rounded-md px-3 py-1.5", tab === t ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}
             >

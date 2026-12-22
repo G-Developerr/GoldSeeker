@@ -1,5 +1,6 @@
 "use client";
 
+import { Glossary } from "@/components/glossary";
 import { useState } from "react";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner } from "@/components/ui";
 import { get, patch, post, put } from "@/lib/api";
@@ -179,9 +180,9 @@ export default function VenuesPage() {
 
       <Card title="Σύγκριση χρεώσεων" subtitle="Κόστος αγοράς και πώλησης ίδιου ποσού, στις ενεργοποιημένες πλατφόρμες. Στρογγυλοποίηση προς τα πάνω." className="mt-6">
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="Ποσό €"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-32" /></Field>
+          <Field label="Ποσό €"><Input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setFees(null); }} className="w-32" /></Field>
           <Field label="Τύπος εντολής">
-            <Select value={orderType} onChange={(e) => setOrderType(e.target.value as "limit" | "market")} className="w-40">
+            <Select value={orderType} onChange={(e) => { setOrderType(e.target.value as "limit" | "market"); setFees(null); }} className="w-40">
               <option value="limit">Limit (maker)</option>
               <option value="market">Market (taker)</option>
             </Select>
@@ -213,6 +214,7 @@ export default function VenuesPage() {
           </table>
         )}
       </Card>
+      <Glossary terms={["maker", "spread", "mica"]} />
     </>
   );
 }

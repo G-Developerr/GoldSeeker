@@ -41,3 +41,12 @@ export function readAmount(raw: string, allowZero = false): string | null | unde
   if (!/^\d+(\.\d+)?$/.test(v)) return undefined;
   return Number(v) > 0 || allowZero ? v : undefined;
 }
+
+/**
+ * "1.234" for a coin quantity or price: 1,234 in English apps, 1234 in Greek. Nobody can tell them apart,
+ * so the page asks instead of choosing. Returns both ways of writing it without doubt.
+ */
+export function twoReadings(raw: string): [string, string] | null {
+  const m = /^([1-9]\d{0,2})\.(\d{3})$/.exec(raw.trim().replace(CURRENCY, "").trim());
+  return m ? [`${m[1]},${m[2]}`, `${m[1]}${m[2]}`] : null;
+}

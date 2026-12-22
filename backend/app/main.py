@@ -27,6 +27,7 @@ from app.api import (
     research,
     spend,
     system,
+    today,
     venues,
     watchlist,
 )
@@ -100,6 +101,7 @@ def create_app() -> FastAPI:
 
     routers = (
         auth.router,
+        today.router,
         agent.router,
         portfolio.router,
         watchlist.router,

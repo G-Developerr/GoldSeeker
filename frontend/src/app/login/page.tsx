@@ -133,7 +133,7 @@ export default function LoginPage() {
               />
               <span>
                 Να με θυμάσαι σε αυτόν τον υπολογιστή
-                <span className="block text-xs text-ink-400">Μένεις συνδεδεμένος 30 ημέρες. Μην το επιλέγεις σε κοινόχρηστο υπολογιστή.</span>
+                <span className="block text-xs text-ink-400">Η σύνδεση μένει ανοιχτή 30 ημέρες. Μην το επιλέγεις σε κοινόχρηστο υπολογιστή.</span>
               </span>
             </label>
             {error && <Alert tone="critical">{error}</Alert>}

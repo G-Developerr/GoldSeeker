@@ -124,7 +124,7 @@ def test_delivery_respects_channels_kinds_and_failures(db: Session) -> None:
     assert off is not None and off.deliveries["telegram"] == "off"  # kind not sent outside the app
     bad = Fakes(fail=True)
     n2 = notifications.notify(db, u, "news", "n1", "T", "B", factory=bad, now=NOON)
-    assert n2 is not None and n2.deliveries == {"telegram": "failed", "email": "sent"}
+    assert n2 is not None and n2.deliveries == {"telegram": "held", "email": "sent"}  # tried again later
     assert n2.delivery_error and "Telegram" in n2.delivery_error
     assert db.get(Notification, n2.id) is not None  # in-app kept even when a channel fails
 
@@ -142,7 +142,7 @@ def test_quiet_hours_hold_then_one_digest(db: Session) -> None:
     assert f.ch["telegram"].sent == []
     assert notifications.flush_held(db, u, f, now=MORNING) == 8  # 4 items x 2 channels
     subject, text = f.ch["telegram"].sent[0]
-    assert len(f.ch["telegram"].sent) == 1 and "4 ειδοποιήσεις" in subject and "Ειδοποίηση 2" in text
+    assert len(f.ch["telegram"].sent) == 1 and ": 4" in subject and "Ειδοποίηση 2" in text
     assert notifications.flush_held(db, u, f, now=MORNING) == 0  # nothing sent twice
     notifications.set_prefs(db, u, {"critical_during_quiet": True})
     c2 = notifications.notify(db, u, "news", "c2", "Hack 2", "B", severity="critical", factory=f, now=NIGHT + timedelta(days=1))

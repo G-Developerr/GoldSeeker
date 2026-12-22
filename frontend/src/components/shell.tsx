@@ -8,98 +8,85 @@ import { NOTIFICATIONS_CHANGED } from "@/lib/hooks";
 import type { AgentStatus, Me } from "@/lib/types";
 import { AGENT_RENAMED, AgentAvatar } from "./agent";
 import { BrandMark } from "./brand";
+import { NAV } from "./nav";
+import { NavIcon, Palette } from "./palette";
 import { cx, Spinner } from "./ui";
 
-type NavItem = { href: string; label: string; phase?: number };
+const FOLDED = "goldseeker:nav-folded";
 
-// Everything from the product spec is listed. Items with `phase` are not built yet: their page
-// explains what is coming and when (components/coming-soon.tsx), never fake screens.
-const NAV: { group: string; items: NavItem[] }[] = [
-  {
-    group: "Κύρια",
-    items: [
-      { href: "/", label: "Επισκόπηση" },
-      { href: "/intelligence", label: "Ημερήσια Σύνοψη" },
-      { href: "/weekly", label: "Η εβδομάδα σου" },
-      { href: "/market", label: "Αγορά" },
-      { href: "/opportunities", label: "Κορυφαίες Ευκαιρίες" },
-      { href: "/research", label: "Κέντρο Έρευνας AI" },
-      { href: "/smart-money", label: "Smart Money", phase: 3 },
-      { href: "/news", label: "Ειδήσεις" },
-      { href: "/watchlist", label: "Παρακολούθηση" },
-    ],
-  },
-  {
-    group: "Χρήματα",
-    items: [
-      { href: "/finance", label: "Οικονομικό Προφίλ" },
-      { href: "/venues", label: "Πλατφόρμες Αγοράς" },
-      { href: "/portfolio", label: "Χαρτοφυλάκιο" },
-      { href: "/pnl", label: "Κέρδη / Ζημιές" },
-      { href: "/statement", label: "Ετήσια κατάσταση" },
-      { href: "/risk", label: "Διαχείριση Ρίσκου" },
-    ],
-  },
-  {
-    group: "Μάθηση",
-    items: [
-      { href: "/journal", label: "Ημερολόγιο αποφάσεων" },
-      { href: "/learning", label: "Ακρίβεια Σημάτων" },
-      { href: "/paper", label: "Paper Trading" },
-      { href: "/backtesting", label: "Backtesting Lab" },
-      { href: "/reports", label: "Ιστορικές Αναφορές" },
-    ],
-  },
-  {
-    group: "Σύστημα",
-    items: [
-      { href: "/rule-1", label: "Κανόνας #1 · Έξοδα" },
-      { href: "/security", label: "Ασφάλεια & Δεδομένα" },
-      { href: "/roadmap", label: "Οδικός Χάρτης" },
-      { href: "/notifications", label: "Ειδοποιήσεις" },
-      { href: "/data-sources", label: "Πηγές Δεδομένων" },
-      { href: "/health", label: "Υγεία Συστήματος" },
-    ],
-  },
-];
+function readFolded(): string[] | null {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(FOLDED) ?? "null");
+    return Array.isArray(v) ? v.map(String) : null;
+  } catch {
+    return null;
+  }
+}
 
 function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges?: Record<string, number> }) {
   const pathname = usePathname();
+  const [folded, setFolded] = useState<string[]>(() => readFolded() ?? NAV.filter((g) => g.folded).map((g) => g.group));
+  const isActive = (href: string) => pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+
+  function toggle(group: string) {
+    const next = folded.includes(group) ? folded.filter((g) => g !== group) : [...folded, group];
+    setFolded(next);
+    try {
+      localStorage.setItem(FOLDED, JSON.stringify(next));
+    } catch {
+      /* not remembered, still works */
+    }
+  }
+
   return (
-    <nav className="space-y-5">
-      {NAV.map((g) => (
-        <div key={g.group}>
-          <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-400">{g.group}</div>
-          <ul className="space-y-0.5">
-            {g.items.map((it) => {
-              const active = pathname === it.href || (it.href !== "/" && pathname.startsWith(`${it.href}/`));
-              return (
-                <li key={it.href}>
-                  <Link
-                    href={it.href}
-                    onClick={onNavigate}
-                    title={it.phase ? `Έρχεται στη Φάση ${it.phase}: πάτα για να δεις τι θα κάνει` : undefined}
-                    className={cx(
-                      "flex items-center justify-between rounded-lg px-3 py-1.5 text-sm transition-colors",
-                      active ? "bg-gold-500/10 text-gold-300" : it.phase ? "text-ink-300 hover:bg-ink-800 hover:text-ink-100" : "text-ink-200 hover:bg-ink-800",
-                    )}
-                  >
-                    <span className="truncate">{it.label}</span>
-                    {it.phase && (
-                      <span className="ml-2 shrink-0 rounded border border-ink-700 px-1.5 py-px text-[10px] text-ink-400">Σύντομα</span>
-                    )}
-                    {!!badges[it.href] && (
-                      <span className="ml-2 shrink-0 rounded-full bg-gold-500 px-1.5 text-[10px] font-semibold text-ink-950" aria-label={`${badges[it.href]} αδιάβαστες`}>
-                        {badges[it.href] > 99 ? "99+" : badges[it.href]}
-                      </span>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+    <nav className="space-y-4" aria-label="Μενού">
+      {NAV.map((g) => {
+        // The group of the open page never hides it.
+        const open = !folded.includes(g.group) || g.items.some((it) => isActive(it.href));
+        return (
+          <div key={g.group}>
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => toggle(g.group)}
+              className="flex w-full items-center justify-between px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-400 hover:text-ink-200"
+            >
+              {g.group}
+              <span aria-hidden className={cx("transition-transform", open && "rotate-90")}>›</span>
+            </button>
+            {open && (
+              <ul className="space-y-0.5">
+                {g.items.map((it) => {
+                  const active = isActive(it.href);
+                  return (
+                    <li key={it.href}>
+                      <Link
+                        href={it.href}
+                        onClick={onNavigate}
+                        aria-current={active ? "page" : undefined}
+                        title={it.phase ? "Δεν είναι έτοιμο ακόμα: πάτα για να δεις τι θα κάνει" : undefined}
+                        className={cx(
+                          "flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm transition-colors",
+                          active ? "bg-gold-500/10 text-gold-300" : it.phase ? "text-ink-300 hover:bg-ink-800 hover:text-ink-100" : "text-ink-200 hover:bg-ink-800",
+                        )}
+                      >
+                        <NavIcon d={it.icon} />
+                        <span className="min-w-0 flex-1 truncate">{it.label}</span>
+                        {it.phase && <span className="shrink-0 rounded border border-ink-700 px-1.5 py-px text-[10px] text-ink-400">Σύντομα</span>}
+                        {!!badges[it.href] && (
+                          <span className="shrink-0 rounded-full bg-gold-500 px-1.5 text-[10px] font-semibold text-ink-950" aria-label={`${badges[it.href]} αδιάβαστες`}>
+                            {badges[it.href] > 99 ? "99+" : badges[it.href]}
+                          </span>
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        );
+      })}
     </nav>
   );
 }
@@ -142,7 +129,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [agentName, setAgentName] = useState("Τζίνι");
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [searching, setSearching] = useState(false);
   const router = useRouter();
+
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      // By key position too: with a Greek keyboard Ctrl+K arrives as Ctrl+κ.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === "KeyK" || e.key.toLowerCase() === "k")) {
+        e.preventDefault();
+        setSearching((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Unread notifications: checked every minute and right after the inbox changes.
   useEffect(() => {
@@ -216,7 +216,16 @@ export function AppShell({ children }: { children: ReactNode }) {
               <path d="M3 5h14M3 10h14M3 15h14" />
             </svg>
           </button>
-          <div className="hidden text-xs text-ink-400 lg:block">Πρώτα η προστασία του κεφαλαίου · Καμία πληρωμή χωρίς το δικό σου ΟΚ</div>
+          <button
+            type="button"
+            onClick={() => setSearching(true)}
+            className="mr-auto flex items-center gap-2 rounded-lg p-2 text-sm text-ink-400 hover:text-gold-300 sm:w-64 sm:border sm:border-ink-700 sm:px-3 sm:py-1.5 sm:hover:border-gold-600"
+            aria-label="Αναζήτηση"
+          >
+            <NavIcon d="M9 3a6 6 0 1 0 0 12A6 6 0 0 0 9 3zM13.5 13.5L17 17" />
+            <span className="hidden flex-1 whitespace-nowrap text-left sm:inline">Αναζήτηση ή ερώτηση</span>
+            <kbd className="hidden whitespace-nowrap rounded border border-ink-700 px-1.5 text-[10px] sm:inline">Ctrl K</kbd>
+          </button>
           <div className="flex items-center gap-3 text-sm">
             <Link
               href="/agent"
@@ -253,6 +262,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </header>
+        {searching && <Palette agentName={agentName} onClose={() => setSearching(false)} />}
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 lg:px-8">{children}</main>
       </div>
     </div>

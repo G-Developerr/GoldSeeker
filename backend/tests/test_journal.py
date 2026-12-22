@@ -198,6 +198,9 @@ def test_a_coin_without_a_pair_is_unknown(db: Session) -> None:
     assert r.pair is None
     journal.run(db, prices(100.0), NOW)
     db.refresh(r)
+    assert r.data["results"] == {}  # a later scan may still find where it trades
+    journal.run(db, prices(100.0), NOW + timedelta(days=3))
+    db.refresh(r)
     assert r.data["results"]["7"] == {"status": "unavailable", "reason": "no_pair"}
 
 

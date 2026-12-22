@@ -462,7 +462,8 @@ def run_cycle(
                     avail,
                     candle_pair=pair,
                     technical=tech,
-                    technical_score=ta.score,
+                    # Too little history is unknown, not 0.
+                    technical_score=ta.score if ta.sufficient_data else None,
                     data_quality=max(0, quality),
                     status=status,
                 )
