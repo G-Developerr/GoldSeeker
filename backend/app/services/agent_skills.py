@@ -1553,11 +1553,39 @@ def window_closed(ctx: Ctx) -> Section:
     if background.current is None:
         text = "Δουλεύω όσο τρέχει το πρόγραμμα. Το ελαχιστοποιημένο παράθυρο δεν αλλάζει τίποτα."
     elif background.read_config(background.current.data_dir)["background"]:
-        text = "Ναι, δουλεύω και με κλειστό ή ελαχιστοποιημένο παράθυρο: έρευνα κάθε 3 ώρες, ειδοποιήσεις, stop του paper trading, συνόψεις και backups. Θα με βρεις στο εικονίδιο δίπλα στο ρολόι."
+        text = "Ναι, δουλεύω και με κλειστό ή ελαχιστοποιημένο παράθυρο: έρευνα κάθε 3 ώρες, ειδοποιήσεις, stop του paper trading, συνόψεις και backups. "
+        text += "Θα με βρεις στο εικονίδιο δίπλα στο ρολόι." if background.system_name() == "windows" else "Με κλείνεις εντελώς από την Υγεία Συστήματος."
     else:
         text = "Τώρα όχι: έχεις επιλέξει να σταματώ όταν κλείνει το παράθυρο. Αλλάζει στην Υγεία Συστήματος. Ελαχιστοποιημένος δουλεύω κανονικά."
     text += "\nΜε τον υπολογιστή κλειστό ή σε αναστολή δεν τρέχει τίποτα· συνεχίζω μόλις ξανανοίξει."
     return Section(text, [("Υγεία Συστήματος", "/health")], ["Πότε είναι η επόμενη σάρωση;"], ["Ρυθμίσεις της εφαρμογής"])
+
+
+def other_devices(ctx: Ctx) -> Section:
+    """The owner's phone and tablet, and other computers."""
+    t = ctx.plan.tokens
+    phone = ("Κινητό & τάμπλετ", "/devices")
+    if nlu.has(t, "εχασα|χασα|χαθηκε|εκλεψαν|κλεψανε|εκλαπη"):
+        text = ("Κάνε τα εξής, με αυτή τη σειρά:\n1. Στη σελίδα «Κινητό & τάμπλετ» πάτα Αποσύνδεση δίπλα στο κινητό, ή κλείσε την πρόσβαση για όλες τις συσκευές.\n"
+                "2. Στο Tailscale αφαίρεσε το κινητό από τις συσκευές σου.\n3. Άλλαξε τον κωδικό σου στην Ασφάλεια. "
+                "Αν οι κωδικοί 2FA ήταν μόνο σε εκείνο το κινητό, μην αποσυνδεθείς από τον υπολογιστή πριν το λύσεις.\n"
+                "Στο κινητό δεν μένουν ποσά ούτε κωδικοί του GoldSeeker.")
+        return Section(text, [phone, ("Ασφάλεια", "/security")], [], ["Οδηγίες της εφαρμογής"])
+    if nlu.has(t, "2fa"):
+        text = "Άνοιξε την Ασφάλεια στον υπολογιστή και πάτα Ενεργοποίηση 2FA. Σκάναρε τον κωδικό QR με μια εφαρμογή κωδικών στο κινητό και γράψε τα 6 ψηφία που δείχνει."
+        return Section(text, [("Ασφάλεια", "/security")], ["Πώς το ανοίγω στο κινητό;"], ["Οδηγίες της εφαρμογής"])
+    if nlu.has(t, "ειδοποι*"):
+        text = "Για μηνύματα στο κινητό σύνδεσε Telegram ή email στις Ειδοποιήσεις. Διαλέγεις τι θα σου στέλνω, και τα μηνύματα δεν έχουν ποτέ ποσά."
+        return Section(text, [("Ειδοποιήσεις", "/notifications"), phone], ["Πώς το ανοίγω στο κινητό;"], ["Οδηγίες της εφαρμογής"])
+    if nlu.says(t, nlu.MACHINE) and not nlu.says(t, nlu.PHONE):
+        text = ("Ναι: υπάρχει έκδοση για Windows, Mac και Linux, με τις ίδιες λειτουργίες. Τρέξε με στον έναν υπολογιστή που μένει περισσότερο ανοιχτός. "
+                "Δύο εγκαταστάσεις δεν μοιράζονται δεδομένα· από τον δεύτερο υπολογιστή μπαίνεις όπως από το κινητό.")
+        return Section(text, [phone], ["Πώς το ανοίγω στο κινητό;"], ["Οδηγίες της εφαρμογής"])
+    text = ("Ναι, σε iPhone, iPad και Android, με όλες τις λειτουργίες. Είναι κλειστό μέχρι να το ανοίξεις εσύ, στη σελίδα «Κινητό & τάμπλετ»:\n"
+            "1. Κλείδωσε την είσοδο με 2FA.\n2. Βάλε το Tailscale στον υπολογιστή και στο κινητό, με τον ίδιο λογαριασμό.\n"
+            "3. Άνοιξε την πρόσβαση και σκάναρε τον κωδικό QR.\n4. Βάλε το εικονίδιο στην αρχική οθόνη.\n"
+            "Τρέχω στον υπολογιστή σου, οπότε πρέπει να είναι ανοιχτός.")
+    return Section(text, [phone], ["Πώς βάζω ειδοποιήσεις στο κινητό;"], ["Οδηγίες της εφαρμογής"])
 
 
 def health_info(ctx: Ctx) -> Section:
@@ -1747,7 +1775,7 @@ SKILLS: dict[str, Callable[[Ctx], Section]] = {
     "asset": asset, "price": price, "levels": levels, "why": why, "risk": risk, "fundamentals": fundamentals, "compare": compare, "screen": screen,
     "candidates": candidates, "market": market, "btc_trend": btc_trend, "changes": changes, "news": news_search, "limits": limits, "portfolio": portfolio,
     "paper": paper_account, "dca": monthly_buy, "weekly": week, "journal": decisions, "statement": for_accountant, "today": my_day, "check": buy_check, "watchlist": watch, "accuracy": accuracy, "rule": rule_info, "scenario": scenario, "fees": fees, "concept": concept,
-    "schedule": schedule, "health": health_info, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
+    "schedule": schedule, "health": health_info, "devices": other_devices, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
 }  # fmt: skip
 # One clear question per topic, offered when the assistant is not sure what was meant.
 EXAMPLE = {
@@ -1759,7 +1787,7 @@ EXAMPLE = {
     "journal": "Ποιες αποφάσεις μου βγήκαν σωστές;", "statement": "Βγάλε κατάσταση για τον λογιστή", "today": "Τι να κάνω σήμερα;",
     "watchlist": "Δείξε τη λίστα παρακολούθησης", "accuracy": "Πόσο ακριβή είναι τα σήματα;", "rule": "Πώς δουλεύει ο κανόνας;",
     "scenario": "Αν βάλω 100€ και ανέβει 10%;", "fees": "Τι χρεώσεις έχει η πλατφόρμα μου;", "concept": "Τι είναι το RSI;", "schedule": "Πότε είναι η επόμενη σάρωση;",
-    "health": "Δουλεύουν όλα κανονικά;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
+    "health": "Δουλεύουν όλα κανονικά;", "devices": "Πώς το ανοίγω στο κινητό;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
 }  # fmt: skip
 ABOUT_COIN = nlu.COIN_FRIENDLY - {"news", "scenario", "watchlist", "journal"}
 

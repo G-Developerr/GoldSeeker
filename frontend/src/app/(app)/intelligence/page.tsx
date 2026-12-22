@@ -126,7 +126,7 @@ function Report({ r }: { r: DailyReport }) {
         </ul>
       </Card>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Υποψήφιοι" value={r.candidates.length} hint={`από ${r.cycle.universe_size} νομίσματα της σάρωσης`} />
         <Stat
           label="Με αναβάθμιση"

@@ -3,23 +3,13 @@
 import { useState } from "react";
 import { BackupsCard } from "@/components/backups";
 import { DataState } from "@/components/data-state";
+import { SessionsCard } from "@/components/sessions";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { auditDetail, auditLabel } from "@/lib/audit";
 import { useAction, useApi } from "@/lib/hooks";
 import type { Me } from "@/lib/types";
-
-interface SessionRow {
-  id: number;
-  created_at: string;
-  last_seen_at: string;
-  expires_at: string;
-  ip: string | null;
-  user_agent: string | null;
-  current: boolean;
-  revoked: boolean;
-}
 
 interface AuditRow {
   action: string;
@@ -28,28 +18,20 @@ interface AuditRow {
   created_at: string;
 }
 
-function SessionBadge({ s, now }: { s: SessionRow; now: number }) {
-  if (s.current) return <Badge tone="gold">Αυτή</Badge>;
-  if (s.revoked) return <Badge>Αποσυνδέθηκε</Badge>;
-  if (Date.parse(s.expires_at) <= now) return <Badge>Έληξε</Badge>;
-  return <Badge tone="gain">Ενεργή</Badge>;
-}
-
 export default function SecurityPage() {
   const me = useApi<Me>("/api/auth/me");
-  const sessions = useApi<SessionRow[]>("/api/auth/sessions");
+  const [sessionsAt, setSessionsAt] = useState(0); // a new password signs the others out: read the list again
   const audit = useApi<AuditRow[]>("/api/audit?limit=50");
   const act = useAction();
   const [msg, setMsg] = useState<string | null>(null);
   // Each message appears in the card whose button was pressed.
-  const [where, setWhere] = useState<"totp" | "password" | "sessions" | "delete">("totp");
+  const [where, setWhere] = useState<"totp" | "password" | "delete">("totp");
   const at = (card: typeof where) => {
     setWhere(card);
     setMsg(null);
   };
   const note = (card: typeof where) =>
     where !== card ? null : act.error ? <div className="mt-3"><Alert tone="critical">{act.error}</Alert></div> : msg ? <div className="mt-3"><Alert tone="success">{msg}</Alert></div> : null;
-  const [now] = useState(() => Date.now());
 
   const [pw, setPw] = useState({ current: "", next: "", next2: "" });
   const [qr, setQr] = useState<{ svg: string; uri: string } | null>(null);
@@ -64,16 +46,7 @@ export default function SecurityPage() {
     if (ok) {
       setPw({ current: "", next: "", next2: "" });
       setMsg("Ο κωδικός άλλαξε. Οι άλλες συνδέσεις αποσυνδέθηκαν.");
-      await sessions.reload();
-    }
-  }
-
-  async function revokeOthers() {
-    at("sessions");
-    const ok = await act.run(() => post("/api/auth/sessions/revoke-others"));
-    if (ok !== undefined) {
-      setMsg("Οι άλλες συνδέσεις έκλεισαν.");
-      await sessions.reload();
+      setSessionsAt((n) => n + 1);
     }
   }
 
@@ -157,32 +130,7 @@ export default function SecurityPage() {
           {note("password")}
         </Card>
 
-        <Card
-          title="Συνεδρίες"
-          actions={<Button variant="ghost" onClick={revokeOthers} disabled={act.busy}>Αποσύνδεση των άλλων</Button>}
-          className="lg:col-span-2"
-        >
-          {where === "sessions" && <div className="mb-3">{note("sessions")}</div>}
-          <DataState of={sessions}>
-            {(rows) => (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[460px] text-sm">
-                  <thead className="text-left text-xs text-ink-400"><tr><th className="py-1.5">Ξεκίνησε</th><th>Τελευταία δραστηριότητα</th><th>IP</th><th>Κατάσταση</th></tr></thead>
-                  <tbody>
-                    {rows.map((s) => (
-                      <tr key={s.id} className="border-t border-ink-800">
-                        <td className="py-2">{athens(s.created_at)}</td>
-                        <td>{athens(s.last_seen_at)}</td>
-                        <td className="font-mono text-xs">{s.ip ?? "—"}</td>
-                        <td><SessionBadge s={s} now={now} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </DataState>
-        </Card>
+        <SessionsCard key={sessionsAt} className="lg:col-span-2" />
 
         <Card title="Τα δεδομένα σου" className="lg:col-span-2">
           <div className="grid gap-6 lg:grid-cols-2">

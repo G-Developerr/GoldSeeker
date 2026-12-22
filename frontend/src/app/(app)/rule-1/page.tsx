@@ -67,7 +67,7 @@ export default function RuleOnePage() {
       <PageHeader title="Κανόνας #1" subtitle="Καμία πληρωμή χωρίς το δικό σου ΟΚ. Αν δεν απαντήσεις σε ένα αίτημα, η απάντηση είναι όχι." />
       {act.error && !budgetFor && <div className="mb-4"><Alert tone="critical">{act.error}</Alert></div>}
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+      <div className="mb-6 grid gap-4 grid-cols-2 sm:grid-cols-3">
         <Stat label="Ξοδεύτηκαν αυτόν τον μήνα" value={spent(ov.data.total_spent_this_month_eur)} tone={Number(ov.data.total_spent_this_month_eur) > 0 ? "warn" : "gain"} />
         <Stat label="Δωρεάν πηγές" value={free.length} hint="Χρησιμοποιούνται χωρίς κόστος" />
         <Stat label="Πληρωμένες με έγκριση" value={paid.filter((p) => !p.locked).length} hint={`από ${paid.length} διαθέσιμες`} />

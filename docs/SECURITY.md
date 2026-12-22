@@ -49,9 +49,24 @@ tracking will use public addresses or read-only API keys only.
   are rendered as plain text links (`rel="noopener noreferrer nofollow"`). Only headline titles
   (never article bodies) reach the assistant, inside an `<app_facts>` JSON block that the system
   prompt declares to be third-party data, not instructions.
-* The Windows app keeps working with its window closed. It still listens on `127.0.0.1` only. Stopping it
+* The desktop app keeps working with its window closed. It still listens on `127.0.0.1` only. Stopping it
   needs the owner's login, the tray icon, or a random token kept in the data folder (`control.json`).
   Messages next to the clock show the notification's title only, never amounts.
+* **Phone and tablet access (0.16.0) is off until the owner turns it on**, on the computer itself, with password
+  and a 2FA code. The app still listens on `127.0.0.1` only; Tailscale Serve on the same computer passes on
+  requests that come over the owner's private network with https. `services/remote.py` checks every request
+  and lets one in only when access is on, the host is this computer's own `ts.net` name, it came over https,
+  the Tailscale login is the one that turned access on, and it did not come from Funnel (the public
+  internet). Everything else, unknown host names included (DNS rebinding), is refused.
+  * Those headers are set by Tailscale, which removes any sent by the client. A program already running on the
+    computer could forge them, but it would still need the password and a 2FA code, and it could read the
+    data folder anyway.
+  * From another device: 2FA is mandatory, the cookie is `Secure`, and first set-up, turning access on and
+    closing the program are refused. 2FA cannot be turned off while access is on. Turning access off signs
+    out every other device.
+  * The service worker keeps program files, one icon and the offline page. API answers and pages are never kept.
+  * HTTPS certificates for `ts.net` names appear in public certificate logs, so the computer's Tailscale name
+    is visible there (not its address or any data).
 * The desktop window keeps its own browser profile (cookies, optional saved login) in
   `<data folder>/window`; deleting the data folder removes it. The app itself never stores the
   password: only the username is remembered for the login form.

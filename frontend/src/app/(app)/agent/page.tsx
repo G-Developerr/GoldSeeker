@@ -360,21 +360,21 @@ export default function AgentPage() {
 
   return (
     <div className="flex flex-col">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+      <div className="mb-3 flex items-center justify-between gap-3 lg:mb-5">
         <div className="flex items-center gap-3">
           <AgentAvatar size={48} pulse />
           <div>
             <h1 className="text-xl font-semibold text-ink-100">{name}</h1>
-            <p className="text-sm text-ink-400">Ο βοηθός έρευνας του GoldSeeker{brainNow && ` · απαντάει: ${brainNow}`}</p>
+            <p className="hidden text-sm text-ink-400 sm:block">Ο βοηθός έρευνας του GoldSeeker{brainNow && ` · απαντάει: ${brainNow}`}</p>
           </div>
         </div>
-        <div className="flex rounded-lg border border-ink-700 p-0.5 text-sm">
+        <div className="flex shrink-0 rounded-lg border border-ink-700 p-0.5 text-sm">
           {(["chat", "settings"] as const).map((t) => (
             <button
               key={t}
               aria-pressed={tab === t}
               onClick={() => setTab(t)}
-              className={cx("rounded-md px-3 py-1.5", tab === t ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}
+              className={cx("rounded-md px-2.5 py-1.5 sm:px-3", tab === t ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}
             >
               {t === "chat" ? "Συνομιλία" : "Ρυθμίσεις"}
             </button>
@@ -387,8 +387,8 @@ export default function AgentPage() {
       {tab === "settings" && status.data && <Settings status={status.data} onChanged={refreshAll} />}
 
       {tab === "chat" && (
-        <Card className="flex min-h-[60vh] flex-col p-0">
-          <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5" style={{ maxHeight: "65vh" }}>
+        <Card className="flex h-[calc(100dvh-13.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-72 flex-col p-0! lg:h-[calc(100dvh-11rem)]">
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
             {(history.loading || status.loading) && !history.data && (
               <div className="grid place-items-center py-10">
                 <Spinner />
@@ -445,7 +445,8 @@ export default function AgentPage() {
                 onKeyDown={onKey}
                 rows={2}
                 maxLength={2000}
-                placeholder="Γράψε την ερώτησή σου… (Enter για αποστολή, Shift+Enter για νέα γραμμή)"
+                placeholder="Γράψε την ερώτησή σου…"
+                title="Enter για αποστολή, Shift+Enter για νέα γραμμή"
                 className="min-h-[44px] flex-1 resize-none rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-ink-100 placeholder:text-ink-400 focus:border-gold-500 focus:outline-none"
               />
               <Button type="submit" disabled={!text.trim() || !!pending}>

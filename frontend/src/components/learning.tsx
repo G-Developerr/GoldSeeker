@@ -60,7 +60,7 @@ export function LineChart({
   const x = (i: number) => pad.l + (i / (n - 1)) * (W - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo || 1)) * (H - pad.t - pad.b);
   const xTicks = Array.from(new Set([0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * (n - 1)))));
-  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const px = ((e.clientX - r.left) / r.width) * W;
     const i = Math.round(((px - pad.l) / (W - pad.l - pad.r)) * (n - 1));
@@ -72,11 +72,13 @@ export function LineChart({
       <div className="relative">
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          className="w-full touch-none select-none"
+          className="w-full touch-pan-y select-none"
           role="img"
           aria-label="Γράφημα"
-          onMouseMove={onMove}
-          onMouseLeave={() => setHover(null)}
+          onPointerDown={onMove}
+          onPointerMove={onMove}
+          onPointerLeave={() => setHover(null)}
+          onPointerCancel={() => setHover(null)}
         >
           {ticks.map((t) => (
             <g key={t}>

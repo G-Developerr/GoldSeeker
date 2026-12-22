@@ -93,7 +93,8 @@ def test_data_dir_override(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
 
 def test_local_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     for k in ("GOLDSEEKER_ENV", "GOLDSEEKER_DATABASE_URL", "GOLDSEEKER_COOKIE_SECURE",
-              "GOLDSEEKER_CORS_ORIGINS", "GOLDSEEKER_FRONTEND_DIR", "GOLDSEEKER_ENCRYPTION_KEYS"):
+              "GOLDSEEKER_CORS_ORIGINS", "GOLDSEEKER_FRONTEND_DIR", "GOLDSEEKER_ENCRYPTION_KEYS",
+              "GOLDSEEKER_DESKTOP_DATA_DIR", "GOLDSEEKER_DESKTOP_PORT"):
         monkeypatch.setenv(k, "")  # restored (or removed) after the test
         monkeypatch.delenv(k)
     desktop.configure_environment(tmp_path, 8765, tmp_path / "web")

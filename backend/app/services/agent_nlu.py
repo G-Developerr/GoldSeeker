@@ -760,6 +760,21 @@ def _decision(words: Sequence[Token], coins: int) -> list[str] | None:
     return None
 
 
+PHONE = "κινητο|κινητα|κινητου|τηλεφωνο|ταμπλετ|ταμπλετα|smartphone|phone|iphone|αιφον|ipad|android|αντροιντ|tablet"
+MACHINE = "mac|macbook|linux|laptop|λαπτοπ"
+
+
+def _devices(words: Sequence[Token], coins: int) -> bool:
+    """«Πώς το ανοίγω στο κινητό;», «έχασα το κινητό μου», «παίζει σε Mac;»: about the owner's other devices."""
+    if coins or has(words, "κινητ* μεσ*"):
+        return False
+    wish = "ανοιγω|ανοιξω|βαζω|βαλω|βαλουμε|εχω|εχει|υπαρχει|συνδε*|κατεβα*|εγκατ*|δουλευ*|παιζ*|τρεχ*|μπαινω|μπω|βλεπω|δω|γινεται|μπορω|στειλε|στελν*|ειδοποι*|2fa|πωσ"
+    lost = "εχασα|χασα|χαθηκε|εκλεψαν|κλεψανε|εκλαπη|αλλαξα"
+    if says(words, PHONE):
+        return has(words, wish, lost)
+    return says(words, MACHINE) and has(words, "δουλευ*|παιζ*|τρεχ*|εγκατ*|κατεβα*|βαλω|βαζω|υπαρχει|εχει")
+
+
 def _single(text: str, coins: Sequence[Coin]) -> Plan:
     tokens = tokenize(text)
     symbols, unknown, coin_idx = find_coins(tokens, coins)
@@ -814,6 +829,8 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         if i not in taken and i not in coin_idx and t.number is None and len(t.folded) >= 3 and t.folded not in STOP
     ]  # fmt: skip
     decided = None if pct is not None or target is not None else _decision(tokens, len(symbols) + len(unknown))
+    if decided is None and amount is None and _devices(tokens, len(symbols)):
+        return Plan(intents=["devices"], topic=words, tokens=tokens)
     if decided:
         return Plan(intents=decided, coins=symbols, unknown=unknown, amount_eur=amount, number=plain, quantity=quantity, topic=words, tokens=tokens)
     return Plan(

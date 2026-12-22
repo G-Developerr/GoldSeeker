@@ -18,10 +18,10 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={cx("min-w-0 rounded-xl border border-ink-700 bg-ink-900/80 p-5", className)}>
+    <section className={cx("min-w-0 rounded-xl border border-ink-700 bg-ink-900/80 p-4 sm:p-5", className)}>
       {(title || actions) && (
-        <header className="mb-4 flex items-start justify-between gap-4">
-          <div>
+        <header className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-3 sm:flex-nowrap">
+          <div className="min-w-0 flex-1 basis-40 sm:flex-initial sm:basis-auto">
             {title && <h2 className="text-sm font-semibold tracking-wide text-ink-100">{title}</h2>}
             {subtitle && <p className="mt-0.5 text-xs text-ink-400">{subtitle}</p>}
           </div>
@@ -52,9 +52,9 @@ export function Stat({
     warn: "text-warn",
   }[tone];
   return (
-    <div className="rounded-xl border border-ink-700 bg-ink-900/80 p-4">
-      <div className="text-xs uppercase tracking-wider text-ink-400">{label}</div>
-      <div className={cx("mt-1.5 text-2xl font-semibold tabular-nums", color)}>{value}</div>
+    <div className="min-w-0 rounded-xl border border-ink-700 bg-ink-900/80 p-3 sm:p-4">
+      <div className="text-[11px] uppercase tracking-wide text-ink-400 [overflow-wrap:anywhere] sm:text-xs sm:tracking-wider">{label}</div>
+      <div className={cx("mt-1.5 text-lg font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-2xl", color)}>{value}</div>
       {hint && <div className="mt-1 text-xs text-ink-400">{hint}</div>}
     </div>
   );
@@ -74,7 +74,7 @@ export function Button({
     <button
       {...props}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed",
+        "inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 pointer-coarse:min-h-10 text-sm font-medium transition-colors disabled:cursor-not-allowed",
         styles,
         className,
       )}
@@ -85,7 +85,7 @@ export function Button({
 // Width is separate so a caller's `w-40` wins over the default full width.
 const fieldWidth = (className?: string) => (/(^|\s)w-/.test(className ?? "") ? "" : "w-full");
 const fieldBase =
-  "rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm text-ink-100 placeholder:text-ink-400 focus:border-gold-500 focus:outline-none";
+  "rounded-lg border border-ink-600 bg-ink-850 px-3 py-2 text-sm pointer-coarse:min-h-10 text-ink-100 placeholder:text-ink-400 focus:border-gold-500 focus:outline-none";
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(fieldBase, fieldWidth(props.className), props.className)} />;
@@ -120,7 +120,7 @@ export function Badge({
     warn: "border-warn/50 text-warn",
   }[tone];
   return (
-    <span className={cx("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium", styles)}>
+    <span className={cx("inline-flex max-w-full shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium", styles)}>
       {children}
     </span>
   );

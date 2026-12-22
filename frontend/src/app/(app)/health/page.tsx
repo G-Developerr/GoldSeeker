@@ -59,15 +59,16 @@ export default function HealthPage() {
         title="Υγεία Συστήματος"
         subtitle="Αν όλα δουλεύουν: κύκλοι έρευνας, πηγές δεδομένων, εργασίες στο παρασκήνιο, backups, δίσκος. Ανανεώνεται κάθε 30 δευτερόλεπτα."
       />
-      <div className={cx("mb-6 flex items-center gap-4 rounded-xl border p-5", data.status === "ok" ? "border-gain/30 bg-gain/5" : data.status === "critical" ? "border-loss/40 bg-loss/5" : data.status === "warning" ? "border-warn/40 bg-warn/5" : "border-ink-700 bg-ink-900/80")}>
+      <div className={cx("mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border p-4 sm:p-5", data.status === "ok" ? "border-gain/30 bg-gain/5" : data.status === "critical" ? "border-loss/40 bg-loss/5" : data.status === "warning" ? "border-warn/40 bg-warn/5" : "border-ink-700 bg-ink-900/80")}>
         <span className={cx("h-4 w-4 shrink-0 rounded-full", st.dot, data.status !== "ok" && "animate-pulse")} />
-        <div>
+        <div className="min-w-0 flex-1 basis-48">
           <div className="text-lg font-semibold">{st.label}</div>
           <div className="text-sm text-ink-300">{OVERALL[data.status]}</div>
         </div>
-        <div className="ml-auto text-right text-xs text-ink-400">
+        <div className="ml-8 text-xs text-ink-400 sm:ml-auto sm:text-right">
           Έκδοση {data.version}
-          <br />
+          <span className="sm:hidden"> · </span>
+          <br className="hidden sm:block" />
           σε λειτουργία {uptime(data.uptime_seconds)}
         </div>
       </div>
@@ -100,7 +101,7 @@ export default function HealthPage() {
         })}
       </div>
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Έξοδα αυτόν τον μήνα" value={money(data.spend.spent_this_month_eur)} tone={Number(data.spend.spent_this_month_eur) > 0 ? "warn" : "gain"} hint="Κανόνας #1: μόνο με δική σου έγκριση" />
         <Stat label="Εγκεκριμένοι προϋπολογισμοί" value={data.spend.active_budgets} hint={data.spend.active_budgets ? "Δες τον Κανόνα #1" : "Καμία πληρωμένη υπηρεσία"} />
         <Stat label="Αιτήματα σε αναμονή" value={data.spend.pending_requests} tone={data.spend.pending_requests ? "warn" : "default"} />

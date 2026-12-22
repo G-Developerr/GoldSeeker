@@ -47,6 +47,7 @@ export const NAV: NavGroup[] = [
     items: [
       { href: "/rule-1", label: "Κανόνας #1 · Έξοδα", icon: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12.5 7.5A3 3 0 1 0 12.5 12.5M6 9h4M6 11h4", words: "πληρωμη κοστος budget δωρεαν" },
       { href: "/security", label: "Ασφάλεια & Δεδομένα", icon: "M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3", words: "2fa κωδικος backup επαναφορα κλειδι εξαγωγη" },
+      { href: "/devices", label: "Κινητό & τάμπλετ", icon: "M6 2.5h8v15H6zM9 15h2", words: "τηλεφωνο συσκευες iphone ipad android tablet tailscale qr εγκατασταση συνδεση" },
       { href: "/health", label: "Υγεία Συστήματος", icon: "M3 10h3l2-4 3 8 2-4h4", words: "παρασκηνιο windows κλειστο προβλημα" },
       { href: "/data-sources", label: "Πηγές Δεδομένων", icon: "M10 3c4 0 6 1 6 2.5S14 8 10 8 4 7 4 5.5 6 3 10 3zM4 5.5v9C4 16 6 17 10 17s6-1 6-2.5v-9M4 10c0 1.5 2 2.5 6 2.5s6-1 6-2.5", words: "coingecko binance api" },
       { href: "/roadmap", label: "Οδικός Χάρτης", icon: "M3 5l5-2 4 2 5-2v12l-5 2-4-2-5 2zM8 3v12M12 5v12", words: "φασεις εκδοσεις τι νεο" },

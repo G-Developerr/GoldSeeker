@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     # Built static dashboard to serve from this process (desktop app). Empty = API only.
     frontend_dir: str = ""
 
+    # Desktop app only: its data folder and port. When set, the server answers only to programs on
+    # this computer and, if the owner turns it on, to their own devices (services/remote.py).
+    desktop_data_dir: str = ""
+    desktop_port: int = 0
+
     # --- Local AI (free). Empty model = AI narratives disabled. ---
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = ""

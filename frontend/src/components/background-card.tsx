@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Alert, Button, Card } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
-import type { DesktopState } from "@/lib/types";
+import type { DesktopState, Me } from "@/lib/types";
 
-/** Windows app only: keep working with the window closed, start with Windows, close completely. */
+/** Desktop app only: keep working with the window closed, start with the computer, close completely. */
 export function BackgroundCard() {
+  const remote = useApi<Me>("/api/auth/me").data?.remote;
   const { data, setData } = useApi<DesktopState>("/api/desktop");
   const act = useAction();
   const [asking, setAsking] = useState(false);
@@ -46,7 +47,7 @@ export function BackgroundCard() {
         </span>
       </label>
       <p className="mt-2 text-xs text-ink-400">
-        Θα το βρεις δίπλα στο ρολόι των Windows. Με τον υπολογιστή κλειστό ή σε αναστολή δεν τρέχει τίποτα· συνεχίζει μόλις ξανανοίξει.
+        {data.system === "windows" ? "Θα το βρεις δίπλα στο ρολόι των Windows. " : "Το κλείνεις εντελώς από εδώ. "}Με τον υπολογιστή κλειστό ή σε αναστολή δεν τρέχει τίποτα· συνεχίζει μόλις ξανανοίξει.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         {asking ? (
@@ -59,6 +60,8 @@ export function BackgroundCard() {
               Όχι
             </Button>
           </>
+        ) : remote ? (
+          <span className="text-xs text-ink-400">Το κλείσιμο γίνεται μόνο από τον υπολογιστή: από εδώ δεν θα μπορούσες να το ξανανοίξεις.</span>
         ) : (
           <Button variant="ghost" onClick={() => setAsking(true)}>
             Κλείσιμο εντελώς

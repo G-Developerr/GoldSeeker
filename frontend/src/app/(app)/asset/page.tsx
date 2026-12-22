@@ -88,7 +88,7 @@ function AssetView() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Τιμή" value={price(a.price_eur)} hint={`CoinGecko · ${athens(a.price_retrieved_at)}`} />
         <Stat
           label="Μεταβολή"

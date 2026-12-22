@@ -29,6 +29,11 @@ def get_price_factory() -> paper.PriceFactory:
     return paper.default_prices
 
 
+def get_view_factory(factory: paper.PriceFactory = Depends(get_price_factory)) -> paper.PriceFactory:
+    """For screens that only show: the same prices, kept for a moment."""
+    return paper.view_prices if factory is paper.default_prices else factory
+
+
 def get_backtest_runner() -> backtest.Runner:
     return backtest.thread_runner
 
@@ -105,7 +110,7 @@ def _paper_state(db: Session, user: User, factory: paper.PriceFactory) -> dict[s
 def get_paper(
     user: User = Depends(owner_user),
     db: Session = Depends(get_db),
-    factory: Callable = Depends(get_price_factory),
+    factory: Callable = Depends(get_view_factory),
 ) -> dict[str, Any]:
     return _paper_state(db, user, factory)
 
@@ -183,7 +188,7 @@ class PlanIn(BaseModel):
 def get_benchmark(
     user: User = Depends(owner_user),
     db: Session = Depends(get_db),
-    factory: Callable = Depends(get_price_factory),
+    factory: Callable = Depends(get_view_factory),
 ) -> dict[str, Any]:
     with _prices(factory) as src:
         return benchmark.both(db, user, src)

@@ -221,7 +221,7 @@ function FundCard({ fund, onChanged }: { fund: FundState; onChanged: () => void 
           <Alert tone="info">Παγωμένο: πραγματικά χρήματα δεν επιτρέπονται τώρα (π.χ. συμπληρώνεται το αποθεματικό).</Alert>
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
         <Stat label="Διαθέσιμο" value={money(fund.balance_eur)} tone="gold" hint={`Ανώτατο όριο ${money(fund.hard_cap_eur)} (3 μήνες)`} />
         <Stat label="Μάζεψε" value={money(fund.accrued_eur)} hint="Αχρησιμοποίητος προϋπολογισμός" />
         <Stat label="Χρησιμοποιήθηκε" value={money(fund.used_eur)} />
@@ -263,6 +263,48 @@ function FundCard({ fund, onChanged }: { fund: FundState; onChanged: () => void 
   );
 }
 
+/** On a phone the seven columns do not fit: the same figures, one coin after the other. */
+function HoldingCards({ holdings }: { holdings: PortfolioSummary["holdings"] }) {
+  return (
+    <ul className="divide-y divide-ink-800 sm:hidden">
+      {holdings.map((h) => {
+        const t = tone(h.unrealized_eur);
+        const body = (
+          <>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-medium text-ink-100">
+                {h.symbol}
+                <span className="ml-2 text-xs font-normal text-ink-400">{h.weight_pct === undefined || h.weight_pct === null ? "" : percent(h.weight_pct)}</span>
+              </span>
+              <span className="tabular-nums text-ink-100">{money(h.value_eur)}</span>
+            </div>
+            <div className="mt-0.5 flex items-baseline justify-between gap-3 text-xs text-ink-400">
+              <span className="min-w-0 tabular-nums">
+                {quantity(h.quantity)} × <span className={h.price_stale ? "text-warn" : undefined}>{price(h.price_eur)}{h.price_stale && " ⚠"}</span>
+              </span>
+              <span className={cx("shrink-0 tabular-nums", t === "gain" ? "text-gain" : t === "loss" ? "text-loss" : "")}>
+                {money(h.unrealized_eur)} {h.unrealized_pct !== null && `(${percent(h.unrealized_pct)})`}
+              </span>
+            </div>
+            <div className="mt-0.5 text-xs tabular-nums text-ink-400">Μέσο κόστος {price(h.avg_cost_eur)}</div>
+          </>
+        );
+        return (
+          <li key={h.symbol}>
+            {h.coingecko_id ? (
+              <Link href={`/asset?id=${encodeURIComponent(h.coingecko_id)}`} className="block py-3 active:bg-ink-850">
+                {body}
+              </Link>
+            ) : (
+              <div className="py-3">{body}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export default function PortfolioPage() {
   const sum = useApi<PortfolioSummary>("/api/portfolio");
   const txs = useApi<PortfolioTx[]>("/api/portfolio/transactions");
@@ -298,7 +340,7 @@ export default function PortfolioPage() {
           </span>
         }
       />
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Τρέχουσα αξία" value={money(s.totals.value_eur)} hint={s.totals.value_eur === null ? "Λείπει τιμή για κάποιο νόμισμα" : "Από τις τιμές της τελευταίας σάρωσης"} />
         <Stat label="Κόστος ανοιχτών θέσεων" value={money(s.totals.cost_eur)} hint="Με τις χρεώσεις αγοράς" />
         <Stat label="Μη πραγματοποιημένο" value={money(s.totals.unrealized_eur)} tone={tone(s.totals.unrealized_eur)} hint="Μετά την εκτιμώμενη χρέωση πώλησης" />
@@ -316,48 +358,51 @@ export default function PortfolioPage() {
         {s.holdings.length === 0 ? (
           <p className="text-sm text-ink-400">Δεν έχεις καταχωρίσει ακόμα αγορές.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-xs text-ink-400">
-                <tr className="text-left">
-                  <th className="py-1.5 pr-3 font-medium">Νόμισμα</th>
-                  <th className="py-1.5 pr-3 text-right font-medium">Ποσότητα</th>
-                  <th className="py-1.5 pr-3 text-right font-medium">Μέσο κόστος</th>
-                  <th className="py-1.5 pr-3 text-right font-medium">Τιμή</th>
-                  <th className="py-1.5 pr-3 text-right font-medium">Αξία</th>
-                  <th className="py-1.5 pr-3 text-right font-medium">Μη πραγματοπ.</th>
-                  <th className="py-1.5 text-right font-medium">Βάρος</th>
-                </tr>
-              </thead>
-              <tbody>
-                {s.holdings.map((h) => (
-                  <tr key={h.symbol} className="border-t border-ink-800">
-                    <td className="py-1.5 pr-3 font-medium">
-                      {h.coingecko_id ? (
-                        <Link href={`/asset?id=${encodeURIComponent(h.coingecko_id)}`} className="hover:text-gold-300">
-                          {h.symbol}
-                        </Link>
-                      ) : (
-                        h.symbol
-                      )}
-                    </td>
-                    <td className="py-1.5 pr-3 text-right tabular-nums">{quantity(h.quantity)}</td>
-                    <td className="py-1.5 pr-3 text-right tabular-nums">{price(h.avg_cost_eur)}</td>
-                    <td className={cx("py-1.5 pr-3 text-right tabular-nums", h.price_stale && "text-warn")} title={h.price_retrieved_at ? `Τιμή από ${athens(h.price_retrieved_at)}` : "Άγνωστη τιμή"}>
-                      {price(h.price_eur)}
-                      {h.price_stale && " ⚠"}
-                    </td>
-                    <td className="py-1.5 pr-3 text-right tabular-nums">{money(h.value_eur)}</td>
-                    <td className={cx("py-1.5 pr-3 text-right tabular-nums", tone(h.unrealized_eur) === "gain" ? "text-gain" : tone(h.unrealized_eur) === "loss" ? "text-loss" : "")}>
-                      {money(h.unrealized_eur)} {h.unrealized_pct !== null && <span className="text-xs">({percent(h.unrealized_pct)})</span>}
-                    </td>
-                    <td className="py-1.5 text-right tabular-nums">{h.weight_pct === undefined || h.weight_pct === null ? "—" : percent(h.weight_pct)}</td>
+          <>
+            <HoldingCards holdings={s.holdings} />
+            <div className="hidden overflow-x-auto sm:block">
+              <table className="w-full text-sm">
+                <thead className="text-xs text-ink-400">
+                  <tr className="text-left">
+                    <th className="py-1.5 pr-3 font-medium">Νόμισμα</th>
+                    <th className="py-1.5 pr-3 text-right font-medium">Ποσότητα</th>
+                    <th className="py-1.5 pr-3 text-right font-medium">Μέσο κόστος</th>
+                    <th className="py-1.5 pr-3 text-right font-medium">Τιμή</th>
+                    <th className="py-1.5 pr-3 text-right font-medium">Αξία</th>
+                    <th className="py-1.5 pr-3 text-right font-medium">Μη πραγματοπ.</th>
+                    <th className="py-1.5 text-right font-medium">Βάρος</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {s.holdings.map((h) => (
+                    <tr key={h.symbol} className="border-t border-ink-800">
+                      <td className="py-1.5 pr-3 font-medium">
+                        {h.coingecko_id ? (
+                          <Link href={`/asset?id=${encodeURIComponent(h.coingecko_id)}`} className="hover:text-gold-300">
+                            {h.symbol}
+                          </Link>
+                        ) : (
+                          h.symbol
+                        )}
+                      </td>
+                      <td className="py-1.5 pr-3 text-right tabular-nums">{quantity(h.quantity)}</td>
+                      <td className="py-1.5 pr-3 text-right tabular-nums">{price(h.avg_cost_eur)}</td>
+                      <td className={cx("py-1.5 pr-3 text-right tabular-nums", h.price_stale && "text-warn")} title={h.price_retrieved_at ? `Τιμή από ${athens(h.price_retrieved_at)}` : "Άγνωστη τιμή"}>
+                        {price(h.price_eur)}
+                        {h.price_stale && " ⚠"}
+                      </td>
+                      <td className="py-1.5 pr-3 text-right tabular-nums">{money(h.value_eur)}</td>
+                      <td className={cx("py-1.5 pr-3 text-right tabular-nums", tone(h.unrealized_eur) === "gain" ? "text-gain" : tone(h.unrealized_eur) === "loss" ? "text-loss" : "")}>
+                        {money(h.unrealized_eur)} {h.unrealized_pct !== null && <span className="text-xs">({percent(h.unrealized_pct)})</span>}
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums">{h.weight_pct === undefined || h.weight_pct === null ? "—" : percent(h.weight_pct)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <p className="mt-2 text-xs text-ink-400">⚠ = τιμή παλαιότερη από 6 ώρες. Οι τιμές έρχονται από τις σαρώσεις, δεν είναι ζωντανές.</p>
-          </div>
+          </>
         )}
       </Card>
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -11,6 +12,8 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api import (
     agent,
@@ -24,6 +27,7 @@ from app.api import (
     opportunities,
     ops,
     portfolio,
+    remote,
     research,
     spend,
     system,
@@ -37,11 +41,41 @@ from app.core.db import session_factory
 from app.services import backups
 from app.services import research as research_svc
 from app.services.portfolio import PortfolioError
+from app.services.remote import Refused, Remote
 from app.services.scheduler import scheduler_loop
 from app.services.venues import seed_venues
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 CSRF_HEADER = "x-goldseeker-csrf"
+
+log = logging.getLogger("goldseeker.web")
+
+# The dashboard talks only to its own server: a page that was tampered with could not send data elsewhere.
+# Next.js puts small inline scripts and styles in its static pages.
+PAGE_POLICY = (
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; "
+    "form-action 'self'; frame-ancestors 'none'"
+)
+NOT_FROM_HERE = (
+    "Το GoldSeeker δεν δέχεται συνδέσεις από εδώ. Η πρόσβαση για κινητό και τάμπλετ ανοίγει από την ίδια "
+    "την εφαρμογή, στον υπολογιστή."
+)
+BUILD_FILES = "/_next/static/"  # their names change with their content
+ICONS = "/icons/"
+
+
+class CompressBuildFiles:
+    """Scripts and styles travel compressed to a phone. API answers never do: the size of a compressed
+    answer can give away what is in it."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=1024)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        build_file = scope["type"] == "http" and scope["path"].startswith(BUILD_FILES)
+        await (self.gzip if build_file else self.app)(scope, receive, send)
 
 
 @asynccontextmanager
@@ -70,6 +104,8 @@ def create_app() -> FastAPI:
         openapi_url=None if s.is_production else "/api/openapi.json",
     )
 
+    app.state.remote = Remote(Path(s.desktop_data_dir), s.desktop_port) if s.desktop_data_dir else None
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=s.cors_origin_list,
@@ -87,6 +123,12 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def csrf_and_headers(request: Request, call_next):  # type: ignore[no-untyped-def]
+        if app.state.remote is not None:
+            try:
+                request.state.remote_ip = app.state.remote.admit(request.headers)
+            except Refused as e:
+                log.warning("Request refused: %s", e)
+                return PlainTextResponse(NOT_FROM_HERE, 403, {"Cache-Control": "no-store"})
         # Cookies are SameSite=Strict; additionally every state-changing request must
         # carry a custom header, which cross-site forms cannot send.
         if request.method not in SAFE_METHODS and request.url.path.startswith("/api/"):
@@ -96,7 +138,15 @@ def create_app() -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Cache-Control"] = "no-store"
+        path = request.url.path
+        if response.status_code == 200 and path.startswith(BUILD_FILES):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif response.status_code == 200 and path.startswith(ICONS):
+            response.headers["Cache-Control"] = "public, max-age=86400"
+        else:
+            response.headers["Cache-Control"] = "no-store"
+        if s.frontend_dir and not path.startswith("/api/"):
+            response.headers["Content-Security-Policy"] = PAGE_POLICY
         return response
 
     routers = (
@@ -111,6 +161,7 @@ def create_app() -> FastAPI:
         journal.router,
         ops.router,
         desktop.router,
+        remote.router,
         finance.router,
         venues.router,
         spend.router,
@@ -122,6 +173,7 @@ def create_app() -> FastAPI:
         app.include_router(r)
     if s.frontend_dir:
         mount_frontend(app, Path(s.frontend_dir))
+        app.add_middleware(CompressBuildFiles)
     return app
 
 
@@ -146,7 +198,8 @@ def mount_frontend(app: FastAPI, root: Path) -> None:
             except (OSError, ValueError):
                 continue
             if resolved.is_relative_to(root) and resolved.is_file():
-                return FileResponse(resolved)
+                kind = "application/manifest+json" if resolved.suffix == ".webmanifest" else None
+                return FileResponse(resolved, media_type=kind)
         not_found = root / "404.html"
         if not_found.is_file():
             return FileResponse(not_found, status_code=404)

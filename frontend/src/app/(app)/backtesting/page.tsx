@@ -134,7 +134,7 @@ function NewRun({ meta, onStarted }: { meta: BacktestList; onStarted: (r: Backte
           ))}
         </div>
         <div className="mt-2 flex gap-2">
-          <Input value={extra} onChange={(e) => setExtra(e.target.value.toUpperCase())} placeholder="Άλλο σύμβολο, π.χ. ADA" aria-label="Άλλο σύμβολο" className="w-48" />
+          <Input value={extra} onChange={(e) => setExtra(e.target.value.toUpperCase())} placeholder="Άλλο σύμβολο, π.χ. ADA" aria-label="Άλλο σύμβολο" className="min-w-0 max-w-48 flex-1" />
           <Button variant="ghost" disabled={!extra.trim()} onClick={add}>Πρόσθεσε</Button>
         </div>
       </div>
@@ -178,7 +178,7 @@ function Result({ run }: { run: BacktestRun }) {
     <div className="space-y-6">
       {r.missing_symbols.length > 0 && <Alert tone="warning">Χωρίς αρκετό ιστορικό στη Binance (εκτός δοκιμής): {r.missing_symbols.join(", ")}</Alert>}
       {r.fx_note && <Alert tone="warning">{r.fx_note}</Alert>}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Walk-forward (εκτός δείγματος)" value={<Pct v={wf.return_pct} />} tone="gold" hint={`${wf.trades} κινήσεις · μέγ. πτώση ${percent(wf.max_drawdown_pct)}`} />
         <Stat label="Κανόνας της εφαρμογής" value={<Pct v={lr.return_pct} />} hint={`${paramsText(lr.params)} · ${lr.trades} κινήσεις · πτώση ${percent(lr.max_drawdown_pct)}${r.previous_rule ? ` · ο παλιός: ${change(r.previous_rule.return_pct)}` : ""}`} />
         <Stat label="BTC αγορά & κράτηση" value={<Pct v={b.btc?.return_pct} />} hint={b.btc ? `μέγ. πτώση ${percent(b.btc.max_drawdown_pct)}` : "Το BTC δεν ήταν στη δοκιμή"} />
