@@ -38,6 +38,7 @@ CONTROL_FILE = "control.json"
 CONFIG_FILE = "desktop.json"
 ENGINE_LOCK = "engine.lock"
 WINDOW_LOCK = "window.lock"
+WINDOW_PID = "window.pid"
 CONTROL_HEADER = "x-goldseeker-control"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
@@ -130,6 +131,35 @@ def _wait(condition: Callable[[], bool], timeout_s: float) -> bool:
             return False
         time.sleep(0.3)
     return True
+
+
+def _nothing_to_wait_for() -> bool:
+    return True
+
+
+def watch_exit(pid: object) -> Callable[[], bool]:
+    """A check for "that process is gone". The lock is free a moment before the process ends, and until
+    then Windows keeps its program file in use, so an uninstall would leave it behind."""
+    if not isinstance(pid, int) or pid <= 0:
+        return _nothing_to_wait_for
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE: only to wait for it
+        return (lambda: kernel.WaitForSingleObject(handle, 0) == 0) if handle else _nothing_to_wait_for
+    if hasattr(os, "pidfd_open"):
+        import select
+
+        try:
+            fd = os.pidfd_open(pid)
+        except OSError:
+            return _nothing_to_wait_for
+        return lambda: bool(select.select([fd], [], [], 0)[0])
+    return _nothing_to_wait_for
 
 
 # --- start with Windows -----------------------------------------------------------------------
@@ -235,36 +265,45 @@ def start_engine(data_dir: Path) -> subprocess.Popen[bytes]:
 def stop_engine(data_dir: Path, timeout_s: float = 30.0) -> bool:
     """Ask the engine to stop and wait until it has. True when none is running any more."""
     asked: str | None = None
+    gone = _nothing_to_wait_for
 
     def stopped() -> bool:
-        nonlocal asked
+        nonlocal asked, gone
         if lock_is_free(data_dir / ENGINE_LOCK):
-            return True
+            return gone()
         control = read_control(data_dir)  # appears once the engine is up: it may still be starting
         if control is not None and control["token"] != asked:
             asked = control["token"]
-            _ask_to_stop(control)
+            watch = watch_exit(control.get("pid"))
+            if _ask_to_stop(control):  # it knew the token, so the number is its own
+                gone = watch
         return False
 
     return _wait(stopped, timeout_s)
 
 
-def _ask_to_stop(control: dict[str, Any]) -> None:
+def _ask_to_stop(control: dict[str, Any]) -> bool:
     req = urllib.request.Request(  # noqa: S310 - always http on this computer
         f"http://{HOST}:{control['port']}/api/desktop/stop", method="POST", data=b"",
         headers={CONTROL_HEADER: control["token"], "x-goldseeker-csrf": "1"})
     try:
         urllib.request.urlopen(req, timeout=5).close()  # noqa: S310
+        return True
     except (urllib.error.URLError, OSError):
         log.warning("The engine did not accept the stop request", exc_info=True)
+        return False
 
 
 def quit_all(data_dir: Path) -> int:
     """`--quit`: the engine stops, and an open window closes itself when the engine is gone."""
     if not data_dir.is_dir():
         return 0
+    window_gone = _nothing_to_wait_for
+    if not lock_is_free(data_dir / WINDOW_LOCK):
+        with contextlib.suppress(OSError, ValueError):
+            window_gone = watch_exit(int((data_dir / WINDOW_PID).read_text(encoding="ascii")))
     ok = stop_engine(data_dir)
-    return 0 if ok and _wait(lambda: lock_is_free(data_dir / WINDOW_LOCK), 15) else 1
+    return 0 if ok and _wait(lambda: lock_is_free(data_dir / WINDOW_LOCK) and window_gone(), 15) else 1
 
 
 # --- the icon next to the clock ----------------------------------------------------------------
