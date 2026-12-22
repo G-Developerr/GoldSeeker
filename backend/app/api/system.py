@@ -20,7 +20,7 @@ from app.services import venues as venue_svc
 
 router = APIRouter(prefix="/api", tags=["system"])
 
-APP_VERSION = "0.14.0"
+APP_VERSION = "0.15.0"
 
 
 @router.get("/health")

@@ -271,6 +271,11 @@ def has(tokens: Sequence[Token], *cues: str) -> bool:
     return any(_find(c, tokens)[0] > 0 for c in cues)
 
 
+def says(tokens: Sequence[Token], *cues: str) -> bool:
+    """Like `has`, without forgiving a slip: «αγόρασε» is an order, «αγοράσω» a question."""
+    return any(_find(c, tokens)[0] == 1.0 for c in cues)
+
+
 UP = "ανεβ*|ανοδ*|ανεβαιν*|κερδισ*|εκτοξ*|πεταξ*|πεταχτ*|πεταγ*|pump*|παμπ*|πρασιν*|πηγαν|αυξηθ*|αυξησ*|τσιμπησ*|φουντων*|απογει*|ραλι|φτερα"
 DOWN = "πεσ*|επεσ*|πεφτ*|εχασ*|χασ*|κατεβ*|κατρακυλ*|βουτ*|βουλιαξ*|βυθ*|dump*|κοκκιν*|πτωσ*|γκρεμ*|καταρρε*|προσγει*|κραχ|κρασ|ξεφουσκ*|ζημι*|τσακ*|πατωσ*|φαγαν"
 MOVE = f"{UP}|{DOWN}|κουνη*|κουνι*|κινη*|τρεχ*"
@@ -437,9 +442,9 @@ CUES: dict[str, list[tuple[str, float]]] = {
 }  # fmt: skip
 
 ALL_INTENTS = tuple(CUES)
-PRIVATE_INTENTS = frozenset({"portfolio", "paper", "dca", "weekly", "journal", "statement", "today"})
+PRIVATE_INTENTS = frozenset({"portfolio", "paper", "dca", "weekly", "journal", "statement", "today", "check"})
 # These mean nothing without a coin: a follow-up borrows the coin of the previous question.
-NEEDS_COIN = frozenset({"asset", "price", "levels", "fundamentals", "compare"})
+NEEDS_COIN = frozenset({"asset", "price", "levels", "fundamentals", "compare", "check"})
 COIN_FRIENDLY = NEEDS_COIN | {"why", "risk", "news", "scenario", "forecast", "watchlist", "journal"}
 
 # Words that sound like coins but are ordinary words or terms in these questions.
@@ -732,6 +737,29 @@ SECOND = 2.0
 SECOND_PROB = 0.06
 
 
+BUY = "αγορασω|αγοραζω|παρω|βαλω|ριξω|μπω|επενδυσω|χτυπησω|τσιμπησω"
+
+
+def _decision(words: Sequence[Token], coins: int) -> list[str] | None:
+    """«Να αγοράσω SOL;», «λέω να βάλω 50€ στο ETH»: a decision about to be made, whatever topic its words resemble.
+
+    None when the question is something else: how much, where, what if, an order to buy, or no single coin.
+    Without a coin only «να το αγοράσω;» counts: the coin is the one being discussed."""
+    if coins > 1 or (coins == 0 and not says(words, "να το|τα|τον " + BUY + "|πουλησω|δωσω")):
+        return None
+    if says(words, "αν|ποσα|ποσο|ειχα|ειχαμε|αγορασε|αγοραζα|αγοραζαμε|στοπ|stop|στοχο|εικονικ*|paper|πειπερ|λιστα|ειδοποιηση|αντι", "που να", "καθε μηνα"):
+        return None
+    if has(words, "να|το πουλησω|δωσω|ξεφορτωθω"):
+        return ["portfolio", "levels"]
+    if has(words, f"ποτε να {BUY}"):
+        return ["btc_trend", "levels"]
+    if has(words, f"γιατι να {BUY}"):
+        return ["asset"]
+    if has(words, f"να|θα {BUY}", "λεσ για αγορα", "αξιζει αγορα", "should i buy|get", "καλη ιδεα|στιγμη αγορα"):
+        return ["check"]
+    return None
+
+
 def _single(text: str, coins: Sequence[Coin]) -> Plan:
     tokens = tokenize(text)
     symbols, unknown, coin_idx = find_coins(tokens, coins)
@@ -785,6 +813,9 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         t.folded for i, t in enumerate(tokens)
         if i not in taken and i not in coin_idx and t.number is None and len(t.folded) >= 3 and t.folded not in STOP
     ]  # fmt: skip
+    decided = None if pct is not None or target is not None else _decision(tokens, len(symbols) + len(unknown))
+    if decided:
+        return Plan(intents=decided, coins=symbols, unknown=unknown, amount_eur=amount, number=plain, quantity=quantity, topic=words, tokens=tokens)
     return Plan(
         intents=picked, coins=symbols, unknown=unknown, amount_eur=amount, percent=pct, number=plain, target_eur=target, quantity=quantity,
         topic=words, confident=prob[main] >= SURE and main != "other",
@@ -958,8 +989,8 @@ def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin
     # «και αν πέσει 20%;» -> the same calculation with another number
     if (plan.percent is not None or plan.amount_eur is not None) and (main in ("scenario", "other", "price", "forecast", "screen", "limits")):
         topic, coin = back()
-        if topic is not None and topic.intents[0] == "scenario":
-            plan.intents = ["scenario"]
+        if topic is not None and (topic.intents[0] == "scenario" or (topic.intents[0] == "check" and plan.percent is None)):
+            plan.intents = [topic.intents[0]]
             plan.amount_eur = plan.amount_eur if plan.amount_eur is not None else topic.amount_eur
             plan.percent = plan.percent if plan.percent is not None else topic.percent
             plan.coins, plan.unknown, plan.followup, plan.context = topic.coins, topic.unknown, True, topic.tokens

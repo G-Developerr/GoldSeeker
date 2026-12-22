@@ -121,6 +121,9 @@ tracking will use public addresses or read-only API keys only.
   in the address. A restore never brings back a spending approval that is not allowed today, and never
   removes spending already recorded (covered by `tests/test_hunt_014.py`). Alerts carry no amounts in
   their titles.
+* "Before you buy" (0.15) takes the amount in a POST body, so it never lands in an address or a log, stores
+  nothing and places no order. The assistant's answer to "should I buy X?" is private like "today": it is
+  written by the app and is never sent to an AI provider.
 * The personal data export contains everything the owner entered, decrypted: portfolio, paper trades,
   journal and assistant messages included. It is served only to the signed-in owner; keep the file private.
 

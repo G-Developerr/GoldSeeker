@@ -19,6 +19,7 @@ DEFAULT_AMOUNTS = (50, 100, 250, 500, 1000)
 DEFAULT_MOVES = (-50, -20, -10, -5, 5, 10, 20, 50)
 CENT = Decimal("0.01")
 MAX_AMOUNT = Decimal("100000")
+AT_STOP, AT_TARGET = "Στο επίπεδο ακύρωσης (stop)", "Στην αντίσταση (στόχος έρευνας)"
 
 
 def _up(v: Decimal) -> Decimal:
@@ -81,9 +82,9 @@ def simulate(
     rows: list[dict[str, Any]] = []
     specials: list[tuple[str, Decimal]] = []
     if moves is None and entry and stop and 0 < stop < entry:
-        specials.append(("Στο επίπεδο ακύρωσης (stop)", (Decimal(str(stop)) / Decimal(str(entry)) - 1) * 100))
+        specials.append((AT_STOP, (Decimal(str(stop)) / Decimal(str(entry)) - 1) * 100))
     if moves is None and entry and target and target > entry:
-        specials.append(("Στην αντίσταση (στόχος έρευνας)", (Decimal(str(target)) / Decimal(str(entry)) - 1) * 100))
+        specials.append((AT_TARGET, (Decimal(str(target)) / Decimal(str(entry)) - 1) * 100))
     for label, mv in specials:
         r = _row(v, amount, mv.quantize(Decimal("0.01")), order, label)
         if r is None:

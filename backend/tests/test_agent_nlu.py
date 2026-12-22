@@ -94,8 +94,10 @@ def test_follow_ups() -> None:
 
 def test_every_topic_has_a_skill_and_every_term_a_text() -> None:
     intents = set(nlu.ALL_INTENTS)
-    assert set(skills.SKILLS) == intents == set(nlu._model()[0])
-    assert set(skills.EXAMPLE) == intents - {"other"}
+    assert intents == set(nlu._model()[0])
+    # "check" is recognised by a rule (nlu._decision), not by the model.
+    assert set(skills.SKILLS) == intents | {"check"}
+    assert set(skills.EXAMPLE) == set(skills.SKILLS) - {"other"}
     assert set(nlu.CONCEPTS) == set(skills.GLOSSARY)
 
 
