@@ -209,7 +209,7 @@ export default function AgentPage() {
   const [tab, setTab] = useState<"chat" | "settings">("chat");
   const action = useAction();
   const endRef = useRef<HTMLDivElement>(null);
-  const name = status.data?.name ?? "Άργος";
+  const name = status.data?.name ?? "Τζίνι";
   const messages = history.data ?? [];
 
   useEffect(() => {
