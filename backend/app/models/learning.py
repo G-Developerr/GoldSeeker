@@ -84,7 +84,7 @@ class PaperAccount(Base):
 
 
 class PaperTrade(Base):
-    """A virtual buy or sell. reason: manual | stop | target.
+    """A virtual buy or sell. reason: manual | stop | target | trail | regime.
 
     data (encrypted): quantity, price_eur, fee_eur, market_price_eur, note.
     """

@@ -18,6 +18,8 @@ export default function Page() {
   );
 }
 
+const CLOSE_LABEL: Record<string, string> = { stop: "stop", target: "στόχος", trail: "κινούμενο stop", regime: "BTC κάτω από EMA200" };
+
 function OpenAccount({ onDone, reset }: { onDone: (s: PaperState) => void; reset?: boolean }) {
   const [start, setStart] = useState("1000");
   const act = useAction();
@@ -49,6 +51,7 @@ function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: str
   const [amount, setAmount] = useState("50");
   const [stop, setStop] = useState(asset?.technical?.invalidation_eur ? String(asset.technical.invalidation_eur) : "");
   const [target, setTarget] = useState(asset?.technical?.resistance_eur ? String(asset.technical.resistance_eur) : "");
+  const [rule, setRule] = useState(false);
   const act = useAction();
   const pick = (id: string) => {
     setCg(id);
@@ -75,10 +78,17 @@ function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: str
         <Field label="Stop (€)" hint="Προτείνεται το επίπεδο ακύρωσης">
           <Input type="number" min={0} step="any" value={stop} onChange={(e) => setStop(e.target.value)} placeholder="χωρίς" />
         </Field>
-        <Field label="Στόχος (€)" hint="Προτείνεται η αντίσταση">
-          <Input type="number" min={0} step="any" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="χωρίς" />
+        <Field label="Στόχος (€)" hint={rule ? "Ο κανόνας δεν έχει στόχο" : "Προτείνεται η αντίσταση"}>
+          <Input type="number" min={0} step="any" disabled={rule} value={rule ? "" : target} onChange={(e) => setTarget(e.target.value)} placeholder="χωρίς" />
         </Field>
       </div>
+      <label className="flex items-start gap-2 text-sm text-ink-300">
+        <input type="checkbox" className="mt-1" checked={rule} onChange={(e) => setRule(e.target.checked)} />
+        <span>
+          Ακολούθησε τον κανόνα της εφαρμογής: το stop ανεβαίνει μόνο του (3×ATR κάτω από το υψηλότερο σημείο) και η θέση
+          κλείνει όταν το Bitcoin κλείσει κάτω από τον EMA200.
+        </span>
+      </label>
       {act.error && <Alert tone="critical">{act.error}</Alert>}
       <Button
         disabled={act.busy || !cg}
@@ -89,7 +99,8 @@ function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: str
                 coingecko_id: cg,
                 amount_eur: amount,
                 stop_eur: stop || null,
-                target_eur: target || null,
+                target_eur: rule ? null : target || null,
+                follow_rule: rule,
               }),
             ),
           )
@@ -103,7 +114,8 @@ function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: str
 
 function PositionRow({ p, onDone }: { p: PaperPosition; onDone: (s: PaperState) => void }) {
   const [edit, setEdit] = useState(false);
-  const [stop, setStop] = useState(p.stop_eur ?? "");
+  const [stop, setStop] = useState(p.trail_stop_eur ?? p.stop_eur ?? "");
+  const [rule, setRule] = useState(p.follow_rule);
   const [target, setTarget] = useState(p.target_eur ?? "");
   const act = useAction();
   return (
@@ -118,9 +130,13 @@ function PositionRow({ p, onDone }: { p: PaperPosition; onDone: (s: PaperState) 
           {money(p.unrealized_eur)} {p.unrealized_pct !== null && <span className="text-xs">(<Pct v={p.unrealized_pct} />)</span>}
         </td>
         <td className="py-1.5 pr-3 text-right text-xs text-ink-300">
-          {p.stop_eur ? <>stop {price(Number(p.stop_eur))}</> : "χωρίς stop"}
+          {p.stop_eur ? <>{p.follow_rule ? "κινούμενο stop" : "stop"} {price(Number(p.trail_stop_eur ?? p.stop_eur))}</> : "χωρίς stop"}
           {p.target_eur && <> · στόχος {price(Number(p.target_eur))}</>}
-          {p.loss_at_stop_eur && <div className="text-loss">ζημιά στο stop {money(p.loss_at_stop_eur)}</div>}
+          {p.loss_at_stop_eur && (
+            Number(p.loss_at_stop_eur) > 0
+              ? <div className="text-loss">ζημιά στο stop {money(p.loss_at_stop_eur)}</div>
+              : <div className="text-gain">κέρδος στο stop {money(-Number(p.loss_at_stop_eur))}</div>
+          )}
         </td>
         <td className="py-1.5 text-right">
           <div className="flex justify-end gap-2">
@@ -151,12 +167,16 @@ function PositionRow({ p, onDone }: { p: PaperPosition; onDone: (s: PaperState) 
             {edit && (
               <div className="flex flex-wrap items-end gap-3">
                 <Field label="Stop (€)"><Input type="number" step="any" value={stop} onChange={(e) => setStop(e.target.value)} className="w-40" placeholder="χωρίς" /></Field>
-                <Field label="Στόχος (€)"><Input type="number" step="any" value={target} onChange={(e) => setTarget(e.target.value)} className="w-40" placeholder="χωρίς" /></Field>
+                <Field label="Στόχος (€)"><Input type="number" step="any" disabled={rule} value={rule ? "" : target} onChange={(e) => setTarget(e.target.value)} className="w-40" placeholder="χωρίς" /></Field>
+                <label className="flex items-center gap-2 pb-2 text-sm text-ink-300">
+                  <input type="checkbox" checked={rule} onChange={(e) => setRule(e.target.checked)} />
+                  Κανόνας της εφαρμογής
+                </label>
                 <Button
                   disabled={act.busy}
                   onClick={() =>
                     act.run(async () => {
-                      onDone(await put<PaperState>(`/api/learning/paper/levels/${p.symbol}`, { stop_eur: stop || null, target_eur: target || null }));
+                      onDone(await put<PaperState>(`/api/learning/paper/levels/${p.symbol}`, { stop_eur: stop || null, target_eur: rule ? null : target || null, follow_rule: rule }));
                       setEdit(false);
                     })
                   }
@@ -259,7 +279,7 @@ function PaperPage() {
                   {s.realized.map((r) => (
                     <li key={r.tx_id} className="flex justify-between border-t border-ink-800 py-1">
                       <span>
-                        {r.symbol} <span className="text-xs text-ink-400">{athens(r.at)}{r.reason && r.reason !== "manual" ? ` · ${r.reason === "stop" ? "stop" : "στόχος"}` : ""}</span>
+                        {r.symbol} <span className="text-xs text-ink-400">{athens(r.at)}{r.reason && r.reason !== "manual" ? ` · ${CLOSE_LABEL[r.reason] ?? r.reason}` : ""}</span>
                       </span>
                       <span className={cx("tabular-nums", signTone(r.pnl_eur))}>{money(r.pnl_eur)}</span>
                     </li>

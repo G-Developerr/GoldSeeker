@@ -26,7 +26,7 @@ from app.models import (
 )
 from app.models.market import ImmutableRecordError
 from app.providers.binance import Candle
-from app.services import automation, backtest, history, notifications, outcomes, paper
+from app.services import automation, backtest, history, notifications, outcomes, paper, rule
 from app.services.venues import seed_venues
 
 T0 = datetime(2026, 6, 1, 10, 20, tzinfo=UTC)
@@ -345,6 +345,101 @@ def test_paper_amounts_encrypted_at_rest(db: Session) -> None:
     assert "55.55" not in raw and "777.77" not in raw and "123.45" not in raw
 
 
+class RulePrices:
+    """SOL climbs 1 € a day from 100, then drops 12 € on day 12. BTC rises, or breaks down on `btc_down`."""
+
+    def __init__(self, now: datetime, btc_down: int | None = None) -> None:
+        self.now, self.btc_down = now, btc_down
+
+    def value(self, pair: str, at: datetime) -> float:
+        d = (at - T0).total_seconds() / 86400
+        if pair == "BTCUSDT":
+            return 40_000.0 if self.btc_down is not None and d >= self.btc_down else 60_000.0 + 10 * d
+        return 100.0 + max(0.0, min(d, 12.0)) - (12.0 if d >= 12 else 0.0)
+
+    def price(self, pair: str) -> float | None:
+        return 1.0 if pair == "EURUSDT" else self.value(pair, self.now)
+
+    def candles(self, pair: str, interval: str, start: datetime, end: datetime) -> list[Any]:
+        step = timedelta(days=1) if interval == "1d" else timedelta(hours=1)
+        out, at = [], history.ceil_to(start, interval)
+        while at < min(end, self.now):
+            o, c = self.value(pair, at), self.value(pair, at + step - timedelta(seconds=1))
+            out.append(Candle(at, o, max(o, c), min(o, c), c, 1, 1))
+            at += step
+        return out
+
+
+def _rule_position(db: Session, monkeypatch: pytest.MonkeyPatch) -> User:
+    u = _user(db)
+    seed_venues(db)
+    _asset(db, pair="SOLEUR")
+    monkeypatch.setattr(paper, "utcnow", lambda: T0)
+    src = RulePrices(T0)
+    paper.open_account(db, u, D("1000"), src)
+    with pytest.raises(paper.PaperError, match="αρχικό stop"):
+        paper.buy(db, u, src, coingecko_id="solana", amount_eur=D("200"), follow_rule=True)
+    with pytest.raises(paper.PaperError, match="στόχο"):
+        paper.buy(db, u, src, coingecko_id="solana", amount_eur=D("200"), stop_eur=D("90"), target_eur=D("120"), follow_rule=True)
+    with pytest.raises(paper.PaperError, match="κάτω από τον EMA200"):
+        paper.buy(db, u, RulePrices(T0, btc_down=-1), coingecko_id="solana", amount_eur=D("200"), stop_eur=D("90"), follow_rule=True)
+    paper.buy(db, u, src, coingecko_id="solana", amount_eur=D("200"), stop_eur=D("90"), follow_rule=True)
+    return u
+
+
+def test_paper_rule_trails_the_stop_and_closes_there(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    u = _rule_position(db, monkeypatch)
+    acc = paper.active_account(db, u)
+    now = T0 + timedelta(days=6)
+    assert paper.check_levels(db, acc, RulePrices(now), now) == []
+    pos = paper.summary(db, u, RulePrices(now))["positions"][0]
+    first = D(pos["trail_stop_eur"])
+    assert pos["follow_rule"] is True and pos["stop_eur"] == "90" and D("95") < first < D("106")
+    # the app stays closed for a week; the drop on day 12 is still found, at the stop of that day
+    now = T0 + timedelta(days=13)
+    closed = paper.check_levels(db, acc, RulePrices(now), now)
+    assert [t.reason for t in closed] == ["trail"]
+    assert closed[0].executed_at.date() == (T0 + timedelta(days=12)).date()
+    filled = D(closed[0].data["market_price_eur"])
+    assert first < filled < D("112")  # at the raised stop: above where it stood on day 6, not at the later low of 100
+
+
+def test_paper_rule_leaves_when_bitcoin_breaks_down(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    u = _rule_position(db, monkeypatch)
+    now = T0 + timedelta(days=8)
+    closed = paper.check_levels(db, paper.active_account(db, u), RulePrices(now, btc_down=4), now)
+    assert [t.reason for t in closed] == ["regime"]
+    assert closed[0].executed_at.hour == 0 and closed[0].executed_at > T0 + timedelta(days=4)
+
+
+def test_btc_trend_change_notifies_once(db: Session) -> None:
+    u = _user(db)
+    from tests.test_phase5 import Fakes
+
+    f = Fakes()
+
+    def cycle(state: str) -> ResearchCycle:
+        c = _cycle(db)
+        c.market = {"btc_trend": {"state": state}}
+        db.commit()
+        automation.check_btc_trend(db, u, c, f)
+        return c
+
+    def titles() -> list[str]:
+        return [n.title for n in db.scalars(select(Notification).where(Notification.dedup_key.like("btc_trend:%")).order_by(Notification.id)).all()]
+
+    cycle("above")
+    cycle("unknown")
+    assert titles() == []
+    cycle("below")
+    cycle("below")
+    cycle("unknown")
+    cycle("below")
+    assert len(titles()) == 1 and "κάτω" in titles()[0]
+    cycle("above")
+    assert len(titles()) == 2 and "πάνω" in titles()[1]
+
+
 def test_paper_api(owner_client: TestClient, db: Session) -> None:
     from app.api.learning import get_price_factory
     from app.main import create_app  # noqa: F401
@@ -430,6 +525,39 @@ def test_simulate_stop_gap_target_and_time_exit() -> None:
     assert r.trades[0].ret_pct == pytest.approx((1 / 1.01 * 0.99 - 1) * 100, abs=1e-3)
 
 
+def test_simulate_trailing_stop_and_bitcoin_regime() -> None:
+    day0 = date(2026, 1, 1)
+    days = [day0 + timedelta(days=i) for i in range(8)]
+    buy = ("WAIT FOR CONFIRMATION", 80, 90.0, 105.0)
+    rows = [(100.0, 101.0, 99.0, 100.0), (100.0, 101.0, 99.0, 100.0), (110.0, 131.0, 109.0, 130.0), (128.0, 129.0, 120.0, 121.0)]
+    rows += [(121.0, 122.0, 118.0, 119.0)] * 4
+    cs = [Candle(datetime(d.year, d.month, d.day, tzinfo=UTC), *r, 1, 1) for d, r in zip(days, rows, strict=True)]
+
+    def run(regime: dict[date, bool], atr: float | None = 3.0) -> list[backtest.Trade]:
+        s = backtest.Series("X", "XEUR", cs, [1.0] * 8, [buy] + [None] * 7, {d: i for i, d in enumerate(days)}, [atr] * 8)
+        return backtest.simulate(s, days, backtest.LIVE_RULE, 0.0, 0.0, regime).trades
+
+    up = dict.fromkeys(days, True)
+    # high 131 - 3 x 3 = 122: hit the next day. The old target (105) is ignored.
+    t = run(up)[0]
+    assert t.reason == "trail" and t.ret_pct == pytest.approx(22.0) and t.exit_day == days[3]
+    # unknown ATR: the stop stays where it was, and nothing closes until the end of the window
+    assert run(up, None)[0].reason == "end"
+    # Bitcoin below / unknown on the signal day: no entry at all
+    assert run({**up, days[0]: False}) == [] and run({}) == []
+    # Bitcoin closes below on day 1: out at day 2's open (110)
+    t = run({**up, days[1]: False})[0]
+    assert t.reason == "regime" and t.exit_day == days[2] and t.ret_pct == pytest.approx(10.0)
+    # an unknown day is not a reason to sell
+    assert run({k: v for k, v in up.items() if k != days[1]})[0].reason == "trail"
+
+
+def test_btc_trend_needs_200_closes() -> None:
+    assert rule.btc_trend([100.0] * 199)["state"] == "unknown" and rule.btc_trend([])["state"] == "unknown"
+    assert rule.btc_trend([100.0] * 250 + [101.0])["state"] == "above"
+    assert rule.btc_trend([100.0] * 250 + [99.0])["state"] == "below"
+
+
 def test_backtest_validation() -> None:
     with pytest.raises(backtest.BacktestError, match="χρέωση"):
         backtest.validate({"symbols": ["BTC"]})
@@ -461,7 +589,9 @@ def test_backtest_run_walk_forward(db: Session) -> None:
     assert res["period"]["from"] == folds[0]["test_from"] and res["period"]["days"] == 800 - 365
     for f in folds:
         p = f["params"]
-        assert p["min_score"] in backtest.GRID_MIN_SCORE and p["max_hold"] in backtest.GRID_MAX_HOLD
+        assert p in backtest.grid()
+    assert res["live_rule"]["params"]["btc_regime"] is True and res["previous_rule"]["params"]["max_hold"] == 30
+    assert len(res["chart"]["previous_rule"]) == len(res["chart"]["days"])
     assert res["benchmarks"]["cash"]["return_pct"] == 0.0 and res["benchmarks"]["btc"] is not None
     assert len(res["chart"]["days"]) == len(res["chart"]["walk_forward"]) == len(res["chart"]["btc"])
     assert res["calibration"]["n"] > 0 and res["calibration"]["forward_days"] == 30
@@ -477,8 +607,9 @@ def test_backtest_fees_cost_money(db: Session) -> None:
     eur = {}
     s = [build_series("AAA", "AAAUSDT", SERIES["AAAUSDT"][-900:], eur)]
     days = sorted(s[0].by_day)[-500:]
-    free = backtest._run_window(s, days, backtest.LIVE_RULE, 0.0, 0.0)
-    costly = backtest._run_window(s, days, backtest.LIVE_RULE, 0.01, 0.005)
+    up = dict.fromkeys(s[0].by_day, True)
+    free = backtest._run_window(s, days, backtest.LIVE_RULE, 0.0, 0.0, up)
+    costly = backtest._run_window(s, days, backtest.LIVE_RULE, 0.01, 0.005, up)
     assert free[1], "the synthetic wave must produce trades"
     assert costly[0][-1] < free[0][-1]
 

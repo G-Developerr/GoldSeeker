@@ -44,14 +44,14 @@ from app.providers.registry import Providers
 from app.services import fundamentals as fundamentals_svc
 from app.services import listings as listing_svc
 from app.services import news as news_svc
-from app.services import scoring
+from app.services import rule, scoring
 from app.services.filters import FilterConfig, reject_reasons
 from app.services.technical import TechnicalAssessment, analyse, technical_status
 from app.services.venues import get_mode
 
 log = logging.getLogger(__name__)
 
-ENGINE_VERSION = "3.0.0"
+ENGINE_VERSION = "4.0.0"
 PRICE_HISTORY_DAYS = 120
 NEWS_FRESH_FOR = timedelta(hours=24)
 STALE_LOCK = timedelta(minutes=30)
@@ -60,9 +60,9 @@ MAX_SPREAD_PCT = 0.5
 ALWAYS_ANALYSE = {"BTC", "ETH"}  # needed for the market regime
 # Annualised volatility below this means the price is pegged (a stablecoin under any name).
 PEGGED_MAX_VOLATILITY_PCT = 5.0
-# In a falling market (risk-off) candidates must clear a higher bar, and fewer are published.
-RISK_OFF_MIN_SCORE = 75
-RISK_OFF_MAX_CANDIDATES = 5
+# New candidates only while Bitcoin's last daily close is above its EMA200 (services/rule.py).
+# Unknown Bitcoin data counts as "no": the reason is recorded on every asset held back.
+TREND_REASON = {"below": "btc_below_ema200", "unknown": "btc_trend_unknown"}
 LISTING_MAX_AGE = timedelta(hours=24)
 # CoinGecko EUR price vs Binance price converted at the market FX rate: beyond this
 # relative gap the two sources are not describing the same coin (or one is stale).
@@ -350,6 +350,7 @@ def run_cycle(
         # Pass 1: candles + technicals in the pair's quote currency.
         fetched: list[tuple[MarketRow, bool | None, str, TechnicalAssessment]] = []
         history: dict[str, tuple[str, Any, list[float]]] = {}
+        btc_trend = rule.btc_trend([])
         for row, avail in deep:
             beat()
             pair = pairs.get(row.symbol)
@@ -368,6 +369,8 @@ def run_cycle(
                 continue
             ta = analyse(daily, h4)
             done = daily[:-1]  # completed days only
+            if row.symbol == "BTC":
+                btc_trend = rule.btc_trend([c.close for c in done])
             if len(done) >= 30:
                 history[row.coingecko_id] = (
                     row.symbol,
@@ -453,13 +456,13 @@ def run_cycle(
         breadth = (sum(1 for t in above if t["price"] > t["ema_50"]) / len(above) * 100) if above else None
         market["breadth_pct"] = breadth
         market["regime"] = market_regime(tech_by_symbol.get("BTC"), breadth)
-        min_score, max_candidates = 0, cfg.max_candidates
-        if market["regime"] == "risk_off":
-            min_score, max_candidates = RISK_OFF_MIN_SCORE, min(cfg.max_candidates, RISK_OFF_MAX_CANDIDATES)
-        market["candidate_rules"] = {"min_score": min_score, "max_candidates": max_candidates}
-        for a in analysed:
-            if a.status == "WAIT FOR CONFIRMATION" and (a.technical_score or 0) < min_score:
-                a.reasons = [*a.reasons, "below_risk_off_threshold"]
+        market["btc_trend"] = btc_trend
+        trend_reason = TREND_REASON.get(btc_trend["state"])
+        max_candidates = 0 if trend_reason else cfg.max_candidates
+        market["candidate_rules"] = {
+            "min_score": rule.LIVE_RULE["min_score"],
+            "max_candidates": max_candidates,
+        }
 
         # Candidate selection. Every WAIT FOR CONFIRMATION asset that is not published
         # gets the reason why; the best few get a live spread check and the multi-factor
@@ -479,8 +482,9 @@ def run_cycle(
             if t.get("eur_per_quote") is None:
                 a.reasons = [*a.reasons, "fx_unavailable"]
                 continue
-            if (a.technical_score or 0) < min_score:
-                continue  # reason "below_risk_off_threshold" already recorded
+            if trend_reason:
+                a.reasons = [*a.reasons, trend_reason]
+                continue
             if len(final) >= max_candidates:
                 a.reasons = [*a.reasons, "below_candidate_cap"]
                 continue

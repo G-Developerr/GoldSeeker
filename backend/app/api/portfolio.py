@@ -4,7 +4,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -15,6 +15,7 @@ from app.models import User
 from app.services import opportunity_fund as fund_svc
 from app.services import portfolio as svc
 from app.services import profile as profile_svc
+from app.services import revolut_import
 from app.services.finance_engine import compute_summary
 
 router = APIRouter(prefix="/api/portfolio", tags=["portfolio"])
@@ -68,6 +69,42 @@ def delete_transaction(tx_id: int, user: User = Depends(owner_user), db: Session
     except svc.PortfolioError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
     return {"ok": True}
+
+
+async def _statement(request: Request) -> bytes:
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > revolut_import.MAX_BYTES:
+            raise HTTPException(
+                status.HTTP_413_CONTENT_TOO_LARGE, "Το αρχείο είναι πολύ μεγάλο (όριο 2 MB)"
+            )
+    return bytes(data)
+
+
+@router.post("/import/revolut-x/preview")
+def import_preview(
+    user: User = Depends(owner_user), raw: bytes = Depends(_statement), db: Session = Depends(get_db)
+) -> dict:
+    """What the statement holds and what would be imported. Saves nothing."""
+    try:
+        return revolut_import.out(revolut_import.analyse(db, user, raw))
+    except revolut_import.ImportFileError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+
+
+@router.post("/import/revolut-x")
+def import_commit(
+    lines: str = Query(pattern=r"^\d{1,7}(,\d{1,7})*$", max_length=50_000),
+    user: User = Depends(owner_user),
+    raw: bytes = Depends(_statement),
+    db: Session = Depends(get_db),
+) -> dict:
+    """The same file again, with the line numbers the owner chose."""
+    try:
+        return {"imported": revolut_import.commit(db, user, raw, {int(x) for x in lines.split(",")})}
+    except (revolut_import.ImportFileError, svc.PortfolioError) as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
 
 
 @router.get("/export.csv")
