@@ -8,10 +8,10 @@ desktop/requirements.txt installed, and `npm ci` done in frontend/):
 Result:
   Windows  dist/GoldSeeker-Setup-<version>.exe (installer, needs Inno Setup 6) and a portable zip
   macOS    dist/GoldSeeker.app zipped as dist/GoldSeeker-<version>-macos-<arch>.zip
-  Linux    dist/GoldSeeker/ zipped as dist/GoldSeeker-<version>-linux-<arch>.zip
+  Linux    dist/GoldSeeker/ packed as dist/GoldSeeker-<version>-linux-<arch>.tar.gz
 
 Windows and macOS builds open their own window (no console, no browser tab);
-the Linux build runs in a terminal and opens the browser.
+the Linux build opens the browser and works in the background.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -157,13 +158,18 @@ def main() -> None:
     version = app_version()
     web = build_frontend()
     app_dir = build_app(web)
-    name = DIST / f"GoldSeeker-{version}-{os_label()}.zip"
+    kind = "tar.gz" if sys.platform == "linux" else "zip"
+    name = DIST / f"GoldSeeker-{version}-{os_label()}.{kind}"
     name.unlink(missing_ok=True)
     if sys.platform == "darwin":
         # ditto keeps symlinks and code signatures inside the .app intact.
         subprocess.run(
             ["ditto", "-c", "-k", "--keepParent", str(app_dir), str(name)], check=True
         )
+    elif sys.platform == "linux":
+        # Every file manager keeps the "may run" permission of a tar; some lose it from a zip.
+        with tarfile.open(name, "w:gz") as tar:
+            tar.add(app_dir, app_dir.name)
     else:
         shutil.make_archive(str(name.with_suffix("")), "zip", DIST, app_dir.name)
     print(f"Built {app_dir}\nArchive {name}")

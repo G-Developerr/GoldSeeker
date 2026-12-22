@@ -43,6 +43,38 @@ input, select, textarea {
   color-scheme: dark;
 }
 
+/* Fingers: iOS zooms into any field with letters smaller than 16px and stays zoomed. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Small text buttons get a finger-sized area; anything with its own min-h-* keeps it. */
+@layer base {
+  @media (pointer: coarse) {
+    main button, main summary {
+      min-height: 2.25rem;
+    }
+  }
+}
+
+/* A wide table on a small screen: a soft edge on the side that has more to see. */
+.overflow-x-auto:has(> table) {
+  --cover: #0b0d11;
+  background:
+    linear-gradient(to right, var(--cover) 40%, transparent) left / 28px 100% no-repeat local,
+    linear-gradient(to left, var(--cover) 40%, transparent) right / 28px 100% no-repeat local,
+    linear-gradient(to right, rgb(212 167 58 / 0.18), transparent) left / 14px 100% no-repeat scroll,
+    linear-gradient(to left, rgb(212 167 58 / 0.18), transparent) right / 14px 100% no-repeat scroll;
+}
+
+/* Taps answer at once, and the grey flash of the browser goes away. */
+a, button, label, select, [role="option"] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* Printing (Historical Reports → PDF): only the page content, on white paper. */
 @media print {
   @page {
@@ -81,6 +113,7 @@ input, select, textarea {
     font-size: 8.5pt !important;
   }
   .overflow-x-auto {
+    background: none !important;
     overflow: visible !important;
   }
   .text-ink-100,

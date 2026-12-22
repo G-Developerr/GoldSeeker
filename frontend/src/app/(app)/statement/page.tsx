@@ -77,7 +77,7 @@ export default function StatementPage() {
         </Card>
       ) : (
         <>
-          <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Αγορές" value={money(t.bought_eur)} hint={`${s.buys} ${s.buys === 1 ? "κίνηση" : "κινήσεις"}, με τις προμήθειες`} />
             <Stat label="Πωλήσεις" value={money(t.sold_eur)} hint={`${s.sells} ${s.sells === 1 ? "κίνηση" : "κινήσεις"}, μετά τις προμήθειες`} />
             <Stat label="Προμήθειες" value={money(t.fees_eur)} hint="Είναι ήδη μέσα στα ποσά" />

@@ -35,7 +35,8 @@ def engine(tmp_path: Path) -> Iterator[background.Engine]:
 
 def test_server_install_has_no_background_mode(owner_client: TestClient) -> None:
     assert owner_client.get("/api/desktop").json() == {
-        "supported": False, "background": False, "autostart": False, "autostart_blocked": False}
+        "supported": False, "background": False, "autostart": False, "autostart_blocked": False,
+        "system": background.system_name()}
     assert owner_client.put("/api/desktop", json={"autostart": True}).status_code == 404
     assert owner_client.post("/api/desktop/quit").status_code == 404
     assert owner_client.post("/api/desktop/stop").status_code == 404
@@ -161,6 +162,43 @@ def test_closing_the_window_stops_the_engine_only_when_asked(tmp_path: Path, mon
 def test_the_startup_entry_is_left_alone_outside_the_installed_app(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GOLDSEEKER_AUTOSTART_NAME", raising=False)
     assert background._autostart_name() is None
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows keeps it in the registry")
+@pytest.mark.parametrize("system", ["darwin", "linux"])
+def test_starts_with_the_computer_on_mac_and_linux(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, system: str) -> None:
+    import plistlib
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("GOLDSEEKER_AUTOSTART_NAME", "GoldSeekerTest")
+    monkeypatch.setattr(sys, "platform", system)
+    program = '/opt/my "gold" 100%/$x/GoldSeeker'
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", program)
+    on = {"background": True, "autostart": True}
+    background.sync_autostart(on)
+    path = background.startup_file("GoldSeekerTest")
+    if system == "darwin":
+        assert path.parent == tmp_path / "Library" / "LaunchAgents"
+        entry = plistlib.loads(path.read_bytes())
+        assert entry["ProgramArguments"] == [program, "--background"] and entry["RunAtLoad"] is True
+    else:
+        assert path.parent == tmp_path / "config" / "autostart"
+        line = next(x for x in path.read_text().splitlines() if x.startswith("Exec="))
+        assert line == r'''Exec="/opt/my \\"gold\\" 100%%/\\$x/GoldSeeker" "--background"'''
+    background.sync_autostart({**on, "autostart": False})
+    assert not path.exists()
+
+
+def test_a_mac_app_that_was_not_moved_leaves_no_startup_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+    for k in ("GOLDSEEKER_AUTOSTART_NAME", "GOLDSEEKER_DATA_DIR"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", "/private/var/folders/x/AppTranslocation/1/d/GoldSeeker.app/Contents/MacOS/GoldSeeker")
+    assert background._autostart_name() is None
+    monkeypatch.setattr(sys, "executable", "/Applications/GoldSeeker.app/Contents/MacOS/GoldSeeker")
+    assert background._autostart_name() == "GoldSeeker"
 
 
 def test_messages_by_the_clock(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:

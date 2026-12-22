@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app import background
-from app.api.deps import client_ip, current_user, owner_user
+from app.api.deps import client_ip, current_user, owner_user, this_computer_only
 from app.core.db import get_db
 from app.models import User
 from app.services import audit
@@ -17,16 +17,17 @@ router = APIRouter(prefix="/api/desktop", tags=["desktop"])
 
 def _engine() -> background.Engine:
     if background.current is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Διαθέσιμο μόνο στην εφαρμογή για Windows")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Διαθέσιμο μόνο στην εφαρμογή υπολογιστή")
     return background.current
 
 
 def _state() -> dict:
     if background.current is None:
-        return {"supported": False, "background": False, "autostart": False, "autostart_blocked": False}
+        return {"supported": False, "background": False, "autostart": False, "autostart_blocked": False,
+                "system": background.system_name()}
     c = background.read_config(background.current.data_dir)
     return {"supported": True, "background": c["background"], "autostart": c["background"] and c["autostart"],
-            "autostart_blocked": background.autostart_blocked()}
+            "autostart_blocked": background.autostart_blocked(), "system": background.system_name()}
 
 
 @router.get("")
@@ -51,7 +52,7 @@ def desktop_update(
     return _state()
 
 
-@router.post("/quit")
+@router.post("/quit", dependencies=[Depends(this_computer_only)])
 def desktop_quit(request: Request, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
     engine = _engine()
     audit.record(db, "desktop.quit", user_id=user.id, ip=client_ip(request))
@@ -60,7 +61,7 @@ def desktop_quit(request: Request, user: User = Depends(owner_user), db: Session
     return {"ok": True}
 
 
-@router.post("/stop", include_in_schema=False)
+@router.post("/stop", include_in_schema=False, dependencies=[Depends(this_computer_only)])
 def desktop_stop(x_goldseeker_control: str | None = Header(default=None)) -> dict:
     """For this program itself (`--quit`): needs the token from the data folder, not a login."""
     engine = _engine()

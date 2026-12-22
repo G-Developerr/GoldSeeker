@@ -71,7 +71,7 @@ export default function MarketPage() {
         <Badge tone={regime.tone}>{regime.label}</Badge>
         {c.status === "partial" && <Badge tone="warn">Μερικά δεδομένα</Badge>}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Συνολική κεφαλαιοποίηση" value={compactMoney(m.total_market_cap_eur)} hint={<span className={changeTone(m.market_cap_change_24h_pct)}>{change(m.market_cap_change_24h_pct)} σε 24ω (USD)</span>} />
         <Stat label="Κυριαρχία BTC" value={m.btc_dominance_pct != null ? `${m.btc_dominance_pct.toFixed(1).replace(".", ",")}%` : "—"} hint="μερίδιο του Bitcoin στη συνολική αγορά" />
         <Stat label="Εύρος αγοράς" value={m.breadth_pct != null ? `${Math.round(m.breadth_pct)}%` : "—"} hint="αναλυμένα νομίσματα πάνω από τον EMA50" />

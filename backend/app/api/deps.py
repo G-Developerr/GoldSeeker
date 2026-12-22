@@ -12,8 +12,18 @@ from app.models import User
 from app.services import auth
 
 
+def remote_ip(request: Request) -> str | None:
+    """The owner's phone or tablet, already checked in app/main.py; None on this computer."""
+    return getattr(request.state, "remote_ip", None)
+
+
 def client_ip(request: Request) -> str | None:
-    return request.client.host if request.client else None
+    return remote_ip(request) or (request.client.host if request.client else None)
+
+
+def this_computer_only(request: Request) -> None:
+    if remote_ip(request):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Αυτό γίνεται μόνο από τον υπολογιστή του GoldSeeker")
 
 
 def session_token(request: Request) -> str | None:
@@ -25,6 +35,8 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     user = auth.resolve_session(db, token) if token else None
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Δεν έχεις συνδεθεί")
+    if remote_ip(request) and not user.totp_enabled:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, auth.REMOTE_NEEDS_TOTP)
     return user
 
 

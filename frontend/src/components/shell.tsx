@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, Suspense, useEffect, useState } from "react";
-import { get, post } from "@/lib/api";
+import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, get, post } from "@/lib/api";
 import { NOTIFICATIONS_CHANGED } from "@/lib/hooks";
 import type { AgentStatus, Me } from "@/lib/types";
 import { AGENT_RENAMED, AgentAvatar } from "./agent";
 import { BrandMark } from "./brand";
+import { useInstalled } from "./install-card";
 import { NAV } from "./nav";
 import { NavIcon, Palette } from "./palette";
-import { cx, Spinner } from "./ui";
+import { Button, cx, Spinner } from "./ui";
 
 const FOLDED = "goldseeker:nav-folded";
 
@@ -49,7 +50,7 @@ function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges
               type="button"
               aria-expanded={open}
               onClick={() => toggle(g.group)}
-              className="flex w-full items-center justify-between px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-400 hover:text-ink-200"
+              className="flex w-full items-center justify-between px-3 pb-1.5 text-[10px] font-semibold uppercase pointer-coarse:py-2 tracking-[0.14em] text-ink-400 hover:text-ink-200"
             >
               {g.group}
               <span aria-hidden className={cx("transition-transform", open && "rotate-90")}>›</span>
@@ -66,7 +67,7 @@ function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges
                         aria-current={active ? "page" : undefined}
                         title={it.phase ? "Δεν είναι έτοιμο ακόμα: πάτα για να δεις τι θα κάνει" : undefined}
                         className={cx(
-                          "flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm transition-colors",
+                          "flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm transition-colors pointer-coarse:py-2.5",
                           active ? "bg-gold-500/10 text-gold-300" : it.phase ? "text-ink-300 hover:bg-ink-800 hover:text-ink-100" : "text-ink-200 hover:bg-ink-800",
                         )}
                       >
@@ -124,13 +125,114 @@ function AgentCard({ name, onNavigate }: { name: string; onNavigate?: () => void
   );
 }
 
+const TABS = ["/", "/opportunities", "/agent", "/portfolio"];
+const TAB_LABEL: Record<string, string> = { "/": "Αρχική", "/opportunities": "Ευκαιρίες", "/portfolio": "Χαρτοφυλάκιο" };
+const ICON = new Map(NAV.flatMap((g) => g.items.map((i) => [i.href, i.icon] as const)));
+
+/** Phone and tablet: the most used pages under the thumb, the rest behind «Μενού». */
+function BottomBar({ agentName, unread, onMenu }: { agentName: string; unread: number; onMenu: () => void }) {
+  const pathname = usePathname();
+  const tab = "relative flex min-w-0 flex-auto flex-col items-center justify-center gap-0.5 px-0.5 text-[11px]";
+  return (
+    <nav className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-ink-800 bg-ink-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Γρήγορη πλοήγηση">
+      <div className="mx-auto flex h-14 max-w-xl px-[env(safe-area-inset-left)]">
+        {TABS.map((href) => {
+          const active = pathname === href;
+          return (
+            <Link key={href} href={href} aria-current={active ? "page" : undefined} className={cx(tab, active ? "text-gold-300" : "text-ink-300")}>
+              {href === "/agent" ? <AgentAvatar size={22} /> : <NavIcon d={ICON.get(href) ?? ""} />}
+              <span className="max-w-full truncate">{TAB_LABEL[href] ?? agentName}</span>
+            </Link>
+          );
+        })}
+        <button type="button" onClick={onMenu} className={cx(tab, "text-ink-300")}>
+          <NavIcon d="M3 5h14M3 10h14M3 15h14" />
+          <span>Μενού</span>
+          {unread > 0 && <span className="absolute right-1/4 top-1.5 h-2 w-2 rounded-full bg-gold-500" aria-label={`${unread} αδιάβαστες ειδοποιήσεις`} />}
+        </button>
+      </div>
+    </nav>
+  );
+}
+
+const LATER = "goldseeker:install-later";
+
+/** On the owner's phone, opened in a browser tab: how to make it an app. First page only, until answered. */
+function InstallHint() {
+  const installed = useInstalled();
+  const pathname = usePathname();
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(LATER) === "1";
+    } catch {
+      return false;
+    }
+  });
+  if (installed || hidden || pathname !== "/") return null;
+  return (
+    <div className="no-print mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-gold-600/50 bg-gold-500/5 px-4 py-3 text-sm">
+      <span className="min-w-0 flex-1">Βάλε το GoldSeeker στην αρχική οθόνη, σαν κανονική εφαρμογή.</span>
+      <Link href="/devices" className="font-medium text-gold-300">
+        Πώς
+      </Link>
+      <button
+        type="button"
+        className="p-1 text-ink-400 hover:text-ink-100"
+        onClick={() => {
+          setHidden(true);
+          try {
+            localStorage.setItem(LATER, "1");
+          } catch {
+            /* shown again next time */
+          }
+        }}
+      >
+        Όχι τώρα
+      </button>
+    </div>
+  );
+}
+
+/** After ten minutes in a pocket the numbers on screen are old: load the page again, unless the owner
+ * was writing something. */
+const STALE_MS = 10 * 60_000;
+
 export function AppShell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [agentName, setAgentName] = useState("Τζίνι");
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [searching, setSearching] = useState(false);
+  const [away, setAway] = useState(false); // the computer does not answer
+  const [fresh, setFresh] = useState(0);
+  const writing = useRef(false);
   const router = useRouter();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    writing.current = false;
+  }, [pathname]);
+
+  useEffect(() => {
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.hidden) hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > STALE_MS && !writing.current) setFresh((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onEscape = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onEscape);
+    document.body.style.overflow = "hidden"; // the page behind the menu stays where it is
+    return () => {
+      window.removeEventListener("keydown", onEscape);
+      document.body.style.overflow = "";
+    };
+  }, [open]);
 
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -150,8 +252,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     let alive = true;
     const load = () =>
       get<{ unread: number }>("/api/notifications/unread-count")
-        .then((r) => alive && setUnread(r.unread))
-        .catch(() => undefined);
+        .then((r) => {
+          if (!alive) return;
+          setUnread(r.unread);
+          setAway(false);
+        })
+        .catch((e: unknown) => alive && setAway(e instanceof ApiError && e.status === 0));
     void load();
     const timer = window.setInterval(load, 60_000);
     window.addEventListener(NOTIFICATIONS_CHANGED, load);
@@ -160,22 +266,31 @@ export function AppShell({ children }: { children: ReactNode }) {
       window.clearInterval(timer);
       window.removeEventListener(NOTIFICATIONS_CHANGED, load);
     };
-  }, [me]);
+  }, [me, fresh]);
 
-  useEffect(() => {
+  const signIn = useCallback(() => {
     get<Me>("/api/auth/me")
       .then((m) => {
         setMe(m);
+        setAway(false);
         // The name is cosmetic: if it cannot load, keep the default.
         get<AgentStatus>("/api/agent")
           .then((a) => setAgentName(a.name))
           .catch(() => undefined);
       })
-      .catch(() => router.replace("/login"));
+      .catch((e: unknown) => {
+        // No answer is not "signed out": the password would not help.
+        if (e instanceof ApiError && e.status === 0) setAway(true);
+        else router.replace("/login");
+      });
+  }, [router]);
+
+  useEffect(() => {
+    signIn();
     const onRename = (e: Event) => setAgentName((e as CustomEvent<string>).detail);
     window.addEventListener(AGENT_RENAMED, onRename);
     return () => window.removeEventListener(AGENT_RENAMED, onRename);
-  }, [router]);
+  }, [signIn]);
 
   async function logout() {
     await post("/api/auth/logout").catch(() => undefined);
@@ -185,18 +300,26 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (!me) {
     return (
-      <div className="grid min-h-screen place-items-center">
-        <Spinner />
+      <div className="grid min-h-dvh place-items-center px-6">
+        {away ? (
+          <div className="max-w-sm space-y-4 text-center">
+            <BrandMark size={56} className="mx-auto" />
+            <p className="text-sm text-ink-200">Το GoldSeeker δεν απαντά. Έλεγξε ότι η εφαρμογή είναι ανοιχτή στον υπολογιστή.</p>
+            <Button onClick={signIn}>Δοκίμασε ξανά</Button>
+          </div>
+        ) : (
+          <Spinner />
+        )}
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-dvh pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <aside
         className={cx(
-          "fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto border-r border-ink-800 bg-ink-900 py-5 transition-transform lg:static lg:translate-x-0",
-          open ? "translate-x-0" : "-translate-x-full",
+          "fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col overflow-y-auto overscroll-contain border-r border-ink-800 bg-ink-900 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] transition-[transform,visibility] lg:visible lg:static lg:w-64 lg:shrink-0 lg:translate-x-0",
+          open ? "translate-x-0" : "invisible -translate-x-full",
         )}
       >
         <Logo />
@@ -206,16 +329,20 @@ export function AppShell({ children }: { children: ReactNode }) {
             <NavLinks onNavigate={() => setOpen(false)} badges={{ "/notifications": unread }} />
           </Suspense>
         </div>
+        <div className="mx-2 mt-6 flex items-center justify-between border-t border-ink-800 px-3 pt-4 text-sm sm:hidden">
+          <span className="min-w-0 truncate text-ink-300">{me.username}</span>
+          <button onClick={logout} className="rounded-lg border border-ink-700 px-3 py-2 text-xs text-ink-300">
+            Έξοδος
+          </button>
+        </div>
       </aside>
       {open && <div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setOpen(false)} />}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-ink-800 bg-ink-950/90 px-4 backdrop-blur lg:px-8">
-          <button className="rounded-lg p-2 text-ink-300 hover:bg-ink-800 lg:hidden" onClick={() => setOpen(true)} aria-label="Μενού">
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8">
-              <path d="M3 5h14M3 10h14M3 15h14" />
-            </svg>
-          </button>
+        <header className="sticky top-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b border-ink-800 bg-ink-950/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur lg:px-8">
+          <Link href="/" className="mr-1 lg:hidden" aria-label="Αρχική">
+            <BrandMark size={28} />
+          </Link>
           <button
             type="button"
             onClick={() => setSearching(true)}
@@ -223,13 +350,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label="Αναζήτηση"
           >
             <NavIcon d="M9 3a6 6 0 1 0 0 12A6 6 0 0 0 9 3zM13.5 13.5L17 17" />
-            <span className="hidden flex-1 whitespace-nowrap text-left sm:inline">Αναζήτηση ή ερώτηση</span>
-            <kbd className="hidden whitespace-nowrap rounded border border-ink-700 px-1.5 text-[10px] sm:inline">Ctrl K</kbd>
+            <span className="flex-1 whitespace-nowrap text-left">Αναζήτηση ή ερώτηση</span>
+            <kbd className="hidden whitespace-nowrap rounded border border-ink-700 px-1.5 text-[10px] sm:inline pointer-coarse:hidden">Ctrl K</kbd>
           </button>
           <div className="flex items-center gap-3 text-sm">
             <Link
               href="/agent"
-              className="flex items-center gap-2 rounded-full border border-gold-600/60 py-0.5 pl-0.5 pr-3 text-xs text-gold-300 hover:bg-gold-500/10"
+              className="hidden items-center gap-2 rounded-full border border-gold-600/60 py-0.5 pl-0.5 pr-3 text-xs text-gold-300 hover:bg-gold-500/10 lg:flex"
               title="Κάνε μια ερώτηση στον βοηθό σου"
             >
               <AgentAvatar size={24} />
@@ -238,7 +365,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Link>
             <Link
               href="/notifications"
-              className="relative rounded-lg p-1.5 text-ink-300 hover:bg-ink-800 hover:text-gold-300"
+              className="relative rounded-lg p-2 text-ink-300 hover:bg-ink-800 hover:text-gold-300"
               title={unread ? `${unread} αδιάβαστες ειδοποιήσεις` : "Ειδοποιήσεις"}
               aria-label="Ειδοποιήσεις"
             >
@@ -256,15 +383,30 @@ export function AppShell({ children }: { children: ReactNode }) {
                 Ενεργοποίησε 2FA
               </Link>
             )}
-            <span className="text-ink-300">{me.username}</span>
-            <button onClick={logout} className="rounded-lg border border-ink-700 px-2.5 py-1 text-xs text-ink-300 hover:border-gold-500 hover:text-gold-300">
+            <span className="hidden text-ink-300 sm:inline">{me.username}</span>
+            <button onClick={logout} className="hidden rounded-lg border border-ink-700 px-2.5 py-1 text-xs text-ink-300 sm:inline-block pointer-coarse:py-2 hover:border-gold-500 hover:text-gold-300">
               Έξοδος
             </button>
           </div>
         </header>
         {searching && <Palette agentName={agentName} onClose={() => setSearching(false)} />}
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 lg:px-8">{children}</main>
+        {away && (
+          <div role="status" className="no-print border-b border-warn/40 bg-warn/10 px-4 py-2 text-sm text-warn lg:px-8">
+            Ο υπολογιστής με το GoldSeeker δεν απαντά. Ό,τι βλέπεις μπορεί να είναι παλιό.
+          </div>
+        )}
+        <main
+          key={fresh}
+          onInput={() => {
+            writing.current = true;
+          }}
+          className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-6 lg:px-8 lg:pb-6"
+        >
+          {me.remote && <InstallHint />}
+          {children}
+        </main>
       </div>
+      <BottomBar agentName={agentName} unread={unread} onMenu={() => setOpen(true)} />
     </div>
   );
 }

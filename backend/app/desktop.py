@@ -2,9 +2,8 @@
 
 Starts the API and the dashboard on http://127.0.0.1 (never reachable from other
 machines), keeps the data in the user's application-data folder (SQLite) and opens
-its own window. On Windows the server is a separate background process, so research, alerts and
-reports go on with the window closed (see `app/background.py`); elsewhere they run while the
-program is open.
+its own window (on Linux the browser). The server is a separate background process, so research,
+alerts and reports go on with the window closed (see `app/background.py`).
 
 Data folder (override with GOLDSEEKER_DATA_DIR):
   Windows  %LOCALAPPDATA%\\GoldSeeker
@@ -117,6 +116,8 @@ def configure_environment(data_dir: Path, port: int, web_dir: Path) -> None:
     os.environ["GOLDSEEKER_COOKIE_SECURE"] = "false"
     os.environ["GOLDSEEKER_CORS_ORIGINS"] = f"http://{HOST}:{port}"
     os.environ["GOLDSEEKER_FRONTEND_DIR"] = str(web_dir)
+    os.environ["GOLDSEEKER_DESKTOP_DATA_DIR"] = str(data_dir)
+    os.environ["GOLDSEEKER_DESKTOP_PORT"] = str(port)
 
 
 def alembic_config(db_url: str) -> Config:
@@ -303,7 +304,8 @@ def run_server_in_background(port: int):  # type: ignore[no-untyped-def]
     from app.main import app
 
     server = uvicorn.Server(
-        uvicorn.Config(app, host=HOST, port=port, log_config=None, log_level="warning", access_log=False)
+        uvicorn.Config(app, host=HOST, port=port, log_config=None, log_level="warning", access_log=False,
+                       proxy_headers=False)
     )
     thread = threading.Thread(target=server.run, name="goldseeker-server", daemon=True)
     thread.start()
@@ -366,6 +368,7 @@ def run_engine(data_dir: Path, port: int) -> int:
 
     engine = background.Engine(data_dir)
     background.current = engine
+    background.stop_on_sign_out(engine)
     server, thread = run_server_in_background(port)
     tray = None
     try:
@@ -379,7 +382,8 @@ def run_engine(data_dir: Path, port: int) -> int:
         if tray is not None:
             notifications.on_new.append(lambda title: tray.message("GoldSeeker", title))
             if not config["told"]:
-                tray.message("Το GoldSeeker δουλεύει στο παρασκήνιο", background.TOLD)
+                told = background.TOLD if sys.platform == "win32" else background.TOLD_NO_ICON
+                tray.message("Το GoldSeeker δουλεύει στο παρασκήνιο", told)
                 background.write_config(data_dir, told=True)
         while not engine.stopping.wait(5):
             if not thread.is_alive():
@@ -432,7 +436,9 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
                 raise RuntimeError("The background engine did not start within 90 seconds")
             time.sleep(0.3)
 
+    background.add_to_menu(resource_dir() / "icons" / "goldseeker.png")
     if webview is None:
+        print(f"Το GoldSeeker δουλεύει στο παρασκήνιο: {url}")
         webbrowser.open(url)
         return 0
     try:
@@ -457,7 +463,10 @@ def _run(data_dir: Path) -> int:
     # Server only, no window (tests, or running it as a background service).
     headless = os.environ.get("GOLDSEEKER_NO_BROWSER") == "1"
     webview = None if headless else _load_webview()
-    if background.supported() and not headless:
+    # Without a window of its own (Linux) there is nothing whose closing could stop the engine: whoever
+    # does not want it in the background gets the plain program, which ends with its terminal.
+    in_background = webview is not None or background.read_config(data_dir)["background"]
+    if background.supported() and not headless and in_background:
         return run_window(data_dir, port, url, webview)
 
     if port_in_use(port):

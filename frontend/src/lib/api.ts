@@ -6,18 +6,21 @@ import { validationMessage } from "./errors";
 export class ApiError extends Error {
   status: number;
   code?: string;
-  constructor(status: number, message: string, code?: string) {
+  /** Where the next step is done, when it is outside the app. */
+  link?: string;
+  constructor(status: number, message: string, code?: string, link?: string) {
     super(message);
     this.status = status;
     this.code = code;
+    this.link = link;
   }
 }
 
-function messageFrom(detail: unknown): { message: string; code?: string } {
+function messageFrom(detail: unknown): { message: string; code?: string; link?: string } {
   if (typeof detail === "string") return { message: detail };
   if (detail && typeof detail === "object" && "message" in detail) {
-    const d = detail as { message: string; code?: string };
-    return { message: d.message, code: d.code };
+    const d = detail as { message: string; code?: string; link?: string | null };
+    return { message: d.message, code: d.code, link: d.link ?? undefined };
   }
   const validation = validationMessage(detail);
   if (validation) return { message: validation, code: "validation" };
@@ -34,8 +37,17 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     res = await fetch(path, { ...init, method, headers, credentials: "same-origin", cache: "no-store" });
   } catch {
-    throw new ApiError(0, "Δεν υπάρχει σύνδεση με το GoldSeeker. Έλεγξε ότι η εφαρμογή είναι ανοιχτή και δοκίμασε ξανά.", "network");
+    throw new ApiError(
+      0,
+      window.location.protocol === "https:"
+        ? "Δεν υπάρχει σύνδεση με τον υπολογιστή σου. Έλεγξε το Tailscale εδώ και ότι ο υπολογιστής είναι ανοιχτός."
+        : "Δεν υπάρχει σύνδεση με το GoldSeeker. Έλεγξε ότι η εφαρμογή είναι ανοιχτή και δοκίμασε ξανά.",
+      "network",
+    );
   }
+  // Tailscale answers by itself when the computer is on but GoldSeeker is closed.
+  if (res.status === 502 && window.location.protocol === "https:")
+    throw new ApiError(0, "Ο υπολογιστής σου απαντά, αλλά το GoldSeeker εκεί είναι κλειστό.", "network");
   if (!res.ok) {
     let detail: unknown = `Το GoldSeeker δεν μπόρεσε να απαντήσει (σφάλμα ${res.status}). Δοκίμασε ξανά σε λίγο.`;
     try {
@@ -43,8 +55,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       /* not JSON */
     }
-    const { message, code } = messageFrom(detail);
-    throw new ApiError(res.status, message, code);
+    const { message, code, link } = messageFrom(detail);
+    throw new ApiError(res.status, message, code, link);
   }
   const type = res.headers.get("content-type") ?? "";
   return (type.includes("application/json") ? res.json() : res.text()) as Promise<T>;

@@ -57,7 +57,7 @@ export default function LearningPage() {
         }
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+      <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-3">
         <Stat label="Σήματα στο μητρώο" value={data.signals} hint="Αμετάβλητα: η αρχική πρόβλεψη δεν αλλάζει ποτέ" />
         <Stat label="Επεισόδια" value={data.episodes} hint="Πρώτη εμφάνιση ενός νομίσματος μετά από 7+ ημέρες" />
         <Stat label="Μετρήσεις σε αναμονή" value={data.pending} hint="Γίνονται αυτόματα όταν περάσει ο χρόνος" />
@@ -96,7 +96,7 @@ export default function LearningPage() {
               <Alert tone="warning">Λίγα δεδομένα ({h.n_eur} μετρήσεις): τα ποσοστά αλλάζουν πολύ με κάθε νέο σήμα. Μην βγάζεις συμπεράσματα ακόμα.</Alert>
             </div>
           )}
-          <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Έκλεισαν πάνω από την είσοδο" value={percent(h.hit_rate_pct)} hint={`σε ευρώ, ${HORIZON_LABEL[h.days]} μετά`} tone="gold" />
             <Stat label="Μέση απόδοση" value={<Pct v={h.avg_return_pct} />} hint={`Διάμεσος ${change(h.median_return_pct)} · από ${change(h.worst_pct)} έως ${change(h.best_pct)}`} />
             <Stat label="Νίκησαν το BTC" value={percent(h.beat_btc_pct)} hint={`Μέση διαφορά ${change(h.avg_excess_vs_btc_pct)} · BTC ${change(h.avg_btc_pct)} · ETH ${change(h.avg_eth_pct)} · μετρητά 0%`} />
@@ -143,7 +143,7 @@ export default function LearningPage() {
 
       <Card
         title="Κάθε σήμα και τι έγινε μετά"
-        subtitle="Απόδοση σε ευρώ από την πρώτη τιμή μετά τη δημοσίευση. Πέρνα το ποντίκι πάνω από έναν αριθμό για λεπτομέρειες."
+        subtitle="Απόδοση σε ευρώ από την πρώτη τιμή μετά τη δημοσίευση. Πέρνα το ποντίκι ή πάτα πάνω σε έναν αριθμό για λεπτομέρειες."
       >
         <DataState of={sigs} isEmpty={(d) => d.items.length === 0} empty={<p className="text-sm text-ink-400">Δεν υπάρχουν σήματα ακόμα.</p>}>
           {(d) => (

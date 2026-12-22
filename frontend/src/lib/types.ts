@@ -6,6 +6,8 @@ export interface Me {
   username: string;
   role: string;
   totp_enabled: boolean;
+  /** Opened from a phone or tablet, not on the computer that runs the app. */
+  remote: boolean;
 }
 
 export interface IncomeItem {
@@ -1140,12 +1142,30 @@ export interface JobRow {
   total_failures: number;
 }
 
-/** The Windows app's background engine; `supported` is false on a server install. */
+/** Access from the owner's phone and tablet, through their own Tailscale network. */
+export interface RemoteState {
+  supported: boolean;
+  enabled: boolean;
+  url: string | null;
+  qr_svg: string | null;
+  installed: boolean;
+  ready: boolean;
+  working: boolean;
+  problem: string | null;
+  link: string | null;
+  devices: { name: string; kind: string; mobile: boolean; online: boolean }[];
+  totp_enabled: boolean;
+  /** This very page is open on the other device. */
+  remote: boolean;
+}
+
+/** The desktop app's background engine; `supported` is false on a server install. */
 export interface DesktopState {
   supported: boolean;
   background: boolean;
   autostart: boolean;
   autostart_blocked: boolean;
+  system: "windows" | "mac" | "linux";
 }
 
 export interface HealthReport {

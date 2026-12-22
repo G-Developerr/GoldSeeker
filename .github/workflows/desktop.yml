@@ -3,15 +3,16 @@ name: Desktop app
 # Builds the one-click desktop app for Windows, macOS and Linux, starts each build
 # and checks that it answers (smoke test). A pushed tag v* publishes a GitHub Release;
 # a release created on github.com (Releases > Draft a new release > Publish) gets the
-# three zip files attached automatically.
+# files attached automatically.
 on:
   push:
     tags: ["v*"]
   release:
     types: [published]
-  # Every app pull request builds the Windows installer only. macOS minutes count ten
-  # times and Windows twice on a private repository, so the full three-system build runs
-  # only for a release or by hand (Actions > Desktop app > Run workflow).
+  # While the repository is public these runners are free, so every app pull request builds and
+  # tests all systems. On a private repository macOS minutes count ten times and Windows twice:
+  # then a pull request builds the Windows installer only, and the rest only for a release or by
+  # hand (Actions > Desktop app > Run workflow).
   pull_request:
     paths-ignore:
       - "docs/**"
@@ -30,7 +31,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest", "ubuntu-22.04"]') }}
+        # macos-latest: Apple silicon. macos-15-intel: Macs with an Intel processor.
+        os: ${{ github.event_name == 'pull_request' && github.event.repository.private && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest", "macos-15-intel", "ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -60,7 +62,7 @@ jobs:
       - name: Background engine without a window
         if: runner.os == 'Linux'
         run: python desktop/smoke_test.py --background
-      - name: Window test (the window loads the dashboard; on Windows the engine outlives it)
+      - name: Window test (the window loads the dashboard; the engine outlives it)
         if: runner.os != 'Linux'
         run: python desktop/smoke_test.py --window
       - name: Installer test (install, update while running, uninstall)
@@ -77,7 +79,7 @@ jobs:
       - name: Upload app
         uses: actions/upload-artifact@v7
         with:
-          path: dist/GoldSeeker-*.zip
+          path: ${{ runner.os == 'Linux' && 'dist/GoldSeeker-*.tar.gz' || 'dist/GoldSeeker-*.zip' }}
           archive: false
           if-no-files-found: error
 

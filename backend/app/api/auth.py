@@ -8,12 +8,20 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import auth_rate_limit, client_ip, current_user, secret_rate_limit, session_token
+from app.api.deps import (
+    auth_rate_limit,
+    client_ip,
+    current_user,
+    remote_ip,
+    secret_rate_limit,
+    session_token,
+    this_computer_only,
+)
 from app.core.config import get_settings
-from app.core.db import get_db
+from app.core.db import get_db, utcnow
 from app.core.security import WeakPasswordError
 from app.models import User
-from app.services import auth
+from app.services import audit, auth
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -35,6 +43,8 @@ class MeOut(BaseModel):
     username: str
     role: str
     totp_enabled: bool
+    # Opened from the owner's phone or tablet, not on the computer that runs the app.
+    remote: bool = False
 
 
 class PasswordChangeIn(BaseModel):
@@ -51,7 +61,7 @@ class TotpDisableIn(BaseModel):
     code: str = Field(max_length=10)
 
 
-def _set_cookie(response: Response, token: str, max_age_s: int, persistent: bool) -> None:
+def _set_cookie(request: Request, response: Response, token: str, max_age_s: int, persistent: bool) -> None:
     """With "remember me" the cookie survives closing the app; without it, it is a session cookie
     (gone when the browser/window closes). The server-side expiry applies in both cases."""
     s = get_settings()
@@ -60,14 +70,15 @@ def _set_cookie(response: Response, token: str, max_age_s: int, persistent: bool
         token,
         max_age=max_age_s if persistent else None,
         httponly=True,
-        secure=s.cookie_secure,
+        secure=s.cookie_secure or remote_ip(request) is not None,
         samesite="strict",
         path="/",
     )
 
 
-def _me(u: User) -> MeOut:
-    return MeOut(username=u.username, role=u.role, totp_enabled=u.totp_enabled)
+def _me(request: Request, u: User) -> MeOut:
+    return MeOut(username=u.username, role=u.role, totp_enabled=u.totp_enabled,
+                 remote=remote_ip(request) is not None)
 
 
 @router.get("/status")
@@ -75,7 +86,7 @@ def setup_status(db: Session = Depends(get_db)) -> dict:
     return {"setup_required": auth.user_count(db) == 0}
 
 
-@router.post("/setup", dependencies=[Depends(auth_rate_limit)])
+@router.post("/setup", dependencies=[Depends(auth_rate_limit), Depends(this_computer_only)])
 def setup(body: SetupIn, request: Request, response: Response, db: Session = Depends(get_db)) -> MeOut:
     try:
         user = auth.create_owner(db, body.username, body.password, ip=client_ip(request))
@@ -85,15 +96,16 @@ def setup(body: SetupIn, request: Request, response: Response, db: Session = Dep
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
     result = auth.login(db, body.username, body.password, None, client_ip(request),
                         request.headers.get("user-agent"), remember=body.remember)
-    _set_cookie(response, result.token, result.max_age_s, body.remember)
-    return _me(user)
+    _set_cookie(request, response, result.token, result.max_age_s, body.remember)
+    return _me(request, user)
 
 
 @router.post("/login", dependencies=[Depends(auth_rate_limit)])
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)) -> MeOut:
     try:
         result = auth.login(db, body.username, body.password, body.totp_code, client_ip(request),
-                            request.headers.get("user-agent"), remember=body.remember)
+                            request.headers.get("user-agent"), remember=body.remember,
+                            remote=remote_ip(request) is not None)
     except auth.TotpRequiredError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, {"code": "totp_required",
                                                            "message": str(e)}) from e
@@ -101,8 +113,8 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         raise HTTPException(status.HTTP_423_LOCKED, str(e)) from e
     except auth.AuthError as e:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(e)) from e
-    _set_cookie(response, result.token, result.max_age_s, body.remember)
-    return _me(result.user)
+    _set_cookie(request, response, result.token, result.max_age_s, body.remember)
+    return _me(request, result.user)
 
 
 @router.post("/logout")
@@ -115,8 +127,8 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)) 
 
 
 @router.get("/me")
-def me(user: User = Depends(current_user)) -> MeOut:
-    return _me(user)
+def me(request: Request, user: User = Depends(current_user)) -> MeOut:
+    return _me(request, user)
 
 
 @router.post("/password", dependencies=[Depends(secret_rate_limit)])
@@ -155,8 +167,13 @@ def totp_confirm(body: TotpCodeIn, user: User = Depends(current_user),
 
 
 @router.post("/totp/disable", dependencies=[Depends(secret_rate_limit)])
-def totp_disable(body: TotpDisableIn, user: User = Depends(current_user),
+def totp_disable(body: TotpDisableIn, request: Request, user: User = Depends(current_user),
                  db: Session = Depends(get_db)) -> dict:
+    remote = getattr(request.app.state, "remote", None)
+    if remote is not None and remote.access is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "Οι άλλες συσκευές σου μπαίνουν μόνο με 2FA. Κλείσε πρώτα την πρόσβασή τους "
+                            "στη σελίδα «Κινητό & τάμπλετ».")
     try:
         auth.totp_disable(db, user, body.password, body.code)
     except auth.AuthError as e:
@@ -169,6 +186,10 @@ def sessions(request: Request, user: User = Depends(current_user)) -> list[dict]
     from app.core.security import hash_token
 
     current = hash_token(session_token(request) or "")
+    now = utcnow()
+    newest = sorted(user.sessions, key=lambda s: s.created_at, reverse=True)
+    # Whatever is still signed in is always there, however old: it may be a lost phone.
+    shown = [s for i, s in enumerate(newest) if i < 20 or (s.revoked_at is None and s.expires_at > now)]
     return [
         {
             "id": s.id,
@@ -180,7 +201,7 @@ def sessions(request: Request, user: User = Depends(current_user)) -> list[dict]
             "current": s.token_hash == current,
             "revoked": s.revoked_at is not None,
         }
-        for s in sorted(user.sessions, key=lambda s: s.created_at, reverse=True)[:20]
+        for s in shown
     ]
 
 
@@ -190,3 +211,14 @@ def revoke_others(request: Request, user: User = Depends(current_user),
     n = auth.revoke_all_sessions(db, user, except_token=session_token(request))
     db.commit()
     return {"revoked": n}
+
+
+@router.post("/sessions/{session_id}/revoke")
+def revoke_one(session_id: int, request: Request, user: User = Depends(current_user),
+               db: Session = Depends(get_db)) -> dict:
+    """A lost phone, for example. The other sessions stay."""
+    if not auth.revoke_session(db, user, session_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Αυτή η σύνδεση δεν υπάρχει ή έχει ήδη κλείσει")
+    audit.record(db, "auth.session_revoked", user_id=user.id, ip=client_ip(request))
+    db.commit()
+    return {"ok": True}

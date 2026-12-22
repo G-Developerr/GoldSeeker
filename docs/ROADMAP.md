@@ -55,8 +55,7 @@ tracking → Phase 6.
 - [x] Own window (Edge WebView2 / WebKit), Windows installer, gold-on-black icon
 - [x] "Remember me" (30-day session) kept in the window's own profile inside the data folder
 
-Still in Phase 8: background mode on macOS and Linux, code signing (paid: Rule #1),
-auto-update.
+Still in Phase 8: code signing (paid: Rule #1), auto-update.
 
 ## Phase 3 — Fundamentals, news & charts (mostly done)
 
@@ -229,6 +228,17 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
 - [x] "At a glance" on every coin page: what the research numbers mean in everyday words
 - [x] Financial profile in five steps, ending in the same draft that needs approval
 
+## Between phases — Every device (0.16.0) ✅
+
+- [x] Phone and tablet: the same app, served by the owner's computer over the owner's own Tailscale network.
+      Off by default; needs 2FA; only devices of the same Tailscale account; never public (SECURITY.md)
+- [x] Installs on the home screen (manifest, icons, service worker that keeps program files only, offline page)
+- [x] Phone screens: bottom bar, finger-sized controls, charts that let the page scroll, holdings as rows
+- [x] macOS and Linux: works with the window closed and starts with the computer, like Windows
+- [x] macOS Intel build; Linux as `.tar.gz` (a zip loses the executable permission)
+- [x] Signed-in devices: list, sign out one or all others
+- [x] Assistant: phone, tablet, other computers, lost phone
+
 ## Phase 8 — Distribution
 
-Desktop wrapper, Windows/macOS/Linux builds, GitHub releases, upgrade guide.
+Upgrade guide, code signing (paid: only with the owner's OK), auto-update (on hold).
