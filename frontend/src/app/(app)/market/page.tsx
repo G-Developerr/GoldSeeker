@@ -64,7 +64,7 @@ export default function MarketPage() {
     <>
       <PageHeader
         title="Αγορά"
-        subtitle={`Στοιχεία της σάρωσης ${athens(c.started_at)}. Ανανεώνονται με κάθε κύκλο έρευνας (κάθε 3 ώρες ή χειροκίνητα).`}
+        subtitle={`Στοιχεία της σάρωσης ${athens(c.started_at)} · ανανεώνονται με κάθε κύκλο έρευνας (κάθε 3 ώρες ή χειροκίνητα).`}
       />
       <div className="mb-4 flex flex-wrap gap-2">
         <Badge tone={regime.tone}>{regime.label}</Badge>
@@ -98,7 +98,7 @@ export default function MarketPage() {
                 <th className="text-right">{sortBtn("change_7d_pct", "7ημ.")}</th>
                 <th className="pl-4 text-right">Γράφημα 7ημ.</th>
                 <th className="pl-4 text-right">Κεφαλαιοποίηση</th>
-                <th className="text-right">{sortBtn("volume_24h_eur", "Όγκος 24ω")}</th>
+                <th className="pl-4 text-right">{sortBtn("volume_24h_eur", "Όγκος 24ω")}</th>
                 <th className="pl-4">Αποτέλεσμα</th>
               </tr>
             </thead>
@@ -112,16 +112,22 @@ export default function MarketPage() {
                       <span className="text-xs text-ink-400">{a.name}</span>
                     </Link>
                   </td>
-                  <td className="text-right tabular-nums">{price(a.price_eur)}</td>
+                  <td className="whitespace-nowrap text-right tabular-nums">{price(a.price_eur)}</td>
                   <td className={cx("text-right tabular-nums", changeTone(a.change_24h_pct))}>{change(a.change_24h_pct)}</td>
                   <td className={cx("text-right tabular-nums", changeTone(a.change_7d_pct))}>{change(a.change_7d_pct)}</td>
                   <td className="pl-4 text-right">
                     <Sparkline points={data?.sparklines?.[a.coingecko_id]} />
                   </td>
-                  <td className="text-right tabular-nums">{compactMoney(a.market_cap_eur)}</td>
-                  <td className="text-right tabular-nums">{compactMoney(a.volume_24h_eur)}</td>
-                  <td className="pl-4 text-xs">
-                    {a.stage === "filtered" ? <span className="text-ink-400">{a.reasons_el[0] ?? "Φιλτραρίστηκε"}</span> : <StatusBadge s={a.status} />}
+                  <td className="whitespace-nowrap pl-4 text-right tabular-nums">{compactMoney(a.market_cap_eur)}</td>
+                  <td className="whitespace-nowrap pl-4 text-right tabular-nums">{compactMoney(a.volume_24h_eur)}</td>
+                  <td className="max-w-[16rem] pl-4 text-xs">
+                    {a.stage === "filtered" ? (
+                      <span className="block truncate text-ink-400" title={a.reasons_el.join(" · ")}>
+                        {a.reasons_el[0] ?? "Φιλτραρίστηκε"}
+                      </span>
+                    ) : (
+                      <StatusBadge s={a.status} />
+                    )}
                   </td>
                 </tr>
               ))}

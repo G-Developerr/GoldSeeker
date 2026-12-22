@@ -37,7 +37,7 @@ KINDS: dict[str, tuple[str, bool]] = {
     "daily": ("Η ημερήσια σύνοψη είναι έτοιμη", True),
     "paper": ("Paper trading: stop ή στόχος έκλεισε εικονική θέση", True),
     "learning": ("Μάθηση: το backtest τελείωσε", False),
-    "system": ("Σύστημα: αποτυχία κύκλου έρευνας", False),
+    "system": ("Σύστημα: αποτυχία κύκλου έρευνας, backup ή ελέγχου επαναφοράς", True),
 }
 SEVERITIES = ("info", "warning", "critical")
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")

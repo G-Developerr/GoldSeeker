@@ -5,7 +5,15 @@ import { Alert, Badge, Card, PageHeader, ProgressBar, Spinner, Stat } from "@/co
 import { athens, money, percent } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { CAP_REASON, CYCLE_STATUS, PHASE_LABEL, PROTECTION_LABEL, REGIME_LABEL } from "@/lib/labels";
-import type { CycleDetail, FinanceSummary, ResearchSchedule, SpendOverview, Venue } from "@/lib/types";
+import { Pct } from "@/components/learning";
+import type { CycleDetail, FinanceSummary, HealthReport, OutcomeStats, PaperState, ResearchSchedule, SpendOverview, Venue } from "@/lib/types";
+
+const HEALTH: Record<string, { label: string; tone: "gain" | "warn" | "loss" | "default"; dot: string }> = {
+  ok: { label: "Όλα εντάξει", tone: "gain", dot: "bg-gain" },
+  warning: { label: "Θέλει προσοχή", tone: "warn", dot: "bg-warn" },
+  critical: { label: "Πρόβλημα", tone: "loss", dot: "bg-loss" },
+  unknown: { label: "Λίγα στοιχεία ακόμα", tone: "default", dot: "bg-ink-500" },
+};
 
 export default function OverviewPage() {
   const summary = useApi<FinanceSummary | null>("/api/finance/summary");
@@ -13,6 +21,9 @@ export default function OverviewPage() {
   const spend = useApi<SpendOverview>("/api/spend/overview");
   const latest = useApi<CycleDetail | null>("/api/research/cycles/latest");
   const schedule = useApi<ResearchSchedule>("/api/research/schedule");
+  const health = useApi<HealthReport>("/api/system/health-report");
+  const paper = useApi<PaperState>("/api/learning/paper");
+  const accuracy = useApi<OutcomeStats>("/api/learning/outcomes?scope=episodes");
 
   if (summary.loading) {
     return (
@@ -27,7 +38,7 @@ export default function OverviewPage() {
 
   return (
     <>
-      <PageHeader title="Επισκόπηση" subtitle="Η οικονομική σου εικόνα και τα όρια προστασίας, με μια ματιά." />
+      <PageHeader title="Επισκόπηση" subtitle="Η οικονομική σου εικόνα, τα όρια προστασίας και η κατάσταση του συστήματος, με μια ματιά." />
 
       {!s ? (
         <Card title="Ξεκίνα από το Οικονομικό Προφίλ">
@@ -142,6 +153,87 @@ export default function OverviewPage() {
               <p className="mt-1 text-xs text-ink-400">Δεν έχει γίνει ακόμη σάρωση. Ξεκίνα μία από το Κέντρο Έρευνας.</p>
             </>
           )}
+        </Card>
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card title="Υγεία συστήματος" actions={<Link href="/health" className="text-xs text-gold-400 hover:underline">Άνοιγμα</Link>}>
+          {health.data ? (
+            <>
+              <div className="flex items-center gap-2 text-lg font-semibold">
+                <span className={`h-2.5 w-2.5 rounded-full ${HEALTH[health.data.status].dot}`} />
+                {HEALTH[health.data.status].label}
+              </div>
+              <p className="mt-1 text-xs text-ink-400">
+                {health.data.checks.filter((c) => c.status === "warning" || c.status === "critical").map((c) => c.title).join(", ") ||
+                  `${health.data.checks.length} έλεγχοι πέρασαν`}
+              </p>
+            </>
+          ) : (
+            <span className="text-sm text-ink-400">—</span>
+          )}
+        </Card>
+
+        <Card title="Backup" actions={<Link href="/security#backups" className="text-xs text-gold-400 hover:underline">Ρυθμίσεις</Link>}>
+          {(() => {
+            const b = health.data?.checks.find((c) => c.key === "backup");
+            const d = health.data?.checks.find((c) => c.key === "drill");
+            if (!b) return <span className="text-sm text-ink-400">—</span>;
+            return (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-lg font-semibold">{b.at ? athens(b.at) : "Κανένα ακόμα"}</span>
+                </div>
+                <p className="mt-1 text-xs text-ink-400">
+                  {d?.status === "ok" ? "Η δοκιμή επαναφοράς πέτυχε" : d?.status === "critical" ? "Η δοκιμή επαναφοράς απέτυχε" : "Κρυπτογραφημένο, αυτόματα κάθε μέρα"}
+                </p>
+              </>
+            );
+          })()}
+        </Card>
+
+        <Card title="Paper trading" actions={<Link href="/paper" className="text-xs text-gold-400 hover:underline">Άνοιγμα</Link>}>
+          {paper.data?.summary ? (
+            <>
+              <div className="flex items-baseline gap-2">
+                <span className="text-lg font-semibold tabular-nums">{money(paper.data.summary.equity_eur)}</span>
+                <Pct v={paper.data.summary.return_pct} />
+              </div>
+              <p className="mt-1 text-xs text-ink-400">
+                BTC στο ίδιο διάστημα {paper.data.summary.btc_return_pct === null ? "—" : <Pct v={paper.data.summary.btc_return_pct} />} ·{" "}
+                {paper.data.summary.positions.length} ανοιχτές θέσεις
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="text-lg font-semibold">Δεν ξεκίνησε</div>
+              <p className="mt-1 text-xs text-ink-400">Εξάσκηση με ψεύτικα χρήματα και αληθινές τιμές. Οι 2 πρώτοι μήνες του πλάνου σου.</p>
+            </>
+          )}
+        </Card>
+
+        <Card title="Ακρίβεια σημάτων" actions={<Link href="/learning" className="text-xs text-gold-400 hover:underline">Άνοιγμα</Link>}>
+          {(() => {
+            const h = accuracy.data?.horizons.find((x) => x.days === 30 && x.n_done > 0) ?? accuracy.data?.horizons.find((x) => x.days === 7 && x.n_done > 0);
+            if (!h)
+              return (
+                <>
+                  <div className="text-lg font-semibold">Σε αναμονή</div>
+                  <p className="mt-1 text-xs text-ink-400">{accuracy.data?.pending ?? 0} μετρήσεις περιμένουν να περάσει ο χρόνος.</p>
+                </>
+              );
+            return (
+              <>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-lg font-semibold tabular-nums">{h.hit_rate_pct ?? "—"}%</span>
+                  <span className="text-xs text-ink-400">κερδοφόρα στις {h.days} ημ.</span>
+                </div>
+                <p className="mt-1 text-xs text-ink-400">
+                  Μέση απόδοση <Pct v={h.avg_return_pct} /> · {h.n_done} επεισόδια{h.small_sample ? " (μικρό δείγμα)" : ""}
+                </p>
+              </>
+            );
+          })()}
         </Card>
       </div>
     </>

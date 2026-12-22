@@ -94,6 +94,17 @@ the report hour `daily_report_hour`.
 
 Candles are not stored: outcomes, paper checks and backtests read Binance public candles when needed.
 
+## Phase 7 tables (migration 0009)
+
+| Table | Purpose |
+|---|---|
+| `job_status` | One row per background job: last run, last success, last failure and error, duration, consecutive failures, totals |
+| `job_failures` | Recent job failures (last 300). Jobs that touch money keep only the exception type |
+| `backup_runs` | Each backup, restore drill and restore: trigger, status, file name, size, SHA-256, row count, error. Never the contents |
+
+Backups exclude `user_sessions`, `job_status`, `job_failures` and `backup_runs`. The backup
+settings (schedule, how many to keep, folder) are the `app_settings` row `backups`.
+
 ## Planned tables
 
 | Phase | Tables |

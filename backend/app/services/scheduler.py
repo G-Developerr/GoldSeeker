@@ -19,7 +19,7 @@ from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
 from app.models import AssetAssessment, ResearchCycle
 from app.providers.registry import Providers, default_providers
-from app.services import automation, fundamentals, news, research
+from app.services import automation, fundamentals, jobs, news, research
 
 log = logging.getLogger("goldseeker.scheduler")
 
@@ -78,10 +78,21 @@ def run_started_cycle(
         finally:
             if providers is not None:
                 providers.close()
+        _record_cycle(db, cycle_id)
     if get_settings().research_enrich_after_cycle:
         enrich_after_cycle(cycle_id)
     # Phase 5: notifications about this cycle (best effort, never affects research).
     automation.run_after_cycle(cycle_id)
+
+
+def _record_cycle(db: Session, cycle_id: int) -> None:
+    """System Health: the cycle's outcome as a job run (failure reason without personal data)."""
+    db.expire_all()
+    c = db.get(ResearchCycle, cycle_id)
+    if c is None:
+        return
+    ms = int(((c.finished_at or utcnow()) - c.started_at).total_seconds() * 1000)
+    jobs.record(db, "research", ok=c.status in ("completed", "partial"), error=c.error, duration_ms=ms)
 
 
 def enrich_after_cycle(
@@ -93,9 +104,12 @@ def enrich_after_cycle(
     with session_factory()() as db:
         try:
             news.refresh(db, feeds_factory)
-        except Exception:  # noqa: BLE001 - enrichment must never affect the cycle
+        except Exception as e:  # noqa: BLE001 - enrichment must never affect the cycle
             db.rollback()
             log.warning("News refresh failed", exc_info=True)
+            jobs.record(db, "enrich", ok=False, error=f"Ειδήσεις: {type(e).__name__}")
+        else:
+            jobs.record(db, "enrich", ok=True)
         ids = db.scalars(
             select(AssetAssessment.coingecko_id).where(
                 AssetAssessment.cycle_id == cycle_id, AssetAssessment.stage == "candidate"

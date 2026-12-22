@@ -4,7 +4,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 COPY . .
-RUN useradd --create-home --uid 10001 goldseeker && chown -R goldseeker /app
+RUN useradd --create-home --uid 10001 goldseeker && mkdir -p /backups && chown -R goldseeker /app /backups
 USER goldseeker
 EXPOSE 8000
 # Apply migrations, then serve. Single worker: the in-process rate limiter assumes one instance.
