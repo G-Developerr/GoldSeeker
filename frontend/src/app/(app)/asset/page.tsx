@@ -142,7 +142,7 @@ function AssetView() {
               <Ind k="Μεταβολή 30 ημ." v={change(t.change_30d_pct)} />
               <Ind k="Μεταβολή 90 ημ." v={change(t.change_90d_pct)} />
               <Ind k="Τάση 4 ωρών" v={t.trend_4h_up == null ? "—" : t.trend_4h_up ? "Ανοδική" : "Πτωτική"} />
-              <Ind k="Spread (Binance)" v={t.spread_pct != null ? `${t.spread_pct.toFixed(3).replace(".", ",")}%` : "—"} />
+              <Ind k="Spread (Binance)" v={t.spread_pct != null ? `${t.spread_pct.toFixed(3).replace(".", ",")}%` : "μόνο για υποψήφιους"} />
             </dl>
           </Card>
         </div>
@@ -230,7 +230,7 @@ function FundamentalsSection({ id }: { id: string }) {
         <Alert tone="warning">{error}</Alert>
       ) : loading && !data ? (
         <div className="flex items-center gap-3 text-sm text-ink-400">
-          <Spinner /> Συλλογή στοιχείων από CoinGecko, DeFiLlama και GitHub…
+          <Spinner /> Συλλογή στοιχείων από CoinGecko, DeFiLlama και GitHub… (την πρώτη φορά παίρνει λίγα δευτερόλεπτα)
         </div>
       ) : data ? (
         <FundamentalsView f={data} />

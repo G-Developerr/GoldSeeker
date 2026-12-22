@@ -167,6 +167,13 @@ daily candles in a background thread, chooses parameters per training window
 (walk-forward) and reports only the following test windows, next to the live
 rule run unchanged and buy-and-hold benchmarks.
 
+Phase 7 (ERP completion): `services/jobs.py` records every background job's result
+(`job_status`, `job_failures`) and `services/health.py` turns that, the cycles,
+provider status, backups and disk space into the System Health page. Each tick,
+`services/backups.py` writes the daily encrypted backup when due and runs the weekly
+restore drill (full restore into an in-memory SQLite database). `services/reports.py`
+computes the monthly reports on request from immutable records.
+
 ## Time
 
 All timestamps are stored in UTC (`UTCDateTime` rejects naive datetimes) and

@@ -6,7 +6,7 @@ import { Suspense, useState } from "react";
 import { LineChart, Pct, signTone } from "@/components/learning";
 import { Alert, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
 import { post, put } from "@/lib/api";
-import { athens, money, price } from "@/lib/format";
+import { athens, money, price, shortDay } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import type { AssetRow, CycleDetail, PaperPosition, PaperState } from "@/lib/types";
 
@@ -246,7 +246,7 @@ function PaperPage() {
           <div className="mb-6 grid gap-6 lg:grid-cols-2">
             <Card title="Εξέλιξη αξίας" subtitle={`Μία μέτρηση την ημέρα. Drawdown τώρα ${s.drawdown_pct ?? "—"}%, μέγιστο ${s.max_drawdown_pct ?? "—"}%.`}>
               <LineChart
-                labels={s.equity_curve.map((e) => e.day)}
+                labels={s.equity_curve.map((e) => shortDay(e.day))}
                 series={[{ name: "Λογαριασμός", color: "#e9c25a", values: s.equity_curve.map((e) => (Number(e.equity) / Number(s.start_eur) - 1) * 100) }]}
                 height={180}
               />
