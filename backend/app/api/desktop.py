@@ -24,9 +24,11 @@ def _engine() -> background.Engine:
 def _state() -> dict:
     if background.current is None:
         return {"supported": False, "background": False, "autostart": False, "autostart_blocked": False,
-                "system": background.system_name()}
+                "autostart_available": False, "system": background.system_name()}
     c = background.read_config(background.current.data_dir)
-    return {"supported": True, "background": c["background"], "autostart": c["background"] and c["autostart"],
+    can = background.autostart_available()
+    return {"supported": True, "background": c["background"],
+            "autostart": can and c["background"] and c["autostart"], "autostart_available": can,
             "autostart_blocked": background.autostart_blocked(), "system": background.system_name()}
 
 

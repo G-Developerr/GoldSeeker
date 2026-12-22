@@ -65,7 +65,7 @@ export function ThoughtForm({
                 disabled={!on && full}
                 onClick={() => toggle(k)}
                 className={cx(
-                  "rounded-full border px-3 py-1.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                  "rounded-full border px-3 py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-40",
                   on ? "border-gold-500 bg-gold-500/15 text-gold-300" : "border-ink-600 text-ink-200 hover:border-gold-600",
                 )}
               >

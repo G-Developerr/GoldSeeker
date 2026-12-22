@@ -22,6 +22,54 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans",
     "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Motion. Only what the graphics card moves by itself (transform, opacity), short, and never on
+   * numbers: a balance that counts up shows amounts that were never true. */
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise: rise 0.36s var(--ease-glide) backwards;
+  --animate-fade: fade 0.2s ease-out backwards;
+  --animate-pop: pop 0.22s var(--ease-glide) backwards;
+  --animate-grow: grow 0.7s var(--ease-glide) backwards;
+  --animate-reveal: reveal 0.8s var(--ease-glide) backwards;
+  --animate-ring: ring-fill 0.9s var(--ease-glide) backwards;
+  --animate-blink: blink 0.34s ease-in-out 0.7s backwards;
+  --animate-look: look 2.4s ease-in-out infinite;
+  --animate-dot: dot 1.1s ease-in-out infinite;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(10px); }
+}
+@keyframes fade {
+  from { opacity: 0; }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.96) translateY(-6px); }
+}
+@keyframes grow {
+  from { transform: scaleX(0); }
+}
+@keyframes reveal {
+  from { clip-path: inset(-10% 100% -10% 0); }
+  to { clip-path: inset(-10% -2% -10% 0); }
+}
+@keyframes ring-fill {
+  from { stroke-dasharray: 0 100; }
+}
+@keyframes blink {
+  50% { transform: scaleY(0.08); }
+}
+@keyframes look {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-2.6px); }
+  70% { transform: translateX(2.6px); }
+}
+@keyframes dot {
+  0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 :root {
@@ -47,6 +95,50 @@ input, select, textarea {
 @media (pointer: coarse) {
   input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea {
     font-size: 16px !important;
+  }
+}
+
+@layer base {
+  a, button, summary {
+    transition: color 0.16s, background-color 0.16s, border-color 0.16s, opacity 0.16s, translate 0.2s, scale 0.12s;
+  }
+  input, select, textarea {
+    transition: border-color 0.16s;
+  }
+}
+
+/* The cards of a page arrive one just after the other. */
+.enter {
+  animation: var(--animate-rise);
+}
+.enter:nth-child(2) { animation-delay: 0.04s; }
+.enter:nth-child(3) { animation-delay: 0.08s; }
+.enter:nth-child(4) { animation-delay: 0.12s; }
+.enter:nth-child(n + 5) { animation-delay: 0.16s; }
+
+/* Most answers come faster than this: no spinner that only flashes. */
+.spinner {
+  animation: spin 0.9s linear infinite, fade 0.2s ease-out 0.15s backwards;
+}
+
+details[open] > :not(summary) {
+  animation: var(--animate-fade);
+}
+
+a:hover > .agent-face > svg {
+  animation: blink 0.34s ease-in-out;
+}
+
+/* Whoever turned animations off in the settings of the device gets none; only the spinner turns, slowly. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .spinner {
+    animation: spin 2s linear infinite !important;
   }
 }
 
@@ -77,6 +169,10 @@ a, button, label, select, [role="option"] {
 
 /* Printing (Historical Reports → PDF): only the page content, on white paper. */
 @media print {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
   @page {
     margin: 12mm;
   }

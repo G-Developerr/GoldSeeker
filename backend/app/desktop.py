@@ -392,8 +392,8 @@ def run_engine(data_dir: Path, port: int) -> int:
             notifications.on_new.append(lambda title: tray.message("GoldSeeker", title))
             if not config["told"]:
                 told = background.TOLD if sys.platform == "win32" else background.TOLD_NO_ICON
-                tray.message("Το GoldSeeker δουλεύει στο παρασκήνιο", told)
-                background.write_config(data_dir, told=True)
+                if tray.message("Το GoldSeeker δουλεύει στο παρασκήνιο", told):
+                    background.write_config(data_dir, told=True)
         while not engine.stopping.wait(5):
             if not thread.is_alive():
                 raise RuntimeError("The local server stopped by itself")
@@ -432,6 +432,13 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
     control = background.read_control(data_dir)
     if control is not None and control.get("version") != APP_VERSION and not background.stop_engine(data_dir):
         log.warning("The engine of version %s did not stop", control.get("version"))
+    running = background.read_control(data_dir)
+    if (running is not None and running["port"] != port and running.get("version") == APP_VERSION
+            and is_goldseeker(running["port"])):
+        # It started with the computer, where this window's GOLDSEEKER_PORT is not known.
+        log.info("The engine already works on port %s", running["port"])
+        port = running["port"]
+        url = f"http://{HOST}:{port}/"
     if port_in_use(port):
         if not is_goldseeker(port):
             return _port_taken(port)
@@ -472,9 +479,10 @@ def _run(data_dir: Path) -> int:
     # Server only, no window (tests, or running it as a background service).
     headless = os.environ.get("GOLDSEEKER_NO_BROWSER") == "1"
     webview = None if headless else _load_webview()
-    # Without a window of its own (Linux) there is nothing whose closing could stop the engine: whoever
-    # does not want it in the background gets the plain program, which ends with its terminal.
-    in_background = webview is not None or background.read_config(data_dir)["background"]
+    # Linux has no window of its own, so nothing whose closing could stop the engine: always the
+    # engine, closed from System Health. Elsewhere the browser is only a fallback, with a dialog.
+    in_background = (webview is not None or sys.platform == "linux"
+                     or background.read_config(data_dir)["background"])
     if background.supported() and not headless and in_background:
         return run_window(data_dir, port, url, webview)
 

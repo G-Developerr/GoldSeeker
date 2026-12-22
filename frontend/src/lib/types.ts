@@ -1164,6 +1164,7 @@ export interface DesktopState {
   supported: boolean;
   background: boolean;
   autostart: boolean;
+  autostart_available: boolean;
   autostart_blocked: boolean;
   system: "windows" | "mac" | "linux";
 }

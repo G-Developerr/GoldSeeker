@@ -61,8 +61,8 @@ def remote_on(body: TurnOnIn, request: Request, user: User = Depends(owner_user)
 @router.post("/off")
 def remote_off(request: Request, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
     """Needs no password: closing a door must always be easy. Every other device is signed out too."""
-    told = _remote(request).turn_off()
+    closed = _remote(request).turn_off()
     n = auth.revoke_other_devices(user)
     audit.record(db, "remote.off", user_id=user.id, ip=client_ip(request), sessions_revoked=n)
     db.commit()
-    return {"ok": True, "tailscale_told": told, "sessions_revoked": n}
+    return {"ok": True, "tailscale_told": closed.told, "saved": closed.saved, "sessions_revoked": n}

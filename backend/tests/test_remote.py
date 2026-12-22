@@ -228,7 +228,7 @@ def test_turning_off_closes_at_once(app_client: TestClient, fake: Fake, monkeypa
     r = app_client.post("/api/auth/totp/disable", json={"password": OWNER["password"], "code": totp.now()})
     assert r.status_code == 409
     r = app_client.post("/api/remote/off").json()
-    assert r == {"ok": True, "tailscale_told": True, "sessions_revoked": 1}
+    assert r == {"ok": True, "tailscale_told": True, "saved": True, "sessions_revoked": 1}
     assert phone.get("/api/auth/me").status_code == 403
     assert fake.serve() == {"TCP": {}, "Web": {}}
     assert app_client.get("/api/auth/me").status_code == 200
@@ -274,7 +274,7 @@ def test_other_programs_and_funnel_are_respected(tmp_path: Path, fake: Fake) -> 
     r = remote.Remote(tmp_path, PORT)
     assert r.turn_on().url == f"https://{HOST}:8443/"
     assert fake.serve()["Web"][f"{HOST}:443"] == other["Web"][f"{HOST}:443"]
-    assert r.turn_off() and f"{HOST}:443" in fake.serve()["Web"]
+    assert r.turn_off().told and f"{HOST}:443" in fake.serve()["Web"]
     fake.set_serve({**other, "TCP": {"443": {"HTTPS": True}, "8443": {"TCPForward": "127.0.0.1:22"}}})
     with pytest.raises(remote.RemoteError):
         r.turn_on()
@@ -282,6 +282,38 @@ def test_other_programs_and_funnel_are_respected(tmp_path: Path, fake: Fake) -> 
     with pytest.raises(remote.RemoteError, match="Funnel"):
         r.turn_on()
     assert r.access is None
+
+
+def test_another_port_of_the_app_leaves_nothing_behind(tmp_path: Path, fake: Fake) -> None:
+    remote.Remote(tmp_path, PORT).turn_on()
+    moved = remote.Remote(tmp_path, 9000)
+    assert not moved.status()["working"]
+    assert moved.turn_on().url == f"https://{HOST}/"  # the address the phone knows
+    assert list(fake.serve()["Web"]) == [f"{HOST}:443"] and moved.status()["working"]
+    again = remote.Remote(tmp_path, PORT)
+    assert again.turn_off() == (True, True) and fake.serve()["Web"] == {}
+
+
+def test_a_full_disk_does_not_keep_the_door_open(app_client: TestClient, fake: Fake, monkeypatch: pytest.MonkeyPatch) -> None:
+    totp = enable_totp(app_client, monkeypatch)
+    real = remote.os.open
+
+    def full(path: object, *a: object) -> int:
+        if "remote" in str(path):
+            raise PermissionError("busy")
+        return real(path, *a)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(remote.os, "open", full)
+    r = turn_on(app_client, totp)
+    assert r.status_code == 409 and "δίσκο" in r.json()["detail"]["message"] and fake.serve()["Web"] == {}
+    monkeypatch.setattr(remote.os, "open", real)
+    forget_used_code(app_client)
+    assert turn_on(app_client, totp).status_code == 200
+    monkeypatch.setattr(remote.os, "open", full)
+    monkeypatch.setattr(remote.Path, "unlink", lambda *a, **k: full("remote"))
+    r = app_client.post("/api/remote/off")
+    assert r.status_code == 200 and r.json()["saved"] is False and r.json()["tailscale_told"] is True
+    assert app_client.get("/api/remote", headers=phone_headers()).status_code == 403
 
 
 def test_the_choice_survives_a_restart_and_notices_changes(tmp_path: Path, fake: Fake) -> None:

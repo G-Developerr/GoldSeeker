@@ -238,6 +238,9 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
 - [x] macOS Intel build; Linux as `.tar.gz` (a zip loses the executable permission)
 - [x] Signed-in devices: list, sign out one or all others
 - [x] Assistant: phone, tablet, other computers, lost phone
+- [x] Motion: cards, charts, menu, chat. Transform and opacity only, none at rest, none on numbers, and off when
+      the device asks for less motion
+- [x] 2FA key shown at enrolment, to write down: without it a lost phone locked the owner out for good
 
 ## Phase 8 — Distribution
 

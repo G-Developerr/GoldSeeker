@@ -40,8 +40,9 @@ export function DeviceApp() {
   if (!tip) return null;
   return (
     <div
+      key={tip}
       role="status"
-      className="no-print fixed inset-x-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md whitespace-pre-line rounded-xl border border-ink-600 bg-ink-850 px-4 py-3 text-sm text-ink-100 shadow-2xl"
+      className="no-print fixed inset-x-4 animate-rise bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md whitespace-pre-line rounded-xl border border-ink-600 bg-ink-850 px-4 py-3 text-sm text-ink-100 shadow-2xl"
     >
       {tip}
     </div>

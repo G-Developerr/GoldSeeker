@@ -197,6 +197,7 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
       } else {
         chart.timeScale().fitContent();
       }
+      el.firstElementChild?.classList.add("animate-fade");
       cleanup = () => chart.remove();
     });
 

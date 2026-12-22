@@ -56,7 +56,7 @@ function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges
               <span aria-hidden className={cx("transition-transform", open && "rotate-90")}>›</span>
             </button>
             {open && (
-              <ul className="space-y-0.5">
+              <ul className="animate-fade space-y-0.5">
                 {g.items.map((it) => {
                   const active = isActive(it.href);
                   return (
@@ -67,7 +67,7 @@ function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges
                         aria-current={active ? "page" : undefined}
                         title={it.phase ? "Δεν είναι έτοιμο ακόμα: πάτα για να δεις τι θα κάνει" : undefined}
                         className={cx(
-                          "flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm transition-colors pointer-coarse:py-2.5",
+                          "flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm pointer-coarse:py-2.5",
                           active ? "bg-gold-500/10 text-gold-300" : it.phase ? "text-ink-300 hover:bg-ink-800 hover:text-ink-100" : "text-ink-200 hover:bg-ink-800",
                         )}
                       >
@@ -112,7 +112,7 @@ function AgentCard({ name, onNavigate }: { name: string; onNavigate?: () => void
       href="/agent"
       onClick={onNavigate}
       className={cx(
-        "mx-2 mt-5 flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors",
+        "mx-2 mt-5 flex items-center gap-3 rounded-xl border px-3 py-2.5",
         active ? "border-gold-500/60 bg-gold-500/10" : "border-ink-700 bg-ink-850/60 hover:border-gold-500/50",
       )}
     >
@@ -132,14 +132,15 @@ const ICON = new Map(NAV.flatMap((g) => g.items.map((i) => [i.href, i.icon] as c
 /** Phone and tablet: the most used pages under the thumb, the rest behind «Μενού». */
 function BottomBar({ agentName, unread, onMenu }: { agentName: string; unread: number; onMenu: () => void }) {
   const pathname = usePathname();
-  const tab = "relative flex min-w-0 flex-auto flex-col items-center justify-center gap-0.5 px-0.5 text-[11px]";
+  const tab = "relative flex min-w-0 flex-auto flex-col items-center justify-center gap-0.5 px-0.5 text-[11px] active:scale-95";
   return (
-    <nav className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-ink-800 bg-ink-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label="Γρήγορη πλοήγηση">
+    <nav className="no-print fixed inset-x-0 bottom-0 z-20 border-t border-ink-800 bg-ink-950 pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Γρήγορη πλοήγηση">
       <div className="mx-auto flex h-14 max-w-xl px-[env(safe-area-inset-left)]">
         {TABS.map((href) => {
           const active = pathname === href;
           return (
             <Link key={href} href={href} aria-current={active ? "page" : undefined} className={cx(tab, active ? "text-gold-300" : "text-ink-300")}>
+              <span aria-hidden className={cx("absolute inset-x-1/4 top-0 h-0.5 rounded-full bg-gold-500 transition-[scale,opacity] duration-300 ease-glide", active ? "scale-x-100" : "scale-x-0 opacity-0")} />
               {href === "/agent" ? <AgentAvatar size={22} /> : <NavIcon d={ICON.get(href) ?? ""} />}
               <span className="max-w-full truncate">{TAB_LABEL[href] ?? agentName}</span>
             </Link>
@@ -170,7 +171,7 @@ function InstallHint() {
   });
   if (installed || hidden || pathname !== "/") return null;
   return (
-    <div className="no-print mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-gold-600/50 bg-gold-500/5 px-4 py-3 text-sm">
+    <div className="no-print enter mb-5 flex flex-wrap items-center gap-3 rounded-xl border border-gold-600/50 bg-gold-500/5 px-4 py-3 text-sm">
       <span className="min-w-0 flex-1">Βάλε το GoldSeeker στην αρχική οθόνη, σαν κανονική εφαρμογή.</span>
       <Link href="/devices" className="font-medium text-gold-300">
         Πώς
@@ -315,10 +316,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-dvh pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+    <div className="flex min-h-dvh animate-fade pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <aside
         className={cx(
-          "fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col overflow-y-auto overscroll-contain border-r border-ink-800 bg-ink-900 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] transition-[transform,visibility] lg:visible lg:static lg:w-64 lg:shrink-0 lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col overflow-y-auto overscroll-contain border-r border-ink-800 bg-ink-900 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] transition-[translate,visibility] duration-300 ease-glide lg:visible lg:static lg:w-64 lg:shrink-0 lg:translate-x-0",
           open ? "translate-x-0" : "invisible -translate-x-full",
         )}
       >
@@ -336,10 +337,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </div>
       </aside>
-      {open && <div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={() => setOpen(false)} />}
+      <div aria-hidden className={cx("fixed inset-0 z-30 bg-black/60 transition-[opacity,visibility] duration-300 lg:hidden", !open && "invisible opacity-0")} onClick={() => setOpen(false)} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b border-ink-800 bg-ink-950/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur lg:px-8">
+        <header className="sticky top-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center justify-between border-b border-ink-800 bg-ink-950 px-4 pt-[env(safe-area-inset-top)] lg:px-8">
           <Link href="/" className="mr-1 lg:hidden" aria-label="Αρχική">
             <BrandMark size={28} />
           </Link>
@@ -373,7 +374,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <path d="M10 3a5 5 0 0 0-5 5v3l-1.5 3h13L15 11V8a5 5 0 0 0-5-5ZM8 16a2 2 0 0 0 4 0" strokeLinejoin="round" />
               </svg>
               {unread > 0 && (
-                <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-gold-500 px-1 text-[9px] font-bold text-ink-950">
+                <span key={unread} className="absolute -right-0.5 -top-0.5 grid h-4 animate-pop min-w-4 place-items-center rounded-full bg-gold-500 px-1 text-[9px] font-bold text-ink-950">
                   {unread > 99 ? "99+" : unread}
                 </span>
               )}
@@ -391,7 +392,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
         {searching && <Palette agentName={agentName} onClose={() => setSearching(false)} />}
         {away && (
-          <div role="status" className="no-print border-b border-warn/40 bg-warn/10 px-4 py-2 text-sm text-warn lg:px-8">
+          <div role="status" className="no-print animate-fade border-b border-warn/40 bg-warn/10 px-4 py-2 text-sm text-warn lg:px-8">
             Ο υπολογιστής με το GoldSeeker δεν απαντά. Ό,τι βλέπεις μπορεί να είναι παλιό.
           </div>
         )}
