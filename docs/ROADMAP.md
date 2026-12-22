@@ -195,6 +195,19 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
 - [x] CI on real Windows: window closed, engine alive, single instance, start-up entry, clean stop,
       install, update while running, uninstall
 
+## Between phases — Decision journal and accountant (0.13.0) ✅
+
+- [x] Decision journal: why you bought, sold or stayed out, for real and paper trades; editable for
+      24 hours, then locked; counted only when written within 48 hours of the trade
+- [x] Results after 7, 30 and 90 days in euro next to Bitcoin; results by reason and by confidence, with
+      no conclusion before 8 decisions
+- [x] Yearly statement for the accountant: average cost and FIFO side by side, holdings at both ends of
+      the year, CSV and print; no tax advice
+- [x] Two new assistant topics (decisions, statement), a journal section in the weekly review
+- [x] The personal data export now covers portfolio, paper trades, watchlist, journal, reviews,
+      notifications and assistant messages
+- [x] Printing: card titles were missing and wide tables were cut off
+
 ## Phase 8 — Distribution
 
 Desktop wrapper, Windows/macOS/Linux builds, GitHub releases, upgrade guide.

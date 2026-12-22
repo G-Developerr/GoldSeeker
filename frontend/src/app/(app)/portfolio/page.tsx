@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { DataState } from "@/components/data-state";
+import { JournalNudge } from "@/components/journal";
 import { RevolutImport } from "@/components/revolut-import";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
 import { del, post } from "@/lib/api";
@@ -251,6 +252,8 @@ export default function PortfolioPage() {
         />
       </div>
 
+      <JournalNudge source="real" refresh={(txs.data ?? []).map((t) => t.id).join()} />
+
       <Card title="Θέσεις" className="mb-6">
         {s.holdings.length === 0 ? (
           <p className="text-sm text-ink-400">Δεν έχεις καταχωρίσει ακόμα αγορές.</p>
@@ -330,9 +333,10 @@ export default function PortfolioPage() {
       <Card
         title="Κινήσεις"
         actions={
-          <a href="/api/portfolio/export.csv" className="text-xs text-gold-300 hover:underline">
-            Εξαγωγή CSV
-          </a>
+          <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-xs text-gold-300">
+            <Link href="/statement" className="hover:underline">Ετήσια κατάσταση</Link>
+            <a href="/api/portfolio/export.csv" className="hover:underline">Εξαγωγή CSV</a>
+          </div>
         }
       >
         {act.error && (

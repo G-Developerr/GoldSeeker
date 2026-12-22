@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -93,6 +94,30 @@ def test_only_one_engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
     assert background.stop_engine(tmp_path, timeout_s=0.5) is False  # running, but not reachable
     lock.release()
     assert background.lock_is_free(tmp_path / background.ENGINE_LOCK)
+
+
+def test_stop_waits_for_the_process_not_only_for_the_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    if sys.platform != "win32" and not hasattr(os, "pidfd_open"):
+        pytest.skip("no way to watch a process here")
+    code = (
+        "import sys, time; from pathlib import Path; from app import background as b\n"
+        "lock = b.FileLock(Path(sys.argv[1]) / b.ENGINE_LOCK); lock.acquire(); print('up', flush=True)\n"
+        "sys.stdin.readline(); lock.release(); time.sleep(1.5)"
+    )
+    p = subprocess.Popen(  # noqa: S603 - this same Python
+        [sys.executable, "-c", code, str(tmp_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    assert p.stdin and p.stdout and p.stdout.readline().strip() == b"up"
+    (tmp_path / background.CONTROL_FILE).write_text(json.dumps({"pid": p.pid, "port": 1, "token": "t", "version": "0"}))
+
+    def ask(_: object) -> bool:
+        p.stdin.write(b"\n")
+        p.stdin.flush()
+        return True
+
+    monkeypatch.setattr(background, "_ask_to_stop", ask)
+    assert background.stop_engine(tmp_path, timeout_s=20)
+    assert p.wait(timeout=0.5) == 0  # already over
+    assert background.watch_exit(None)() and background.watch_exit(p.pid)()
 
 
 def test_quit_without_an_engine(tmp_path: Path) -> None:

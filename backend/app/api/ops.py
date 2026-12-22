@@ -20,7 +20,8 @@ from app.core.db import get_db, utcnow
 from app.core.security import verify_password
 from app.core.timeutil import month_key
 from app.models import User
-from app.services import audit, backups, health, reports
+from app.services import audit, backups, health, reports, statement
+from app.services.portfolio import PortfolioError
 
 router = APIRouter(prefix="/api", tags=["ops"])
 
@@ -215,3 +216,28 @@ def monthly_csv(year: int | None = None, user: User = Depends(owner_user), db: S
     y = _year(year)
     return Response(reports.to_csv(reports.monthly(db, user, y)), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="goldseeker-report-{y}.csv"'})
+
+
+# ------------------------------------------------------------------ yearly statement (for the accountant)
+
+
+def _statement(db: Session, user: User, year: int | None) -> dict:
+    this = int(month_key(utcnow())[:4])
+    if year is not None and not 2009 <= year <= this:  # older trades than the app itself may be recorded
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Άκυρο έτος.")
+    try:
+        return statement.build(db, user, year or this)
+    except PortfolioError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+
+
+@router.get("/reports/statement")
+def yearly_statement(year: int | None = None, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    return _statement(db, user, year)
+
+
+@router.get("/reports/statement.csv")
+def yearly_statement_csv(year: int | None = None, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> Response:
+    s = _statement(db, user, year)
+    return Response(statement.to_csv(s), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="goldseeker-statement-{s["year"]}.csv"', "Cache-Control": "no-store"})

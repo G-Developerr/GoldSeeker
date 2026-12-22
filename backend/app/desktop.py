@@ -414,7 +414,7 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
         log.info("The window is already open: showing it")
         background.focus_window(data_dir)
         return 0
-    (data_dir / "window.pid").write_text(str(os.getpid()), encoding="ascii")
+    (data_dir / background.WINDOW_PID).write_text(str(os.getpid()), encoding="ascii")
 
     control = background.read_control(data_dir)
     if control is not None and control.get("version") != APP_VERSION and not background.stop_engine(data_dir):

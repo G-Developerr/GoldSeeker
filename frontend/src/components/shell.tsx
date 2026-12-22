@@ -36,12 +36,14 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/venues", label: "Πλατφόρμες Αγοράς" },
       { href: "/portfolio", label: "Χαρτοφυλάκιο" },
       { href: "/pnl", label: "Κέρδη / Ζημιές" },
+      { href: "/statement", label: "Ετήσια κατάσταση" },
       { href: "/risk", label: "Διαχείριση Ρίσκου" },
     ],
   },
   {
     group: "Μάθηση",
     items: [
+      { href: "/journal", label: "Ημερολόγιο αποφάσεων" },
       { href: "/learning", label: "Ακρίβεια Σημάτων" },
       { href: "/paper", label: "Paper Trading" },
       { href: "/backtesting", label: "Backtesting Lab" },
