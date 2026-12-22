@@ -7,17 +7,20 @@ daily candles and trades its signals with fees and slippage:
 - signal: status WAIT FOR CONFIRMATION and score >= min_score on a day's close (only data up to
   that close is used); entry at the next day's open; stop = the engine's invalidation level;
   optional target = its resistance; otherwise exit after max_hold days. A candle that touches both
-  stop and target counts as the stop; a gap through a level fills at the open.
+  stop and target counts as the stop; a gap through a level fills at the open. With trail_atr the
+  stop follows the highest high after each close; with btc_regime there are entries only while
+  Bitcoin closes above its EMA200, and an exit at the open after it closes below.
 - walk-forward: for each fold the parameters (min_score, max_hold, target on/off) are chosen on the
   training window only, then traded unchanged on the following test window. Only test windows count
   as results ("out of sample"); the in-sample figures are shown next to them to expose over-fitting.
-- the live rule (score >= 65, 30 days, target on) is also run unchanged over the same period.
+- the app's own rule (services/rule.py: BTC above its EMA200, 3 x ATR trailing stop) is also run
+  unchanged over the same period, next to the rule it replaced in 0.9.0.
 - portfolio: one equal slot per coin; benchmarks: BTC buy-and-hold, equal-weight buy-and-hold of the
   same coins, cash (0 %). Returns in euro (USD-stablecoin pairs via Binance EURUSDT).
 - calibration: every 7th day, the technical score / 100 against "higher in euro 30 days later".
 
-Limits, stated in the result: fundamentals, news, liquidity, market regime and the 4h trend have no
-reliable free history, so only the technical part of the engine is tested; the coins are today's
+Limits, stated in the result: fundamentals, news, liquidity and the 4h trend have no reliable free
+history, so only the technical part of the engine is tested; the coins are today's
 listings (survivorship bias); past results do not predict future ones.
 """
 
@@ -27,7 +30,7 @@ import logging
 import statistics
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from itertools import product
 from typing import Any
@@ -39,17 +42,18 @@ from app.core.db import session_factory, utcnow
 from app.models import AssetAssessment, BacktestRun, ResearchCycle, User
 from app.providers.base import ProviderError
 from app.providers.binance import Candle
-from app.services import history, outcomes
+from app.services import history, outcomes, rule
 from app.services.technical import MIN_DAILY_CANDLES, analyse, technical_status
 
 log = logging.getLogger("goldseeker.backtest")
 
-ENGINE_VERSION = "1.0.0"
-WINDOW = 365  # candles passed to the engine, as in the live research
+ENGINE_VERSION = "2.0.0"
+WINDOW = rule.WINDOW  # candles passed to the engine, as in the live research
 GRID_MIN_SCORE = (65, 75, 85)
 GRID_MAX_HOLD = (10, 30, 60)
 GRID_TARGET = (True, False)
-LIVE_RULE = {"min_score": 65, "max_hold": 30, "use_target": True}
+LIVE_RULE = rule.LIVE_RULE
+PREVIOUS_RULE = rule.PREVIOUS_RULE
 MIN_TRAIN_TRADES = 3
 CAL_STEP = 7
 CAL_FWD = 30
@@ -66,7 +70,8 @@ LIMITS = {
     "fee_pct": (0.0, 2.0),
     "slippage_pct": (0.0, 2.0),
 }
-EXIT_EL = {"stop": "Stop", "target": "Στόχος", "time": "Λήξη χρόνου", "end": "Τέλος παραθύρου"}
+EXIT_EL = {"stop": "Stop", "target": "Στόχος", "trail": "Κινούμενο stop", "regime": "BTC κάτω από EMA200",
+           "time": "Λήξη χρόνου", "end": "Τέλος παραθύρου"}
 
 
 class BacktestError(ValueError):
@@ -84,13 +89,15 @@ class Series:
     fx: list[float | None]  # EUR per unit of quote, per candle (None = unknown)
     sig: list[tuple[str, int, float | None, float | None] | None]  # (status, score, invalidation, resistance)
     by_day: dict[date, int]
+    atr: list[float | None] = field(default_factory=list)  # ATR(14) in the quote currency, per candle
 
 
 def _day(c: Candle) -> date:
     return c.open_time.astimezone(UTC).date()
 
 
-def build_series(symbol: str, pair: str, candles: list[Candle], eurusdt: dict[date, float]) -> Series:
+def build_series(symbol: str, pair: str, candles: list[Candle], eurusdt: dict[date, float], signals: bool = True) -> Series:
+    """signals=False: prices only (the BTC benchmark when the owner did not pick BTC)."""
     quote = history.quote_of(pair)
     fx: list[float | None] = []
     last: float | None = None
@@ -102,13 +109,16 @@ def build_series(symbol: str, pair: str, candles: list[Candle], eurusdt: dict[da
         last = 1 / v if v else last
         fx.append(last)
     sig: list[tuple[str, int, float | None, float | None] | None] = []
+    atr: list[float | None] = []
     for t in range(len(candles)):
-        if t + 1 < MIN_DAILY_CANDLES:
+        if not signals or t + 1 < MIN_DAILY_CANDLES:
             sig.append(None)
+            atr.append(None)
             continue
         ta = analyse(candles[max(0, t + 1 - WINDOW) : t + 1])
         sig.append((technical_status(ta), ta.score, ta.invalidation, ta.resistance))
-    return Series(symbol, pair, candles, fx, sig, {_day(c): i for i, c in enumerate(candles)})
+        atr.append(ta.atr_pct / 100 * candles[t].close if ta.atr_pct else None)
+    return Series(symbol, pair, candles, fx, sig, {_day(c): i for i, c in enumerate(candles)}, atr)
 
 
 # ---------------------------------------------------------------- simulation
@@ -139,8 +149,14 @@ def _fx_ratio(s: Series, a: int, b: int) -> float:
     return fb / fa if fa and fb else 1.0
 
 
-def simulate(s: Series, days: list[date], p: dict[str, Any], fee: float, slip: float) -> SlotResult:
-    """Trade one coin over `days` (consecutive calendar days). Positions close on the last day."""
+def simulate(
+    s: Series, days: list[date], p: dict[str, Any], fee: float, slip: float, regime: dict[date, bool] | None = None
+) -> SlotResult:
+    """Trade one coin over `days` (consecutive calendar days). Positions close on the last day.
+
+    `regime`: day -> Bitcoin closed above its EMA200. A missing day is unknown: no entry, no forced exit.
+    """
+    trail, use_regime, regime = p.get("trail_atr"), bool(p.get("btc_regime")), regime or {}
     equity = 1.0
     curve: dict[date, float] = {}
     trades: list[Trade] = []
@@ -154,18 +170,25 @@ def simulate(s: Series, days: list[date], p: dict[str, Any], fee: float, slip: f
             continue
         c = s.candles[d]
         prev = s.sig[d - 1] if d > 0 and (day - timedelta(days=1)) >= days[0] else None
-        if pos is None and prev is not None and day < last_day:
+        btc_up = regime.get(day - timedelta(days=1))
+        if pos is None and prev is not None and day < last_day and (btc_up or not use_regime):
             status, score, inv, res = prev
             entry = c.open * (1 + slip)
             if status == "WAIT FOR CONFIRMATION" and score >= p["min_score"] and inv is not None and inv < entry:
-                pos = {"i": d, "day": day, "px": entry, "stop": inv, "target": res if p["use_target"] else None,
+                pos = {"i": d, "day": day, "px": entry, "stop": inv, "stop0": inv, "target": res if p["use_target"] else None,
                        "score": score, "eq": equity, "lo": c.low, "hi": c.high}
         if pos is not None:
             in_market += 1
-            pos["lo"], pos["hi"] = min(pos["lo"], c.low), max(pos["hi"], c.high)
             exit_raw, reason = None, None
-            if c.low <= pos["stop"]:
-                exit_raw, reason = min(pos["stop"], c.open), "stop"
+            if use_regime and btc_up is False:  # known at yesterday's close: out at the open
+                pos["lo"], pos["hi"] = min(pos["lo"], c.open), max(pos["hi"], c.open)
+                exit_raw, reason = c.open, "regime"
+            else:
+                pos["lo"], pos["hi"] = min(pos["lo"], c.low), max(pos["hi"], c.high)
+            if exit_raw is not None:
+                pass
+            elif c.low <= pos["stop"]:
+                exit_raw, reason = min(pos["stop"], c.open), "trail" if pos["stop"] > pos["stop0"] else "stop"
             elif pos["target"] is not None and c.high >= pos["target"]:
                 exit_raw, reason = max(pos["target"], c.open), "target"
             elif d - pos["i"] + 1 >= p["max_hold"]:
@@ -186,6 +209,8 @@ def simulate(s: Series, days: list[date], p: dict[str, Any], fee: float, slip: f
             else:
                 q = (c.close * (1 - slip) * (1 - fee)) / (pos["px"] * (1 + fee))
                 curve[day] = pos["eq"] * q * _fx_ratio(s, pos["i"], d)
+                if trail and d < len(s.atr):
+                    pos["stop"] = rule.raise_stop(pos["stop"], pos["hi"], s.atr[d], trail)
         else:
             curve[day] = equity
     return SlotResult(curve, trades, in_market)
@@ -242,16 +267,20 @@ def trade_stats(trades: list[Trade]) -> dict[str, Any]:
     }
 
 
-def _run_window(series: list[Series], days: list[date], p: dict[str, Any], fee: float, slip: float) -> tuple[list[float], list[Trade], int]:
-    res = [simulate(s, days, p, fee, slip) for s in series]
+def _run_window(
+    series: list[Series], days: list[date], p: dict[str, Any], fee: float, slip: float, regime: dict[date, bool] | None = None
+) -> tuple[list[float], list[Trade], int]:
+    res = [simulate(s, days, p, fee, slip, regime) for s in series]
     return portfolio(res, days), [t for r in res for t in r.trades], sum(r.in_market_days for r in res)
 
 
 def grid() -> list[dict[str, Any]]:
-    return [{"min_score": m, "max_hold": h, "use_target": t} for m, h, t in product(GRID_MIN_SCORE, GRID_MAX_HOLD, GRID_TARGET)]
+    """What the training windows may choose from: fixed exits, or the app's rule at three score levels."""
+    fixed = [{**PREVIOUS_RULE, "min_score": m, "max_hold": h, "use_target": t} for m, h, t in product(GRID_MIN_SCORE, GRID_MAX_HOLD, GRID_TARGET)]
+    return fixed + [{**LIVE_RULE, "min_score": m} for m in GRID_MIN_SCORE]
 
 
-def walk_forward(series: list[Series], days: list[date], train: int, test: int, fee: float, slip: float) -> dict[str, Any]:
+def walk_forward(series: list[Series], days: list[date], train: int, test: int, fee: float, slip: float, regime: dict[date, bool] | None = None) -> dict[str, Any]:
     folds = []
     oos_curve: list[float] = []
     oos_days: list[date] = []
@@ -264,14 +293,14 @@ def walk_forward(series: list[Series], days: list[date], train: int, test: int, 
             break
         best: tuple[float, float, dict[str, Any], int] | None = None
         for p in grid():
-            curve, trades, _ = _run_window(series, tr, p, fee, slip)
+            curve, trades, _ = _run_window(series, tr, p, fee, slip, regime)
             if len(trades) < MIN_TRAIN_TRADES:
                 continue
             key = (curve[-1], -max_drawdown(curve))
             if best is None or key > (best[0], best[1]):
                 best = (key[0], key[1], p, len(trades))
         chosen = best[2] if best else dict(LIVE_RULE)
-        curve, trades, _ = _run_window(series, te, chosen, fee, slip)
+        curve, trades, _ = _run_window(series, te, chosen, fee, slip, regime)
         oos_curve.extend(level * v for v in curve)
         oos_days.extend(te)
         oos_trades.extend(trades)
@@ -319,14 +348,17 @@ def _series_out(days: list[date], curve: list[float]) -> list[float]:
     return [round((v - 1) * 100, 2) for v in curve]
 
 
-def summarise(series: list[Series], days: list[date], params: dict[str, Any]) -> dict[str, Any]:
+def summarise(
+    series: list[Series], days: list[date], params: dict[str, Any], btc: Series | None = None, regime: dict[date, bool] | None = None
+) -> dict[str, Any]:
     fee, slip = params["fee_pct"] / 100, params["slippage_pct"] / 100
-    wf = walk_forward(series, days, params["train_days"], params["test_days"], fee, slip)
+    wf = walk_forward(series, days, params["train_days"], params["test_days"], fee, slip, regime)
     oos_days: list[date] = wf["days"]
     if not oos_days:
         raise BacktestError("Η περίοδος είναι πολύ μικρή για walk-forward: μεγάλωσε το ιστορικό ή μίκρυνε το παράθυρο εκπαίδευσης")
-    live_curve, live_trades, live_in = _run_window(series, oos_days, LIVE_RULE, fee, slip)
-    btc = next((s for s in series if s.symbol == "BTC"), None)
+    live_curve, live_trades, live_in = _run_window(series, oos_days, LIVE_RULE, fee, slip, regime)
+    prev_curve, prev_trades, prev_in = _run_window(series, oos_days, PREVIOUS_RULE, fee, slip, regime)
+    btc = btc or next((s for s in series if s.symbol == "BTC"), None)
     btc_curve = [buy_hold(btc, oos_days)[d] for d in oos_days] if btc else None
     holds = [buy_hold(s, oos_days) for s in series]
     ew_curve = [statistics.fmean(h[d] for h in holds) for d in oos_days]
@@ -344,6 +376,7 @@ def summarise(series: list[Series], days: list[date], params: dict[str, Any]) ->
         "period": {"from": oos_days[0].isoformat(), "to": oos_days[-1].isoformat(), "days": len(oos_days)},
         "walk_forward": block(wf["curve"], wf["trades"]),
         "live_rule": {**block(live_curve, live_trades), "params": LIVE_RULE, "exposure_pct": round(live_in / (len(oos_days) * len(series)) * 100, 1)},
+        "previous_rule": {**block(prev_curve, prev_trades), "params": PREVIOUS_RULE, "exposure_pct": round(prev_in / (len(oos_days) * len(series)) * 100, 1)},
         "benchmarks": {
             "btc": {"return_pct": round((btc_curve[-1] - 1) * 100, 2), "max_drawdown_pct": max_drawdown(btc_curve)} if btc_curve else None,
             "equal_weight": {"return_pct": round((ew_curve[-1] - 1) * 100, 2), "max_drawdown_pct": max_drawdown(ew_curve)},
@@ -358,6 +391,7 @@ def summarise(series: list[Series], days: list[date], params: dict[str, Any]) ->
             "days": [oos_days[i].isoformat() for i in idx],
             "walk_forward": [_series_out(oos_days, wf["curve"])[i] for i in idx],
             "live_rule": [_series_out(oos_days, live_curve)[i] for i in idx],
+            "previous_rule": [_series_out(oos_days, prev_curve)[i] for i in idx],
             "btc": [_series_out(oos_days, btc_curve)[i] for i in idx] if btc_curve else None,
             "equal_weight": [_series_out(oos_days, ew_curve)[i] for i in idx],
         },
@@ -376,7 +410,7 @@ def summarise(series: list[Series], days: list[date], params: dict[str, Any]) ->
             for s in series
         ],
         "limits": [
-            "Δοκιμάζεται μόνο το τεχνικό κομμάτι: θεμελιώδη, ειδήσεις, ρευστότητα, κλίμα αγοράς και τάση 4ώρου δεν έχουν αξιόπιστο δωρεάν ιστορικό.",
+            "Δοκιμάζεται μόνο το τεχνικό κομμάτι: θεμελιώδη, ειδήσεις, ρευστότητα και τάση 4ώρου δεν έχουν αξιόπιστο δωρεάν ιστορικό.",
             "Τα νομίσματα είναι τα σημερινά (όσα «πέθαναν» δεν είναι μέσα): τα αποτελέσματα βγαίνουν λίγο καλύτερα από την πραγματικότητα.",
             "Οι χρεώσεις και το slippage είναι αυτά που όρισες· στην πράξη μπορεί να είναι χειρότερα.",
             "Τα αποτελέσματα του παρελθόντος δεν προβλέπουν τα μελλοντικά.",
@@ -490,6 +524,12 @@ def execute(run_id: int, factory: DataFactory = default_data, now: datetime | No
             start = end - timedelta(days=p["history_days"] + WINDOW)
             eur_raw = history.safe(lambda: src.candles(history.EURUSDT, "1d", start, end)) or []
             eurusdt = {_day(c): c.close for c in eur_raw}
+            btc_pair = pairs.get("BTC")
+            btc_candles = history.closed_in(src.candles(btc_pair, "1d", start, end), "1d", start, end) if btc_pair else []
+            regime = rule.regime_by_day(btc_candles)
+            if not regime:
+                raise BacktestError("Δεν βρέθηκε ιστορικό του Bitcoin: ο κανόνας της εφαρμογής το χρειάζεται")
+            btc = build_series("BTC", btc_pair or "", btc_candles, eurusdt, signals=False)
             series: list[Series] = []
             missing: list[str] = []
             for k, sym in enumerate(p["symbols"]):
@@ -507,7 +547,7 @@ def execute(run_id: int, factory: DataFactory = default_data, now: datetime | No
                 raise BacktestError("Δεν βρέθηκαν αρκετά ιστορικά κεριά για κανένα από τα νομίσματα")
             _touch(db, run, 88, "walk_forward")
             days = [end.date() - timedelta(days=p["history_days"] - i) for i in range(p["history_days"])]
-            result = summarise(series, days, p)
+            result = summarise(series, days, p, btc, regime)
             result["missing_symbols"] = missing
             result["fx_note"] = None if eurusdt else "Δεν βρέθηκαν ισοτιμίες EURUSDT: οι αποδόσεις είναι στο νόμισμα του ζεύγους."
             run.result, run.status, run.progress, run.stage = result, "done", 100, "done"

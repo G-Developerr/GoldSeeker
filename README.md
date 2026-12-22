@@ -44,6 +44,8 @@ system. Capital preservation first, intelligent growth second.
   email (δωρεάν, με δικό σου bot/λογαριασμό), χωρίς διπλά μηνύματα και με ώρες ησυχίας
 - **Ακρίβεια Σημάτων** (Φάση 6): τι έγινε 1–180 ημέρες μετά από κάθε σήμα, σε ευρώ, έναντι BTC/ETH/μετρητών, με
   Brier score· **Paper Trading** με αληθινές τιμές και χρεώσεις· **Backtesting Lab** με walk-forward
+- **Κανόνας σημάτων από μελέτη** σε 45 νομίσματα, με τα όριά της γραμμένα ανοιχτά
+  ([docs/SIGNAL_STUDY.md](docs/SIGNAL_STUDY.md)), και **εισαγωγή κινήσεων από το Revolut X** (CSV)
 
 Όλα είναι **έρευνα, όχι εντολές αγοράς**: η εφαρμογή δεν αγοράζει ποτέ μόνη της. Τι έρχεται μετά:
 [docs/ROADMAP.md](docs/ROADMAP.md).

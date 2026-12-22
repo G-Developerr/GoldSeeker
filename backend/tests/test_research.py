@@ -282,21 +282,32 @@ def test_name_based_stablecoin_detection() -> None:
     assert "stablecoin" in reject_reasons(row, NOW, CFG)
 
 
-def test_falling_market_tightens_candidate_rules(seeded: Session) -> None:
+def test_no_candidates_while_bitcoin_is_below_its_ema200(seeded: Session) -> None:
     coins = [Coin("BTC", "downtrend", 1.5e12, 3e10), Coin("ETH", "downtrend", 4e11, 1.5e10)]
     coins += [Coin(f"D{i}", "downtrend", 2e9, 1e8) for i in range(9)]
     coins += [Coin(f"P{i}", "pullback", 1e9, 1e8 + i * 1e6) for i in range(7)]
     c = _run(seeded, FakeMarket(coins), max_deep=40)
     assert c.market["regime"] == "risk_off"
-    assert c.market["candidate_rules"] == {"min_score": 75, "max_candidates": 5}
-    assert c.candidates == 5
-    assert "αυστηρότερα" in (c.summary_text or "")
+    assert c.market["btc_trend"]["state"] == "below"
+    assert c.market["candidate_rules"] == {"min_score": 65, "max_candidates": 0}
+    assert c.candidates == 0  # seven healthy pullbacks, and still nothing is published
+    held = [a for a in _assets(seeded, c).values() if "btc_below_ema200" in a.reasons]
+    assert held and all(a.status == "WAIT FOR CONFIRMATION" for a in held)
+    assert "κάτω από τον EMA200" in (c.summary_text or "")
+    assert "δεν πέρασε όλους" not in (c.summary_text or "")  # not the reason this time
+
+
+def test_unknown_bitcoin_trend_publishes_nothing(seeded: Session) -> None:
+    c = _run(seeded, FakeMarket(default_coins(), fail={"klines:BTCUSDT"}))
+    assert c.market["btc_trend"]["state"] == "unknown" and c.candidates == 0
+    assert any("btc_trend_unknown" in a.reasons for a in _assets(seeded, c).values())
+    assert "άγνωστη" in (c.summary_text or "")
 
 
 def test_normal_market_keeps_default_rules(seeded: Session) -> None:
     c = _run(seeded, FakeMarket(default_coins()))
-    assert c.market["candidate_rules"] == {"min_score": 0, "max_candidates": 10}
-    assert "αυστηρότερα" not in (c.summary_text or "")
+    assert c.market["candidate_rules"] == {"min_score": 65, "max_candidates": 10}
+    assert c.market["btc_trend"]["state"] == "above" and "EMA200" not in (c.summary_text or "")
 
 
 def test_api_listings_refresh_automatically_when_stale(seeded: Session) -> None:

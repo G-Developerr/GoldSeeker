@@ -11,6 +11,11 @@ Stops and targets set by the owner close the virtual position automatically (che
 minutes from hourly candles and the live price; a gap fills at the candle's open, and a candle
 that touches both counts as the stop). This happens in paper only: real money is never touched.
 
+"Follow the app's rule" (services/rule.py) needs a first stop and then manages the position like the
+backtest: the stop trails 3 x ATR under the highest high (it only rises, after each daily close) and
+the position closes at the open after Bitcoin closes below its EMA200. The schedule is rebuilt from
+the daily candles at every check, so days with the app closed are not missed.
+
 Amounts are stored encrypted like the real portfolio and never logged or sent to an AI.
 """
 
@@ -40,7 +45,7 @@ from app.models import (
 )
 from app.providers.base import ProviderError
 from app.providers.binance import Binance
-from app.services import audit, history
+from app.services import audit, history, rule
 from app.services import portfolio as port
 from app.services import venues as venue_svc
 
@@ -51,7 +56,8 @@ MIN_START, MAX_START = Decimal("10"), Decimal("1000000")
 MIN_TRADE = Decimal("1")
 CHECK_EVERY = timedelta(minutes=5)
 MAX_LOOKBACK = timedelta(days=7)
-REASON_EL = {"manual": "Χειροκίνητα", "stop": "Stop (αυτόματα)", "target": "Στόχος (αυτόματα)"}
+REASON_EL = {"manual": "Χειροκίνητα", "stop": "Stop (αυτόματα)", "target": "Στόχος (αυτόματα)",
+             "trail": "Κινούμενο stop (αυτόματα)", "regime": "BTC κάτω από EMA200 (αυτόματα)"}
 
 
 class PaperError(ValueError):
@@ -194,6 +200,7 @@ def _check_levels(price: Decimal, stop: Decimal | None, target: Decimal | None) 
 def buy(
     db: Session, user: User, src: PriceSource, *, coingecko_id: str, amount_eur: Decimal,
     stop_eur: Decimal | None = None, target_eur: Decimal | None = None, signal_id: int | None = None, note: str | None = None,
+    follow_rule: bool = False,
 ) -> PaperTrade:
     acc = active_account(db, user)
     if acc is None:
@@ -207,6 +214,8 @@ def buy(
     if market is None:
         raise PaperError("Η τιμή δεν είναι διαθέσιμη αυτή τη στιγμή (Binance). Δοκίμασε ξανά σε λίγο.")
     _check_levels(market, stop_eur, target_eur)
+    if follow_rule:
+        _check_rule(src, stop_eur, target_eur)
     venue = _venue(db, acc)
     fee = _fee(venue, amount_eur)
     rows = trades(db, acc)
@@ -223,22 +232,43 @@ def buy(
     )
     db.add(t)
     if stop_eur is not None or target_eur is not None:
-        _set_levels(acc, symbol, stop_eur, target_eur)
+        _set_levels(acc, symbol, stop_eur, target_eur, fill if follow_rule else None)
     audit.record(db, "paper.buy", user_id=user.id, symbol=symbol)
     db.commit()
     return t
 
 
-def _set_levels(acc: PaperAccount, symbol: str, stop: Decimal | None, target: Decimal | None) -> None:
+def _btc_candles(src: PriceSource, start: datetime, now: datetime) -> list[Any]:
+    begin = history.ceil_to(start - timedelta(days=rule.WINDOW), "1d")
+    return history.closed_in(src.candles("BTCUSDT", "1d", begin, now), "1d", begin, now)
+
+
+def _check_rule(src: PriceSource, stop: Decimal | None, target: Decimal | None) -> None:
+    if stop is None:
+        raise PaperError("Ο κανόνας της εφαρμογής χρειάζεται αρχικό stop")
+    if target is not None:
+        raise PaperError("Ο κανόνας της εφαρμογής δεν έχει στόχο: το κινούμενο stop αφήνει το κέρδος να τρέξει. Άφησε τον στόχο κενό.")
+    now = utcnow()
+    state = rule.btc_trend([c.close for c in _btc_candles(src, now, now)])["state"]
+    if state == "below":
+        raise PaperError("Το Bitcoin έκλεισε κάτω από τον EMA200: ο κανόνας της εφαρμογής δεν ανοίγει θέσεις τώρα")
+    if state == "unknown":
+        raise PaperError("Η τάση του Bitcoin είναι άγνωστη αυτή τη στιγμή: ο κανόνας δεν ανοίγει θέσεις χωρίς δεδομένα")
+
+
+def _set_levels(acc: PaperAccount, symbol: str, stop: Decimal | None, target: Decimal | None, rule_entry: Decimal | None = None) -> None:
+    """rule_entry: the euro price from which the app's rule manages the position (None = fixed levels)."""
     stops = dict((acc.data or {}).get("stops") or {})
     if stop is None and target is None:
         stops.pop(symbol, None)
     else:
         stops[symbol] = {"stop_eur": str(stop) if stop is not None else None, "target_eur": str(target) if target is not None else None}
+        if rule_entry is not None:
+            stops[symbol]["rule"] = {"from": utcnow().isoformat(), "price_eur": str(rule_entry)}
     acc.data = {**acc.data, "stops": stops}
 
 
-def set_levels(db: Session, user: User, src: PriceSource, symbol: str, stop: Decimal | None, target: Decimal | None) -> None:
+def set_levels(db: Session, user: User, src: PriceSource, symbol: str, stop: Decimal | None, target: Decimal | None, follow_rule: bool = False) -> None:
     acc = active_account(db, user)
     if acc is None:
         raise PaperError("Δεν υπάρχει εικονικός λογαριασμός")
@@ -246,13 +276,16 @@ def set_levels(db: Session, user: User, src: PriceSource, symbol: str, stop: Dec
     pos = port.replay([_tx(t) for t in trades(db, acc)]).positions.get(symbol)
     if pos is None or pos.quantity <= 0:
         raise PaperError("Δεν έχεις εικονική θέση σε αυτό το νόμισμα")
+    market: Decimal | None = None
     if stop is not None or target is not None:
         pair = next(t.pair for t in trades(db, acc) if t.symbol == symbol)
         market = price_eur(src, pair)
         if market is None:
             raise PaperError("Η τιμή δεν είναι διαθέσιμη αυτή τη στιγμή (Binance). Δοκίμασε ξανά σε λίγο.")
         _check_levels(market, stop, target)
-    _set_levels(acc, symbol, stop, target)
+    if follow_rule:
+        _check_rule(src, stop, target)
+    _set_levels(acc, symbol, stop, target, market if follow_rule else None)
     audit.record(db, "paper.levels_set", user_id=user.id, symbol=symbol)
     db.commit()
 
@@ -312,6 +345,7 @@ def check_levels(db: Session, acc: PaperAccount, src: PriceSource, now: datetime
     since = max(acc.checked_at or acc.created_at, now - MAX_LOOKBACK)
     venue = _venue(db, acc)
     closed: list[PaperTrade] = []
+    btc: list[Any] | None = None
     for symbol, lv in list(stops.items()):
         pos = positions.get(symbol)
         if pos is None or pos.quantity <= 0:
@@ -325,11 +359,31 @@ def check_levels(db: Session, acc: PaperAccount, src: PriceSource, now: datetime
         stop = _d(lv["stop_eur"]) if lv.get("stop_eur") else None
         target = _d(lv["target_eur"]) if lv.get("target_eur") else None
         start = history.ceil_to(max(since, last_buy), "1h")
+        schedule: list[tuple[datetime, Decimal]] = []
+        out_at: datetime | None = None
+        if lv.get("rule") and stop is not None:
+            entered, entry = datetime.fromisoformat(lv["rule"]["from"]), _d(lv["rule"]["price_eur"])
+            if btc is None:
+                btc = _btc_candles(src, min(t.executed_at for t in rows), now)
+            out_at = rule.regime_exit(btc, entered)
+            begin = history.ceil_to(entered - timedelta(days=rule.WINDOW), "1d")
+            daily = history.closed_in(src.candles(pair, "1d", begin, now), "1d", begin, now)
+            schedule = [(at, _d(v) * rate) for at, v in rule.trail_schedule(daily, entered, float(entry / rate), float(stop / rate))]
+            _note_trail(acc, symbol, schedule[-1][1])
+        first_stop = stop
+
+        def stop_at(at: datetime, fixed: Decimal | None = first_stop, steps: list[tuple[datetime, Decimal]] = schedule) -> Decimal | None:
+            return next((v for since_, v in reversed(steps) if since_ <= at), fixed)
+
         hit: tuple[str, Decimal, datetime] | None = None
         for c in sorted(src.candles(pair, "1h", start, now + timedelta(hours=1)), key=lambda c: c.open_time):
             if c.open_time < start:
                 continue
             o, lo, hi = _d(c.open) * rate, _d(c.low) * rate, _d(c.high) * rate
+            if out_at is not None and c.open_time >= out_at:
+                hit = ("regime", o, c.open_time)
+                break
+            stop = stop_at(c.open_time)
             if stop is not None and lo <= stop:
                 hit = ("stop", min(stop, o), max(c.open_time, last_buy))
                 break
@@ -340,13 +394,18 @@ def check_levels(db: Session, acc: PaperAccount, src: PriceSource, now: datetime
             p = src.price(pair)
             if p:
                 live = _d(p) * rate
-                if stop is not None and live <= stop:
+                stop = stop_at(now)
+                if out_at is not None and now >= out_at:
+                    hit = ("regime", live, now)
+                elif stop is not None and live <= stop:
                     hit = ("stop", live, now)
                 elif target is not None and live >= target:
                     hit = ("target", live, now)
         if hit is None:
             continue
         reason, market, at = hit
+        if reason == "stop" and stop is not None and first_stop is not None and stop > first_stop:
+            reason = "trail"
         fill = market * (1 - _half_spread(venue))
         try:
             closed.append(_sell(db, acc, symbol, pos.quantity, fill, market, reason, min(at, now)))
@@ -356,6 +415,13 @@ def check_levels(db: Session, acc: PaperAccount, src: PriceSource, now: datetime
     acc.checked_at = now
     db.commit()
     return closed
+
+
+def _note_trail(acc: PaperAccount, symbol: str, stop: Decimal) -> None:
+    """Remember where the trailing stop stands now, for the screen."""
+    stops = dict((acc.data or {}).get("stops") or {})
+    stops[symbol] = {**stops[symbol], "trail_stop_eur": str(stop)}
+    acc.data = {**acc.data, "stops": stops}
 
 
 def run(db: Session, factory: PriceFactory = default_prices, now: datetime | None = None) -> list[tuple[PaperAccount, PaperTrade]]:
@@ -412,7 +478,7 @@ def summary(db: Session, user: User, src: PriceSource | None, record_snapshot: b
         elif value is not None:
             value += net
         lv = stops.get(p.symbol) or {}
-        stop = _d(lv["stop_eur"]) if lv.get("stop_eur") else None
+        stop = _d(lv.get("trail_stop_eur") or lv["stop_eur"]) if lv.get("stop_eur") else None
         risk = (p.quantity * stop * (1 - _half_spread(venue))) if stop is not None else None
         positions.append({
             "symbol": p.symbol,
@@ -427,6 +493,8 @@ def summary(db: Session, user: User, src: PriceSource | None, record_snapshot: b
             "unrealized_pct": float(round((net - p.cost) / p.cost * 100, 2)) if net is not None and p.cost else None,
             "stop_eur": lv.get("stop_eur"),
             "target_eur": lv.get("target_eur"),
+            "follow_rule": bool(lv.get("rule")),
+            "trail_stop_eur": lv.get("trail_stop_eur"),
             "loss_at_stop_eur": _n(p.cost - risk) if risk is not None else None,
         })
     equity = c + value if value is not None else None

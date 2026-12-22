@@ -194,6 +194,8 @@ export interface MarketSnapshot {
   breadth_pct?: number | null;
   regime?: Regime;
   candidate_rules?: { min_score: number; max_candidates: number };
+  /** Bitcoin's last daily close against its EMA200 (cycles since 0.9.0). */
+  btc_trend?: { state: "above" | "below" | "unknown"; close: number | null; ema_200: number | null; gap_pct: number | null };
 }
 
 export interface ResearchCycle {
@@ -907,6 +909,8 @@ export type PaperPosition = {
   unrealized_pct: number | null;
   stop_eur: string | null;
   target_eur: string | null;
+  follow_rule: boolean;
+  trail_stop_eur: string | null;
   loss_at_stop_eur: string | null;
 };
 
@@ -962,7 +966,7 @@ export type BacktestParams = {
   slippage_pct: number;
 };
 
-export type StrategyParams = { min_score: number; max_hold: number; use_target: boolean };
+export type StrategyParams = { min_score: number; max_hold: number; use_target: boolean; trail_atr?: number | null; btc_regime?: boolean };
 
 export type BacktestBlock = {
   return_pct: number;
@@ -982,6 +986,8 @@ export type BacktestResult = {
   period: { from: string; to: string; days: number };
   walk_forward: BacktestBlock;
   live_rule: BacktestBlock & { params: StrategyParams; exposure_pct: number };
+  /** Missing in runs made before 0.9.0. */
+  previous_rule?: BacktestBlock & { params: StrategyParams; exposure_pct: number };
   benchmarks: {
     btc: { return_pct: number; max_drawdown_pct: number } | null;
     equal_weight: { return_pct: number; max_drawdown_pct: number };
@@ -1000,7 +1006,7 @@ export type BacktestResult = {
     test_return_pct: number;
     test_trades: number;
   }[];
-  chart: { days: string[]; walk_forward: number[]; live_rule: number[]; btc: number[] | null; equal_weight: number[] };
+  chart: { days: string[]; walk_forward: number[]; live_rule: number[]; previous_rule?: number[]; btc: number[] | null; equal_weight: number[] };
   calibration: Calibration & {
     forward_days: number;
     step_days: number;
@@ -1047,6 +1053,7 @@ export type BacktestList = {
   max_symbols: number;
   grid: { min_score: number[]; max_hold: number[]; use_target: boolean[] };
   live_rule: StrategyParams;
+  previous_rule: StrategyParams;
 };
 
 // ---------------------------------------------------------------- Phase 7: health, backups, reports
@@ -1171,3 +1178,22 @@ export interface MonthlyReport {
     spend_eur: Money | null;
   };
 }
+
+// ---------------------------------------------------------------- Revolut X import
+
+export type ImportRow = {
+  line: number;
+  type: string;
+  symbol: string;
+  name: string | null;
+  kind: "buy" | "sell" | null;
+  status: "new" | "possible_duplicate" | "duplicate" | "skipped" | "error";
+  reason: string | null;
+  executed_at: string | null;
+  quantity: string | null;
+  price_eur: string | null;
+  fee_eur: string | null;
+  total_eur: string | null;
+};
+
+export type ImportPreview = { counts: Partial<Record<ImportRow["status"], number>>; rows: ImportRow[] };

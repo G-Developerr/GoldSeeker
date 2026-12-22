@@ -76,7 +76,7 @@ class HttpProvider:
     # Wait after a rate-limit answer without Retry-After: base * 2**attempt seconds (max 60).
     rate_limit_backoff_s: float = 2.0
     timeout_s: float = 15.0
-    user_agent = "GoldSeeker/0.8 (self-hosted research tool)"
+    user_agent = "GoldSeeker/0.9 (self-hosted research tool)"
 
     def __init__(
         self,
