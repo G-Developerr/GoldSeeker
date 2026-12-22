@@ -83,7 +83,7 @@ export default function MarketPage() {
         subtitle="Τιμές σε ευρώ (CoinGecko). Πάτα ένα νόμισμα για γράφημα, δείκτες και θεμελιώδη. Η στήλη «Αποτέλεσμα» δείχνει τι αποφάσισε η σάρωση."
         actions={
           <div className="w-44 shrink-0">
-            <Input placeholder="Αναζήτηση…" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input aria-label="Αναζήτηση νομίσματος" placeholder="Αναζήτηση…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
         }
       >

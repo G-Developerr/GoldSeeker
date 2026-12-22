@@ -30,6 +30,29 @@ def _warn(code: str, severity: str, el: str, en: str) -> Warning:
     return Warning(code=code, severity=severity, message_el=el, message_en=en)  # type: ignore[arg-type]
 
 
+def _exposure_warning():  # type: ignore[no-untyped-def]
+    return _warn(
+        "exposure_exceeded",
+        "warning",
+        "Η έκθεση σε κρυπτό ξεπερνά το μέγιστο που όρισες.",
+        "Crypto exposure is above your configured maximum.",
+    )
+
+
+def exposure(p: FinancialProfile, crypto: Decimal) -> tuple[Decimal, Decimal]:
+    """(crypto as % of liquid assets, how much more fits under the owner's maximum).
+
+    Liabilities are not netted out here; they are handled by the debt warning.
+    """
+    non_crypto = p.available_cash + p.emergency_savings + p.existing_investments
+    total = non_crypto + crypto
+    pct = crypto / total * 100 if total > 0 else ZERO
+    top = p.objectives.max_crypto_exposure_pct / 100
+    if top >= 1:
+        return pct, Decimal("Infinity")
+    return pct, max(ZERO, (top * non_crypto - (1 - top) * crypto) / (1 - top))
+
+
 def compute_summary(p: FinancialProfile) -> FinanceSummary:
     o = p.objectives
     limits = get_limits(o.protection_profile)
@@ -46,20 +69,7 @@ def compute_summary(p: FinancialProfile) -> FinanceSummary:
     emergency_target = (essential + debt_payments) * o.emergency_reserve_months + o.liquidity_needs_eur
     emergency_gap = max(ZERO, emergency_target - p.emergency_savings)
 
-    # Exposure: crypto / (crypto + other liquid assets). Liabilities are not netted out
-    # here; they are handled by the debt warning below.
-    non_crypto = p.available_cash + p.emergency_savings + p.existing_investments
-    total_assets = non_crypto + p.crypto_holdings_value
-    exposure_pct = (
-        (p.crypto_holdings_value / total_assets * 100) if total_assets > 0 else ZERO
-    )
-    max_exp = o.max_crypto_exposure_pct / 100
-    if max_exp >= 1:
-        headroom = Decimal("Infinity")
-    else:
-        headroom = max(
-            ZERO, (max_exp * non_crypto - (1 - max_exp) * p.crypto_holdings_value) / (1 - max_exp)
-        )
+    exposure_pct, headroom = exposure(p, p.crypto_holdings_value)
 
     reserve_contrib = ZERO
     months_to_reserve: int | None = None
@@ -144,12 +154,7 @@ def compute_summary(p: FinancialProfile) -> FinanceSummary:
         )
     if exposure_pct > o.max_crypto_exposure_pct:
         warnings.append(
-            _warn(
-                "exposure_exceeded",
-                "warning",
-                "Η έκθεση σε κρυπτό ξεπερνά το μέγιστο που όρισες.",
-                "Crypto exposure is above your configured maximum.",
-            )
+            _exposure_warning()
         )
 
     savings = disposable - reserve_contrib - crypto_cap if disposable > 0 else ZERO
@@ -176,6 +181,28 @@ def compute_summary(p: FinancialProfile) -> FinanceSummary:
         exposure_headroom_eur=_money(headroom) if headroom.is_finite() else Decimal("999999999"),
         limits=limits,
         warnings=warnings,
+    )
+
+
+def with_recorded_holdings(p: FinancialProfile, s: FinanceSummary, recorded: Decimal) -> FinanceSummary:
+    """The same summary, with exposure from what the owner really holds.
+
+    The profile's figure is typed by hand and goes stale after every buy, so the larger of the two
+    counts. The monthly cap stays as approved: exposure is a separate limit on every purchase.
+    """
+    crypto = max(p.crypto_holdings_value, recorded)
+    if crypto == p.crypto_holdings_value:
+        return s
+    pct, headroom = exposure(p, crypto)
+    warnings = list(s.warnings)
+    if pct > s.max_crypto_exposure_pct and not any(w.code == "exposure_exceeded" for w in warnings):
+        warnings.append(_exposure_warning())
+    return s.model_copy(
+        update={
+            "crypto_exposure_pct": pct.quantize(Decimal("0.01")),
+            "exposure_headroom_eur": _money(headroom) if headroom.is_finite() else Decimal("999999999"),
+            "warnings": warnings,
+        }
     )
 
 

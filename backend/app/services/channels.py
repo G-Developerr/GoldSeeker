@@ -217,6 +217,9 @@ class EmailChannel:
                 server.send_message(msg)
         except smtplib.SMTPAuthenticationError:
             raise ChannelError("Ο διακομιστής email απέρριψε τον κωδικό (για Gmail χρειάζεται κωδικός εφαρμογής)") from None
+        except UnicodeError:  # never echo it: the message would contain the password
+            raise ChannelError("Ο κωδικός ή το όνομα χρήστη του email έχει χαρακτήρες που δεν στέλνονται (π.χ. ελληνικά γράμματα). "
+                               "Για Gmail βάλε τον κωδικό εφαρμογής: μόνο λατινικά γράμματα.") from None
         except (smtplib.SMTPException, OSError) as e:
             raise ChannelError(f"Η αποστολή email απέτυχε ({type(e).__name__})") from None
 

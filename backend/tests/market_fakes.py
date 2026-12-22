@@ -73,6 +73,15 @@ def klines_payload(closes: list[float], interval_ms: int = DAY_MS) -> list[list]
     return rows
 
 
+def _in_range(closes: list[float], q: dict[str, str]) -> list[list]:
+    """Daily candles up to today, only those asked for (questions about a past period)."""
+    now = int(datetime.now(UTC).timestamp() * 1000)
+    shift = (now // DAY_MS + 1) * DAY_MS - int(datetime(2026, 12, 1, tzinfo=UTC).timestamp() * 1000)
+    rows = [[r[0] + shift, *r[1:]] for r in klines_payload(closes)]
+    start, end = int(q["startTime"]), int(q.get("endTime", now))
+    return [r for r in rows if start <= r[0] <= end][: int(q["limit"])]
+
+
 @dataclass
 class Coin:
     symbol: str
@@ -151,6 +160,7 @@ class FakeMarket:
                             "last_updated": now,
                             "circulating_supply": 1_000_000.0,
                             "sparkline_in_7d": {"price": series(c.kind, 168)},
+                            "ath_change_percentage": -50.0,
                         }
                         for i, c in enumerate(
                             self.coins
@@ -191,7 +201,12 @@ class FakeMarket:
                 sym = q["symbol"]
                 if f"klines:{sym}" in self.fail:
                     return httpx.Response(400)
+                if sym == "EURUSDT":
+                    days = [1 / self.eur_per_usdt] * 1000
+                    return _json(_in_range(days, q))
                 coin = next(c for c in self.coins if f"{c.symbol}USDT" == sym)
+                if "startTime" in q and q["interval"] == "1d":
+                    return _json(_in_range(series(coin.kind, coin.days), q))
                 n = int(q["limit"]) if q["interval"] == "1d" else 200
                 n = min(n, coin.days) if q["interval"] == "1d" else n
                 closes = series(coin.kind, n)

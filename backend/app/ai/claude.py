@@ -39,11 +39,21 @@ class ClaudeError(Exception):
     """The call did not produce an answer (network, key, refusal...). Message is safe to show.
 
     `cost_eur` is set when the API billed the call anyway (e.g. a refusal), so it can be recorded.
+    `assumed` means the request left but no answer came back: it may have been billed, so
+    `cost_eur` is the highest it can have cost.
     """
 
-    def __init__(self, message: str, cost_eur: Decimal | None = None) -> None:
+    def __init__(self, message: str, cost_eur: Decimal | None = None, assumed: bool = False) -> None:
         super().__init__(message)
         self.cost_eur = cost_eur
+        self.assumed = assumed
+
+
+# The connection was never made, so nothing was sent and nothing can be billed.
+_NOT_SENT = {"ConnectError", "ConnectTimeout", "PoolTimeout", "ProxyError", "UnsupportedProtocol"}
+# A gateway gave up waiting: the model may have worked on the request.
+_TIMED_OUT_STATUS = {408, 502, 504}
+NO_ANSWER = "Το Claude δεν απάντησε. Μπορεί να χρεώθηκε, οπότε γράφτηκε το ανώτατο πιθανό κόστος."
 
 
 @dataclass(frozen=True)
@@ -54,7 +64,8 @@ class ClaudeAnswer:
 
 
 def _eur(usd: Decimal) -> Decimal:
-    return (usd * USD_TO_EUR).quantize(Decimal("0.000001"), rounding=ROUND_UP)
+    # The ledger keeps four decimals: round up here, or the database would round some costs down.
+    return (usd * USD_TO_EUR).quantize(Decimal("0.0001"), rounding=ROUND_UP)
 
 
 def estimate_input_tokens(system: str, messages: list[dict[str, str]]) -> int:
@@ -106,7 +117,9 @@ class ClaudeChat:
 
     def __init__(self, api_key: str, client: anthropic.Anthropic | None = None) -> None:
         # The key is passed explicitly: the app never picks up credentials from the machine.
-        self._client = client or anthropic.Anthropic(api_key=api_key, timeout=90.0, max_retries=1)
+        # No automatic retries: a call that timed out may already be billed, and only one call
+        # has been reserved under the owner's cap (Rule #1).
+        self._client = client or anthropic.Anthropic(api_key=api_key, timeout=90.0, max_retries=0)
 
     def chat(self, system: str, messages: list[dict[str, str]], max_chars: int = 4000) -> ClaudeAnswer:
         """One chat turn. Raises ClaudeError (with `cost_eur` when the call was billed)."""
@@ -127,9 +140,13 @@ class ClaudeChat:
         except anthropic.RateLimitError as exc:
             raise ClaudeError("Το Claude API έχει όριο αιτημάτων αυτή τη στιγμή. Δοκίμασε σε λίγο.") from exc
         except anthropic.APIStatusError as exc:
+            if exc.status_code in _TIMED_OUT_STATUS:
+                raise ClaudeError(NO_ANSWER, max_cost_eur(system, messages), assumed=True) from exc
             raise ClaudeError(f"Το Claude API απάντησε με σφάλμα ({exc.status_code}).") from exc
-        except anthropic.APIConnectionError as exc:
-            raise ClaudeError("Δεν υπάρχει σύνδεση με το Claude API.") from exc
+        except anthropic.APIError as exc:  # no connection, timeout, cut off or unreadable answer
+            if type(exc.__cause__).__name__ in _NOT_SENT:
+                raise ClaudeError("Δεν υπάρχει σύνδεση με το Claude API.") from exc
+            raise ClaudeError(NO_ANSWER, max_cost_eur(system, messages), assumed=True) from exc
         usage = response.usage
         cost = cost_eur(usage)
         if response.stop_reason == "refusal":

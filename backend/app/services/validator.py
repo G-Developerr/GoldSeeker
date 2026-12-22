@@ -55,7 +55,9 @@ def validate(a: AssetAssessment, sizing: dict[str, Any]) -> dict[str, Any]:
     )
 
     entry, stop, target = a.price_eur, t.get("invalidation_eur"), t.get("resistance_eur")
-    fee_pct = float(sizing["round_trip_fee_pct"]) if sizing.get("round_trip_fee_pct") is not None else None
+    # For the suggested amount when there is one: a minimum fee weighs more on a small order.
+    fee = sizing.get("effective_fee_pct") or sizing.get("round_trip_fee_pct")
+    fee_pct = float(fee) if fee is not None else None
     stop_pct = (entry - stop) / entry * 100 if entry and stop and stop < entry else None
     if stop_pct is None:
         checks.append(_check("stop_distance", False, "Δεν υπάρχει επίπεδο ακύρωσης κάτω από την τιμή"))

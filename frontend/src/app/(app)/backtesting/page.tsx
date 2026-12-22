@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { CalibrationView, LineChart, Pct } from "@/components/learning";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
 import { post } from "@/lib/api";
-import { athens, change, shortDay } from "@/lib/format";
+import { athens, change, number, percent, shortDay } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { ASSET_STATUS } from "@/lib/labels";
+import { readAmount, toAmountText } from "@/lib/numbers";
 import type { BacktestList, BacktestRun, StrategyParams } from "@/lib/types";
 
 const STAGE_EL = (s: string | null) => {
@@ -83,10 +84,28 @@ function NewRun({ meta, onStarted }: { meta: BacktestList; onStarted: (r: Backte
   const [historyDays, setHistoryDays] = useState("1000");
   const [trainDays, setTrainDays] = useState("365");
   const [testDays, setTestDays] = useState("90");
-  const [fee, setFee] = useState(meta.default_fee_pct === null ? "" : String(meta.default_fee_pct));
-  const [slip, setSlip] = useState("0.1");
+  const [fee, setFee] = useState(toAmountText(meta.default_fee_pct));
+  const [slip, setSlip] = useState("0,1");
   const act = useAction();
   const toggle = (s: string) => setSymbols((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : cur.length >= meta.max_symbols ? cur : [...cur, s]));
+  const start = () => {
+    const feePct = readAmount(fee, true);
+    const slipPct = readAmount(slip, true);
+    if (!feePct) return act.setError("Συμπλήρωσε τη χρέωση ανά κίνηση (%), π.χ. 0,09");
+    if (!slipPct) return act.setError("Συμπλήρωσε το slippage (%), π.χ. 0,1 (ή 0)");
+    void act.run(async () =>
+      onStarted(
+        await post<BacktestRun>("/api/learning/backtests", {
+          symbols,
+          history_days: Number(historyDays),
+          train_days: Number(trainDays),
+          test_days: Number(testDays),
+          fee_pct: Number(feePct),
+          slippage_pct: Number(slipPct),
+        }),
+      ),
+    );
+  };
   return (
     <div className="space-y-4">
       <div>
@@ -104,7 +123,7 @@ function NewRun({ meta, onStarted }: { meta: BacktestList; onStarted: (r: Backte
           ))}
         </div>
         <div className="mt-2 flex gap-2">
-          <Input value={extra} onChange={(e) => setExtra(e.target.value.toUpperCase())} placeholder="Άλλο σύμβολο, π.χ. ADA" className="w-48" />
+          <Input value={extra} onChange={(e) => setExtra(e.target.value.toUpperCase())} placeholder="Άλλο σύμβολο, π.χ. ADA" aria-label="Άλλο σύμβολο" className="w-48" />
           <Button variant="ghost" disabled={!extra.trim()} onClick={() => { if (extra.trim()) toggle(extra.trim()); setExtra(""); }}>Πρόσθεσε</Button>
         </div>
       </div>
@@ -113,27 +132,14 @@ function NewRun({ meta, onStarted }: { meta: BacktestList; onStarted: (r: Backte
         <Field label="Εκπαίδευση (ημέρες)" hint="Εδώ διαλέγονται οι ρυθμίσεις"><Input type="number" value={trainDays} onChange={(e) => setTrainDays(e.target.value)} /></Field>
         <Field label="Δοκιμή (ημέρες)" hint="Εδώ μετράει το αποτέλεσμα"><Input type="number" value={testDays} onChange={(e) => setTestDays(e.target.value)} /></Field>
         <Field label="Χρέωση ανά κίνηση (%)" hint={meta.default_fee_pct === null ? "Άγνωστη για την πλατφόρμα σου: συμπλήρωσέ τη" : "Της πλατφόρμας σου (taker)"}>
-          <Input type="number" step="0.01" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="π.χ. 0.09" />
+          <Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="π.χ. 0,09" />
         </Field>
-        <Field label="Slippage (%)" hint="Χειρότερη τιμή από το άνοιγμα"><Input type="number" step="0.01" value={slip} onChange={(e) => setSlip(e.target.value)} /></Field>
+        <Field label="Slippage (%)" hint="Χειρότερη τιμή από το άνοιγμα"><Input inputMode="decimal" value={slip} onChange={(e) => setSlip(e.target.value)} /></Field>
       </div>
       {act.error && <Alert tone="critical">{act.error}</Alert>}
       <Button
         disabled={act.busy || symbols.length === 0}
-        onClick={() =>
-          act.run(async () =>
-            onStarted(
-              await post<BacktestRun>("/api/learning/backtests", {
-                symbols,
-                history_days: Number(historyDays),
-                train_days: Number(trainDays),
-                test_days: Number(testDays),
-                fee_pct: fee === "" ? null : Number(fee),
-                slippage_pct: Number(slip),
-              }),
-            ),
-          )
-        }
+        onClick={start}
       >
         Ξεκίνα backtest
       </Button>
@@ -162,12 +168,12 @@ function Result({ run }: { run: BacktestRun }) {
       {r.missing_symbols.length > 0 && <Alert tone="warning">Χωρίς αρκετό ιστορικό στη Binance (εκτός δοκιμής): {r.missing_symbols.join(", ")}</Alert>}
       {r.fx_note && <Alert tone="warning">{r.fx_note}</Alert>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Walk-forward (εκτός δείγματος)" value={<Pct v={wf.return_pct} />} tone="gold" hint={`${wf.trades} κινήσεις · μέγ. πτώση ${wf.max_drawdown_pct}%`} />
-        <Stat label="Κανόνας της εφαρμογής" value={<Pct v={lr.return_pct} />} hint={`${paramsText(lr.params)} · ${lr.trades} κινήσεις · πτώση ${lr.max_drawdown_pct}%${r.previous_rule ? ` · ο παλιός: ${change(r.previous_rule.return_pct)}` : ""}`} />
-        <Stat label="BTC αγορά & κράτηση" value={<Pct v={b.btc?.return_pct} />} hint={b.btc ? `μέγ. πτώση ${b.btc.max_drawdown_pct}%` : "Το BTC δεν ήταν στη δοκιμή"} />
-        <Stat label="Ίσα μερίδια / μετρητά" value={<><Pct v={b.equal_weight.return_pct} /> / 0%</>} hint={`μέγ. πτώση ${b.equal_weight.max_drawdown_pct}%`} />
+        <Stat label="Walk-forward (εκτός δείγματος)" value={<Pct v={wf.return_pct} />} tone="gold" hint={`${wf.trades} κινήσεις · μέγ. πτώση ${percent(wf.max_drawdown_pct)}`} />
+        <Stat label="Κανόνας της εφαρμογής" value={<Pct v={lr.return_pct} />} hint={`${paramsText(lr.params)} · ${lr.trades} κινήσεις · πτώση ${percent(lr.max_drawdown_pct)}${r.previous_rule ? ` · ο παλιός: ${change(r.previous_rule.return_pct)}` : ""}`} />
+        <Stat label="BTC αγορά & κράτηση" value={<Pct v={b.btc?.return_pct} />} hint={b.btc ? `μέγ. πτώση ${percent(b.btc.max_drawdown_pct)}` : "Το BTC δεν ήταν στη δοκιμή"} />
+        <Stat label="Ίσα μερίδια / μετρητά" value={<><Pct v={b.equal_weight.return_pct} /> / 0%</>} hint={`μέγ. πτώση ${percent(b.equal_weight.max_drawdown_pct)}`} />
       </div>
-      <Card title="Απόδοση στις περιόδους δοκιμής" subtitle={`${r.period.from} έως ${r.period.to} (${r.period.days} ημέρες). Σε ευρώ, μετά από χρεώσεις ${run.params.fee_pct}% και slippage ${run.params.slippage_pct}% ανά κίνηση.`}>
+      <Card title="Απόδοση στις περιόδους δοκιμής" subtitle={`${r.period.from} έως ${r.period.to} (${r.period.days} ημέρες). Σε ευρώ, μετά από χρεώσεις ${number(run.params.fee_pct, 4)}% και slippage ${number(run.params.slippage_pct, 4)}% ανά κίνηση.`}>
         <LineChart labels={r.chart.days.map(shortDay)} series={series} height={280} />
       </Card>
       <div className="grid gap-6 lg:grid-cols-2">
@@ -185,11 +191,11 @@ function Result({ run }: { run: BacktestRun }) {
         </Card>
         <Card title="Στατιστικά κινήσεων (walk-forward)">
           <ul className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-            <li className="flex justify-between"><span>Κερδοφόρες</span><span>{wf.win_rate_pct ?? "—"}%</span></li>
+            <li className="flex justify-between"><span>Κερδοφόρες</span><span>{percent(wf.win_rate_pct)}</span></li>
             <li className="flex justify-between"><span>Μέση κίνηση</span><Pct v={wf.avg_trade_pct} /></li>
             <li className="flex justify-between"><span>Διάμεση κίνηση</span><Pct v={wf.median_trade_pct} /></li>
-            <li className="flex justify-between"><span>Profit factor</span><span>{wf.profit_factor ?? "—"}</span></li>
-            <li className="flex justify-between"><span>Μέση διάρκεια</span><span>{wf.avg_hold_days ?? "—"} ημ.</span></li>
+            <li className="flex justify-between"><span>Profit factor</span><span>{number(wf.profit_factor)}</span></li>
+            <li className="flex justify-between"><span>Μέση διάρκεια</span><span>{number(wf.avg_hold_days, 1)} ημ.</span></li>
             <li className="flex justify-between"><span>Καλύτερη / χειρότερη</span><span><Pct v={wf.best_pct} /> / <Pct v={wf.worst_pct} /></span></li>
             {Object.entries(wf.by_exit).map(([k, v]) => (
               <li key={k} className="flex justify-between text-ink-400"><span>Έξοδος: {EXIT_LABEL[k] ?? k}</span><span>{v}</span></li>
@@ -242,7 +248,7 @@ function Result({ run }: { run: BacktestRun }) {
                 <tr key={k} className="border-t border-ink-800">
                   <td className="py-1"><Badge tone={ASSET_STATUS[k]?.tone ?? "default"}>{ASSET_STATUS[k]?.label ?? k}</Badge></td>
                   <td className="py-1 text-right tabular-nums">{v.n}</td>
-                  <td className="py-1 text-right tabular-nums">{v.up_pct}%</td>
+                  <td className="py-1 text-right tabular-nums">{percent(v.up_pct)}</td>
                   <td className="py-1 text-right"><Pct v={v.avg_fwd_pct} /></td>
                 </tr>
               ))}
@@ -290,7 +296,7 @@ function Result({ run }: { run: BacktestRun }) {
 }
 
 function RunView({ id, onFinished }: { id: number; onFinished: () => void }) {
-  const { data, reload } = useApi<BacktestRun>(`/api/learning/backtests/${id}`);
+  const { data, error, reload } = useApi<BacktestRun>(`/api/learning/backtests/${id}`);
   const running = data?.status === "running";
   useEffect(() => {
     if (!running) return;
@@ -306,11 +312,11 @@ function RunView({ id, onFinished }: { id: number; onFinished: () => void }) {
       onFinished(); // refresh the list once, when this run finishes
     }
   }, [data, onFinished]);
-  if (!data) return <Spinner />;
+  if (!data) return error ? <Alert tone="critical">{error}</Alert> : <Spinner />;
   if (data.status === "running")
     return (
       <Card title="Τρέχει…">
-        <ProgressBar value={data.progress} max={100} />
+        <ProgressBar value={data.progress} max={100} label="Πρόοδος δοκιμής" />
         <p className="mt-2 text-sm text-ink-400">{STAGE_EL(data.stage)}</p>
       </Card>
     );

@@ -19,14 +19,19 @@ enforced by code and covered by tests; an agent cannot override them.
    and half of the surplus goes to the reserve.
 3. Monthly crypto cap = surplus × profile % (very conservative 20 %,
    conservative 30 %, balanced 40 %), lowered by the owner's desired amount and
-   by the maximum crypto exposure.
+   by the maximum crypto exposure. Exposure counts the larger of the profile's figure and the
+   recorded holdings.
 4. Max monthly loss = surplus × profile % (2 / 3 / 5 %), or the owner's lower value.
 5. Max risk per position: 1 / 1.5 / 2 % of crypto capital. Position size is
-   derived from the stop distance **including fees**.
-6. Drawdown freeze: no new positions after an 8 / 10 / 15 % portfolio drop.
+   derived from the stop distance **including fees** and what the same coin, already held,
+   would lose at that stop.
+6. Drawdown freeze: no new positions after an 8 / 10 / 15 % portfolio drop. The drop is measured per
+   unit (like a fund's share price), so adding money never hides it. A missing price, or one older
+   than 24 hours, makes it unknown, and unknown means no new position.
 7. No signal, however "certain", raises any limit. Extra amounts can only come
    from the Opportunity Fund (unused monthly budget), with owner approval per use, at most one
-   monthly cap per approval and three monthly caps in total. The fund never raises a risk limit.
+   monthly cap per approval and three monthly caps in total (a running balance: money used does not
+   come back except from later unused months). The fund never raises a risk limit.
 
 ## Research integrity
 

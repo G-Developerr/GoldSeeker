@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.db import session_factory, utcnow
 from app.core.format import eur
 from app.core.timeutil import month_key
-from app.models import AssetAssessment, ResearchCycle, SpendRequest, User
+from app.models import AssetAssessment, Notification, ResearchCycle, SpendRequest, User
 from app.services import backups, channels, daily_report, jobs, notifications, outcomes, paper, watchlist
 from app.services import news as news_svc
 
@@ -25,6 +25,7 @@ log = logging.getLogger("goldseeker.automation")
 
 OPPORTUNITY_WINDOW = timedelta(days=3)
 NEWS_WINDOW = timedelta(days=7)
+HOLDING_WINDOW = timedelta(days=3)
 SPEND_WINDOW = timedelta(days=365)
 RISK_WINDOW = timedelta(days=32)
 CYCLE_FAILED_WINDOW = timedelta(hours=6)
@@ -77,9 +78,11 @@ def check_opportunities(db: Session, user: User, cycle: ResearchCycle, factory: 
 def check_watchlist(db: Session, user: User, factory: channels.ChannelFactory) -> None:
     for it in watchlist.items(db, user):
         for al in it["alerts"]:
-            level = {"below": it["alert_below_eur"], "above": it["alert_above_eur"]}.get(al["code"], it["invalidation_eur"])
+            # The owner's own thresholds are part of the key (a new one is a new event). The
+            # invalidation level moves a little every cycle, so it is not.
+            level = {"below": f":{it['alert_below_eur']}", "above": f":{it['alert_above_eur']}"}.get(al["code"], "")
             notifications.notify(
-                db, user, "watchlist", f"watch:{al['code']}:{it['coingecko_id']}:{level}",
+                db, user, "watchlist", f"watch:{al['code']}:{it['coingecko_id']}{level}",
                 f"{it['symbol']}: {al['label']}",
                 f"Τρέχουσα τιμή {_eur(it['price_eur'])} (από την τελευταία σάρωση).",
                 severity=WATCH_SEVERITY.get(al["code"], "info"), link="/watchlist", factory=factory,
@@ -87,7 +90,8 @@ def check_watchlist(db: Session, user: User, factory: channels.ChannelFactory) -
 
 
 def check_holdings(db: Session, user: User, factory: channels.ChannelFactory) -> set[str]:
-    """Held assets that fell below their invalidation level. Returns the held symbols."""
+    """Held assets that fell below the invalidation level an earlier cycle or signal had set
+    (never the one computed from today's price). Returns the held symbols."""
     from app.services import portfolio
 
     held = portfolio.summary(db, user, record_snapshot=False)["holdings"]
@@ -95,18 +99,21 @@ def check_holdings(db: Session, user: User, factory: channels.ChannelFactory) ->
         cg = h.get("coingecko_id")
         if not cg or h.get("price_eur") is None:
             continue
-        a = db.scalars(
-            select(AssetAssessment).where(AssetAssessment.coingecko_id == cg)
-            .order_by(AssetAssessment.cycle_id.desc()).limit(1)
+        now_in = db.execute(
+            select(ResearchCycle.id, ResearchCycle.started_at)
+            .join(AssetAssessment, AssetAssessment.cycle_id == ResearchCycle.id)
+            .where(AssetAssessment.coingecko_id == cg, AssetAssessment.price_eur.is_not(None),
+                   ResearchCycle.status.in_(("completed", "partial")))  # the cycle the price comes from
+            .order_by(ResearchCycle.id.desc()).limit(1)
         ).first()
-        inv = (a.technical or {}).get("invalidation_eur") if a else None
+        inv = watchlist.fixed_invalidation(db, cg, *now_in) if now_in else None
         if inv and h["price_eur"] <= inv:
             notifications.notify(
-                db, user, "holding", f"hold:inv:{cg}:{inv}",
+                db, user, "holding", f"hold:inv:{cg}",
                 f"{h['symbol']}: κάτω από το επίπεδο ακύρωσης",
                 "Ένα νόμισμα που έχεις έπεσε κάτω από το επίπεδο ακύρωσης της τεχνικής εικόνας. "
                 "Το GoldSeeker δεν πουλάει ποτέ μόνο του: δες το στο Χαρτοφυλάκιο και αποφάσισε εσύ.",
-                severity="warning", link="/portfolio", factory=factory,
+                severity="warning", link="/portfolio", window=HOLDING_WINDOW, factory=factory,
             )
     return {h["symbol"] for h in held}
 
@@ -213,14 +220,20 @@ def ensure_daily_report(
     db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory
 ) -> object:
     now = now or utcnow()
-    if not daily_report.is_due(db, now):
+    if not daily_report.hour_passed(db, now):
+        return jobs.SKIPPED
+    # The report may already exist (opened early from the app): its notification is still due.
+    key = f"daily:{daily_report.athens_day(now).isoformat()}"
+    told = set(db.scalars(select(Notification.user_id).where(Notification.dedup_key == key)).all())
+    waiting = [u for u in _owners(db) if u.id not in told]
+    if not waiting and not daily_report.is_due(db, now):
         return jobs.SKIPPED
     r = daily_report.build(db, now)
     if r is None:
         return jobs.SKIPPED
     lines = r.data.get("headlines") or []
-    for user in _owners(db):
-        _safe(notifications.notify, db, user, "daily", f"daily:{r.day.isoformat()}",
+    for user in waiting:
+        _safe(notifications.notify, db, user, "daily", key,
               f"Ημερήσια σύνοψη {r.day.strftime('%d/%m')}", "\n".join(lines[:4]) or "Δες τη σύνοψη στην εφαρμογή.",
               link="/intelligence", window=timedelta(days=2), factory=factory, now=now)
 

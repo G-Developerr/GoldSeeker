@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { BackupsCard } from "@/components/backups";
+import { DataState } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens } from "@/lib/format";
@@ -12,6 +13,7 @@ interface SessionRow {
   id: number;
   created_at: string;
   last_seen_at: string;
+  expires_at: string;
   ip: string | null;
   user_agent: string | null;
   current: boolean;
@@ -25,12 +27,20 @@ interface AuditRow {
   created_at: string;
 }
 
+function SessionBadge({ s, now }: { s: SessionRow; now: number }) {
+  if (s.current) return <Badge tone="gold">Αυτή</Badge>;
+  if (s.revoked) return <Badge>Αποσυνδέθηκε</Badge>;
+  if (Date.parse(s.expires_at) <= now) return <Badge>Έληξε</Badge>;
+  return <Badge tone="gain">Ενεργή</Badge>;
+}
+
 export default function SecurityPage() {
   const me = useApi<Me>("/api/auth/me");
   const sessions = useApi<SessionRow[]>("/api/auth/sessions");
   const audit = useApi<AuditRow[]>("/api/audit?limit=50");
   const act = useAction();
   const [msg, setMsg] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
 
   const [pw, setPw] = useState({ current: "", next: "", next2: "" });
   const [qr, setQr] = useState<{ svg: string; uri: string } | null>(null);
@@ -46,6 +56,11 @@ export default function SecurityPage() {
       setMsg("Ο κωδικός άλλαξε. Οι άλλες συνδέσεις αποσυνδέθηκαν.");
       await sessions.reload();
     }
+  }
+
+  async function revokeOthers() {
+    const ok = await act.run(() => post("/api/auth/sessions/revoke-others"));
+    if (ok !== undefined) await sessions.reload();
   }
 
   async function beginTotp() {
@@ -84,12 +99,14 @@ export default function SecurityPage() {
   return (
     <>
       <PageHeader title="Ασφάλεια & Δεδομένα" subtitle="Σύνδεση, 2FA, ενεργές συνεδρίες, κρυπτογραφημένα backups, ιστορικό ενεργειών και τα δεδομένα σου." />
-      {msg && <div className="mb-4"><Alert tone="success">{msg}</Alert></div>}
+      {msg && !act.error && <div className="mb-4"><Alert tone="success">{msg}</Alert></div>}
       {act.error && <div className="mb-4"><Alert tone="critical">{act.error}</Alert></div>}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Έλεγχος ταυτότητας δύο παραγόντων (2FA)" actions={me.data?.totp_enabled ? <Badge tone="gain">Ενεργό</Badge> : <Badge tone="warn">Ανενεργό</Badge>}>
-          {me.data?.totp_enabled ? (
+        <Card title="Έλεγχος ταυτότητας δύο παραγόντων (2FA)" actions={!me.data ? null : me.data.totp_enabled ? <Badge tone="gain">Ενεργό</Badge> : <Badge tone="warn">Ανενεργό</Badge>}>
+          {!me.data ? (
+            <DataState of={me}>{() => null}</DataState>
+          ) : me.data.totp_enabled ? (
             <div className="space-y-3">
               <p className="text-sm text-ink-300">Για απενεργοποίηση χρειάζεται ο κωδικός σου και ένας τρέχων κωδικός 2FA.</p>
               <Field label="Κωδικός"><Input type="password" value={disable.password} onChange={(e) => setDisable({ ...disable, password: e.target.value })} /></Field>
@@ -123,22 +140,28 @@ export default function SecurityPage() {
 
         <Card
           title="Συνεδρίες"
-          actions={<Button variant="ghost" onClick={async () => (await act.run(() => post("/api/auth/sessions/revoke-others"))) && sessions.reload()}>Αποσύνδεση των άλλων</Button>}
+          actions={<Button variant="ghost" onClick={revokeOthers} disabled={act.busy}>Αποσύνδεση των άλλων</Button>}
           className="lg:col-span-2"
         >
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-ink-400"><tr><th className="py-1.5">Ξεκίνησε</th><th>Τελευταία δραστηριότητα</th><th>IP</th><th>Κατάσταση</th></tr></thead>
-            <tbody>
-              {sessions.data?.map((s) => (
-                <tr key={s.id} className="border-t border-ink-800">
-                  <td className="py-2">{athens(s.created_at)}</td>
-                  <td>{athens(s.last_seen_at)}</td>
-                  <td className="font-mono text-xs">{s.ip ?? "—"}</td>
-                  <td>{s.current ? <Badge tone="gold">Αυτή</Badge> : s.revoked ? <Badge>Έληξε</Badge> : <Badge tone="gain">Ενεργή</Badge>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <DataState of={sessions}>
+            {(rows) => (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[460px] text-sm">
+                  <thead className="text-left text-xs text-ink-400"><tr><th className="py-1.5">Ξεκίνησε</th><th>Τελευταία δραστηριότητα</th><th>IP</th><th>Κατάσταση</th></tr></thead>
+                  <tbody>
+                    {rows.map((s) => (
+                      <tr key={s.id} className="border-t border-ink-800">
+                        <td className="py-2">{athens(s.created_at)}</td>
+                        <td>{athens(s.last_seen_at)}</td>
+                        <td className="font-mono text-xs">{s.ip ?? "—"}</td>
+                        <td><SessionBadge s={s} now={now} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </DataState>
         </Card>
 
         <Card title="Τα δεδομένα σου" className="lg:col-span-2">
@@ -160,15 +183,19 @@ export default function SecurityPage() {
         <BackupsCard />
 
         <Card title="Ιστορικό ενεργειών" subtitle="Δεν αλλάζει και δεν διαγράφεται. Δεν περιέχει κωδικούς ή οικονομικά ποσά." className="lg:col-span-2">
-          <ul className="max-h-80 space-y-1 overflow-y-auto font-mono text-xs">
-            {audit.data?.map((a, i) => (
-              <li key={i} className="flex flex-wrap gap-x-3 rounded bg-ink-850 px-2 py-1">
-                <span className="text-ink-400">{athens(a.created_at)}</span>
-                <span className="text-gold-300">{a.action}</span>
-                <span className="text-ink-300">{Object.keys(a.detail).length ? JSON.stringify(a.detail) : ""}</span>
-              </li>
-            ))}
-          </ul>
+          <DataState of={audit}>
+            {(rows) => (
+              <ul className="max-h-80 space-y-1 overflow-y-auto font-mono text-xs">
+                {rows.map((a, i) => (
+                  <li key={i} className="flex flex-wrap gap-x-3 rounded bg-ink-850 px-2 py-1">
+                    <span className="text-ink-400">{athens(a.created_at)}</span>
+                    <span className="text-gold-300">{a.action}</span>
+                    <span className="text-ink-300">{Object.keys(a.detail).length ? JSON.stringify(a.detail) : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </DataState>
         </Card>
       </div>
     </>

@@ -31,6 +31,8 @@ from app.api import (
 from app.core.config import get_settings
 from app.core.crypto import get_cipher
 from app.core.db import session_factory
+from app.services import backups
+from app.services.portfolio import PortfolioError
 from app.services.scheduler import scheduler_loop
 from app.services.venues import seed_venues
 
@@ -43,6 +45,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     get_cipher()  # fail fast if the encryption key is missing or invalid
     with session_factory()() as db:
         seed_venues(db)
+        backups.release_interrupted(db)
     task = asyncio.create_task(scheduler_loop()) if get_settings().research_scheduler_enabled else None
     yield
     if task:
@@ -69,6 +72,13 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["content-type", CSRF_HEADER],
     )
+
+    @app.exception_handler(PortfolioError)
+    async def inconsistent_records(_: Request, e: PortfolioError) -> JSONResponse:
+        # Records that contradict each other (more sold than bought) are explained, not a bare 500;
+        # the list of transactions still opens, so the owner can remove the wrong one.
+        detail = f"Οι κινήσεις του χαρτοφυλακίου δεν βγάζουν νόημα: {e}"
+        return JSONResponse({"detail": detail}, status_code=409)
 
     @app.middleware("http")
     async def csrf_and_headers(request: Request, call_next):  # type: ignore[no-untyped-def]

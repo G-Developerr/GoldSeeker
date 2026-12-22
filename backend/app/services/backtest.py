@@ -70,6 +70,13 @@ LIMITS = {
     "fee_pct": (0.0, 2.0),
     "slippage_pct": (0.0, 2.0),
 }
+LIMIT_EL = {
+    "history_days": "Ιστορικό (ημέρες)",
+    "train_days": "Εκπαίδευση (ημέρες)",
+    "test_days": "Δοκιμή (ημέρες)",
+    "fee_pct": "Χρέωση ανά κίνηση (%)",
+    "slippage_pct": "Slippage (%)",
+}
 EXIT_EL = {"stop": "Stop", "target": "Στόχος", "trail": "Κινούμενο stop", "regime": "BTC κάτω από EMA200",
            "time": "Λήξη χρόνου", "end": "Τέλος παραθύρου"}
 
@@ -444,7 +451,8 @@ def validate(raw: dict[str, Any]) -> dict[str, Any]:
         except (TypeError, ValueError) as e:
             raise BacktestError("Μη έγκυρος αριθμός") from e
         if not (lo <= v <= hi):
-            raise BacktestError(f"Το {k} πρέπει να είναι από {lo} έως {hi}")
+            limits = f"από {lo:g} έως {hi:g}".replace(".", ",")
+            raise BacktestError(f"{LIMIT_EL[k]}: βάλε τιμή {limits}")
         out[k] = int(v) if k.endswith("_days") else v
     if out["train_days"] + out["test_days"] > out["history_days"]:
         raise BacktestError("Εκπαίδευση + δοκιμή δεν χωράνε στο ιστορικό που διάλεξες")

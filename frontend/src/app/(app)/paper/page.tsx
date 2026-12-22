@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { DataState } from "@/components/data-state";
 import { LineChart, Pct, signTone } from "@/components/learning";
 import { Alert, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
 import { post, put } from "@/lib/api";
-import { athens, money, price, shortDay } from "@/lib/format";
+import { athens, money, percent, price, quantity, shortDay } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
+import { readAmount, toAmountText } from "@/lib/numbers";
 import type { AssetRow, CycleDetail, PaperPosition, PaperState } from "@/lib/types";
 
 export default function Page() {
@@ -20,24 +22,35 @@ export default function Page() {
 
 const CLOSE_LABEL: Record<string, string> = { stop: "stop", target: "στόχος", trail: "κινούμενο stop", regime: "BTC κάτω από EMA200" };
 
+/** Both boxes of a stop / target pair, or a message. A typed level that is not a number never counts as "none". */
+function readLevels(stop: string, target: string, rule: boolean): { stop_eur: string | null; target_eur: string | null } | string {
+  const s = readAmount(stop);
+  const t = rule ? null : readAmount(target);
+  if (s === undefined) return "Το stop δεν είναι σωστός αριθμός (π.χ. 0,5). Άφησέ το κενό μόνο αν δεν θέλεις stop.";
+  if (t === undefined) return "Ο στόχος δεν είναι σωστός αριθμός (π.χ. 0,5). Άφησέ τον κενό αν δεν θέλεις στόχο.";
+  return { stop_eur: s, target_eur: t };
+}
+
 function OpenAccount({ onDone, reset }: { onDone: (s: PaperState) => void; reset?: boolean }) {
   const [start, setStart] = useState("1000");
   const act = useAction();
   return (
     <div className="space-y-3">
       <Field label="Αρχικό εικονικό ποσό (€)" hint="Ψεύτικα χρήματα: κανένα αληθινό ευρώ δεν μετακινείται ποτέ.">
-        <Input type="number" min={10} step="1" value={start} onChange={(e) => setStart(e.target.value)} className="w-48" />
+        <Input inputMode="decimal" value={start} onChange={(e) => setStart(e.target.value)} className="w-48" />
       </Field>
       {act.error && <Alert tone="critical">{act.error}</Alert>}
       <Button
         variant={reset ? "danger" : "primary"}
         disabled={act.busy}
-        onClick={() =>
-          act.run(async () => {
+        onClick={() => {
+          const amount = readAmount(start);
+          if (!amount) return act.setError("Γράψε ένα ποσό, π.χ. 1000");
+          void act.run(async () => {
             if (reset && !window.confirm("Να κλείσει ο τωρινός εικονικός λογαριασμός και να ανοίξει νέος; Το ιστορικό κρατιέται.")) return;
-            onDone(await post<PaperState>("/api/learning/paper/account", { start_eur: start }));
-          })
-        }
+            onDone(await post<PaperState>("/api/learning/paper/account", { start_eur: amount }));
+          });
+        }}
       >
         {reset ? "Νέος λογαριασμός από την αρχή" : "Άνοιξε εικονικό λογαριασμό"}
       </Button>
@@ -46,25 +59,35 @@ function OpenAccount({ onDone, reset }: { onDone: (s: PaperState) => void; reset
 }
 
 function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: string; onDone: (s: PaperState) => void }) {
-  const [cg, setCg] = useState(initial || assets[0]?.coingecko_id || "");
+  // A coin from the link that the latest research does not have is never swapped silently for another one.
+  const unknown = initial !== "" && !assets.some((a) => a.coingecko_id === initial);
+  const [cg, setCg] = useState(unknown ? "" : initial || assets[0]?.coingecko_id || "");
   const asset = assets.find((a) => a.coingecko_id === cg);
   const [amount, setAmount] = useState("50");
-  const [stop, setStop] = useState(asset?.technical?.invalidation_eur ? String(asset.technical.invalidation_eur) : "");
-  const [target, setTarget] = useState(asset?.technical?.resistance_eur ? String(asset.technical.resistance_eur) : "");
+  const [stop, setStop] = useState(toAmountText(asset?.technical?.invalidation_eur));
+  const [target, setTarget] = useState(toAmountText(asset?.technical?.resistance_eur));
   const [rule, setRule] = useState(false);
   const act = useAction();
   const pick = (id: string) => {
     setCg(id);
     const a = assets.find((x) => x.coingecko_id === id);
-    setStop(a?.technical?.invalidation_eur ? String(a.technical.invalidation_eur) : "");
-    setTarget(a?.technical?.resistance_eur ? String(a.technical.resistance_eur) : "");
+    setStop(toAmountText(a?.technical?.invalidation_eur));
+    setTarget(toAmountText(a?.technical?.resistance_eur));
+  };
+  const buy = () => {
+    const euros = readAmount(amount);
+    if (!euros) return act.setError("Γράψε ένα ποσό, π.χ. 50 ή 50,5");
+    const levels = readLevels(stop, target, rule);
+    if (typeof levels === "string") return act.setError(levels);
+    void act.run(async () => onDone(await post<PaperState>("/api/learning/paper/buy", { coingecko_id: cg, amount_eur: euros, ...levels, follow_rule: rule })));
   };
   if (assets.length === 0) return <p className="text-sm text-ink-400">Δεν υπάρχουν αναλυμένα νομίσματα: τρέξε πρώτα μια <Link href="/research" className="underline">έρευνα</Link>.</p>;
   return (
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Νόμισμα" hint={asset ? `Τελευταία σάρωση: ${price(asset.price_eur)}` : undefined}>
+        <Field label="Νόμισμα" hint={asset ? `Τελευταία σάρωση: ${price(asset.price_eur)}` : unknown ? "Το νόμισμα που άνοιξες δεν είναι στην τελευταία έρευνα: διάλεξε άλλο" : undefined}>
           <Select value={cg} onChange={(e) => pick(e.target.value)}>
+            {!cg && <option value="">Διάλεξε νόμισμα</option>}
             {assets.map((a) => (
               <option key={a.coingecko_id} value={a.coingecko_id}>
                 {a.symbol} · {a.name}{a.stage === "candidate" ? " ★" : ""}
@@ -73,13 +96,13 @@ function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: str
           </Select>
         </Field>
         <Field label="Ποσό (€)" hint="Η χρέωση της πλατφόρμας προστίθεται">
-          <Input type="number" min={1} step="1" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </Field>
         <Field label="Stop (€)" hint="Προτείνεται το επίπεδο ακύρωσης">
-          <Input type="number" min={0} step="any" value={stop} onChange={(e) => setStop(e.target.value)} placeholder="χωρίς" />
+          <Input inputMode="decimal" value={stop} onChange={(e) => setStop(e.target.value)} placeholder="χωρίς" />
         </Field>
         <Field label="Στόχος (€)" hint={rule ? "Ο κανόνας δεν έχει στόχο" : "Προτείνεται η αντίσταση"}>
-          <Input type="number" min={0} step="any" disabled={rule} value={rule ? "" : target} onChange={(e) => setTarget(e.target.value)} placeholder="χωρίς" />
+          <Input inputMode="decimal" disabled={rule} value={rule ? "" : target} onChange={(e) => setTarget(e.target.value)} placeholder="χωρίς" />
         </Field>
       </div>
       <label className="flex items-start gap-2 text-sm text-ink-300">
@@ -92,19 +115,7 @@ function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: str
       {act.error && <Alert tone="critical">{act.error}</Alert>}
       <Button
         disabled={act.busy || !cg}
-        onClick={() =>
-          act.run(async () =>
-            onDone(
-              await post<PaperState>("/api/learning/paper/buy", {
-                coingecko_id: cg,
-                amount_eur: amount,
-                stop_eur: stop || null,
-                target_eur: rule ? null : target || null,
-                follow_rule: rule,
-              }),
-            ),
-          )
-        }
+        onClick={buy}
       >
         Εικονική αγορά στην τωρινή τιμή
       </Button>
@@ -112,18 +123,42 @@ function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: str
   );
 }
 
+/** Mounted with a key made of the current levels, so it always starts from the live stop, never an older one. */
+function LevelsForm({ p, onDone }: { p: PaperPosition; onDone: (s: PaperState) => void }) {
+  const [stop, setStop] = useState(toAmountText(p.trail_stop_eur ?? p.stop_eur));
+  const [rule, setRule] = useState(p.follow_rule);
+  const [target, setTarget] = useState(toAmountText(p.target_eur));
+  const act = useAction();
+  const save = () => {
+    const levels = readLevels(stop, target, rule);
+    if (typeof levels === "string") return act.setError(levels);
+    void act.run(async () => onDone(await put<PaperState>(`/api/learning/paper/levels/${p.symbol}`, { ...levels, follow_rule: rule })));
+  };
+  return (
+    <div className="space-y-2">
+      {act.error && <Alert tone="critical">{act.error}</Alert>}
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Stop (€)"><Input inputMode="decimal" value={stop} onChange={(e) => setStop(e.target.value)} className="w-40" placeholder="χωρίς" /></Field>
+        <Field label="Στόχος (€)"><Input inputMode="decimal" disabled={rule} value={rule ? "" : target} onChange={(e) => setTarget(e.target.value)} className="w-40" placeholder="χωρίς" /></Field>
+        <label className="flex items-center gap-2 pb-2 text-sm text-ink-300">
+          <input type="checkbox" checked={rule} onChange={(e) => setRule(e.target.checked)} />
+          Κανόνας της εφαρμογής
+        </label>
+        <Button disabled={act.busy} onClick={save}>Αποθήκευση</Button>
+      </div>
+    </div>
+  );
+}
+
 function PositionRow({ p, onDone }: { p: PaperPosition; onDone: (s: PaperState) => void }) {
   const [edit, setEdit] = useState(false);
-  const [stop, setStop] = useState(p.trail_stop_eur ?? p.stop_eur ?? "");
-  const [rule, setRule] = useState(p.follow_rule);
-  const [target, setTarget] = useState(p.target_eur ?? "");
   const act = useAction();
   return (
     <>
       <tr className="border-t border-ink-800">
         <td className="py-1.5 pr-3 font-medium">{p.symbol}</td>
-        <td className="py-1.5 pr-3 text-right tabular-nums">{p.quantity}</td>
-        <td className="py-1.5 pr-3 text-right tabular-nums">{money(p.avg_cost_eur)}</td>
+        <td className="py-1.5 pr-3 text-right tabular-nums">{quantity(p.quantity)}</td>
+        <td className="py-1.5 pr-3 text-right tabular-nums">{price(p.avg_cost_eur)}</td>
         <td className="py-1.5 pr-3 text-right tabular-nums">{price(p.price_eur)}</td>
         <td className="py-1.5 pr-3 text-right tabular-nums">{money(p.value_eur)}</td>
         <td className={cx("py-1.5 pr-3 text-right tabular-nums", signTone(p.unrealized_eur))}>
@@ -165,25 +200,14 @@ function PositionRow({ p, onDone }: { p: PaperPosition; onDone: (s: PaperState) 
           <td colSpan={8} className="pb-3">
             {act.error && <div className="mb-2"><Alert tone="critical">{act.error}</Alert></div>}
             {edit && (
-              <div className="flex flex-wrap items-end gap-3">
-                <Field label="Stop (€)"><Input type="number" step="any" value={stop} onChange={(e) => setStop(e.target.value)} className="w-40" placeholder="χωρίς" /></Field>
-                <Field label="Στόχος (€)"><Input type="number" step="any" disabled={rule} value={rule ? "" : target} onChange={(e) => setTarget(e.target.value)} className="w-40" placeholder="χωρίς" /></Field>
-                <label className="flex items-center gap-2 pb-2 text-sm text-ink-300">
-                  <input type="checkbox" checked={rule} onChange={(e) => setRule(e.target.checked)} />
-                  Κανόνας της εφαρμογής
-                </label>
-                <Button
-                  disabled={act.busy}
-                  onClick={() =>
-                    act.run(async () => {
-                      onDone(await put<PaperState>(`/api/learning/paper/levels/${p.symbol}`, { stop_eur: stop || null, target_eur: rule ? null : target || null, follow_rule: rule }));
-                      setEdit(false);
-                    })
-                  }
-                >
-                  Αποθήκευση
-                </Button>
-              </div>
+              <LevelsForm
+                key={[p.trail_stop_eur, p.stop_eur, p.target_eur, p.follow_rule].join("|")}
+                p={p}
+                onDone={(s) => {
+                  onDone(s);
+                  setEdit(false);
+                }}
+              />
             )}
           </td>
         </tr>
@@ -200,7 +224,6 @@ function PaperPage() {
   if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
   if (error || !data) return <Alert tone="critical">{error}</Alert>;
   const s = data.summary;
-  const assets = [...(latest.data?.candidates_list ?? []), ...(latest.data?.analysed_list ?? [])].filter((a) => a.candle_pair);
 
   return (
     <>
@@ -225,7 +248,7 @@ function PaperPage() {
             <Stat
               label="Κλεισμένες θέσεις"
               value={s.closed_trades}
-              hint={s.closed_trades ? `Κερδοφόρες ${s.win_rate_pct}% · μέσο κέρδος ${money(s.avg_win_eur)} · μέση ζημιά ${money(s.avg_loss_eur)}` : "Καμία ακόμα"}
+              hint={s.closed_trades ? `Κερδοφόρες ${percent(s.win_rate_pct)} · μέσο κέρδος ${money(s.avg_win_eur)} · μέση ζημιά ${money(s.avg_loss_eur)}` : "Καμία ακόμα"}
             />
           </div>
           {!s.prices_live && <div className="mb-4"><Alert tone="warning">Οι τιμές δεν ήταν διαθέσιμες: οι αξίες δεν υπολογίστηκαν.</Alert></div>}
@@ -234,7 +257,9 @@ function PaperPage() {
           )}
 
           <Card title="Νέα εικονική αγορά" subtitle={`Πλατφόρμα: ${s.account.venue_name ?? "—"} (οι χρεώσεις της, όπως στις Πλατφόρμες Αγοράς). ★ = υποψήφιος της τελευταίας έρευνας.`} className="mb-6">
-            {latest.loading && !latest.data ? <Spinner /> : <BuyForm key={coin} assets={assets} initial={coin} onDone={setData} />}
+            <DataState of={latest} empty={<BuyForm assets={[]} initial="" onDone={setData} />}>
+              {(c) => <BuyForm key={coin} assets={[...c.candidates_list, ...c.analysed_list].filter((a) => a.candle_pair)} initial={coin} onDone={setData} />}
+            </DataState>
           </Card>
 
           <Card title="Ανοιχτές εικονικές θέσεις" subtitle="Αξία αν πουλούσες τώρα, μετά το spread και τη χρέωση. Τα stop / στόχοι ελέγχονται αυτόματα κάθε 5 λεπτά." className="mb-6">
@@ -264,7 +289,7 @@ function PaperPage() {
           </Card>
 
           <div className="mb-6 grid gap-6 lg:grid-cols-2">
-            <Card title="Εξέλιξη αξίας" subtitle={`Μία μέτρηση την ημέρα. Drawdown τώρα ${s.drawdown_pct ?? "—"}%, μέγιστο ${s.max_drawdown_pct ?? "—"}%.`}>
+            <Card title="Εξέλιξη αξίας" subtitle={`Μία μέτρηση την ημέρα. Drawdown τώρα ${percent(s.drawdown_pct)}, μέγιστο ${percent(s.max_drawdown_pct)}.`}>
               <LineChart
                 labels={s.equity_curve.map((e) => shortDay(e.day))}
                 series={[{ name: "Λογαριασμός", color: "#e9c25a", values: s.equity_curve.map((e) => (Number(e.equity) / Number(s.start_eur) - 1) * 100) }]}
@@ -312,8 +337,8 @@ function PaperPage() {
                         <td className="py-1 pr-3 text-ink-300">{athens(t.executed_at)}</td>
                         <td className="py-1 pr-3">{t.kind === "buy" ? "Αγορά" : "Πώληση"} <span className="text-xs text-ink-400">{t.reason_label}</span></td>
                         <td className="py-1 pr-3 font-medium">{t.symbol}</td>
-                        <td className="py-1 pr-3 text-right tabular-nums">{t.quantity}</td>
-                        <td className="py-1 pr-3 text-right tabular-nums">{money(t.price_eur)}</td>
+                        <td className="py-1 pr-3 text-right tabular-nums">{quantity(t.quantity)}</td>
+                        <td className="py-1 pr-3 text-right tabular-nums">{price(t.price_eur)}</td>
                         <td className="py-1 pr-3 text-right tabular-nums">{money(t.fee_eur)}</td>
                         <td className="py-1 text-right tabular-nums">{money(t.total_eur)}</td>
                       </tr>

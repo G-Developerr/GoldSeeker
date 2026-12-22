@@ -6,6 +6,7 @@ acting", not a verdict. Headlines are third-party text and are never used as AI 
 
 from __future__ import annotations
 
+import logging
 import re
 import threading
 import time
@@ -22,6 +23,8 @@ from app.models import AssetAssessment, NewsItem, ResearchCycle
 from app.providers.base import ProviderError
 from app.providers.registry import record_status
 from app.providers.rss import FEEDS, Headline, RssFeed
+
+log = logging.getLogger("goldseeker.news")
 
 REFRESH_EVERY = timedelta(minutes=30)
 KEEP_FOR = timedelta(days=90)
@@ -156,9 +159,13 @@ def _refresh(db: Session, feeds_factory: FeedsFactory) -> int:
         for feed in feeds:
             try:
                 got = feed.headlines()
-            except ProviderError as e:
+            except Exception as e:  # noqa: BLE001 - one bad feed never stops the others
+                known_error = isinstance(e, ProviderError)
+                if not known_error:
+                    log.warning("Feed %s failed", feed.feed.key, exc_info=True)
+                error = str(e)[:200] if known_error else f"Απρόβλεπτο σφάλμα ({type(e).__name__})"
                 with _state_lock:
-                    _feed_state[feed.feed.key] = {"ok": False, "error": str(e)[:200], "at": utcnow()}
+                    _feed_state[feed.feed.key] = {"ok": False, "error": error, "at": utcnow()}
                 continue
             with _state_lock:
                 _feed_state[feed.feed.key] = {"ok": True, "error": None, "at": utcnow()}

@@ -384,3 +384,68 @@ def test_ollama_models_leave_out_cloud_ones(owner_client: TestClient, monkeypatc
     assert c.put("/api/agent/settings", json={"ollama_model": "llama3.2:3b"}).status_code == 200
     assert c.get("/api/agent/ollama").json() == {"running": True, "models": ["llama3.2:3b"], "selected": "llama3.2:3b"}
     assert c.get("/api/agent").json()["ollama"]["configured"] is True
+
+
+# ---------------------------------------------------------------- 0.10: periods, conversions, honest limits
+
+
+def test_quantities_and_conversions(owner_client: TestClient, db: Session) -> None:
+    c = _run(_agent_client(owner_client))
+    r = _ask(c, "0.5 sol πόσο κάνει;")
+    assert r["content"].startswith("0,5 SOL = ") and "πριν από χρεώσεις" in r["content"]
+    r = _ask(c, "πόσα sol παίρνω με 50€;")
+    assert "παίρνεις περίπου" in r["content"] and "50" in r["content"]
+    mine = _ask(c, "έχω 0.5 sol πόσο κάνει;")  # what the owner holds stays private
+    row = db.scalars(select(AgentMessage).order_by(AgentMessage.id.desc())).first()
+    assert "0,5 SOL" in mine["content"] and row is not None and "0,5" not in (row.content or "")
+
+
+def test_change_over_a_named_period(owner_client: TestClient) -> None:
+    fm = FakeMarket(default_coins())
+    c = _run(_agent_client(owner_client, market=fm))
+    r = _ask(c, "πόσο ανέβηκε το sol σε 3 μήνες;")["content"]
+    assert "SOL σε 3 μήνες: " in r and "σε ευρώ" in r
+    assert "έναν χρόνο" in _ask(c, "και σε έναν χρόνο;")["content"]
+    fm.fail.add("klines:EURUSDT")  # no exchange rate: no euro figure, never a dollar one passed as euro
+    assert "Δεν έχω ιστορικό τιμής του SOL" in _ask(c, "πόσο ανέβηκε το sol σε 5 μήνες;")["content"]
+
+
+def test_all_time_high_comes_from_the_source(owner_client: TestClient) -> None:
+    c = _run(_agent_client(owner_client))
+    r = _ask(c, "ποιο είναι το ιστορικό υψηλό του sol;")["content"]
+    assert "Ιστορικό υψηλό του SOL: περίπου" in r and "50" in r
+
+
+def test_past_scenario_uses_what_really_happened(owner_client: TestClient) -> None:
+    c = _run(_agent_client(owner_client))
+    r = _ask(c, "αν είχα βάλει 100€ στο sol πριν από 6 μήνες πόσα θα είχα;")["content"]
+    assert "μέχρι σήμερα το SOL έκανε" in r and "δεν λέει τι θα γίνει" in r
+    assert "Πες μου από πότε" in _ask(c, "αν είχα βάλει 100€ στο sol;")["content"]
+
+
+def test_low_risk_question_never_offers_high_risk_coins(owner_client: TestClient, db: Session) -> None:
+    from app.models import AssetAssessment
+
+    c = _run(_agent_client(owner_client))
+    r = _ask(c, "ποια νομίσματα έχουν χαμηλό ρίσκο;")["content"]
+    assert "χωρίς όσα έχουν υψηλό ρίσκο" in r
+    risky = {a.symbol for a in db.scalars(select(AssetAssessment).where(AssetAssessment.status == "HIGH RISK"))}
+    assert not any(line.split()[1:2] == [s] for line in r.splitlines() for s in risky)
+
+
+def test_sell_question_gives_levels_not_an_order(owner_client: TestClient) -> None:
+    c = _run(_agent_client(owner_client))
+    r = _ask(c, "να πουλήσω το sol;")["content"]
+    assert r.count("Δεν θα σου πω «πούλα»") == 1
+
+
+def test_a_question_outside_its_world_is_not_answered_with_something_else() -> None:
+    p = nlu.understand("πόσο ζυγίζει ένας ελέφαντας")
+    assert p.intents == ["other"] and not p.confident
+
+
+def test_levels_mention_a_break_of_the_earlier_level(owner_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    c = _run(_agent_client(owner_client))
+    assert "προηγούμενο επίπεδο ακύρωσης" not in _ask(c, "στήριξη και stop για το sol")["content"]
+    monkeypatch.setattr(skills.watchlist, "fixed_invalidation", lambda *a: 1e9)
+    assert "έπεσε κάτω από το προηγούμενο επίπεδο ακύρωσης" in _ask(c, "στήριξη και stop για το sol")["content"]

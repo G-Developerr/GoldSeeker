@@ -32,12 +32,12 @@ def _row(v: Venue, amount: Decimal, move_pct: Decimal, order: str, label: str) -
     buy_fee = _up(buy_fee)
     spread = _up(amount * (v.spread_estimate_pct or Decimal("0")) / 100)
     coins_value = amount - buy_fee
-    exit_value = (coins_value * (1 + move_pct / 100)).quantize(CENT)
+    exit_value = max(Decimal("0"), coins_value * (1 + move_pct / 100)).quantize(CENT)
     sell_fee = side_fee(v, exit_value, order) if exit_value > 0 else Decimal("0")
     if sell_fee is None:
         return None
-    sell_fee = _up(sell_fee)
-    net = exit_value - sell_fee - spread - amount
+    sell_fee = min(_up(sell_fee), exit_value)
+    net = max(exit_value - sell_fee - spread, Decimal("0")) - amount  # you cannot lose more than you put in
     return {
         "label": label,
         "move_pct": float(move_pct),
@@ -46,6 +46,22 @@ def _row(v: Venue, amount: Decimal, move_pct: Decimal, order: str, label: str) -
         "net_eur": str(net),
         "net_pct": float(round(net / amount * 100, 2)),
     }
+
+
+def _breakeven(v: Venue, amount: Decimal, order: str) -> float | None:
+    """Smallest price rise (in steps of 0.01%) after which nothing is lost, sell fee on the higher value included."""
+    coins_value = amount - _up(side_fee(v, amount, order) or Decimal("0"))
+    if coins_value <= 0:
+        return None
+    need = amount + _up(amount * (v.spread_estimate_pct or Decimal("0")) / 100)
+    exit_value = need
+    for _ in range(50):  # the fee depends on the exit value: repeat until it settles
+        nxt = need + _up(side_fee(v, exit_value, order) or Decimal("0"))
+        if nxt <= exit_value:
+            break
+        exit_value = nxt
+    pct = (exit_value / coins_value - 1) * 100
+    return float(max(Decimal("0"), pct).quantize(CENT, rounding=ROUND_UP))
 
 
 def simulate(
@@ -82,8 +98,7 @@ def simulate(
     zero = _row(v, amount, Decimal("0"), order, "0%")
     assert zero is not None
     cost = -Decimal(zero["net_eur"])  # what a round trip costs with no price change
-    coins_value = amount - _up(side_fee(v, amount, order) or Decimal("0"))
-    breakeven = float(round(cost / coins_value * 100, 2)) if coins_value > 0 else None
+    breakeven = _breakeven(v, amount, order)
     if max_loss_eur is not None:
         for r in rows:
             r["exceeds_limit"] = Decimal(r["net_eur"]) < -max_loss_eur

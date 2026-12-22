@@ -43,6 +43,8 @@ SEVERITIES = ("info", "warning", "critical")
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 DIGEST_MAX_ITEMS = 15
 RETENTION = timedelta(days=180)
+HELD_FOR = timedelta(days=30)  # older held messages are no longer worth sending outside the app
+GIVE_UP_AFTER, GIVE_UP_TRIES = timedelta(days=3), 20
 
 
 def _key(user: User) -> str:
@@ -180,28 +182,42 @@ def notify(
     return n
 
 
+def _wait_after(fails: int) -> timedelta:
+    return timedelta(minutes=min(60, 5 * 2 ** min(fails - 1, 4)))
+
+
 def flush_held(
     db: Session, user: User, factory: channels.ChannelFactory = channels.default_factory, now: datetime | None = None
 ) -> int:
-    """After quiet hours: one digest per channel with everything that waited. Returns items sent."""
+    """After quiet hours: one digest per channel with everything that waited. Returns items sent.
+
+    A channel that does not answer (e.g. the computer has no internet yet) keeps its messages held
+    and is tried again after 5 minutes, then less often. They count as failed only after many
+    attempts over three days."""
     now = now or utcnow()
     prefs = get_prefs(db, user)
     if in_quiet_hours(prefs, now):
         return 0
-    held = [
-        n for n in db.scalars(
-            select(Notification)
-            .where(Notification.user_id == user.id, Notification.created_at >= now - timedelta(days=3))
-            .order_by(Notification.created_at)
+    ids = [
+        nid for nid, d in db.execute(
+            select(Notification.id, Notification.deliveries)
+            .where(Notification.user_id == user.id, Notification.created_at >= now - HELD_FOR)
         ).all()
-        if "held" in (n.deliveries or {}).values()
+        if isinstance(d, dict) and "held" in d.values()
     ]
-    if not held:
+    if not ids:
         return 0
+    held = db.scalars(select(Notification).where(Notification.id.in_(ids)).order_by(Notification.created_at, Notification.id)).all()
+    retry_key = f"notifications.retry:{user.id}"
+    retry: dict[str, dict[str, Any]] = dict(get_setting(db, retry_key, {}) or {})
+    before = dict(retry)
     sent = 0
     for c in channels.CHANNELS:
         items = [n for n in held if (n.deliveries or {}).get(c) == "held"]
         if not items:
+            continue
+        state = retry.get(c)
+        if state and now < datetime.fromisoformat(state["last"]) + _wait_after(state["fails"]):
             continue
         sender = factory(db, c) if prefs["channels"].get(c) else None
         status = "off"
@@ -213,11 +229,22 @@ def flush_held(
                 sender.send(f"Όσο ήταν ώρες ησυχίας: {len(items)} ειδοποιήσεις", "\n".join(lines))
                 status, sent = "sent", sent + len(items)
             except Exception as e:  # noqa: BLE001
-                status = "failed"
+                first, fails = (state["first"], state["fails"] + 1) if state else (now.isoformat(), 1)
+                gave_up = fails >= GIVE_UP_TRIES and now - datetime.fromisoformat(first) >= GIVE_UP_AFTER
+                status = "failed" if gave_up else "held"
+                if not gave_up:
+                    retry[c] = {"first": first, "last": now.isoformat(), "fails": fails}
                 for n in items:
                     n.delivery_error = (str(e) if isinstance(e, channels.ChannelError) else "Απρόβλεπτο σφάλμα αποστολής")[:300]
+        if status != "held":
+            retry.pop(c, None)
         for n in items:
             n.deliveries = {**n.deliveries, c: status}
+    for n in held:
+        if not {"held", "failed"} & set(n.deliveries.values()):
+            n.delivery_error = None  # an earlier attempt failed, but it has arrived now
+    if retry != before:
+        set_setting(db, retry_key, retry)
     db.commit()
     return sent
 

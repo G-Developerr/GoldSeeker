@@ -258,6 +258,15 @@ def _find(cue: str, tokens: Sequence[Token], used: set[int] | None = None, gap: 
     return best
 
 
+def number_after(tokens: Sequence[Token], *cues: str) -> bool:
+    """Is a figure given right after one of the cues? «πάνω από 70» yes, «τα 5 μεγαλύτερα» no."""
+    for cue in cues:
+        m, idx = _find(cue, tokens)
+        if m and any(t.number is not None for t in tokens[idx[-1] + 1 : idx[-1] + 4]):
+            return True
+    return False
+
+
 def has(tokens: Sequence[Token], *cues: str) -> bool:
     return any(_find(c, tokens)[0] > 0 for c in cues)
 
@@ -494,9 +503,11 @@ class Plan:
     amount_eur: float | None = None
     percent: float | None = None  # signed
     target_eur: float | None = None  # «… και πάει στα 3000»
+    quantity: float | None = None  # «0.01 btc»: coins, not euros
     number: float | None = None  # a plain number (threshold or "top N")
     topic: list[str] = field(default_factory=list)  # leftover words: what a news search is about
     followup: bool = False
+    context: list[Token] = field(default_factory=list, repr=False)  # words of the question a follow-up continues
     confident: bool = True
     maybe: list[str] = field(default_factory=list)  # other likely topics, to offer as follow-ups
     tokens: list[Token] = field(default_factory=list, repr=False)
@@ -692,6 +703,8 @@ def _positions(tokens: Sequence[Token], raws: Sequence[str]) -> set[int]:
     return {i for i, t in enumerate(tokens) if t.raw in raws}
 
 
+PEAK = ("ath", "ιστορικ* υψηλ*|κορυφ*|μεγιστ*", "all time high", "istoriko ypsilo", "απο|το υψηλο του", "απο την κορυφη")
+GUESS = 0.25  # below this no topic fits
 SURE = 0.45  # below this the assistant says what it understood and offers the alternatives
 SECOND = 2.0
 SECOND_PROB = 0.06
@@ -707,6 +720,8 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
     plain = next((t.number for t in tokens if t.number is not None and t.unit is None), None)
     if pct is not None and has(tokens, DOWN, "μειον", "χαμηλοτερα"):
         pct = -pct
+    # «0.01 btc»: how many coins, not euros.
+    quantity = next((t.number for i, t in enumerate(tokens) if t.number and t.unit is None and i + 1 in coin_idx), None)
     target = None
     if amount is not None and pct is None:
         # The second figure, after «στο/στα», is the price it would reach.
@@ -727,6 +742,10 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         prob[main] = 1.0
     elif len(symbols) >= 2 and main in ("asset", "other"):
         main = "compare"
+    elif symbols and has(tokens, *PEAK):
+        main, prob["price"] = "price", 1.0
+    elif not coinish and prob[main] < GUESS:
+        main = "other"  # «πόσο ζυγίζει ένας ελέφαντας»: say so instead of answering something else
     elif coinish and main == "other" and prob["other"] < 0.5:
         main = next(k for k, _ in ranked if k in COIN_FRIENDLY)
 
@@ -745,7 +764,7 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         if i not in taken and i not in coin_idx and t.number is None and len(t.folded) >= 3 and t.folded not in STOP
     ]  # fmt: skip
     return Plan(
-        intents=picked, coins=symbols, unknown=unknown, amount_eur=amount, percent=pct, number=plain, target_eur=target,
+        intents=picked, coins=symbols, unknown=unknown, amount_eur=amount, percent=pct, number=plain, target_eur=target, quantity=quantity,
         topic=words, confident=prob[main] >= SURE and main != "other",
         maybe=[k for k, p in ranked[:4] if k not in picked and p >= 0.12 and k != "other"][:2], tokens=tokens,
     )  # fmt: skip
@@ -759,7 +778,7 @@ SAME = (
     {"portfolio", "scenario"}, {"rule", "btc_trend"}, {"fees", "cost"}, {"price", "compare"}, {"concept", "levels"}, {"concept", "fundamentals"},
     {"concept", "rule"}, {"concept", "fees"}, {"concept", "btc_trend"}, {"concept", "risk"}, {"concept", "price"}, {"risk", "accuracy"},
     {"schedule", "btc_trend"}, {"candidates", "forecast"}, {"why", "forecast"}, {"why", "market"}, {"screen", "fundamentals"}, {"levels", "rule"},
-    {"paper", "portfolio"}, {"paper", "limits"}, {"fees", "price"}, {"cost", "price"}, {"screen", "watchlist"}, {"compare", "risk"}, {"risk", "forecast"}, {"asset", "forecast"},
+    {"paper", "portfolio"}, {"paper", "limits"}, {"fees", "price"}, {"cost", "price"}, {"screen", "watchlist"}, {"compare", "risk"}, {"screen", "risk"}, {"risk", "forecast"}, {"asset", "forecast"},
 )  # fmt: skip
 
 
@@ -894,6 +913,7 @@ def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin
                 plan.coins = list(dict.fromkeys([*topic.coins, *plan.coins]))[:4]
             plan.intents = list(topic.intents)
             plan.amount_eur = plan.amount_eur or topic.amount_eur
+            plan.context = topic.tokens
             plan.percent = plan.percent if plan.percent is not None else topic.percent
             plan.followup = True
         elif topic is not None and topic.intents[0] in COIN_FRIENDLY and (topic.intents[0] in NEEDS_COIN or continues):
@@ -915,7 +935,7 @@ def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin
             plan.intents = ["scenario"]
             plan.amount_eur = plan.amount_eur if plan.amount_eur is not None else topic.amount_eur
             plan.percent = plan.percent if plan.percent is not None else topic.percent
-            plan.coins, plan.unknown, plan.followup = topic.coins, topic.unknown, True
+            plan.coins, plan.unknown, plan.followup, plan.context = topic.coins, topic.unknown, True, topic.tokens
             return plan
     needs = main in NEEDS_COIN
     whole_market = has(plan.tokens, "αγορα", "ολα", "market") or (main == "news" and (bool(plan.topic) or (_greek_chat(plan.tokens) and any(t.latin for t in plan.tokens))))

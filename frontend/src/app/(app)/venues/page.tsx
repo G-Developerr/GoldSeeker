@@ -5,7 +5,7 @@ import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner }
 import { get, patch, post, put } from "@/lib/api";
 import { athens, money, percent } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { normaliseAmount } from "@/lib/numbers";
+import { normaliseAmount, toAmountText } from "@/lib/numbers";
 import { MICA_LABEL } from "@/lib/labels";
 import type { FeeEstimate, ListingSummary, Venue } from "@/lib/types";
 
@@ -16,6 +16,7 @@ const num = (v: string | null) => (v === null || v.trim() === "" ? null : normal
 export default function VenuesPage() {
   const { data, loading, error, reload } = useApi<{ mode: string; venues: Venue[] }>("/api/venues");
   const act = useAction();
+  const edit = useAction();
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<VenueForm | null>(null);
   const [amount, setAmount] = useState("60");
@@ -36,17 +37,18 @@ export default function VenuesPage() {
   }
 
   function startEdit(v: Venue) {
+    edit.setError(null);
     setEditing(v.key);
     setForm({
-      fee_model: v.fee_model, maker_fee_pct: v.maker_fee_pct, taker_fee_pct: v.taker_fee_pct, flat_fee_pct: v.flat_fee_pct,
-      min_fee_eur: v.min_fee_eur, spread_estimate_pct: v.spread_estimate_pct, supports_limit_orders: v.supports_limit_orders,
+      fee_model: v.fee_model, maker_fee_pct: toAmountText(v.maker_fee_pct), taker_fee_pct: toAmountText(v.taker_fee_pct), flat_fee_pct: toAmountText(v.flat_fee_pct),
+      min_fee_eur: toAmountText(v.min_fee_eur), spread_estimate_pct: toAmountText(v.spread_estimate_pct), supports_limit_orders: v.supports_limit_orders,
       mica_status: v.mica_status, notes: v.notes, fees_confirmed: false,
     });
   }
 
   async function saveEdit() {
     if (!editing || !form) return;
-    await doAct(() =>
+    const ok = await edit.run(() =>
       patch(`/api/venues/${editing}`, {
         ...form,
         maker_fee_pct: num(form.maker_fee_pct),
@@ -56,7 +58,10 @@ export default function VenuesPage() {
         spread_estimate_pct: num(form.spread_estimate_pct),
       }),
     );
+    if (ok === undefined) return; // the form stays open with what was typed
     setEditing(null);
+    setFees(null);
+    await reload();
   }
 
   async function compare() {
@@ -75,7 +80,7 @@ export default function VenuesPage() {
             ["active_only", "Μόνο η ενεργή πλατφόρμα"],
             ["cheapest_enabled", "Η φθηνότερη από τις ενεργοποιημένες"],
           ].map(([k, label]) => (
-            <Button key={k} variant={data.mode === k ? "primary" : "ghost"} onClick={() => doAct(() => put("/api/venues/mode", { mode: k }))}>
+            <Button key={k} variant={data.mode === k ? "primary" : "ghost"} onClick={() => doAct(() => put("/api/venues/mode", { mode: k }))} disabled={act.busy}>
               {label}
             </Button>
           ))}
@@ -158,8 +163,9 @@ export default function VenuesPage() {
                     <input type="checkbox" checked={form.fees_confirmed} onChange={(e) => setForm({ ...form, fees_confirmed: e.target.checked })} className="accent-amber-500" />
                     Επιβεβαίωσα τις χρεώσεις στον λογαριασμό μου
                   </label>
+                  {edit.error && <div className="sm:col-span-2 lg:col-span-4"><Alert tone="critical">{edit.error}</Alert></div>}
                   <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-4">
-                    <Button onClick={saveEdit} disabled={act.busy}>Αποθήκευση</Button>
+                    <Button onClick={saveEdit} disabled={edit.busy}>Αποθήκευση</Button>
                     <Button variant="ghost" onClick={() => setEditing(null)}>Άκυρο</Button>
                   </div>
                 </div>
@@ -253,6 +259,7 @@ function ListingsCard({ venues }: { venues: Venue[] }) {
       className="mt-6"
     >
       {act.error && <div className="mb-3"><Alert tone="critical">{act.error}</Alert></div>}
+      {summary.error && <div className="mb-3"><Alert tone="critical">{summary.error}</Alert></div>}
       {saved && <div className="mb-3"><Alert tone="success">{saved}</Alert></div>}
       <div className="space-y-2">
         {venues.filter((v) => v.enabled || v.is_active).map((v) => {
@@ -266,9 +273,9 @@ function ListingsCard({ venues }: { venues: Venue[] }) {
                     <span className="text-xs text-ink-400">
                       · {info.count} νομίσματα · {info.source === "api" ? "από δημόσιο API" : "από εσένα"} · {athens(info.updated_at)}
                     </span>
-                  ) : (
+                  ) : summary.data ? (
                     <Badge tone="warn">Άγνωστη λίστα</Badge>
-                  )}
+                  ) : null}
                 </div>
                 {api.has(v.key) ? (
                   <Button variant="ghost" onClick={() => sync(v.key)} disabled={act.busy}>Ενημέρωση από API</Button>
@@ -285,6 +292,7 @@ function ListingsCard({ venues }: { venues: Venue[] }) {
                     δίνει δημόσια λίστα, γι&apos; αυτό τη συμπληρώνεις εσύ.
                   </p>
                   <textarea
+                    aria-label={`Σύμβολα νομισμάτων στην πλατφόρμα ${v.name}`}
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     rows={4}

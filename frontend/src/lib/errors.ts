@@ -38,7 +38,53 @@ const FIELD: Record<string, string> = {
   monthly_cap_eur: "Μηνιαίο όριο",
   username: "Όνομα χρήστη",
   password: "Κωδικός",
+  current_password: "Τρέχων κωδικός",
+  new_password: "Νέος κωδικός",
   totp_code: "Κωδικός 2FA",
+  code: "Κωδικός 2FA",
+  confirm: "Επιβεβαίωση",
+  symbol: "Σύμβολο",
+  symbols: "Νομίσματα",
+  coingecko_id: "Νόμισμα",
+  venue_key: "Πλατφόρμα",
+  provider_key: "Υπηρεσία",
+  quantity: "Ποσότητα",
+  price_eur: "Τιμή ανά μονάδα",
+  fee_eur: "Χρέωση",
+  executed_at: "Ημερομηνία και ώρα",
+  note: "Σημείωση",
+  notes: "Σημειώσεις",
+  amount: "Ποσό",
+  amounts: "Ποσά",
+  amount_eur: "Ποσό",
+  start_eur: "Αρχικό ποσό",
+  stop_eur: "Stop",
+  target_eur: "Στόχος",
+  percent: "Ποσοστό",
+  alert_below_eur: "Ειδοποίηση κάτω από",
+  alert_above_eur: "Ειδοποίηση πάνω από",
+  history_days: "Ιστορικό (ημέρες)",
+  train_days: "Εκπαίδευση (ημέρες)",
+  test_days: "Δοκιμή (ημέρες)",
+  fee_pct: "Χρέωση ανά κίνηση",
+  slippage_pct: "Slippage",
+  bot_token: "Token του bot",
+  chat_id: "Chat id",
+  host: "Διακομιστής",
+  port: "Θύρα",
+  security: "Ασφάλεια",
+  from_addr: "Αποστολή από",
+  to_addr: "Αποστολή προς",
+  daily_report_hour: "Ώρα ημερήσιας σύνοψης",
+  start: "Από",
+  end: "Έως",
+  schedule: "Αυτόματο backup",
+  keep: "Κράτα τα τελευταία",
+  dir: "Φάκελος",
+  name: "Όνομα",
+  message: "Μήνυμα",
+  api_key: "Κλειδί API",
+  key: "Κλειδί",
 };
 
 type ValidationItem = { loc?: unknown[]; msg?: string; type?: string; ctx?: Record<string, unknown> };
@@ -55,10 +101,14 @@ function where(loc: unknown[]): string {
 function what(item: ValidationItem): string {
   const t = item.type ?? "";
   const ctx = item.ctx ?? {};
+  if (t === "decimal_max_places") return `έως ${ctx.decimal_places} δεκαδικά ψηφία`;
+  if (t === "decimal_max_digits" || t === "decimal_whole_digits") return "πάρα πολλά ψηφία";
+  if (t.startsWith("date") || t.startsWith("time")) return "μη έγκυρη ημερομηνία ή ώρα";
   if (t.includes("decimal") || t.includes("float") || t.includes("int_") || t === "int_parsing")
     return "γράψε μόνο αριθμό, π.χ. 70 ή 70,50 (χωρίς «ευρώ» ή λέξεις)";
   if (t === "missing") return "είναι υποχρεωτικό";
-  if (t === "string_too_short") return "δεν μπορεί να είναι κενό";
+  if (t === "string_too_short")
+    return Number(ctx.min_length) > 1 ? `πολύ μικρό (τουλάχιστον ${ctx.min_length} χαρακτήρες)` : "δεν μπορεί να είναι κενό";
   if (t === "string_too_long") return `πολύ μεγάλο κείμενο (έως ${ctx.max_length ?? ""} χαρακτήρες)`;
   if (t === "greater_than_equal") return `πρέπει να είναι τουλάχιστον ${ctx.ge}`;
   if (t === "greater_than") return `πρέπει να είναι μεγαλύτερο από ${ctx.gt}`;

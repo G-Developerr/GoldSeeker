@@ -34,6 +34,7 @@ from app.services import agent_nlu as nlu
 from app.services import (
     daily_report,
     health,
+    history,
     news,
     outcomes,
     paper,
@@ -321,7 +322,109 @@ def _price_line(ctx: Ctx, a: AssetAssessment) -> tuple[str, bool]:
     return f"{a.symbol}: {eur(p)} {since} · 24ω {pct(a.change_24h_pct)} · 7ημ {pct(a.change_7d_pct)}", live
 
 
+def _period(tk: list[nlu.Token]) -> tuple[str, datetime] | None:
+    """(how to say it, start) of a period longer than the week the scan already covers."""
+    now = utcnow()
+    if nlu.has(tk, "φετοσ", "φετινη|φετινο", "ytd", "αρχη του χρονου|ετουσ"):
+        first = now.astimezone(ATHENS).replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+        return "από την 1η Ιανουαρίου", first.astimezone(now.tzinfo)
+    n = next((t.number for t in tk if t.number and t.unit is None and float(t.number).is_integer() and t.number <= 1500), None)
+    for cues, days, many in (
+        ("χρονια|ετη|years", 365, "χρόνια"),
+        ("μηνεσ|months", 30, "μήνες"),
+        ("εβδομαδεσ|βδομαδεσ|weeks", 7, "εβδομάδες"),
+        ("μερεσ|ημερεσ|days", 1, "ημέρες"),
+    ):
+        if n and n >= 2 and nlu.has(tk, cues):
+            total = int(n) * days
+            return (f"σε {int(n)} {many}", now - timedelta(days=total)) if total > 7 else None
+    if nlu.has(tk, "χρονο", "ετοσ", "ετησι*", "year"):
+        return "σε έναν χρόνο", now - timedelta(days=365)
+    if nlu.has(tk, "μηνα", "μηνασ", "month"):
+        return "σε 30 ημέρες", now - timedelta(days=30)
+    return None
+
+
+def _change_since(ctx: Ctx, a: AssetAssessment, start: datetime) -> tuple[float, datetime] | None:
+    """(change in euro %, first day with data), from Binance daily candles."""
+    pair = a.candle_pair
+    quote = history.quote_of(pair) if pair else None
+    if not pair or quote is None:
+        return None
+    fetch = history.binance_source(ctx.live.binance)
+    end = utcnow()
+    candles = history.safe(lambda: fetch(pair, "1d", start, end))
+    if not candles:
+        return None
+    first, last = candles[0], candles[-1]
+    ratio = last.close / first.open
+    if quote != "EUR":
+        fx = history.safe(lambda: fetch(history.EURUSDT, "1d", start, end))
+        by_day = {c.open_time: c for c in fx or []}
+        f0, f1 = by_day.get(first.open_time), by_day.get(last.open_time)
+        if f0 is None or f1 is None:
+            return None  # no exchange rate for those days: no euro figure
+        ratio *= f0.open / f1.close
+    return (ratio - 1) * 100, first.open_time
+
+
+def _period_lines(ctx: Ctx) -> list[str]:
+    period = _period(ctx.plan.tokens) or _period(ctx.plan.context)
+    if period is None:
+        return []
+    label, start = period
+    lines = []
+    for a in ctx.assets[:4]:
+        got = _change_since(ctx, a, start)
+        if got is None:
+            lines.append(f"Δεν έχω ιστορικό τιμής του {a.symbol} για αυτό το διάστημα.")
+        elif got[1] - start > timedelta(days=3):
+            lines.append(f"{a.symbol}: {pct(got[0])} από τις {got[1]:%d/%m/%Y}. Παλιότερα δεδομένα δεν υπάρχουν στο Binance.")
+        else:
+            lines.append(f"{a.symbol} {label}: {pct(got[0])} σε ευρώ.")
+    return lines
+
+
+def _peak_line(ctx: Ctx, a: AssetAssessment) -> str:
+    try:
+        row = next((r for r in ctx.live.coingecko.markets(ids=[a.coingecko_id])[0] if r.coingecko_id == a.coingecko_id), None)
+    except ProviderError:
+        row = None
+    if row is None or row.ath_change_pct is None or not row.price_eur or row.ath_change_pct <= -100:
+        return f"Δεν μπόρεσα να βρω τώρα το ιστορικό υψηλό του {a.symbol}."
+    return f"Ιστορικό υψηλό του {a.symbol}: περίπου {eur(row.price_eur / (1 + row.ath_change_pct / 100))}. Τώρα είναι {plain_pct(abs(row.ath_change_pct))} πιο κάτω."
+
+
+CONVERT = ("ποσα|ποσο παιρν*|αγοραζ*|πιανω|αγορασω", "μετατρ*", "convert", "αντιστοιχ*", "ποσα btc|eth|sol|νομισματα|κομματια")
+
+
+def _convert(ctx: Ctx) -> Section | None:
+    """«0.01 btc πόσο κάνει;» and «πόσα btc παίρνω με 50€;»"""
+    a = ctx.assets[0] if ctx.assets else None
+    plan = ctx.plan
+    if a is None:
+        return None
+    p, live = _live_price(ctx, a)
+    if not p:
+        return None
+    src = [("Binance (ζωντανά)" if live else "Σάρωση")]
+    at = f"Με τιμή {eur(p)}" + (" τώρα" if live else f" από τη σάρωση {ctx.scan_age}")
+    if plan.quantity:
+        qty = f"{plan.quantity:.8f}".rstrip("0").rstrip(".").replace(".", ",")
+        mine = nlu.has(plan.tokens, "εχω", "μου")
+        return Section(f"{qty} {a.symbol} = {eur(plan.quantity * p)}.\n{at}, πριν από χρεώσεις.", [asset_link(a)], [f"Γιατί κινήθηκε το {a.symbol};"], src, mine)
+    if plan.amount_eur and plan.percent is None and plan.target_eur is None and nlu.has(plan.tokens, *CONVERT):
+        qty = f"{plan.amount_eur / p:.8g}" if plan.amount_eur / p >= 1e-4 else f"{plan.amount_eur / p:.8f}"
+        return Section(
+            f"Με {eur(plan.amount_eur)} παίρνεις περίπου {qty.replace('.', ',')} {a.symbol}.\n{at}, πριν από χρεώσεις και spread.",
+            [asset_link(a), ("Πλατφόρμες Αγοράς", "/venues")], [f"Αν βάλω {plan.amount_eur:g}€ στο {a.symbol} και πέσει 20%;", "Τι χρεώσεις έχει η πλατφόρμα μου;"], src,
+        )  # fmt: skip
+    return None
+
+
 def price(ctx: Ctx) -> Section:
+    if (done := _convert(ctx)) is not None:
+        return done
     if ctx.cycle is None and not ctx.plan.unknown:
         return _no_cycle()
     if not ctx.assets:
@@ -331,6 +434,9 @@ def price(ctx: Ctx) -> Section:
         text, is_live = _price_line(ctx, a)
         lines.append(text + ".")
         live = live or is_live
+    lines += _period_lines(ctx)
+    if nlu.has(ctx.plan.tokens, *nlu.PEAK) or nlu.has(ctx.plan.context, *nlu.PEAK):
+        lines += [_peak_line(ctx, a) for a in ctx.assets[:2]]
     if live:
         lines.append(f"Οι μεταβολές 24ω και 7 ημερών είναι από τη σάρωση {ctx.scan_age}.")
     a = ctx.assets[0]
@@ -427,6 +533,9 @@ def _levels_line(t: dict[str, Any]) -> str:
     return f"Στήριξη {near(t.get('support_eur'))} · αντίσταση {near(t.get('resistance_eur'))} · επίπεδο ακύρωσης (stop) {eur(t.get('invalidation_eur'))}."
 
 
+SELL = ("να πουλησω", "πουλαω", "να κρατησω", "να βγω", "sell", "na poulisw", "na krathsw")
+
+
 def levels(ctx: Ctx) -> Section:
     if ctx.cycle is None:
         return _no_cycle()
@@ -449,11 +558,18 @@ def levels(ctx: Ctx) -> Section:
             v = t.get(key)
             rows.append(f"• {label}: {eur(v)} ({pct((v / p - 1) * 100)} από την τιμή)" if v and p else f"• {label}: {missing}")
         inv = t.get("invalidation_eur")
+        # This scan's own level is always below its price, so the earlier one tells of a break.
+        earlier = watchlist.fixed_invalidation(ctx.db, a.coingecko_id, a.cycle_id, ctx.cycle.started_at) if ctx.cycle else None
         if inv and p and p <= inv:
             rows.append("Η τιμή είναι ήδη κάτω από το επίπεδο ακύρωσης: η τεχνική ιδέα δεν ισχύει πια.")
+        elif earlier and p and p <= earlier:
+            rows.append(f"Η τιμή έπεσε κάτω από το προηγούμενο επίπεδο ακύρωσης ({eur(earlier)}): η παλιότερη ιδέα δεν ισχύει πια.")
         if a.stage != "candidate":
             rows.append("Δεν είναι υποψήφιο τώρα, οπότε αυτά είναι επίπεδα για παρακολούθηση, όχι σημεία εισόδου.")
         out.append("\n".join(rows))
+    if nlu.has(ctx.plan.tokens, *SELL):
+        out.insert(0, "Δεν θα σου πω «πούλα» ή «κράτα»: η απόφαση είναι δική σου. Αυτά είναι τα επίπεδα που τη βοηθάνε.")
+        out.append("Αν είχες ορίσει stop πριν αγοράσεις, αυτό μετράει περισσότερο από το πώς νιώθεις τώρα.")
     out.append("Κάτω από την ακύρωση η αρχική ιδέα έχει χαλάσει. Ο κανόνας της εφαρμογής ανεβάζει μετά το stop, δεν το κατεβάζει ποτέ.")
     s = ctx.assets[0].symbol
     return Section("\n\n".join(out), links, [f"Αν βάλω 100€ στο {s} και πέσει στο stop;", "Τι είναι το stop loss;"], ["Σάρωση", "Binance"])
@@ -599,8 +715,10 @@ def compare(ctx: Ctx) -> Section:
         if all(v is None for v in vals):
             continue
         best = None
-        if high is not None and all(v is not None for v in vals) and len(set(vals)) > 1:
-            best = vals.index((max if high else min)(v for v in vals if v is not None))
+        if high is not None and all(v is not None for v in vals):
+            top = (max if high else min)(v for v in vals if v is not None)
+            if sum(show(v) == show(top) for v in vals) == 1:  # equal as shown: nobody wins
+                best = vals.index(top)
         lines.append(f"• {label}: " + " · ".join(f"{a.symbol} {show(v)}{' ★' if i == best else ''}" for i, (a, v) in enumerate(zip(assets, vals, strict=True))))
     trend = []
     for a in assets:
@@ -640,7 +758,7 @@ METRICS: tuple[Metric, ...] = (
     Metric("rsi", "RSI", ("rsi", "ρσι", "υπερπουλημεν*", "υπεραγορασμεν*", "oversold", "overbought"), _tech("rsi_14"), lambda v: num(v, 0), True),
     Metric("score", "τεχνικό σκορ", ("σκορ", "score", "βαθμολογ*", "δυνατ*", "αδυναμ*", "καλυτερ*"), lambda a: a.technical_score, lambda v: "—" if v is None else f"{v:.0f}/100", True),
     Metric("volatility", "μεταβλητότητα", ("μεταβλητ*", "volatil*", "ηρεμ*", "σταθερ*", "ασταθ*"), _tech("volatility_annual_pct"), lambda v: plain_pct(v, 0), True),
-    Metric("mcap", "κεφαλαιοποίηση", ("κεφαλαιοποιησ*", "market cap", "mcap", "μεγαλυτερα νομισματα", "μεγαλα"), lambda a: a.market_cap_eur, lambda v: big(v) + " €"),
+    Metric("mcap", "κεφαλαιοποίηση", ("κεφαλαιοποιησ*", "market cap", "mcap", "μεγαλυτερα νομισματα|crypto|κρυπτο*", "μεγαλα"), lambda a: a.market_cap_eur, lambda v: big(v) + " €"),
     Metric("volume", "όγκος 24ω", ("ογκο*", "volume", "συναλλαγ*"), lambda a: a.volume_24h_eur, lambda v: big(v) + " €"),
     Metric("price", "τιμή", ("φθην*", "φτην*", "ακριβ*", "τιμη", "ευρω", "λεπτ*"), lambda a: a.price_eur, eur),
     Metric("change_30d", "μεταβολή 30 ημερών", ("μηνα", "μηνασ", "30 μερεσ|ημερεσ", "month"), _tech("change_30d_pct"), pct, True),
@@ -649,6 +767,7 @@ METRICS: tuple[Metric, ...] = (
 )  # fmt: skip
 BELOW = "κατω|μικροτερ*|χαμηλοτερ*|λιγοτερ*|μεχρι|under|below"
 ABOVE = "πανω|μεγαλυτερ*|υψηλοτερ*|τουλαχιστον|over|above|περισσοτερ*"
+CALM = ("χαμηλ*|μικρ*|λιγοτερ* ρισκ*|κινδυν*|επικινδυν*", "ασφαλ*", "αρχαρι*", "low risk", "safe|safest")
 LOW_FIRST = ("χαμηλ*", "μικρ*", "φθην*", "φτην*", nlu.DOWN, "υπερπουλημεν*", "oversold", "losers", "χειροτερ*", "αδυναμ*", "λιγοτερ*", "ηρεμ*", "σταθερ*")
 
 
@@ -663,9 +782,18 @@ def screen(ctx: Ctx) -> Section:
         named = [m for m in named if m.key != "change_24h"]
     moving = nlu.has(tk, nlu.MOVE, "winners|gainers|losers|movers")
     others = [m for m in named if not m.key.startswith("change")]
+    # «ποια έχουν χαμηλό ρίσκο;»: the calmest ones that passed the safety filters.
+    calm = not others and not moving and nlu.has(tk, *CALM)
+    if calm:
+        named = others = [m for m in METRICS if m.key == "volatility"]
+    elif not named and nlu.has(tk, "μεγαλυτερ*", "biggest", "largest"):
+        named = others = [m for m in METRICS if m.key == "mcap"]
     main = (named and (next((m for m in named if m.key.startswith("change")), None) if moving else None)) or (others or named or [METRICS[1]])[0]
     rows = list(ctx.rows)
     notes: list[str] = []
+    if calm:
+        rows = [a for a in rows if a.status != "HIGH RISK" and (main.get(a) or 1e9) < 90]
+        notes.append("χωρίς όσα έχουν υψηλό ρίσκο")
     ema = nlu.has(tk, "ema*|εμα*", "κινητ* μεσ*", "μεσο ορο")
     if ema:
         want_above = not nlu.has(tk, f"{BELOW} ema*|εμα*|απο")
@@ -675,7 +803,12 @@ def screen(ctx: Ctx) -> Section:
             main = METRICS[1]
     number = ctx.plan.number if ctx.plan.number is not None else ctx.plan.percent if ctx.plan.percent is not None else ctx.plan.amount_eur
     has_low, has_high = nlu.has(tk, BELOW), nlu.has(tk, ABOVE)
+    if number is not None and ctx.plan.percent is None and ctx.plan.amount_eur is None and not nlu.number_after(tk, BELOW, ABOVE):
+        has_low = has_high = False  # «τα 5 μεγαλύτερα» counts, it does not filter
     limit = 8
+    if calm and nlu.has(tk, "καλα", "ανεβ*", "ανοδ*", "κερδ*"):
+        rows = [a for a in rows if ((a.technical or {}).get("change_30d_pct") or 0) > 0]
+        notes.append("ανέβηκαν στις 30 ημέρες")
     if number is not None and not ema and (has_low or has_high) and not (main.key == "score" and not nlu.has(tk, *METRICS[1].cues)):
         n = number
         if main.key.startswith("change") and nlu.has(tk, nlu.DOWN):
@@ -707,7 +840,7 @@ def screen(ctx: Ctx) -> Section:
     if only_safe:
         rows = [a for a in rows if a.stage != "filtered"]
     rows = [a for a in rows if main.get(a) is not None]
-    low_first = nlu.has(tk, *LOW_FIRST) and not nlu.has(tk, "μεγαλυτερ* κεφαλαιοποιησ*|ογκο*|σκορ")
+    low_first = calm or nlu.has(tk, *LOW_FIRST) and not nlu.has(tk, "μεγαλυτερ* κεφαλαιοποιησ*|ογκο*|σκορ")
     if number is not None and notes and has_low and not has_high:
         low_first = True
     rows.sort(key=lambda a: main.get(a) or 0, reverse=not low_first)
@@ -720,6 +853,8 @@ def screen(ctx: Ctx) -> Section:
     for i, a in enumerate(rows[:limit], 1):
         extra = f", 24ω {pct(a.change_24h_pct)}" if not main.key.startswith("change") else f", {eur(a.price_eur)}" if main.key != "price" else ""
         lines.append(f"{i}. {a.symbol} ({a.name}): {main.show(main.get(a))}{extra}" + (" ⚠ κόπηκε στα φίλτρα" if a.stage == "filtered" else ""))
+    if calm:
+        lines.append("Χαμηλό ρίσκο εδώ σημαίνει μικρότερες διακυμάνσεις και ότι πέρασαν τα φίλτρα ασφάλειας. Μπορούν και πάλι να πέσουν πολύ: κανένα κρυπτονόμισμα δεν είναι ασφαλές όπως μια κατάθεση.")
     if len(rows) > limit and notes:
         lines.append(f"…και άλλα {len(rows) - limit}.")
     if main.key == "price":
@@ -1030,13 +1165,27 @@ def portfolio(ctx: Ctx) -> Section:
                 lines.append(f"• {h['symbol']}: {eur(h['value_eur'])} ({pct(h['unrealized_pct'])})")
         else:
             lines.append("Δεν έχεις ανοιχτές θέσεις τώρα.")
-        lines.append(f"Από πωλήσεις έχεις κλειδώσει {_signed(t['realized_eur'])}.")
+        lines += _realized_lines(ctx, s)
+        lines.append(f"Συνολικά από πωλήσεις έχεις κλειδώσει {_signed(t['realized_eur'])}.")
         dd = s["drawdown"]
         if dd["known"] and dd["pct"]:
             lines.append(f"Πτώση από την καλύτερη στιγμή του χαρτοφυλακίου: {plain_pct(dd['pct'])}.")
         if any(h["price_stale"] for h in held):
             lines.append("Κάποιες τιμές είναι παλιές: θα διορθωθούν στην επόμενη σάρωση.")
     return Section("\n".join(lines), links, ["Πώς πάει το paper trading;", "Ποια είναι τα όριά μου;"], src, True)
+
+
+def _realized_lines(ctx: Ctx, s: dict[str, Any]) -> list[str]:
+    """Closed profit of this month or year, when the question names one."""
+    now = utcnow().astimezone(ATHENS)
+    if nlu.has(ctx.plan.tokens, "φετοσ", "χρονο", "ετοσ", "year"):
+        key, name = f"{now:%Y}", "Φέτος"
+    elif nlu.has(ctx.plan.tokens, "μηνα", "μηνασ", "month"):
+        key, name = f"{now:%Y-%m}", "Αυτόν τον μήνα"
+    else:
+        return []
+    done = [Decimal(m["pnl_eur"]) for m in s["realized_by_month"] if m["month"].startswith(key)]
+    return [f"{name} από πωλήσεις: {_signed(sum(done))}." if done else f"{name} δεν έχεις πουλήσει κάτι, άρα δεν έχει κλειδώσει κέρδος ή ζημιά."]
 
 
 def _signed(v: Any) -> str:
@@ -1171,6 +1320,14 @@ def scenario(ctx: Ctx) -> Section:
         move = (plan.target_eur / a.price_eur - 1) * 100
     if move is None and a is not None and a.price_eur and t.get("invalidation_eur") and nlu.has(plan.tokens, "stop|στοπ"):
         move = (t["invalidation_eur"] / a.price_eur - 1) * 100
+    past = None
+    if move is None and a is not None and nlu.has(plan.tokens, "ειχα|ειχαμε", "eixa", "αγοραζα", "εβαζα"):
+        # «πόσα θα είχα αν είχα βάλει…»: what really happened, not a made-up move
+        period = _period(plan.tokens)
+        past = _change_since(ctx, a, period[1]) if period else None
+        if past is None:
+            return Section(f"Πες μου από πότε, π.χ. «αν είχα βάλει {eur(amt)} στο {a.symbol} πριν από έναν χρόνο»." if period is None else f"Δεν έχω ιστορικό τιμής του {a.symbol} για αυτό το διάστημα.", [asset_link(a)])
+        move = past[0]
     if move is not None and move < -100:
         return Section("Δεν μπορεί να πέσει πάνω από 100%: το χειρότερο είναι να χάσεις όλο το ποσό που έβαλες.")
     try:
@@ -1181,7 +1338,11 @@ def scenario(ctx: Ctx) -> Section:
     if not r["known"]:
         return Section(r["reason"], links)
     what = f"στο {a.symbol}" if a else "σε ένα νόμισμα"
+    if (done := _convert(ctx)) is not None and not ctx.plan.quantity:
+        return done
     lines = [f"{'Παράδειγμα με ' if assumed else ''}{eur(amt)} {what}, μέσω {r['venue_name']}, αγορά και πώληση με τις χρεώσεις μέσα:"]
+    if past is not None and a is not None:
+        lines.append(f"Από τις {past[1]:%d/%m/%Y} μέχρι σήμερα το {a.symbol} έκανε {pct(past[0])} σε ευρώ.")
     if plan.target_eur is not None and a is not None and a.price_eur and plan.percent is None:
         lines.append(f"Από {eur(a.price_eur)} σε {eur(plan.target_eur)} είναι {pct(move)}.")
     for row in r["rows"]:
@@ -1190,7 +1351,7 @@ def scenario(ctx: Ctx) -> Section:
     lines.append("Οι χρεώσεις είναι μηδέν με εντολή limit, οπότε βγαίνεις στα ίσα με 0%." if not be else f"Για να βγεις στα ίσα πρέπει να ανέβει {plain_pct(be, 2)}.")
     if not r["spread_included"]:
         lines.append("Δεν περιλαμβάνεται το spread (άγνωστο), άρα στην πράξη θα πάρεις ελάχιστα λιγότερα. Ο φόρος δεν υπολογίζεται.")
-    lines.append("Είναι υπολογισμός, όχι πρόβλεψη.")
+    lines.append("Τι έγινε στο παρελθόν δεν λέει τι θα γίνει." if past is not None else "Είναι υπολογισμός, όχι πρόβλεψη.")
     return Section("\n".join(lines), ([asset_link(a)] if a else []) + links, ["Και αν πέσει 30%;", "Πόσα μπορώ να βάλω;"], ["Χρεώσεις πλατφόρμας"])
 
 
@@ -1223,6 +1384,8 @@ def fees(ctx: Ctx) -> Section:
 
 def schedule(ctx: Ctx) -> Section:
     lines = []
+    if nlu.has(ctx.plan.tokens, "ωρα ειναι", "ωρα εχουμε", "ti wra"):
+        lines.append(f"Τώρα είναι {utcnow().astimezone(ATHENS):%H:%M}.")
     if ctx.cycle is not None:
         lines.append(f"Τελευταία σάρωση: {when(ctx.cycle.finished_at or ctx.cycle.started_at)} ({ctx.scan_age}).")
     else:

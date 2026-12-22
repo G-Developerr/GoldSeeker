@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.api.deps import client_ip, current_user, owner_user
+from app.api.deps import client_ip, current_user, owner_user, secret_rate_limit
 from app.core.config import get_settings
 from app.core.db import get_db, utcnow
 from app.core.security import verify_password
@@ -90,13 +90,13 @@ class DeleteIn(BaseModel):
     confirm: str = Field(max_length=64)
 
 
-@router.post("/privacy/delete-financial-data")
+@router.post("/privacy/delete-financial-data", dependencies=[Depends(secret_rate_limit)])
 def delete_financial_data(body: DeleteIn, request: Request, user: User = Depends(owner_user),
                           db: Session = Depends(get_db)) -> dict:
     """Permanently deletes all financial profile versions (right to erasure)."""
     if body.confirm != "DELETE" or not verify_password(user.password_hash, body.password):
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
-                            "Password and confirmation text 'DELETE' are required")
+                            "Χρειάζονται ο κωδικός σου και η λέξη DELETE")
     rows = db.scalars(select(FinancialProfileVersion)
                       .where(FinancialProfileVersion.user_id == user.id)).all()
     for r in rows:
