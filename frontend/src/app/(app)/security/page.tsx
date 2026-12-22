@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BackupsCard } from "@/components/backups";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens } from "@/lib/format";
@@ -82,7 +83,7 @@ export default function SecurityPage() {
 
   return (
     <>
-      <PageHeader title="Ασφάλεια & Δεδομένα" subtitle="Σύνδεση, 2FA, ενεργές συνεδρίες, ιστορικό ενεργειών και τα δεδομένα σου." />
+      <PageHeader title="Ασφάλεια & Δεδομένα" subtitle="Σύνδεση, 2FA, ενεργές συνεδρίες, κρυπτογραφημένα backups, ιστορικό ενεργειών και τα δεδομένα σου." />
       {msg && <div className="mb-4"><Alert tone="success">{msg}</Alert></div>}
       {act.error && <div className="mb-4"><Alert tone="critical">{act.error}</Alert></div>}
 
@@ -155,6 +156,8 @@ export default function SecurityPage() {
             </div>
           </div>
         </Card>
+
+        <BackupsCard />
 
         <Card title="Ιστορικό ενεργειών" subtitle="Δεν αλλάζει και δεν διαγράφεται. Δεν περιέχει κωδικούς ή οικονομικά ποσά." className="lg:col-span-2">
           <ul className="max-h-80 space-y-1 overflow-y-auto font-mono text-xs">

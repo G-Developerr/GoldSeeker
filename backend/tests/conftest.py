@@ -10,6 +10,9 @@ os.environ.setdefault("GOLDSEEKER_DATABASE_URL", "sqlite://")
 os.environ["GOLDSEEKER_COOKIE_SECURE"] = "false"
 os.environ["GOLDSEEKER_RESEARCH_SCHEDULER_ENABLED"] = "false"
 os.environ["GOLDSEEKER_RESEARCH_ENRICH_AFTER_CYCLE"] = "false"  # no real network in tests
+import tempfile  # noqa: E402
+
+os.environ["GOLDSEEKER_BACKUP_DIR"] = tempfile.mkdtemp(prefix="gs-test-backups-")
 
 from collections.abc import Iterator  # noqa: E402
 
@@ -34,6 +37,12 @@ def _fresh_db() -> Iterator[None]:
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     auth_rate_limit.reset()
+    import shutil
+    from pathlib import Path
+
+    backup_dir = Path(os.environ["GOLDSEEKER_BACKUP_DIR"])
+    shutil.rmtree(backup_dir, ignore_errors=True)  # each test starts without backup files
+    backup_dir.mkdir()
     yield
     Base.metadata.drop_all(engine)
 

@@ -18,7 +18,7 @@ from app.core.db import session_factory, utcnow
 from app.core.format import eur
 from app.core.timeutil import month_key
 from app.models import AssetAssessment, ResearchCycle, SpendRequest, User
-from app.services import channels, daily_report, notifications, outcomes, paper, watchlist
+from app.services import backups, channels, daily_report, jobs, notifications, outcomes, paper, watchlist
 from app.services import news as news_svc
 
 log = logging.getLogger("goldseeker.automation")
@@ -183,13 +183,13 @@ def _safe(fn, db: Session, *args, **kwargs):  # type: ignore[no-untyped-def]
 
 def ensure_daily_report(
     db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory
-) -> None:
+) -> object:
     now = now or utcnow()
     if not daily_report.is_due(db, now):
-        return
+        return jobs.SKIPPED
     r = daily_report.build(db, now)
     if r is None:
-        return
+        return jobs.SKIPPED
     lines = r.data.get("headlines") or []
     for user in _owners(db):
         _safe(notifications.notify, db, user, "daily", f"daily:{r.day.isoformat()}",
@@ -206,7 +206,7 @@ def run_outcomes(db: Session, now: datetime | None = None, factory: outcomes.Sou
     global _last_outcomes
     now = now or utcnow()
     if _last_outcomes is not None and now - _last_outcomes < OUTCOMES_EVERY:
-        return 0
+        return jobs.SKIPPED  # type: ignore[return-value]
     _last_outcomes = now
     return outcomes.run(db, factory, now)
 
@@ -230,18 +230,55 @@ def run_paper(
     return len(closed)
 
 
+def run_backups(db: Session, now: datetime | None = None,
+                factory: channels.ChannelFactory = channels.default_factory) -> object:
+    """Phase 7: the scheduled encrypted backup when due. A failure is a notification."""
+    now = now or utcnow()
+    if not backups.is_due(db, now):
+        return jobs.SKIPPED
+    try:
+        return backups.create(db, "scheduled", now)
+    except backups.BackupError as e:
+        for user in _owners(db):
+            _safe(notifications.notify, db, user, "system", "backup_failed", "Το αυτόματο backup απέτυχε", str(e),
+                  severity="warning", link="/security#backups", factory=factory, now=now)
+        raise
+
+
+def run_drill(db: Session, now: datetime | None = None,
+              factory: channels.ChannelFactory = channels.default_factory) -> object:
+    """Phase 7: the weekly restore drill on the newest backup. A failure is a notification."""
+    now = now or utcnow()
+    if not backups.drill_due(db, now):
+        return jobs.SKIPPED
+    try:
+        return backups.drill(db, "scheduled", now=now)
+    except backups.BackupError as e:
+        for user in _owners(db):
+            _safe(notifications.notify, db, user, "system", "drill_failed", "Η δοκιμή επαναφοράς του backup απέτυχε", str(e),
+                  severity="critical", link="/security#backups", factory=factory, now=now)
+        raise
+
+
+def _flush_all(db: Session, factory: channels.ChannelFactory, now: datetime | None) -> None:
+    for user in _owners(db):
+        notifications.flush_held(db, user, factory, now)
+
+
 def tick(now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory) -> None:
     """Every scheduler tick: the daily report when due, messages held during quiet hours,
-    signal outcomes that came due and paper-trading stops."""
+    signal outcomes that came due, paper-trading stops, backups and the restore drill.
+    Each step is recorded for the System Health page and can never stop the others."""
     with session_factory()() as db:
-        _safe(ensure_daily_report, db, now, factory)
-        for user in _owners(db):
-            _safe(notifications.flush_held, db, user, factory, now)
-        _safe(run_outcomes, db, now)
-        _safe(run_paper, db, now, paper.default_prices, factory)
+        jobs.run(db, "daily_report", ensure_daily_report, now, factory)
+        jobs.run(db, "notifications", _flush_all, factory, now)
+        jobs.run(db, "outcomes", run_outcomes, now)
+        jobs.run(db, "paper", run_paper, now, paper.default_prices, factory, sensitive=True)
+        jobs.run(db, "backup", run_backups, now, factory, sensitive=True)
+        jobs.run(db, "drill", run_drill, now, factory, sensitive=True)
 
 
 def run_after_cycle(cycle_id: int) -> None:
     with session_factory()() as db:
-        _safe(after_cycle, db, cycle_id)
+        jobs.run(db, "after_cycle", after_cycle, cycle_id)
         _safe(notifications.prune, db)

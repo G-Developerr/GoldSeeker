@@ -1048,3 +1048,126 @@ export type BacktestList = {
   grid: { min_score: number[]; max_hold: number[]; use_target: boolean[] };
   live_rule: StrategyParams;
 };
+
+// ---------------------------------------------------------------- Phase 7: health, backups, reports
+
+export type HealthStatus = "ok" | "warning" | "critical" | "unknown";
+
+export interface HealthCheck {
+  key: string;
+  title: string;
+  status: HealthStatus;
+  detail: string;
+  at: string | null;
+  link: string | null;
+}
+
+export interface JobRow {
+  key: string;
+  title: string;
+  every_minutes: number | null;
+  last_run_at: string | null;
+  last_success_at: string | null;
+  last_failure_at: string | null;
+  last_error: string | null;
+  last_duration_ms: number | null;
+  consecutive_failures: number;
+  total_runs: number;
+  total_failures: number;
+}
+
+export interface HealthReport {
+  status: HealthStatus;
+  checked_at: string;
+  version: string;
+  uptime_seconds: number;
+  checks: HealthCheck[];
+  jobs: JobRow[];
+  failures: { job_key: string; title: string; at: string; error: string }[];
+  spend: { spent_this_month_eur: Money; active_budgets: number; pending_requests: number; local_ai: string };
+}
+
+export interface BackupRunRow {
+  id: number;
+  kind: "backup" | "drill" | "restore";
+  trigger: string;
+  started_at: string;
+  finished_at: string | null;
+  status: "running" | "ok" | "failed";
+  file_name: string | null;
+  size_bytes: number | null;
+  sha256: string | null;
+  rows: number | null;
+  error: string | null;
+  detail: Record<string, unknown>;
+}
+
+export interface BackupsOverview {
+  config: { schedule: "daily" | "weekly" | "off"; keep: number; dir: string; default_dir: string };
+  schedules: string[];
+  keep_limits: [number, number];
+  files: { name: string; size_bytes: number }[];
+  runs: BackupRunRow[];
+  last_backup: BackupRunRow | null;
+  last_drill: BackupRunRow | null;
+  confirm_text: string;
+}
+
+export interface OutcomeBlock {
+  n: number;
+  unavailable: number;
+  avg_return_eur_pct: number | null;
+  median_return_eur_pct: number | null;
+  win_rate_pct: number | null;
+  avg_vs_btc_pct: number | null;
+  beat_btc_pct: number | null;
+  brier: number | null;
+  brier_skill: number | null;
+}
+
+export interface MonthRow {
+  month: string;
+  label: string;
+  partial: boolean;
+  cycles: { total: number; completed: number; partial: number; failed: number };
+  signals: { total: number; episodes: number; by_status: Record<string, number> };
+  outcomes: Record<string, OutcomeBlock>;
+  paper: {
+    trades: number;
+    realized_eur: Money | null;
+    fees_eur: Money | null;
+    equity_start_eur: Money | null;
+    equity_end_eur: Money | null;
+    return_pct: number | null;
+  } | null;
+  portfolio: {
+    buys: number;
+    sells: number;
+    invested_eur: Money | null;
+    received_eur: Money | null;
+    realized_eur: Money | null;
+    fees_eur: Money | null;
+    value_end_eur: Money | null;
+  } | null;
+  spend_eur: Money | null;
+  notifications: number;
+}
+
+export interface MonthlyReport {
+  year: number;
+  years: number[];
+  months: MonthRow[];
+  horizons: number[];
+  generated_at: string;
+  totals: {
+    cycles: number;
+    cycles_failed: number;
+    signals: number;
+    episodes: number;
+    outcomes: Record<string, OutcomeBlock>;
+    paper_realized_eur: Money | null;
+    portfolio_realized_eur: Money | null;
+    portfolio_invested_eur: Money | null;
+    spend_eur: Money | null;
+  };
+}

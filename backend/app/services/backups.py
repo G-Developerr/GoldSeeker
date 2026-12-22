@@ -1,0 +1,577 @@
+# ruff: noqa: E501
+"""Phase 7: encrypted backups, the restore drill and restore.
+
+A backup is a logical copy of every table (works the same on SQLite and PostgreSQL):
+rows are read *as stored*, so columns that are already encrypted (financial profile,
+portfolio, paper amounts, notifications) stay encrypted inside the backup. The whole
+file is then gzip-compressed and encrypted with AES-256-GCM under a key derived (HKDF)
+from the app's encryption key. Without that key the file is useless, so the owner keeps
+the recovery key somewhere safe (Security page).
+
+File: MAGIC | key id (8 hex) | "\\n" | nonce (12) | ciphertext+tag. Name:
+goldseeker-backup-YYYYMMDD-HHMMSS.gsbk. Written to a temp file and renamed (atomic).
+
+The restore drill decrypts the newest backup, loads it into a throw-away in-memory
+database built from the current models, checks every table's row count against the
+manifest and that encrypted values still decrypt. Nothing in the real database changes.
+
+Restore replaces every table's rows with the backup's, in one transaction, after taking
+a safety backup of the current state. Login sessions are never backed up: after a
+restore everyone signs in again.
+"""
+
+from __future__ import annotations
+
+import base64
+import gzip
+import hashlib
+import json
+import logging
+import os
+import re
+import threading
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from sqlalchemy import (
+    Column,
+    Date,
+    DateTime,
+    Float,
+    Integer,
+    LargeBinary,
+    MetaData,
+    Numeric,
+    Table,
+    create_engine,
+    func,
+    inspect,
+    select,
+    text,
+)
+from sqlalchemy.engine import Connection
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.crypto import DecryptionError, get_cipher
+from app.core.db import Base, EncryptedJSON, EncryptedText, UTCDateTime, utcnow
+from app.models import BackupRun
+from app.services.app_settings import get_setting, set_setting
+
+log = logging.getLogger("goldseeker.backups")
+
+FORMAT = 1
+MAGIC = b"GSBK1\n"
+SUFFIX = ".gsbk"
+NAME_RE = re.compile(r"^goldseeker-backup-\d{8}-\d{6}(-\d+)?\.gsbk$")
+HKDF_INFO = b"goldseeker-backup-v1"
+# Never backed up: login sessions (restored sessions would be a security hole) and this
+# install's own health bookkeeping.
+EXCLUDED = {"user_sessions", "job_status", "job_failures", "backup_runs"}
+SCHEDULES = {"daily": timedelta(days=1), "weekly": timedelta(days=7), "off": None}
+DRILL_EVERY = timedelta(days=7)
+KEEP_DEFAULT, KEEP_MIN, KEEP_MAX = 14, 3, 365
+CONFIRM_TEXT = "ΕΠΑΝΑΦΟΡΑ"
+CHUNK = 500
+
+_lock = threading.Lock()
+
+
+class BackupError(ValueError):
+    """Shown to the owner (Greek)."""
+
+
+# ------------------------------------------------------------------ settings
+
+
+def default_dir() -> Path:
+    s = get_settings()
+    if s.backup_dir:
+        return Path(s.backup_dir).expanduser()
+    url = s.database_url
+    if url.startswith("sqlite:///") and url not in ("sqlite:///:memory:",):
+        return Path(url.removeprefix("sqlite:///")).expanduser().resolve().parent / "backups"
+    return Path("backups").resolve()
+
+
+def config(db: Session) -> dict[str, Any]:
+    stored = get_setting(db, "backups", {}) or {}
+    schedule = stored.get("schedule") if stored.get("schedule") in SCHEDULES else "daily"
+    keep = stored.get("keep") if isinstance(stored.get("keep"), int) else KEEP_DEFAULT
+    folder = stored.get("dir") or str(default_dir())
+    return {"schedule": schedule, "keep": max(KEEP_MIN, min(KEEP_MAX, keep)), "dir": folder,
+            "default_dir": str(default_dir())}
+
+
+def _check_dir(folder: str) -> Path:
+    p = Path(folder).expanduser()
+    if not p.is_absolute():
+        raise BackupError("Δώσε πλήρη διαδρομή φακέλου (π.χ. D:\\Backups\\GoldSeeker).")
+    try:
+        p.mkdir(parents=True, exist_ok=True)
+        probe = p / ".goldseeker-write-test"
+        probe.write_bytes(b"ok")
+        probe.unlink()
+    except OSError as e:
+        raise BackupError(f"Δεν μπορώ να γράψω στον φάκελο: {e.strerror or type(e).__name__}.") from e
+    return p
+
+
+def save_config(db: Session, *, schedule: str, keep: int, folder: str | None) -> dict[str, Any]:
+    if schedule not in SCHEDULES:
+        raise BackupError("Άγνωστη συχνότητα.")
+    if not KEEP_MIN <= keep <= KEEP_MAX:
+        raise BackupError(f"Κράτα από {KEEP_MIN} έως {KEEP_MAX} backups.")
+    stored: dict[str, Any] = {"schedule": schedule, "keep": keep}
+    if folder and folder.strip() and folder.strip() != str(default_dir()):
+        stored["dir"] = str(_check_dir(folder.strip()))
+    set_setting(db, "backups", stored)
+    db.commit()
+    return config(db)
+
+
+# ------------------------------------------------------------------ crypto
+
+
+def _derive(raw_key: bytes) -> bytes:
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=HKDF_INFO).derive(raw_key)
+
+
+def _kid(raw_key: bytes) -> bytes:
+    return hashlib.sha256(raw_key).hexdigest()[:8].encode()
+
+
+def encrypt_blob(plain: bytes) -> bytes:
+    raw = get_cipher().keys[0]
+    header = MAGIC + _kid(raw) + b"\n"
+    nonce = os.urandom(12)
+    return header + nonce + AESGCM(_derive(raw)).encrypt(nonce, plain, header)
+
+
+def decrypt_blob(blob: bytes) -> bytes:
+    if not blob.startswith(MAGIC) or len(blob) < len(MAGIC) + 9 + 12 + 16:
+        raise BackupError("Δεν είναι αρχείο backup του GoldSeeker.")
+    header = blob[: len(MAGIC) + 9]
+    kid = header[len(MAGIC): len(MAGIC) + 8]
+    nonce, ct = blob[len(header): len(header) + 12], blob[len(header) + 12:]
+    for raw in get_cipher().keys:
+        if _kid(raw) != kid:
+            continue
+        try:
+            return AESGCM(_derive(raw)).decrypt(nonce, ct, header)
+        except InvalidTag as e:
+            raise BackupError("Το αρχείο είναι αλλοιωμένο ή ελλιπές (αποτυχία ελέγχου ακεραιότητας).") from e
+    raise BackupError("Το backup κρυπτογραφήθηκε με άλλο κλειδί. Χρειάζεται το κλειδί ανάκτησης εκείνης της εγκατάστασης.")
+
+
+# ------------------------------------------------------------------ values
+
+
+def _raw_type(col: Column) -> Any:
+    """Encrypted columns are copied as stored (ciphertext), everything else as is."""
+    t = col.type
+    return t.impl_instance if isinstance(t, (EncryptedText, EncryptedJSON)) else t
+
+
+def _raw_table(t: Table, md: MetaData) -> Table:
+    return Table(t.name, md, *[Column(c.name, _raw_type(c), primary_key=c.primary_key) for c in t.columns])
+
+
+def _kind(col: Column) -> str:
+    t = col.type
+    if isinstance(t, (EncryptedText, EncryptedJSON)):
+        return "text"
+    if isinstance(t, (UTCDateTime, DateTime)):
+        return "datetime"
+    if isinstance(t, Date):
+        return "date"
+    if isinstance(t, Float):
+        return "float"
+    if isinstance(t, Numeric):
+        return "decimal"
+    if isinstance(t, LargeBinary):
+        return "bytes"
+    return "plain"
+
+
+def _enc(v: Any, kind: str) -> Any:
+    if v is None:
+        return None
+    if kind == "datetime":
+        return v.isoformat()
+    if kind == "date":
+        return v.isoformat()
+    if kind == "decimal":
+        return str(v)
+    if kind == "bytes":
+        return base64.b64encode(v).decode()
+    if isinstance(v, Decimal):
+        return str(v)
+    return v
+
+
+def _dec(v: Any, kind: str) -> Any:
+    if v is None:
+        return None
+    if kind == "datetime":
+        return datetime.fromisoformat(v)
+    if kind == "date":
+        return date.fromisoformat(v)
+    if kind == "decimal":
+        return Decimal(v)
+    if kind == "bytes":
+        return base64.b64decode(v)
+    return v
+
+
+def tables() -> list[Table]:
+    return [t for t in Base.metadata.sorted_tables if t.name not in EXCLUDED]
+
+
+def _alembic_rev(conn: Connection) -> str | None:
+    if not inspect(conn).has_table("alembic_version"):  # tests build the schema without alembic
+        return None
+    return conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+
+
+# ------------------------------------------------------------------ dump / load
+
+
+def dump(db: Session) -> dict[str, Any]:
+    from app.api.system import APP_VERSION
+
+    md = MetaData()
+    db.rollback()
+    # One consistent snapshot of all tables (SQLite reads from one transaction anyway).
+    opts = {"isolation_level": "REPEATABLE READ"} if db.get_bind().dialect.name == "postgresql" else {}
+    conn = db.connection(execution_options=opts)
+    out: dict[str, Any] = {
+        "format": FORMAT, "app_version": APP_VERSION, "created_at": utcnow().isoformat(),
+        "alembic": _alembic_rev(conn), "dialect": conn.dialect.name, "tables": {}, "counts": {},
+    }
+    for t in tables():
+        raw = _raw_table(t, md)
+        cols = [c.name for c in t.columns]
+        kinds = [_kind(c) for c in t.columns]
+        pk = [raw.c[c.name] for c in t.primary_key.columns] or [raw.c[cols[0]]]
+        rows = [[_enc(v, k) for v, k in zip(r, kinds, strict=True)]
+                for r in conn.execute(select(*[raw.c[c] for c in cols]).order_by(*pk))]
+        out["tables"][t.name] = {"columns": cols, "rows": rows}
+        out["counts"][t.name] = len(rows)
+    return out
+
+
+def _parse(blob: bytes) -> dict[str, Any]:
+    try:
+        data = json.loads(gzip.decompress(decrypt_blob(blob)))
+    except BackupError:
+        raise
+    except (OSError, ValueError) as e:
+        raise BackupError("Το περιεχόμενο του backup δεν διαβάζεται.") from e
+    if not isinstance(data, dict) or data.get("format") != FORMAT or not isinstance(data.get("tables"), dict):
+        raise BackupError("Άγνωστη μορφή backup.")
+    known = {t.name for t in tables()}
+    unknown = set(data["tables"]) - known
+    if unknown:
+        raise BackupError(f"Το backup έχει πίνακες που δεν υπάρχουν σε αυτή την έκδοση: {', '.join(sorted(unknown))}.")
+    return data
+
+
+def _load(conn: Connection, data: dict[str, Any]) -> int:
+    """Insert every table's rows (raw values: ciphertext stays ciphertext). Returns rows."""
+    md = MetaData()
+    total = 0
+    for t in tables():
+        block = data["tables"].get(t.name)
+        if not block or not block["rows"]:
+            continue
+        by_name = {c.name: c for c in t.columns}
+        cols = [c for c in block["columns"] if c in by_name]
+        kinds = {c: _kind(by_name[c]) for c in cols}
+        idx = [block["columns"].index(c) for c in cols]
+        raw = _raw_table(t, md)
+        rows = [{c: _dec(r[i], kinds[c]) for c, i in zip(cols, idx, strict=True)} for r in block["rows"]]
+        for i in range(0, len(rows), CHUNK):
+            conn.execute(raw.insert(), rows[i: i + CHUNK])
+        total += len(rows)
+    return total
+
+
+def _reset_sequences(conn: Connection) -> None:
+    if conn.dialect.name != "postgresql":
+        return
+    for t in tables():
+        pk = list(t.primary_key.columns)
+        if len(pk) == 1 and isinstance(pk[0].type, Integer) and pk[0].autoincrement in (True, "auto"):
+            # Table and column names come from our own models, never from input.
+            t_name, c_name = t.name, pk[0].name
+            seq = f"pg_get_serial_sequence('{t_name}', '{c_name}')"
+            top = f"(SELECT MAX({c_name}) FROM {t_name})"  # noqa: S608
+            sql = f"SELECT setval({seq}, COALESCE({top}, 1), {top} IS NOT NULL)"
+            conn.execute(text(sql))
+
+
+# ------------------------------------------------------------------ files
+
+
+def _now_name(folder: Path, now: datetime) -> Path:
+    base = f"goldseeker-backup-{now.strftime('%Y%m%d-%H%M%S')}"
+    p, n = folder / f"{base}{SUFFIX}", 1
+    while p.exists():
+        p, n = folder / f"{base}-{n}{SUFFIX}", n + 1
+    return p
+
+
+def list_files(db: Session) -> list[dict[str, Any]]:
+    folder = Path(config(db)["dir"])
+    if not folder.is_dir():
+        return []
+    files = sorted((p for p in folder.iterdir() if NAME_RE.match(p.name)), key=lambda p: p.name, reverse=True)
+    return [{"name": p.name, "size_bytes": p.stat().st_size} for p in files]
+
+
+def file_path(db: Session, name: str) -> Path:
+    if not NAME_RE.match(name):
+        raise BackupError("Άκυρο όνομα αρχείου.")
+    p = Path(config(db)["dir"]) / name
+    if not p.is_file():
+        raise BackupError("Το αρχείο δεν βρέθηκε.")
+    return p
+
+
+def _apply_retention(folder: Path, keep: int) -> list[str]:
+    files = sorted((p for p in folder.iterdir() if NAME_RE.match(p.name)), key=lambda p: p.name, reverse=True)
+    removed = []
+    for p in files[keep:]:
+        try:
+            p.unlink()
+            removed.append(p.name)
+        except OSError:
+            log.warning("Could not delete old backup %s", p.name)
+    return removed
+
+
+def _finish(db: Session, run: BackupRun, *, ok: bool, error: str | None = None) -> BackupRun:
+    run.status, run.finished_at = ("ok" if ok else "failed"), utcnow()
+    run.error = error[:300] if error else None
+    db.commit()
+    return run
+
+
+# ------------------------------------------------------------------ actions
+
+
+def create(db: Session, trigger: str = "manual", now: datetime | None = None) -> BackupRun:
+    """Write one encrypted backup file. Raises BackupError (also recorded as a failed run)."""
+    now = now or utcnow()
+    cfg = config(db)
+    run = BackupRun(kind="backup", trigger=trigger, started_at=now, status="running", detail={})
+    db.add(run)
+    db.commit()
+    with _lock:
+        try:
+            folder = _check_dir(cfg["dir"])
+            data = dump(db)
+            db.rollback()  # end the read transaction
+            blob = encrypt_blob(gzip.compress(json.dumps(data, separators=(",", ":"), default=str).encode(), 6))
+            path = _now_name(folder, now)
+            tmp = path.with_suffix(".tmp")
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(blob)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+            removed = _apply_retention(folder, cfg["keep"])
+        except BackupError as e:
+            _finish(db, run, ok=False, error=str(e))
+            raise
+        except Exception as e:  # noqa: BLE001
+            log.exception("Backup failed")
+            _finish(db, run, ok=False, error=type(e).__name__)
+            raise BackupError(f"Το backup απέτυχε ({type(e).__name__}).") from e
+    run.file_name, run.size_bytes = path.name, len(blob)
+    run.sha256 = hashlib.sha256(blob).hexdigest()
+    run.rows = sum(data["counts"].values())
+    run.detail = {"tables": len(data["counts"]), "alembic": data["alembic"], "removed": removed,
+                  "dir": str(folder)}
+    return _finish(db, run, ok=True)
+
+
+@dataclass
+class DrillResult:
+    rows: int
+    tables: int
+    encrypted_checked: int
+
+
+def verify(blob: bytes) -> tuple[dict[str, Any], DrillResult]:
+    """Full restore into a throw-away in-memory database. Raises BackupError on any problem."""
+    data = _parse(blob)
+    engine = create_engine("sqlite://")
+    try:
+        Base.metadata.create_all(engine, tables=tables())
+        with engine.begin() as conn:
+            rows = _load(conn, data)
+            for name, expected in (data.get("counts") or {}).items():
+                got = conn.execute(select(func.count()).select_from(Base.metadata.tables[name])).scalar()
+                if got != expected:
+                    raise BackupError(f"Ο πίνακας {name} έχει {got} γραμμές αντί για {expected}.")
+            checked = 0
+            cipher = get_cipher()
+            for t in tables():
+                for c in t.columns:
+                    if not isinstance(c.type, (EncryptedText, EncryptedJSON)):
+                        continue
+                    col = _raw_table(t, MetaData()).c[c.name]
+                    sample = conn.execute(select(col).where(col.is_not(None)).limit(1)).scalar()
+                    if sample is None:
+                        continue
+                    try:
+                        cipher.decrypt(sample)
+                    except DecryptionError as e:
+                        raise BackupError(f"Κρυπτογραφημένα δεδομένα στο {t.name}.{c.name} δεν ανοίγουν με το κλειδί.") from e
+                    checked += 1
+    except BackupError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise BackupError(f"Η επαναφορά στη δοκιμαστική βάση απέτυχε ({type(e).__name__}).") from e
+    finally:
+        engine.dispose()
+    return data, DrillResult(rows=rows, tables=len(data["tables"]), encrypted_checked=checked)
+
+
+def drill(db: Session, trigger: str = "manual", name: str | None = None, now: datetime | None = None) -> BackupRun:
+    """Restore drill on the newest backup (or `name`). Raises BackupError (recorded)."""
+    now = now or utcnow()
+    run = BackupRun(kind="drill", trigger=trigger, started_at=now, status="running", detail={})
+    db.add(run)
+    db.commit()
+    try:
+        files = list_files(db)
+        if not files:
+            raise BackupError("Δεν υπάρχει ακόμα backup για δοκιμή.")
+        target = name or files[0]["name"]
+        blob = file_path(db, target).read_bytes()
+        run.file_name, run.size_bytes = target, len(blob)
+        run.sha256 = hashlib.sha256(blob).hexdigest()
+        made = db.scalars(select(BackupRun).where(BackupRun.kind == "backup", BackupRun.file_name == target,
+                                                  BackupRun.status == "ok")).first()
+        if made is not None and made.sha256 and made.sha256 != run.sha256:
+            raise BackupError("Το αρχείο άλλαξε από τότε που γράφτηκε (διαφορετικό checksum).")
+        data, res = verify(blob)
+    except BackupError as e:
+        _finish(db, run, ok=False, error=str(e))
+        raise
+    run.rows = res.rows
+    run.detail = {"tables": res.tables, "encrypted_checked": res.encrypted_checked,
+                  "backup_created_at": data.get("created_at"), "app_version": data.get("app_version")}
+    return _finish(db, run, ok=True)
+
+
+def restore(
+    db: Session, blob: bytes, trigger: str = "upload", now: datetime | None = None, file_name: str | None = None
+) -> BackupRun:
+    """Replace all data with the backup's. Takes a safety backup first. Raises BackupError."""
+    data, res = verify(blob)  # never touch the real database with a file that fails the drill
+    current = _alembic_rev(db.connection())
+    db.rollback()
+    if data.get("alembic") and current and data["alembic"] != current:
+        raise BackupError(
+            f"Το backup είναι από άλλη έκδοση βάσης ({data['alembic']}, τώρα {current}). "
+            "Επανέφερέ το στην έκδοση της εφαρμογής που το έφτιαξε ή σε νεότερη, μετά την αναβάθμιση."
+        )
+    safety = create(db, "pre_restore", now)
+    run = BackupRun(kind="restore", trigger=trigger, started_at=now or utcnow(), status="running", file_name=file_name,
+                    sha256=hashlib.sha256(blob).hexdigest(), size_bytes=len(blob),
+                    detail={"safety_backup": safety.file_name, "backup_created_at": data.get("created_at")})
+    db.add(run)
+    db.commit()
+    run_id = run.id
+    with _lock:
+        try:
+            engine = db.get_bind()
+            with engine.begin() as conn:  # type: ignore[union-attr]
+                md = MetaData()
+                conn.execute(Base.metadata.tables["user_sessions"].delete())
+                for t in reversed(tables()):
+                    conn.execute(_raw_table(t, md).delete())
+                rows = _load(conn, data)
+                _reset_sequences(conn)
+        except Exception as e:  # noqa: BLE001
+            log.exception("Restore failed")
+            db.rollback()
+            failed = db.get(BackupRun, run_id)
+            if failed is not None:
+                _finish(db, failed, ok=False, error=f"{type(e).__name__}: η βάση έμεινε όπως ήταν")
+            raise BackupError("Η επαναφορά απέτυχε· η βάση έμεινε όπως ήταν.") from e
+    db.expire_all()
+    done = db.get(BackupRun, run_id)
+    assert done is not None
+    done.rows = rows
+    done.detail = {**(done.detail or {}), "tables": res.tables}
+    return _finish(db, done, ok=True)
+
+
+# ------------------------------------------------------------------ schedule
+
+
+def _last(db: Session, kind: str, ok_only: bool = True) -> BackupRun | None:
+    q = select(BackupRun).where(BackupRun.kind == kind)
+    if ok_only:
+        q = q.where(BackupRun.status == "ok")
+    return db.scalars(q.order_by(BackupRun.id.desc()).limit(1)).first()
+
+
+def is_due(db: Session, now: datetime) -> bool:
+    every = SCHEDULES[config(db)["schedule"]]
+    if every is None:
+        return False
+    last = db.scalars(select(BackupRun).where(BackupRun.kind == "backup", BackupRun.trigger == "scheduled")
+                      .order_by(BackupRun.id.desc()).limit(1)).first()
+    if last is None:
+        ok = _last(db, "backup")
+        return ok is None or now - ok.started_at >= every
+    if last.status == "failed":  # retry a failed scheduled backup after an hour, not every minute
+        return now - last.started_at >= timedelta(hours=1)
+    return now - last.started_at >= every
+
+
+def drill_due(db: Session, now: datetime) -> bool:
+    if not list_files(db):
+        return False
+    last = _last(db, "drill", ok_only=False)
+    if last is None:
+        return True
+    if last.status == "failed":
+        return now - last.started_at >= timedelta(hours=6)
+    return now - last.started_at >= DRILL_EVERY
+
+
+def run_out(r: BackupRun) -> dict[str, Any]:
+    return {"id": r.id, "kind": r.kind, "trigger": r.trigger, "started_at": r.started_at,
+            "finished_at": r.finished_at, "status": r.status, "file_name": r.file_name,
+            "size_bytes": r.size_bytes, "sha256": r.sha256, "rows": r.rows, "error": r.error,
+            "detail": r.detail or {}}
+
+
+def overview(db: Session) -> dict[str, Any]:
+    runs = db.scalars(select(BackupRun).order_by(BackupRun.id.desc()).limit(30)).all()
+    last_b, last_d = _last(db, "backup"), _last(db, "drill", ok_only=False)
+    return {
+        "config": config(db),
+        "schedules": list(SCHEDULES),
+        "keep_limits": [KEEP_MIN, KEEP_MAX],
+        "files": list_files(db),
+        "runs": [run_out(r) for r in runs],
+        "last_backup": run_out(last_b) if last_b else None,
+        "last_drill": run_out(last_d) if last_d else None,
+        "confirm_text": CONFIRM_TEXT,
+    }

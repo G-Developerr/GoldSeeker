@@ -93,6 +93,20 @@ Keep the generated key: the SQLite data is unreadable without it.
 
 ## Backups
 
+The app makes an encrypted backup of the whole database every day (Security & Data page:
+schedule, how many to keep, folder, "Backup now", download, restore) and tests the newest one
+every week by restoring it into a throw-away database. Default folder: `backups` next to the
+SQLite file (desktop), or `GOLDSEEKER_BACKUP_DIR` (Docker: the `backups` volume at `/backups`).
+Pick a folder on another disk, a USB stick or a synced folder (OneDrive, Google Drive) so a
+disk failure does not take the backups with it.
+
+Every backup opens only with this install's encryption key. Download the **recovery key** once
+(same page, after your password) and keep it offline. On a new computer, put it in
+`encryption.key` in the data folder (desktop) or in `GOLDSEEKER_ENCRYPTION_KEYS` (Docker) before
+the first start, then restore the backup file.
+
+Extra, for Docker: a raw PostgreSQL dump encrypted with a passphrase:
+
 ```bash
 scripts/backup.sh                       # writes backups/goldseeker-<time>.dump.enc
 scripts/restore.sh backups/<file>.enc   # asks for the passphrase and confirmation

@@ -43,7 +43,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/learning", label: "Ακρίβεια Σημάτων" },
       { href: "/paper", label: "Paper Trading" },
       { href: "/backtesting", label: "Backtesting Lab" },
-      { href: "/reports", label: "Ιστορικές Αναφορές", phase: 7 },
+      { href: "/reports", label: "Ιστορικές Αναφορές" },
     ],
   },
   {
@@ -54,7 +54,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: "/roadmap", label: "Οδικός Χάρτης" },
       { href: "/notifications", label: "Ειδοποιήσεις" },
       { href: "/data-sources", label: "Πηγές Δεδομένων" },
-      { href: "/health", label: "Υγεία Συστήματος", phase: 7 },
+      { href: "/health", label: "Υγεία Συστήματος" },
     ],
   },
 ];
