@@ -23,7 +23,7 @@ from app.services import news as news_svc
 from app.services import scoring
 from app.services.app_settings import get_setting, set_setting
 
-ENGINE_VERSION = "1.0.0"
+ENGINE_VERSION = "1.1.0"
 HOUR_KEY = "daily_report_hour"
 DEFAULT_HOUR = 8
 SCORE_CHANGE = 5
@@ -133,6 +133,7 @@ def build_data(db: Session, cycle: ResearchCycle, now: datetime) -> dict[str, An
             "status": cycle.status, "venue_key": cycle.venue_key, "universe_size": cycle.universe_size,
             "analysed": cycle.analysed, "candidates": cycle.candidates,
             "regime": m.get("regime"), "breadth_pct": m.get("breadth_pct"),
+            "btc_trend": (m.get("btc_trend") or {}).get("state"),
             "data_warnings": cycle.data_warnings or [],
             "stale": cycle.finished_at is not None and now - cycle.finished_at > STALE_CYCLE,
         },
@@ -219,6 +220,10 @@ def headlines(data: dict[str, Any], diff: dict[str, Any]) -> list[str]:
     up = [c["symbol"] for c in cands if c["status"] in UPGRADED]
     if cands:
         out.append(f"{len(cands)} υποψήφιοι για έρευνα" + (f", από τους οποίους {len(up)} με αναβάθμιση: {', '.join(up)}." if up else ", κανένας ακόμα με αναβάθμιση (πιθανή ευκαιρία)."))
+    elif cyc.get("btc_trend") == "below":
+        out.append("Κανένας υποψήφιος: το Bitcoin έκλεισε κάτω από τον EMA200 και ο κανόνας της εφαρμογής δεν βγάζει νέα σήματα μέχρι να ξανακλείσει πάνω του.")
+    elif cyc.get("btc_trend") == "unknown":
+        out.append("Κανένας υποψήφιος: η τάση του Bitcoin ήταν άγνωστη στην τελευταία σάρωση, και χωρίς αυτήν δεν βγαίνουν νέα σήματα.")
     else:
         out.append("Κανένας υποψήφιος σήμερα: τίποτα δεν πέρασε όλα τα φίλτρα. Αυτό είναι κι αυτό αποτέλεσμα.")
     if not diff.get("first"):

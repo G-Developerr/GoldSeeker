@@ -67,6 +67,9 @@ tracking will use public addresses or read-only API keys only.
   are encrypted at rest and never sent to any AI provider; the audit log records only the action,
   the kind and the symbol (covered by `tests/test_phase4.py`). The CSV export neutralises
   spreadsheet formulas in free text.
+* The Revolut X statement (owner only, up to 2 MB) is read in memory and never stored or logged; it may
+  carry the holder's name and address. The audit log records only the number of rows added
+  (covered by `tests/test_revolut_import.py`).
 * Position sizing (agent G) and the validator (agent H) are deterministic code. Scoring weights
   are configurable by the owner but cannot switch off a veto, and the Opportunity Fund raises only
   the budget of one approved buy, never a risk limit. Nothing places an order.

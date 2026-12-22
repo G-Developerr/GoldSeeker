@@ -14,7 +14,7 @@ import {
   cx,
 } from "@/components/ui";
 import { post } from "@/lib/api";
-import { athens, change, number1, price } from "@/lib/format";
+import { athens, change, number1, percent, price } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import {
   COMPONENT_LABEL,
@@ -262,7 +262,20 @@ function CycleView({
         </span>
       </div>
 
-      {(c.market.candidate_rules?.min_score ?? 0) > 0 && (
+      {c.market.btc_trend?.state === "below" && (
+        <Alert tone="warning">
+          Το Bitcoin έκλεισε {percent(Math.abs(c.market.btc_trend.gap_pct ?? 0))} κάτω από τον
+          EMA200: η εφαρμογή δεν βγάζει νέα υποψήφια μέχρι να ξανακλείσει
+          πάνω του. Τα μετρητά είναι κι αυτά θέση.
+        </Alert>
+      )}
+      {c.market.btc_trend?.state === "unknown" && (
+        <Alert tone="warning">
+          Η τάση του Bitcoin είναι άγνωστη σε αυτή τη σάρωση, οπότε δεν βγήκαν
+          νέα υποψήφια.
+        </Alert>
+      )}
+      {!c.market.btc_trend && (c.market.candidate_rules?.min_score ?? 0) > 0 && (
         <Alert tone="warning">
           Η αγορά είναι πτωτική: τα κριτήρια έγιναν αυστηρότερα (τεχνικό σκορ
           τουλάχιστον {c.market.candidate_rules?.min_score}, έως{" "}
@@ -330,6 +343,11 @@ function CycleView({
             ήρθαν δεδομένα από τις πηγές). Αυτό δεν σημαίνει ότι η αγορά δεν
             έχει ευκαιρίες: δες τις προειδοποιήσεις και περίμενε τον επόμενο
             κύκλο.
+          </Alert>
+        ) : c.candidates_list.length === 0 && c.market.btc_trend && c.market.btc_trend.state !== "above" ? (
+          <Alert tone="info">
+            Κανένα υποψήφιο, λόγω της τάσης του Bitcoin (δες πιο πάνω). Η
+            ανάλυση κάθε νομίσματος είναι κανονικά στον πίνακα.
           </Alert>
         ) : c.candidates_list.length === 0 ? (
           <Alert tone="info">

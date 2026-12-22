@@ -153,6 +153,15 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
 - [x] Restore from a listed backup or an uploaded file: checked by the drill first, safety backup of
       the current state, one transaction, sessions cleared; recovery key for another computer
 
+## Between phases — Signals and import (0.9.0) ✅
+
+- [x] Pre-registered rule study on 45 coins ([SIGNAL_STUDY.md](SIGNAL_STUDY.md)): the live rule now
+      enters only while BTC closes above its EMA200, trails the stop 3 x ATR and has no fixed target
+- [x] The same rule in research, backtests (next to the old rule) and, optionally, paper positions
+- [x] Notification when BTC's daily close crosses its EMA200
+- [x] Import of the Revolut X statement with preview and duplicate detection
+      ([REVOLUT_IMPORT.md](REVOLUT_IMPORT.md))
+
 ## Phase 8 — Distribution
 
 Desktop wrapper, Windows/macOS/Linux builds, GitHub releases, upgrade guide.

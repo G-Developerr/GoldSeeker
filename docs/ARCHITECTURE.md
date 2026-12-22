@@ -106,8 +106,10 @@ Implemented in Phase 2 (`services/research.py`):
    Without a rate (fewer than 3 samples) EUR levels stay unknown and no candidate
    is published.
 4. **Market regime** from BTC's trend and breadth (share of analysed assets above
-   their EMA50). In a falling market (risk-off) candidates need a technical score
-   of at least 75 and at most 5 are published.
+   their EMA50). **Entry gate** (`services/rule.py`, engine 4.0.0): candidates are
+   published only while Bitcoin's last completed daily close is above its EMA200;
+   below it, or with unknown Bitcoin data, none are, and each asset held back
+   records the reason. See [SIGNAL_STUDY.md](SIGNAL_STUDY.md) for why.
 5. **Spread check** on the live order book; > 0.5 % → HIGH RISK.
 6. **Output**: at most 10 WAIT FOR CONFIRMATION candidates; zero is valid.
    Every asset's outcome is stored (`asset_assessments`, immutable) and every
@@ -165,7 +167,9 @@ account at live prices with the venue's fees and checks paper stops/targets ever
 5 minutes. `services/backtest.py` replays `technical.analyse` day by day on
 daily candles in a background thread, chooses parameters per training window
 (walk-forward) and reports only the following test windows, next to the live
-rule run unchanged and buy-and-hold benchmarks.
+rule run unchanged, the rule it replaced and buy-and-hold benchmarks. A paper
+position can follow the live rule: the trailing stop and the Bitcoin exit are
+rebuilt from daily candles at each check, so days with the app closed are not missed.
 
 Phase 7 (ERP completion): `services/jobs.py` records every background job's result
 (`job_status`, `job_failures`) and `services/health.py` turns that, the cycles,

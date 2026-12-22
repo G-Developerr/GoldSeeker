@@ -52,12 +52,14 @@ def deterministic_summary(
         f"Σαρώθηκαν {counts['universe']} νομίσματα, πέρασαν τα φίλτρα {counts['passed']}, "
         f"αναλύθηκαν σε βάθος {counts['analysed']}.",
     ]
-    if (market.get("candidate_rules") or {}).get("min_score"):
-        rules = market["candidate_rules"]
+    trend = (market.get("btc_trend") or {}).get("state")
+    if trend == "below":
         lines.append(
-            f"Η αγορά είναι πτωτική, γι' αυτό τα κριτήρια είναι αυστηρότερα: τεχνικό σκορ τουλάχιστον "
-            f"{rules['min_score']} και έως {rules['max_candidates']} υποψήφια."
+            "Το Bitcoin έκλεισε κάτω από τον EMA200, γι' αυτό δεν βγαίνουν νέα υποψήφια. "
+            "Έτσι λειτουργεί ο κανόνας της εφαρμογής: κράτα μετρητά μέχρι να ξανακλείσει πάνω του."
         )
+    elif trend == "unknown":
+        lines.append("Η τάση του Bitcoin είναι άγνωστη σε αυτή τη σάρωση: δεν βγαίνουν νέα υποψήφια.")
     if counts.get("analysed", 0) == 0:
         lines.append(
             "Η τεχνική ανάλυση δεν μπόρεσε να γίνει (λείπουν δεδομένα τιμών). "
@@ -68,7 +70,7 @@ def deterministic_summary(
     if candidates:
         names = ", ".join(f"{c['symbol']} ({c['technical_score']})" for c in candidates[:5])
         lines.append(f"Υποψήφια για περαιτέρω έρευνα (τεχνικό σκορ): {names}.")
-    else:
+    elif trend not in ("below", "unknown"):
         lines.append(
             "Κανένα νόμισμα δεν πέρασε όλους τους ελέγχους. Αυτό είναι αποδεκτό αποτέλεσμα: κράτα μετρητά."
         )

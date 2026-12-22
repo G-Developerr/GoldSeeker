@@ -7,7 +7,7 @@ import { post } from "@/lib/api";
 import { athens, change, shortDay } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { ASSET_STATUS } from "@/lib/labels";
-import type { BacktestList, BacktestRun } from "@/lib/types";
+import type { BacktestList, BacktestRun, StrategyParams } from "@/lib/types";
 
 const STAGE_EL = (s: string | null) => {
   if (!s) return "";
@@ -15,8 +15,67 @@ const STAGE_EL = (s: string | null) => {
   return { queued: "Στην ουρά…", pairs: "Βρίσκω ζεύγη Binance…", walk_forward: "Walk-forward και στατιστικά…", done: "Έτοιμο" }[s] ?? s;
 };
 
-const paramsText = (p: { min_score: number; max_hold: number; use_target: boolean }) =>
-  `σκορ ≥ ${p.min_score} · έως ${p.max_hold} ημ. · ${p.use_target ? "με στόχο" : "χωρίς στόχο"}`;
+const paramsText = (p: StrategyParams) =>
+  p.trail_atr
+    ? `σκορ ≥ ${p.min_score} · κινούμενο stop ${p.trail_atr}×ATR${p.btc_regime ? " · μόνο με BTC πάνω από EMA200" : ""}`
+    : `σκορ ≥ ${p.min_score} · έως ${p.max_hold} ημ. · ${p.use_target ? "με στόχο" : "χωρίς στόχο"}`;
+
+const EXIT_LABEL: Record<string, string> = {
+  stop: "stop",
+  trail: "κινούμενο stop",
+  target: "στόχος",
+  regime: "BTC κάτω από EMA200",
+  time: "λήξη χρόνου",
+  end: "τέλος παραθύρου",
+};
+
+// Fixed results of the study behind the rule (docs/SIGNAL_STUDY.md), not live figures.
+const STUDY = [
+  { name: "Νέος κανόνας", dev: "+252,9%", devDd: "28,3%", hold: "−0,8%", holdDd: "33,1%" },
+  { name: "Παλιός κανόνας", dev: "+116,0%", devDd: "26,4%", hold: "−32,0%", holdDd: "39,5%" },
+  { name: "BTC αγορά & κράτηση", dev: "+464,9%", devDd: "76,6%", hold: "+9,8%", holdDd: "65,4%" },
+  { name: "Ίσα μερίδια αγορά & κράτηση", dev: "+271,7%", devDd: "84,3%", hold: "−61,1%", holdDd: "82,4%" },
+];
+
+function StudyCard() {
+  return (
+    <Card
+      title="Γιατί άλλαξε ο κανόνας της εφαρμογής"
+      subtitle="Μελέτη σε 45 νομίσματα (και όσα κατέρρευσαν), με χρέωση 0,09% και slippage 0,10% ανά κίνηση. Η επιλογή έγινε στα έτη 2018–2023 και ελέγχθηκε μία φορά στα 2024–2026."
+      className="mb-6"
+    >
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-xs text-ink-400">
+            <tr className="text-left">
+              <th className="py-1 pr-3 font-medium" />
+              <th className="py-1 pr-3 text-right font-medium">2018–2023</th>
+              <th className="py-1 pr-3 text-right font-medium">Μέγ. πτώση</th>
+              <th className="py-1 pr-3 text-right font-medium">2024–2026</th>
+              <th className="py-1 text-right font-medium">Μέγ. πτώση</th>
+            </tr>
+          </thead>
+          <tbody>
+            {STUDY.map((s) => (
+              <tr key={s.name} className="border-t border-ink-800 tabular-nums">
+                <td className="py-1 pr-3">{s.name}</td>
+                <td className="py-1 pr-3 text-right">{s.dev}</td>
+                <td className="py-1 pr-3 text-right text-ink-400">{s.devDd}</td>
+                <td className="py-1 pr-3 text-right">{s.hold}</td>
+                <td className="py-1 text-right text-ink-400">{s.holdDd}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-3 text-sm text-ink-300">
+        Ο νέος κανόνας πήγε καλύτερα από τον παλιό και στις δύο περιόδους, αλλά στα 2024–2026 δεν έβγαλε κέρδος. Από το BTC
+        έμεινε πίσω και τις δύο φορές, με πολύ μικρότερη πτώση. Περίπου 3 στις 10 κινήσεις κερδίζουν: λίγες μεγάλες πληρώνουν τις πολλές μικρές ζημιές. Η διαφορά από τον παλιό είναι πιθανή, όχι
+        αποδεδειγμένη. Δεν είναι υπόσχεση κέρδους.
+      </p>
+    </Card>
+  );
+}
 
 function NewRun({ meta, onStarted }: { meta: BacktestList; onStarted: (r: BacktestRun) => void }) {
   const [symbols, setSymbols] = useState<string[]>(meta.suggestions.slice(0, 6));
@@ -94,6 +153,7 @@ function Result({ run }: { run: BacktestRun }) {
   const series = [
     { name: "Walk-forward", color: "#e9c25a", values: r.chart.walk_forward },
     { name: "Κανόνας της εφαρμογής", color: "#5b9cf0", values: r.chart.live_rule },
+    ...(r.chart.previous_rule ? [{ name: "Παλιός κανόνας (πριν το 0.9)", color: "#e0705f", values: r.chart.previous_rule, dashed: true }] : []),
     ...(r.chart.btc ? [{ name: "BTC (αγορά & κράτηση)", color: "#b07cf0", values: r.chart.btc, dashed: true }] : []),
     { name: "Ίσα μερίδια (αγορά & κράτηση)", color: "#7b8499", values: r.chart.equal_weight, dashed: true },
   ];
@@ -103,7 +163,7 @@ function Result({ run }: { run: BacktestRun }) {
       {r.fx_note && <Alert tone="warning">{r.fx_note}</Alert>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Walk-forward (εκτός δείγματος)" value={<Pct v={wf.return_pct} />} tone="gold" hint={`${wf.trades} κινήσεις · μέγ. πτώση ${wf.max_drawdown_pct}%`} />
-        <Stat label="Κανόνας της εφαρμογής" value={<Pct v={lr.return_pct} />} hint={`${paramsText(lr.params)} · ${lr.trades} κινήσεις · πτώση ${lr.max_drawdown_pct}%`} />
+        <Stat label="Κανόνας της εφαρμογής" value={<Pct v={lr.return_pct} />} hint={`${paramsText(lr.params)} · ${lr.trades} κινήσεις · πτώση ${lr.max_drawdown_pct}%${r.previous_rule ? ` · ο παλιός: ${change(r.previous_rule.return_pct)}` : ""}`} />
         <Stat label="BTC αγορά & κράτηση" value={<Pct v={b.btc?.return_pct} />} hint={b.btc ? `μέγ. πτώση ${b.btc.max_drawdown_pct}%` : "Το BTC δεν ήταν στη δοκιμή"} />
         <Stat label="Ίσα μερίδια / μετρητά" value={<><Pct v={b.equal_weight.return_pct} /> / 0%</>} hint={`μέγ. πτώση ${b.equal_weight.max_drawdown_pct}%`} />
       </div>
@@ -132,7 +192,7 @@ function Result({ run }: { run: BacktestRun }) {
             <li className="flex justify-between"><span>Μέση διάρκεια</span><span>{wf.avg_hold_days ?? "—"} ημ.</span></li>
             <li className="flex justify-between"><span>Καλύτερη / χειρότερη</span><span><Pct v={wf.best_pct} /> / <Pct v={wf.worst_pct} /></span></li>
             {Object.entries(wf.by_exit).map(([k, v]) => (
-              <li key={k} className="flex justify-between text-ink-400"><span>Έξοδος: {{ stop: "stop", target: "στόχος", time: "λήξη χρόνου", end: "τέλος παραθύρου" }[k] ?? k}</span><span>{v}</span></li>
+              <li key={k} className="flex justify-between text-ink-400"><span>Έξοδος: {EXIT_LABEL[k] ?? k}</span><span>{v}</span></li>
             ))}
           </ul>
         </Card>
@@ -272,6 +332,7 @@ export default function BacktestingPage() {
         title="Backtesting Lab"
         subtitle="Η πραγματική τεχνική μηχανή της εφαρμογής τρέχει μέρα-μέρα στο παρελθόν, μόνο με ό,τι ήξερε εκείνη τη μέρα, με χρεώσεις και slippage. Walk-forward: οι ρυθμίσεις διαλέγονται σε ένα κομμάτι και κρίνονται στο επόμενο."
       />
+      <StudyCard />
       <Card title="Νέα δοκιμή" className="mb-6">
         <NewRun meta={data} onStarted={(r) => { setSelected(r.id); void reload(); }} />
       </Card>

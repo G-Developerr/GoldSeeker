@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { RevolutImport } from "@/components/revolut-import";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
 import { del, post } from "@/lib/api";
 import { athens, money, percent, price } from "@/lib/format";
@@ -309,6 +310,10 @@ export default function PortfolioPage() {
 
       <div className="mb-6">
         <TxForm assets={assets} venues={(venues.data?.venues ?? []).filter((v) => v.enabled)} onSaved={refreshAll} />
+      </div>
+
+      <div className="mb-6">
+        <RevolutImport onSaved={refreshAll} />
       </div>
 
       <div className="mb-6">
