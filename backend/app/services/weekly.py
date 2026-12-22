@@ -35,7 +35,7 @@ from app.models import (
     User,
     WeeklyReview,
 )
-from app.services import benchmark, history, outcomes, paper
+from app.services import benchmark, history, journal, outcomes, paper
 from app.services import portfolio as port
 from app.services.app_settings import get_setting, set_setting
 from app.services.daily_report import REGIME_EL, STATUS_EL
@@ -292,6 +292,22 @@ def _portfolio(db: Session, user: User, cmp: Pair, start: datetime, end: datetim
     return data, lines
 
 
+def _journal(db: Session, user: User, start: datetime, end: datetime) -> tuple[dict[str, Any] | None, Lines]:
+    """Decisions written this week, and the older ones whose review day fell in it."""
+    rows = [r for r in journal.entries(db, user) if r.created_at < end]
+    if not rows:
+        return None, []
+    new = [r for r in rows if r.created_at >= start]
+    seen = [(r, journal.verdict(r.action, r.data["results"].get(str(r.horizon_days)))) for r in rows
+            if start <= r.decided_at + timedelta(days=r.horizon_days) + outcomes.SETTLE < end]
+    marks = [m for _, m in seen if m]
+    lines: Lines = [f"Έγραψες {_n(len(new), 'νέα απόφαση', 'νέες αποφάσεις')}." if new else "Καμία νέα καταχώριση."]
+    if marks:
+        lines.append(f"Ήρθε η μέρα να κριθούν {_n(len(marks), 'απόφαση', 'αποφάσεις')}: "
+                     f"{journal.tally(marks.count('right'), marks.count('wrong'), marks.count('even'))}.")
+    return {"new": len(new), "reviewed": len(marks)}, lines
+
+
 def _alerts(db: Session, user: User, start: datetime, end: datetime) -> Lines:
     rows = db.scalars(
         select(Notification).where(Notification.user_id == user.id, Notification.created_at >= start, Notification.created_at < end,
@@ -335,6 +351,8 @@ def _todo(db: Session, user: User, facts: dict[str, Any], start: datetime, end: 
             add(f"Βάλε stop στις εικονικές θέσεις χωρίς stop: {', '.join(bare)}.", "/paper")
         if not held and facts["market"]["btc_trend"] == "above" and facts["research"]["new_signals"]:
             add("Υπήρξαν νέα σήματα και δεν έχεις εικονική θέση: δοκίμασε ένα στο Paper Trading, με stop.", "/opportunities")
+    if silent := [x for x in journal.pending(db, user, end) if x["decided_at"] < end]:
+        add(f"Γράψε στο ημερολόγιο γιατί έκανες {_n(len(silent), 'κίνηση', 'κινήσεις')} ({', '.join(sorted({x['symbol'] for x in silent}))}). Μετράει μόνο αν γραφτεί μέσα σε 48 ώρες.", "/journal")
     last = db.scalars(select(BackupRun).where(BackupRun.kind == "backup", BackupRun.status == "ok").order_by(BackupRun.started_at.desc()).limit(1)).first()
     if last is None or end - last.started_at > WEEK:
         add("Δεν υπάρχει πρόσφατο backup. Κάνε ένα και κράτα αντίγραφο έξω από τον υπολογιστή.", "/security#backups")
@@ -365,6 +383,7 @@ def compose(db: Session, user: User, src: paper.PriceSource, start: datetime, en
     section("results", "Πώς πήγαν τα παλιότερα σήματα", "/learning", _results(db, start, end))
     section("paper", "Paper trading", "/paper", _paper(db, user, p_cmp, start, end))
     section("portfolio", "Το χαρτοφυλάκιό σου", "/portfolio", _portfolio(db, user, r_cmp, start, end))
+    section("journal", "Οι αποφάσεις σου", "/journal", _journal(db, user, start, end))
     section("alerts", "Τι χτύπησε καμπανάκι", "/notifications", (None, _alerts(db, user, start, end)))
     spent = sum((e.amount_eur for e in db.scalars(select(SpendLedgerEntry).where(SpendLedgerEntry.created_at >= start, SpendLedgerEntry.created_at < end)).all()), ZERO)
     section("spend", "Κανόνας #1", "/rule-1", (str(spent), ["Δεν ξοδεύτηκε τίποτα." if spent == 0 else f"Ξοδεύτηκαν {eur(port.cost_up(spent))}, με δική σου έγκριση."]))

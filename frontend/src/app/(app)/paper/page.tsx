@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { BenchmarkCard } from "@/components/benchmark";
 import { DataState } from "@/components/data-state";
+import { JournalNudge } from "@/components/journal";
 import { LineChart, Pct, signTone } from "@/components/learning";
 import { Alert, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
 import { post, put } from "@/lib/api";
@@ -252,6 +253,7 @@ function PaperPage() {
               hint={s.closed_trades ? `Κερδοφόρες ${percent(s.win_rate_pct)} · μέσο κέρδος ${money(s.avg_win_eur)} · μέση ζημιά ${money(s.avg_loss_eur)}` : "Καμία ακόμα"}
             />
           </div>
+          <JournalNudge source="paper" refresh={s.trades.length} />
           {!s.prices_live && <div className="mb-4"><Alert tone="warning">Οι τιμές δεν ήταν διαθέσιμες: οι αξίες δεν υπολογίστηκαν.</Alert></div>}
           {s.equity_eur === null && s.positions.length > 0 && (
             <div className="mb-4"><Alert tone="warning">Η τιμή κάποιας θέσης δεν είναι διαθέσιμη τώρα, οπότε η συνολική αξία είναι άγνωστη.</Alert></div>

@@ -112,6 +112,12 @@ tracking will use public addresses or read-only API keys only.
 * The weekly review (0.11) is built by code from local records and public prices, stored encrypted
   and never sent to an AI model. Its notification carries market facts only, and limits from the
   profile appear in it only as "near" or "reached" (covered by `tests/test_weekly.py`).
+* The decision journal (0.13) is encrypted and never sent to an AI model; the assistant answers about it
+  and about the yearly statement on this computer only. Its notification carries neither the result nor
+  an amount (covered by `tests/test_journal.py`). A thought is locked after 24 hours or once a result
+  exists, and it never changes a protection limit.
+* The personal data export contains everything the owner entered, decrypted: portfolio, paper trades,
+  journal and assistant messages included. It is served only to the signed-in owner; keep the file private.
 
 ## Operational guidance
 

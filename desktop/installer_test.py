@@ -21,6 +21,8 @@ LOCAL = Path(os.environ["LOCALAPPDATA"])
 APP = LOCAL / "Programs" / "GoldSeeker"
 EXE = APP / "GoldSeeker.exe"
 DATA = LOCAL / "GoldSeeker"
+ENV = {**os.environ, "GOLDSEEKER_RESEARCH_SCHEDULER_ENABLED": "false"}
+UNINSTALL_LOG = Path(tempfile.gettempdir()) / "gs-uninstall.log"
 SILENT = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
 
 
@@ -58,15 +60,25 @@ def install(setup: Path) -> None:
     assert done.returncode == 0, f"setup exited with code {done.returncode}"
 
 
+def quit_frees_the_program() -> None:
+    """Right after `--quit` nothing may still use the program file: the installer replaces or deletes it."""
+    for _ in range(3):
+        subprocess.Popen([str(EXE), "--background"], env=ENV)
+        wait("the engine answers", answers)
+        subprocess.run([str(EXE), "--quit"], timeout=60, check=True)
+        with EXE.open("r+b"):  # Windows refuses this while the program runs
+            pass
+    print("ok: --quit frees the program file", flush=True)
+
+
 def main() -> int:
     if os.environ.get("CI") != "true":
         raise SystemExit("CI only: this installs and removes the real GoldSeeker")
-    env = {**os.environ, "GOLDSEEKER_RESEARCH_SCHEDULER_ENABLED": "false"}
     setup = next((ROOT / "dist").glob("GoldSeeker-Setup-*.exe"))
     try:
         install(setup)
         assert startup_entry() is None  # the app adds it, not the installer
-        window = subprocess.Popen([str(EXE)], env=env)
+        window = subprocess.Popen([str(EXE)], env=ENV)
         wait("the app answers", answers)
         wait("starts with Windows", lambda: startup_entry() is not None)
         entry = startup_entry() or ""
@@ -77,10 +89,15 @@ def main() -> int:
         assert not answers(), "the update left the old engine running"
         wait("the open window closed for the update", lambda: window.poll() is not None, 20)
 
-        subprocess.Popen([str(EXE), "--background"], env=env)
+        quit_frees_the_program()
+        subprocess.Popen([str(EXE), "--background"], env=ENV)
         wait("the updated app answers", answers)
-        subprocess.run([str(APP / "unins000.exe"), *SILENT], timeout=120, check=True)
-        wait("the program is removed", lambda: not EXE.exists(), 60)
+        subprocess.run([str(APP / "unins000.exe"), *SILENT, f"/LOG={UNINSTALL_LOG}"], timeout=120, check=True)
+        try:
+            wait("the program is removed", lambda: not EXE.exists(), 60)
+        except AssertionError:
+            print(UNINSTALL_LOG.read_text(encoding="utf-8", errors="replace")[-6000:])
+            raise
         assert not answers() and startup_entry() is None
         assert (DATA / "goldseeker.db").is_file() and (DATA / "encryption.key").is_file()
         print("installer test passed; the owner's data was kept")
