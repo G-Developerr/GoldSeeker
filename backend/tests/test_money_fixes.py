@@ -448,3 +448,16 @@ def test_loss_at_stop_includes_the_sell_fee(db: Session, monkeypatch: pytest.Mon
     paper.buy(db, u, Tape(100), coingecko_id="solana", amount_eur=D("200"), stop_eur=D("90"))
     pos = paper.summary(db, u, Tape(100))["positions"][0]  # type: ignore[index]
     assert D(pos["loss_at_stop_eur"]) == D("23.80")  # 20 fall + 2 buy fee + 1.80 sell fee
+
+
+def test_greek_amounts_are_written_the_same_everywhere() -> None:
+    from app.core.format import eur
+    from app.services import agent_skills
+
+    for write in (eur, agent_skills.eur):
+        assert write(1367.87) == "1.367,87 €"
+        assert write(41834.5) == "41.834,50 €"
+        assert write(0.00000334) == "0,00000334 €"
+        assert write(0.5) == "0,50 €"
+        assert write(0) == "0,00 €"
+        assert write(-0.27) == "-0,27 €"
