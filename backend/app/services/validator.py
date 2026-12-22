@@ -24,6 +24,10 @@ MAX_STOP_PCT = 25.0
 UPGRADED = {"POTENTIAL OPPORTUNITY", "STRONG RESEARCH CANDIDATE"}
 
 
+def _el(v: float, digits: int) -> str:
+    return f"{v:.{digits}f}".replace(".", ",")
+
+
 def _check(code: str, ok: bool | None, label: str, kind: str = "veto") -> dict[str, Any]:
     return {"code": code, "ok": ok, "label": label, "kind": kind}
 
@@ -67,7 +71,7 @@ def validate(a: AssetAssessment, sizing: dict[str, Any]) -> dict[str, Any]:
             _check(
                 "stop_distance",
                 ok,
-                f"Απόσταση stop {stop_pct:.1f}%" + ("" if ok else f": πάνω από {MAX_STOP_PCT:.0f}%, πολύ μεγάλο ρίσκο ανά μονάδα"),
+                f"Απόσταση stop {_el(stop_pct, 1)}%" + ("" if ok else f": πάνω από {MAX_STOP_PCT:.0f}%, πολύ μεγάλο ρίσκο ανά μονάδα"),
             )
         )
 
@@ -91,8 +95,8 @@ def validate(a: AssetAssessment, sizing: dict[str, Any]) -> dict[str, Any]:
             _check(
                 "reward_risk",
                 ok,
-                f"Κέρδος/ρίσκο μέχρι την αντίσταση, μετά τις χρεώσεις: {rr:.2f}"
-                + ("" if ok else f" (χρειάζεται τουλάχιστον {MIN_REWARD_RISK})"),
+                f"Κέρδος/ρίσκο μέχρι την αντίσταση, μετά τις χρεώσεις: {_el(rr, 2)}"
+                + ("" if ok else f" (χρειάζεται τουλάχιστον {_el(MIN_REWARD_RISK, 1)})"),
             )
         )
 

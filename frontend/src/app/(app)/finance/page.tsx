@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat } from "@/components/ui";
+import { Alert, Badge, Button, Card, cx, Field, Input, PageHeader, Select, Spinner, Stat } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { athens, money } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -33,14 +33,36 @@ const EMPTY: FinancialProfile = {
   },
 };
 
+/** The same form, one subject at a time, for whoever fills it in for the first time. */
+const STEPS = [
+  { key: "income", title: "Εισόδημα", ask: "Πόσα χρήματα μπαίνουν κάθε μήνα στον λογαριασμό σου;" },
+  { key: "expenses", title: "Έξοδα", ask: "Πού πάνε κάθε μήνα; Πάτα ό,τι σε αφορά και γράψε δίπλα το ποσό." },
+  { key: "debts", title: "Οφειλές", ask: "Χρωστάς κάτι που αποπληρώνεται με δόσεις; Αν όχι, προχώρα." },
+  { key: "wealth", title: "Αποταμίευση", ask: "Τι έχεις ήδη στην άκρη; Βάλε 0 όπου δεν υπάρχει κάτι." },
+  { key: "goals", title: "Όρια", ask: "Πόσο προσεκτικά θέλεις να πάμε; Οι έτοιμες επιλογές είναι οι πιο συντηρητικές." },
+] as const;
+type StepKey = (typeof STEPS)[number]["key"];
+
+const COMMON: ExpenseItem[] = [
+  { label: "Ενοίκιο", category: "housing", monthly_amount: "", essential: true },
+  { label: "Ρεύμα, νερό, κοινόχρηστα", category: "utilities", monthly_amount: "", essential: true },
+  { label: "Τηλέφωνο και internet", category: "utilities", monthly_amount: "", essential: true },
+  { label: "Σούπερ μάρκετ", category: "food", monthly_amount: "", essential: true },
+  { label: "Μετακινήσεις", category: "transport", monthly_amount: "", essential: true },
+  { label: "Υγεία και φάρμακα", category: "health", monthly_amount: "", essential: true },
+  { label: "Συνδρομές", category: "subscriptions", monthly_amount: "", essential: false },
+  { label: "Έξοδοι και διασκέδαση", category: "other", monthly_amount: "", essential: false },
+];
+
 /** Boxes that must say something: an empty expense is unknown, not zero, and zero would allow investing. */
-function missing(p: FinancialProfile): string | null {
-  const rows: [string, { label: string }[], (r: never) => string[]][] = [
-    ["Εισόδημα", p.income, (r: IncomeItem) => [r.monthly_amount]],
-    ["Έξοδα", p.expenses, (r: ExpenseItem) => [r.monthly_amount]],
-    ["Οφειλές", p.liabilities, (r: Liability) => [r.balance, r.monthly_payment]],
+function missing(p: FinancialProfile, only?: StepKey): string | null {
+  const rows: [StepKey, string, { label: string }[], (r: never) => string[]][] = [
+    ["income", "Εισόδημα", p.income, (r: IncomeItem) => [r.monthly_amount]],
+    ["expenses", "Έξοδα", p.expenses, (r: ExpenseItem) => [r.monthly_amount]],
+    ["debts", "Οφειλές", p.liabilities, (r: Liability) => [r.balance, r.monthly_payment]],
   ];
-  for (const [title, list, amounts] of rows) {
+  for (const [key, title, list, amounts] of rows) {
+    if (only && only !== key) continue;
     const i = list.findIndex((r) => amounts(r as never).some((v) => v.trim() === ""));
     if (i >= 0) return `${title}, γραμμή ${i + 1}${list[i].label ? ` («${list[i].label}»)` : ""}: γράψε το ποσό, ή σβήσε τη γραμμή με το ✕ αν δεν υπάρχει.`;
   }
@@ -123,6 +145,9 @@ export default function FinancePage() {
   const save = useAction();
   const decide = useAction();
   const [saved, setSaved] = useState(false);
+  // null: not chosen yet. Someone without a profile starts with the steps, everyone else sees the whole form.
+  const [guided, setGuided] = useState<boolean | null>(null);
+  const [at, setAt] = useState(0);
 
   useEffect(() => {
     if (prof.data && form === null) {
@@ -140,6 +165,18 @@ export default function FinancePage() {
   const setObj = (patch: Partial<FinancialProfile["objectives"]>) => setForm({ ...form, objectives: { ...form.objectives, ...patch } });
   const draft = prof.data?.draft;
 
+  const steps = guided ?? (!prof.data?.active && !draft);
+  const step = STEPS[at];
+  const last = at === STEPS.length - 1;
+  const show = (k: StepKey) => !steps || step.key === k;
+  function move(to: number) {
+    const blank = to > at ? missing(form!, step.key) : null;
+    save.setError(blank);
+    if (blank) return;
+    setAt(to);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   // Compared by value: the server writes 900 as "900.00".
   const plain = (p: FinancialProfile) => JSON.parse(JSON.stringify(p), (_, v) => (typeof v === "string" && /^\d+\.\d+$/.test(v) ? v.replace(/\.?0+$/, "") : v)) as FinancialProfile;
   const changed = !!draft && !same(plain(form), plain(draft.data));
@@ -153,6 +190,7 @@ export default function FinancePage() {
     const ok = await save.run(() => put("/api/finance/profile/draft", normalise(form!)));
     if (ok) {
       setSaved(true);
+      setGuided(false);
       await prof.reload();
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
@@ -220,8 +258,30 @@ export default function FinancePage() {
 
       {saved && !draft && <div className="mb-4"><Alert tone="success">Αποθηκεύτηκε.</Alert></div>}
 
+      {steps && (
+        <div className="mb-6 rounded-xl border border-ink-700 bg-ink-900 p-5">
+          <ol className="flex gap-1.5" aria-label="Βήματα">
+            {STEPS.map((s, i) => (
+              <li key={s.key} className="flex-1">
+                <button type="button" disabled={i > at} onClick={() => move(i)} aria-current={i === at ? "step" : undefined} className="w-full text-left disabled:cursor-default">
+                  <span className={cx("block h-1.5 rounded-full", i <= at ? "bg-gold-400" : "bg-ink-700")} />
+                  <span className={cx("mt-1.5 hidden text-xs sm:block", i === at ? "text-gold-300" : "text-ink-400")}>{s.title}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-4 text-xs text-ink-400">Βήμα {at + 1} από {STEPS.length}</p>
+          <h2 className="mt-1 text-lg font-semibold">{step.ask}</h2>
+        </div>
+      )}
+      <div className="mb-4 flex justify-end">
+        <button type="button" onClick={() => { save.setError(null); setAt(0); setGuided(!steps); }} className="text-xs text-gold-400 hover:underline">
+          {steps ? "Δες όλη τη φόρμα μαζί" : "Συμπλήρωσέ το με βήματα"}
+        </button>
+      </div>
+
       <div className="space-y-6">
-        <Card title="Εισόδημα (μηνιαίο, καθαρό)">
+        {show("income") && <Card title="Εισόδημα (μηνιαίο, καθαρό)">
           <Rows
             items={form.income}
             onChange={(income) => set({ income })}
@@ -247,9 +307,21 @@ export default function FinancePage() {
               <Input value={form.occupation ?? ""} onChange={(e) => set({ occupation: e.target.value })} />
             </Field>
           </div>
-        </Card>
+        </Card>}
 
-        <Card title="Μηνιαία έξοδα" subtitle="Τα «βασικά» μετράνε στο αποθεματικό έκτακτης ανάγκης. Τις δόσεις δανείων τις βάζεις στις Οφειλές.">
+        {show("expenses") && <Card title="Μηνιαία έξοδα" subtitle="Τα «βασικά» μετράνε στο αποθεματικό έκτακτης ανάγκης. Τις δόσεις δανείων τις βάζεις στις Οφειλές.">
+          <div className="mb-4 flex flex-wrap gap-2">
+            {COMMON.filter((c) => !form.expenses.some((e) => e.label === c.label)).map((c) => (
+              <button
+                key={c.label}
+                type="button"
+                onClick={() => set({ expenses: [...form.expenses.filter((e) => e.monthly_amount.trim() !== "" || e.label !== EMPTY.expenses[0].label), c] })}
+                className="rounded-full border border-ink-600 px-3 py-1 text-xs text-ink-200 hover:border-gold-600"
+              >
+                + {c.label}
+              </button>
+            ))}
+          </div>
           <Rows
             items={form.expenses}
             onChange={(expenses) => set({ expenses })}
@@ -271,9 +343,9 @@ export default function FinancePage() {
               </>
             )}
           />
-        </Card>
+        </Card>}
 
-        <Card title="Οφειλές" subtitle="Μόνο ό,τι αποπληρώνεται: δάνεια, κάρτες, αγορές με δόσεις. Ενοίκια και πάγια (π.χ. γκαράζ) πάνε στα Έξοδα. Άφησε κενό αν δεν έχεις.">
+        {show("debts") && <Card title="Οφειλές" subtitle="Μόνο ό,τι αποπληρώνεται: δάνεια, κάρτες, αγορές με δόσεις. Ενοίκια και πάγια (π.χ. γκαράζ) πάνε στα Έξοδα. Άφησε κενό αν δεν έχεις.">
           <Rows
             items={form.liabilities}
             onChange={(liabilities) => set({ liabilities })}
@@ -287,18 +359,18 @@ export default function FinancePage() {
               </>
             )}
           />
-        </Card>
+        </Card>}
 
-        <Card title="Περιουσία σήμερα">
+        {show("wealth") && <Card title="Περιουσία σήμερα">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Αποθεματικό έκτακτης ανάγκης" hint="Δεν επενδύεται ποτέ."><MoneyInput value={form.emergency_savings} onChange={(v) => set({ emergency_savings: v })} /></Field>
             <Field label="Άλλα διαθέσιμα μετρητά"><MoneyInput value={form.available_cash} onChange={(v) => set({ available_cash: v })} /></Field>
             <Field label="Άλλες επενδύσεις"><MoneyInput value={form.existing_investments} onChange={(v) => set({ existing_investments: v })} /></Field>
             <Field label="Αξία κρυπτό που έχεις"><MoneyInput value={form.crypto_holdings_value} onChange={(v) => set({ crypto_holdings_value: v })} /></Field>
           </div>
-        </Card>
+        </Card>}
 
-        <Card title="Στόχοι και προστασία">
+        {show("goals") && <Card title="Στόχοι και προστασία">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Field label="Προφίλ προστασίας" hint={PROTECTION_LABEL[form.objectives.protection_profile].text}>
               <Select value={form.objectives.protection_profile} onChange={(e) => setObj({ protection_profile: e.target.value as ProtectionKey })}>
@@ -332,11 +404,16 @@ export default function FinancePage() {
               <Input type="date" value={form.objectives.profit_target_date ?? ""} onChange={(e) => setObj({ profit_target_date: e.target.value || null })} />
             </Field>
           </div>
-        </Card>
+        </Card>}
 
         {save.error && <Alert tone="critical">{save.error}</Alert>}
-        <div className="flex justify-end">
-          <Button onClick={saveDraft} disabled={save.busy}>{save.busy ? "Αποθήκευση…" : "Αποθήκευση ως πρόχειρο"}</Button>
+        <div className="flex justify-end gap-2">
+          {steps && at > 0 && <Button variant="ghost" onClick={() => move(at - 1)}>Πίσω</Button>}
+          {steps && !last ? (
+            <Button onClick={() => move(at + 1)}>Επόμενο</Button>
+          ) : (
+            <Button onClick={saveDraft} disabled={save.busy}>{save.busy ? "Αποθήκευση…" : steps ? "Τέλος: δες τι βγαίνει" : "Αποθήκευση ως πρόχειρο"}</Button>
+          )}
         </div>
       </div>
     </>

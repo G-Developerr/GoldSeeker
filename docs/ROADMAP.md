@@ -220,6 +220,15 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
 - [x] Bug hunt: drawdown after an old-dated trade, Rule #1 after a restore, weekly results window, two
       rounding rules, repeated or lost notifications, blank expenses counted as zero, "1.234" ambiguity
 
+## Between phases — Before you buy (0.15.0) ✅
+
+- [x] "Before you buy" page: one coin and one amount against the approved limits, the plan checks, the
+      latest research, fees and the owner's own history; red, yellow or green with every reason
+- [x] It reuses sizing (G) and the validator (H), can only hold back, never says "buy" and stores nothing
+- [x] The assistant answers "should I put 50 € in SOL?" from the same check, on this computer only
+- [x] "At a glance" on every coin page: what the research numbers mean in everyday words
+- [x] Financial profile in five steps, ending in the same draft that needs approval
+
 ## Phase 8 — Distribution
 
 Desktop wrapper, Windows/macOS/Linux builds, GitHub releases, upgrade guide.

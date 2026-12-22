@@ -292,9 +292,10 @@ export default function PortfolioPage() {
         title="Χαρτοφυλάκιο"
         subtitle="Τι έχεις, με τι κόστος και πόσο αξίζει, μετά τις χρεώσεις. Τα ποσά αποθηκεύονται κρυπτογραφημένα και δεν στέλνονται ποτέ σε AI."
         actions={
-          <Link href="/pnl" className="text-sm text-gold-300 hover:underline">
-            Κέρδη / Ζημιές →
-          </Link>
+          <span className="flex flex-wrap gap-x-4 text-sm">
+            <Link href="/check" className="text-gold-300 hover:underline">Πριν αγοράσεις →</Link>
+            <Link href="/pnl" className="text-gold-300 hover:underline">Κέρδη / Ζημιές →</Link>
+          </span>
         }
       />
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

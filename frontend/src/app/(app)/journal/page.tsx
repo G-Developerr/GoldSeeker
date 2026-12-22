@@ -42,11 +42,11 @@ const STATUS: Record<string, string> = {
 
 const actionTone = (a: string) => (a === "buy" ? "gain" : a === "sell" ? "warn" : "default");
 
-function IdeaForm({ options, onSave, onCancel }: { options: JournalData["options"]; onSave: (body: object) => Promise<void>; onCancel: () => void }) {
+function IdeaForm({ options, start, onSave, onCancel }: { options: JournalData["options"]; start: string; onSave: (body: object) => Promise<void>; onCancel: () => void }) {
   const latest = useApi<CycleDetail | null>("/api/research/cycles/latest");
   const assets = [...(latest.data?.candidates_list ?? []), ...(latest.data?.analysed_list ?? [])].filter((a) => a.candle_pair).sort((a, b) => a.symbol.localeCompare(b.symbol));
   const [action, setAction] = useState("skip");
-  const [coin, setCoin] = useState("");
+  const [coin, setCoin] = useState(start);
   return (
     <ThoughtForm
       options={options}
@@ -213,7 +213,8 @@ function JournalPage() {
   const { options, stats: s, pending } = data;
   // Opened from a trade page: that trade is already picked, until the owner picks something else.
   const linked = pending.find((p) => String(p.trade_id) === params.get(p.source));
-  const open: Draft = draft === undefined ? (linked ? { trade: linked } : null) : draft;
+  const idea = params.get("skip") ?? "";
+  const open: Draft = draft === undefined ? (linked ? { trade: linked } : idea ? "idea" : null) : draft;
   const entries = data.entries.filter((e) => show === "all" || e.source === show);
 
   const save = async (body: object) => {
@@ -244,7 +245,7 @@ function JournalPage() {
           subtitle={open === "idea" ? "Και αυτές μετράνε: δείχνουν αν καλά έκανες και περίμενες." : athens(open.trade.decided_at)}
         >
           {open === "idea" ? (
-            <IdeaForm options={options} onSave={save} onCancel={() => pick(null)} />
+            <IdeaForm options={options} start={idea} onSave={save} onCancel={() => pick(null)} />
           ) : (
             <ThoughtForm
               key={`${open.trade.source}:${open.trade.trade_id}`}

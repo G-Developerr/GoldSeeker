@@ -12,7 +12,7 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.models import AssetAssessment, AssetSparkline, ProviderStatus, ResearchCycle, SignalLedgerEntry, User
 from app.providers.base import ProviderError
-from app.services import charts, fundamentals, research, scheduler
+from app.services import charts, fundamentals, plain, research, scheduler
 from app.services.filters import REASON_EL
 from app.services.providers import PROVIDERS
 
@@ -220,6 +220,7 @@ def asset_detail(
         **_asset_out(latest),
         "cycle_id": latest.cycle_id,
         "cycle_started_at": cycle.started_at if cycle else None,
+        "glance": plain.glance(latest),
         "history": [
             {
                 "cycle_id": a.cycle_id,
