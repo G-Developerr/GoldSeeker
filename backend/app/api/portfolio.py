@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import current_user, owner_user
 from app.core.db import get_db
+from app.core.locks import money_lock
 from app.models import User
 from app.services import opportunity_fund as fund_svc
 from app.services import portfolio as svc
@@ -132,13 +133,14 @@ def fund(user: User = Depends(current_user), db: Session = Depends(get_db)) -> d
 
 @router.post("/fund/approvals")
 def approve(body: ApprovalIn, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
-    st = _fund_state(db, user)
-    if st is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, "Χρειάζεται πρώτα εγκεκριμένο οικονομικό προφίλ")
-    try:
-        a = fund_svc.approve(db, user, body.symbol, body.amount_eur, st)
-    except fund_svc.FundError as e:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+    with money_lock:
+        st = _fund_state(db, user)
+        if st is None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Χρειάζεται πρώτα εγκεκριμένο οικονομικό προφίλ")
+        try:
+            a = fund_svc.approve(db, user, body.symbol, body.amount_eur, st)
+        except fund_svc.FundError as e:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
     return fund_svc.approval_out(a)
 
 

@@ -71,7 +71,7 @@ and `meta` (links, sources and suggested questions; never private data).
 | `asset_price_history` | Cache: ~120 completed daily closes per analysed asset (replaced every cycle), for correlations |
 | `watchlist_items` | Assets the owner follows; `note` is encrypted (`EncryptedText`); optional price alerts |
 | `portfolio_transactions` | Buys/sells the owner recorded by hand. Quantity, price, fee, note and "from fund" live in encrypted `data` (`EncryptedJSON`); kind, symbol, date stay plain for queries |
-| `portfolio_snapshots` | One encrypted reading per day (performance index, value, money in/out) for the drawdown freeze |
+| `portfolio_snapshots` | One encrypted reading per day (worth of one unit, the day's best, value, money in/out) for the drawdown freeze |
 | `fund_approvals` | The owner's OK to use the Opportunity Fund for one asset: encrypted amount, 7-day expiry, one use, revocable |
 
 Scoring weights are the `app_settings` row `scoring.weights`; each cycle records the weights it used.
@@ -81,7 +81,7 @@ Scoring weights are the `app_settings` row `scoring.weights`; each cycle records
 | Table | Purpose |
 |---|---|
 | `daily_reports` | One per Europe/Athens day: market facts from the latest finished cycle (candidates, scores, prices, invalidation levels, red-flag headlines, cycles of the last 24 h) and the diff against the previous report. No personal data; written once |
-| `notifications` | Per user: kind, severity, `dedup_key` (same event not repeated within its window), encrypted `title`/`body`, link, read time and per-channel delivery state (`off`, `held` during quiet hours, `sent`, `failed`) |
+| `notifications` | Per user: kind, severity, `dedup_key` (same event not repeated within its window), encrypted `title`/`body`, link, read time and per-channel delivery state (`off`, `held` during quiet hours or until a channel answers again, `sent`, `failed`) |
 
 Telegram and email credentials are encrypted rows in `provider_secrets` (`notify_telegram`,
 `notify_email`); notification preferences are the `app_settings` row `notifications:<user id>`,

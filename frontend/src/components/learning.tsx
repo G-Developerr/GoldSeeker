@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cx } from "./ui";
-import { change } from "@/lib/format";
+import { change, number, percent } from "@/lib/format";
 import type { Calibration } from "@/lib/types";
 
 export const signTone = (v: number | string | null | undefined) =>
@@ -208,11 +208,11 @@ export function CalibrationView({ c, event }: { c: Calibration; event: string })
       <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <div className="text-xs text-ink-400">Brier score (0 = τέλειο)</div>
-          <div className="text-lg font-semibold tabular-nums">{c.brier?.toFixed(3) ?? "—"}</div>
+          <div className="text-lg font-semibold tabular-nums">{number(c.brier, 3, 3)}</div>
         </div>
         <div>
           <div className="text-xs text-ink-400">Σημείο αναφοράς (πάντα η μέση συχνότητα)</div>
-          <div className="text-lg font-semibold tabular-nums">{c.reference?.toFixed(3) ?? "—"}</div>
+          <div className="text-lg font-semibold tabular-nums">{number(c.reference, 3, 3)}</div>
         </div>
         <div>
           <div className="text-xs text-ink-400">Δεξιότητα</div>
@@ -223,7 +223,7 @@ export function CalibrationView({ c, event }: { c: Calibration; event: string })
       </div>
       <p className="text-xs text-ink-400">
         Το σκορ ÷ 100 διαβάζεται σαν «πόσο σίγουρο είναι το σύστημα» ότι {event}. Δεξιότητα πάνω από 0 σημαίνει ότι το σκορ
-        προβλέπει καλύτερα από το να λες πάντα τη μέση συχνότητα ({c.base_rate_pct ?? "—"}%). Κάτω από 0: το σκορ δεν βοηθά ακόμα.
+        προβλέπει καλύτερα από το να λες πάντα τη μέση συχνότητα ({percent(c.base_rate_pct)}). Κάτω από 0: το σκορ δεν βοηθά ακόμα.
       </p>
       <table className="w-full text-sm">
         <thead className="text-xs text-ink-400">
@@ -240,9 +240,9 @@ export function CalibrationView({ c, event }: { c: Calibration; event: string })
             <tr key={b.range} className="border-t border-ink-800">
               <td className="py-1">{b.range}</td>
               <td className="py-1 text-right tabular-nums">{b.n}</td>
-              <td className="py-1 text-right tabular-nums">{b.predicted_pct}%</td>
+              <td className="py-1 text-right tabular-nums">{percent(b.predicted_pct)}</td>
               <td className={cx("py-1 text-right tabular-nums", Math.abs(b.observed_pct - b.predicted_pct) <= 10 ? "text-gain" : "text-warn")}>
-                {b.observed_pct}%
+                {percent(b.observed_pct)}
               </td>
               <td className="py-1 pl-4">
                 <div className="relative h-2 rounded-full bg-ink-800">

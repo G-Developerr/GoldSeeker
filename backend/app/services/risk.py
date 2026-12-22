@@ -82,7 +82,7 @@ def overview(db: Session, user: User) -> dict[str, Any]:
     )
     checks.append(
         _check("exposure", "Έκθεση σε κρυπτό", float(s.crypto_exposure_pct), float(s.max_crypto_exposure_pct), "pct",
-               "Από το Οικονομικό Προφίλ: κρυπτό ως ποσοστό των ρευστών σου περιουσιακών στοιχείων.")
+               "Κρυπτό ως ποσοστό των ρευστών σου: από το Οικονομικό Προφίλ ή από τις κινήσεις που κατέγραψες, όποιο είναι μεγαλύτερο.")
     )
     weights = {p.symbol: p.cost for p in positions}
     # Shares of crypto capital (holdings + this month's budget left), exactly as agent G sizes.

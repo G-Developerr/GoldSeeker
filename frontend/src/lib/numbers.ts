@@ -18,3 +18,26 @@ export function normaliseAmount(raw: string): string {
   if ((v.match(/,/g) ?? []).length === 1) return v.replace(",", ".");
   return v;
 }
+
+/**
+ * The other way round: an API value ("1.234000", 0.0000001) as text for an amount box ("1,234",
+ * "0,0000001"). Always a decimal comma, so normaliseAmount never reads it as thousands.
+ */
+export function toAmountText(v: string | number | null | undefined): string {
+  if (v === null || v === undefined || v === "") return "";
+  let s = String(v);
+  if (/e/i.test(s)) s = new Intl.NumberFormat("en-US", { useGrouping: false, maximumSignificantDigits: 15 }).format(Number(s));
+  if (s.includes(".")) s = s.replace(/0+$/, "").replace(/\.$/, "");
+  return s.replace(".", ",");
+}
+
+/**
+ * Read an amount box: empty → null, a valid amount → canonical text for the API, anything else →
+ * undefined (tell the user, never send it as "nothing"). Zero counts only with `allowZero`.
+ */
+export function readAmount(raw: string, allowZero = false): string | null | undefined {
+  if (raw.trim() === "") return null;
+  const v = normaliseAmount(raw);
+  if (!/^\d+(\.\d+)?$/.test(v)) return undefined;
+  return Number(v) > 0 || allowZero ? v : undefined;
+}

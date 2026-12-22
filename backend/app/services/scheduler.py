@@ -73,7 +73,7 @@ def run_started_cycle(
             cycle = db.get(ResearchCycle, cycle_id)
             if cycle is not None and cycle.status == "running":
                 cycle.status, cycle.finished_at = "failed", utcnow()
-                cycle.error = f"Unexpected error: {type(e).__name__}"
+                cycle.error = f"Απρόβλεπτο σφάλμα: {type(e).__name__}"
                 db.commit()
         finally:
             if providers is not None:
@@ -138,6 +138,7 @@ def run_if_due(
 ) -> int | None:
     """Start and run a scheduled cycle when one is due. Returns its id, or None."""
     with session_factory()() as db:
+        research.release_stale(db)  # a cycle cut off by a crash is a failure: retried like one
         if next_run_at(db) > utcnow():
             return None
         try:

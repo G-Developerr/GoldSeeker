@@ -44,7 +44,7 @@ def set_owner_listings(db: Session, venue_key: str, raw: str, user_id: int) -> i
     symbols = {s for s in re.split(r"[\s,;]+", raw.upper()) if s}
     bad = [s for s in symbols if not SYMBOL_RE.match(s)]
     if bad:
-        raise ListingError(f"Invalid symbols: {', '.join(sorted(bad)[:5])}")
+        raise ListingError(f"Μη έγκυρα σύμβολα: {', '.join(sorted(bad)[:5])}")
     n = replace_listings(db, venue_key, symbols, "owner")
     audit.record(db, "venue.listings_set", user_id=user_id, venue=venue_key, count=n)
     db.commit()

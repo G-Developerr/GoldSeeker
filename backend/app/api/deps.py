@@ -57,3 +57,6 @@ class RateLimiter:
 
 
 auth_rate_limit = RateLimiter(limit=10, window_seconds=60)
+# Every signed-in action that asks for the password again: a stolen session must not be able to
+# guess it.
+secret_rate_limit = RateLimiter(limit=5, window_seconds=300)

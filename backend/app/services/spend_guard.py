@@ -20,6 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
+from app.core.timeutil import month_key, month_start_utc
 from app.models import ProviderBudget, SpendLedgerEntry, SpendRequest
 from app.services import audit
 from app.services.providers import get_provider
@@ -36,8 +37,8 @@ class SpendError(Exception):
 
 
 def month_start(now: datetime | None = None) -> datetime:
-    now = now or utcnow()
-    return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    """Budgets follow the Athens calendar, like every monthly figure the owner sees."""
+    return month_start_utc(month_key(now or utcnow()))
 
 
 def active_budget(db: Session, provider_key: str) -> ProviderBudget | None:

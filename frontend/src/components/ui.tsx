@@ -18,7 +18,7 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={cx("rounded-xl border border-ink-700 bg-ink-900/80 p-5", className)}>
+    <section className={cx("min-w-0 rounded-xl border border-ink-700 bg-ink-900/80 p-5", className)}>
       {(title || actions) && (
         <header className="mb-4 flex items-start justify-between gap-4">
           <div>
@@ -136,10 +136,10 @@ export function Alert({ tone, children }: { tone: "info" | "warning" | "critical
   return <div className={cx("whitespace-pre-line rounded-lg border px-3.5 py-2.5 text-sm", styles)}>{children}</div>;
 }
 
-export function ProgressBar({ value, max }: { value: number; max: number }) {
+export function ProgressBar({ value, max, label = "Πρόοδος" }: { value: number; max: number; label?: string }) {
   const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-ink-700" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+    <div className="h-2 w-full overflow-hidden rounded-full bg-ink-700" role="progressbar" aria-label={label} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
       <div className="h-full rounded-full bg-gold-500" style={{ width: `${pct}%` }} />
     </div>
   );

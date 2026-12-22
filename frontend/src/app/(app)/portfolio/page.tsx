@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { DataState } from "@/components/data-state";
 import { RevolutImport } from "@/components/revolut-import";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
 import { del, post } from "@/lib/api";
-import { athens, money, percent, price } from "@/lib/format";
+import { athens, athensLocal, athensToIso, money, percent, price, quantity } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { normaliseAmount } from "@/lib/numbers";
 import type { AssetRow, FundState, PortfolioSummary, PortfolioTx, Venue } from "@/lib/types";
@@ -14,12 +15,6 @@ function tone(v: string | null | undefined): "gain" | "loss" | "default" {
   if (v === null || v === undefined) return "default";
   const n = Number(v);
   return n > 0 ? "gain" : n < 0 ? "loss" : "default";
-}
-
-function nowLocal(): string {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 16);
 }
 
 function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue[]; onSaved: () => void }) {
@@ -32,11 +27,12 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
     quantity: "",
     price_eur: "",
     fee_eur: "0",
-    executed_at: nowLocal(),
-    venue_key: active,
+    executed_at: athensLocal(new Date()), // always Greek time, whatever the device is set to
+    venue_key: null as string | null, // null = not chosen yet: the active venue (it may load later)
     note: "",
     from_fund: false,
   });
+  const venue = f.venue_key ?? active;
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
 
   async function save() {
@@ -46,18 +42,23 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
       act.setError("Διάλεξε νόμισμα ή γράψε το σύμβολό του");
       return;
     }
+    const executedAt = athensToIso(f.executed_at);
+    if (!executedAt) {
+      act.setError("Συμπλήρωσε ημερομηνία και ώρα");
+      return;
+    }
     const ok = await act.run(() =>
       post("/api/portfolio/transactions", {
         kind: f.kind,
         symbol,
         coingecko_id: asset?.coingecko_id ?? null,
-        venue_key: f.venue_key || null,
+        venue_key: venue || null,
         quantity: normaliseAmount(f.quantity),
         price_eur: normaliseAmount(f.price_eur),
         fee_eur: normaliseAmount(f.fee_eur || "0"),
-        executed_at: new Date(f.executed_at).toISOString(),
+        executed_at: executedAt,
         note: f.note || null,
-        from_fund: f.from_fund,
+        from_fund: f.kind === "buy" && f.from_fund,
       }),
     );
     if (ok !== undefined) {
@@ -92,7 +93,7 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
           </Field>
         )}
         <Field label="Πλατφόρμα">
-          <Select value={f.venue_key} onChange={(e) => set("venue_key", e.target.value)}>
+          <Select value={venue} onChange={(e) => set("venue_key", e.target.value)}>
             <option value="">—</option>
             {venues.map((v) => (
               <option key={v.key} value={v.key}>
@@ -110,7 +111,7 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
         <Field label="Χρέωση (€)" hint="Όπως τη δείχνει η πλατφόρμα στην απόδειξη.">
           <Input inputMode="decimal" value={f.fee_eur} onChange={(e) => set("fee_eur", e.target.value)} />
         </Field>
-        <Field label="Ημερομηνία και ώρα">
+        <Field label="Ημερομηνία και ώρα (Ελλάδας)">
           <Input type="datetime-local" value={f.executed_at} onChange={(e) => set("executed_at", e.target.value)} />
         </Field>
         <Field label="Σημείωση">
@@ -138,19 +139,10 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
   );
 }
 
-function FundCard({ fund, onChanged }: { fund: FundState | null; onChanged: () => void }) {
+function FundCard({ fund, onChanged }: { fund: FundState; onChanged: () => void }) {
   const act = useAction();
   const [symbol, setSymbol] = useState("");
   const [amount, setAmount] = useState("");
-  if (!fund) {
-    return (
-      <Card title="Ταμείο Ευκαιριών">
-        <p className="text-sm text-ink-300">
-          Χρειάζεται εγκεκριμένο <Link href="/finance" className="underline">Οικονομικό Προφίλ</Link>.
-        </p>
-      </Card>
-    );
-  }
   async function approve() {
     const ok = await act.run(() => post("/api/portfolio/fund/approvals", { symbol: symbol.trim().toUpperCase(), amount_eur: normaliseAmount(amount) }));
     if (ok !== undefined) {
@@ -255,7 +247,7 @@ export default function PortfolioPage() {
           label="Πτώση από την κορυφή"
           value={s.drawdown.pct === null ? "—" : percent(s.drawdown.pct)}
           tone={s.drawdown.pct && s.drawdown.pct > 5 ? "warn" : "default"}
-          hint={s.drawdown.known ? "Από όσα έβαλες ή από το καλύτερο σημείο" : "Άγνωστη: λείπει τρέχουσα τιμή"}
+          hint={s.drawdown.known ? "Από όσα έβαλες ή από το καλύτερο σημείο" : "Άγνωστη: λείπει ή είναι παλιά κάποια τιμή"}
         />
       </div>
 
@@ -288,8 +280,8 @@ export default function PortfolioPage() {
                         h.symbol
                       )}
                     </td>
-                    <td className="py-1.5 pr-3 text-right tabular-nums">{h.quantity}</td>
-                    <td className="py-1.5 pr-3 text-right tabular-nums">{money(h.avg_cost_eur)}</td>
+                    <td className="py-1.5 pr-3 text-right tabular-nums">{quantity(h.quantity)}</td>
+                    <td className="py-1.5 pr-3 text-right tabular-nums">{price(h.avg_cost_eur)}</td>
                     <td className={cx("py-1.5 pr-3 text-right tabular-nums", h.price_stale && "text-warn")} title={h.price_retrieved_at ? `Τιμή από ${athens(h.price_retrieved_at)}` : "Άγνωστη τιμή"}>
                       {price(h.price_eur)}
                       {h.price_stale && " ⚠"}
@@ -317,7 +309,22 @@ export default function PortfolioPage() {
       </div>
 
       <div className="mb-6">
-        <FundCard fund={fund.data} onChanged={refreshAll} />
+        {fund.data ? (
+          <FundCard fund={fund.data} onChanged={refreshAll} />
+        ) : (
+          <Card title="Ταμείο Ευκαιριών">
+            <DataState
+              of={fund}
+              empty={
+                <p className="text-sm text-ink-300">
+                  Χρειάζεται εγκεκριμένο <Link href="/finance" className="underline">Οικονομικό Προφίλ</Link>.
+                </p>
+              }
+            >
+              {() => null}
+            </DataState>
+          </Card>
+        )}
       </div>
 
       <Card
@@ -333,9 +340,8 @@ export default function PortfolioPage() {
             <Alert tone="critical">{act.error}</Alert>
           </div>
         )}
-        {(txs.data ?? []).length === 0 ? (
-          <p className="text-sm text-ink-400">Καμία κίνηση.</p>
-        ) : (
+        <DataState of={txs} isEmpty={(rows) => rows.length === 0} empty={<p className="text-sm text-ink-400">Καμία κίνηση.</p>}>
+          {(rows) => (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-xs text-ink-400">
@@ -350,7 +356,7 @@ export default function PortfolioPage() {
                 </tr>
               </thead>
               <tbody>
-                {(txs.data ?? []).map((t) => (
+                {rows.map((t) => (
                   <tr key={t.id} className="border-t border-ink-800">
                     <td className="py-1.5 pr-3 text-ink-300">{athens(t.executed_at)}</td>
                     <td className="py-1.5 pr-3">
@@ -358,8 +364,8 @@ export default function PortfolioPage() {
                       {t.from_fund && <span className="ml-1 text-xs text-gold-300">· Ταμείο</span>}
                       {t.note && <div className="text-xs text-ink-400">{t.note}</div>}
                     </td>
-                    <td className="py-1.5 pr-3 text-right tabular-nums">{t.quantity}</td>
-                    <td className="py-1.5 pr-3 text-right tabular-nums">{money(t.price_eur)}</td>
+                    <td className="py-1.5 pr-3 text-right tabular-nums">{quantity(t.quantity)}</td>
+                    <td className="py-1.5 pr-3 text-right tabular-nums">{price(t.price_eur)}</td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{money(t.fee_eur)}</td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{money(t.total_eur)}</td>
                     <td className="py-1.5 text-right">
@@ -372,7 +378,8 @@ export default function PortfolioPage() {
               </tbody>
             </table>
           </div>
-        )}
+          )}
+        </DataState>
       </Card>
     </>
   );

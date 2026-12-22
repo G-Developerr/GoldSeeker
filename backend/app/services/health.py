@@ -18,7 +18,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.db import utcnow
+from app.core.db import sqlite_file, utcnow
 from app.models import (
     Notification,
     ProviderBudget,
@@ -44,10 +44,12 @@ def _ago(now: datetime, t: datetime) -> str:
     if s < 90:
         return "μόλις τώρα"
     if s < 5400:
-        return f"πριν από {s // 60} λεπτά"
-    if s < 2 * 86400:
-        return f"πριν από {s // 3600} ώρες"
-    return f"πριν από {s // 86400} ημέρες"
+        n, one, many = s // 60, "λεπτό", "λεπτά"
+    elif s < 2 * 86400:
+        n, one, many = s // 3600, "ώρα", "ώρες"
+    else:
+        n, one, many = s // 86400, "ημέρα", "ημέρες"
+    return f"πριν από {n} {one if n == 1 else many}"
 
 
 def _size(n: int | None) -> str:
@@ -55,16 +57,15 @@ def _size(n: int | None) -> str:
         return "άγνωστο"
     for unit in ("B", "KB", "MB", "GB"):
         if n < 1024 or unit == "GB":
-            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}".replace(".", ",")
         n /= 1024  # type: ignore[assignment]
     return f"{n} B"
 
 
 def db_size(db: Session) -> int | None:
-    url = get_settings().database_url
     try:
-        if url.startswith("sqlite:///") and url != "sqlite:///:memory:":
-            p = Path(url.removeprefix("sqlite:///"))
+        p = sqlite_file(get_settings().database_url)
+        if p is not None:
             return sum(f.stat().st_size for f in (p, Path(f"{p}-wal")) if f.exists())
         if db.get_bind().dialect.name == "postgresql":
             return int(db.scalar(text("SELECT pg_database_size(current_database())")) or 0)
@@ -94,7 +95,7 @@ def check_disk(folder: str) -> dict[str, Any]:
         return _check("disk", "Ελεύθερος χώρος", "unknown", "Δεν διαβάστηκε ο χώρος του δίσκου.")
     free_gb = u.free / GB
     status = "critical" if u.free < 0.2 * GB else "warning" if u.free < 1 * GB else "ok"
-    return _check("disk", "Ελεύθερος χώρος", status, f"{free_gb:.1f} GB ελεύθερα από {u.total / GB:.0f} GB (δίσκος των backups)")
+    return _check("disk", "Ελεύθερος χώρος", status, f"{free_gb:.1f}".replace(".", ",") + f" GB ελεύθερα από {u.total / GB:.0f} GB (δίσκος των backups)")
 
 
 def check_research(db: Session, now: datetime) -> list[dict[str, Any]]:
@@ -133,14 +134,17 @@ def check_providers(db: Session, now: datetime) -> dict[str, Any]:
     if not rows:
         return _check("providers", "Πηγές δεδομένων", "unknown", "Καμία κλήση ακόμα.", link="/data-sources")
     failing = [r for r in rows if (r.consecutive_failures or 0) >= 3]
-    stale = [r for r in rows if r.last_success_at and now - r.last_success_at > timedelta(days=2)]
+    # Several sources are called only on demand: old but unasked is not a problem. A source needs
+    # attention when its latest call failed and it has not answered for two days.
+    stale = [r for r in rows if r.consecutive_failures and (r.last_success_at is None or now - r.last_success_at > timedelta(days=2))]
     if failing:
         names = ", ".join(r.provider_key for r in failing[:4])
         return _check("providers", "Πηγές δεδομένων", "warning", f"Αποτυγχάνουν συνεχόμενα: {names}", link="/data-sources")
     if stale:
         names = ", ".join(r.provider_key for r in stale[:4])
         return _check("providers", "Πηγές δεδομένων", "warning", f"Χωρίς επιτυχία πάνω από 2 ημέρες: {names}", link="/data-sources")
-    return _check("providers", "Πηγές δεδομένων", "ok", f"{len(rows)} πηγές απαντούν κανονικά.", link="/data-sources")
+    return _check("providers", "Πηγές δεδομένων", "ok", f"{len(rows)} πηγές χωρίς πρόβλημα στην τελευταία τους κλήση." if not any(r.consecutive_failures for r in rows)
+                  else f"{len(rows)} πηγές, καμία με συνεχόμενες αποτυχίες.", link="/data-sources")
 
 
 def check_jobs(db: Session) -> dict[str, Any]:
@@ -173,7 +177,9 @@ def check_backups(db: Session, now: datetime) -> list[dict[str, Any]]:
         out.append(_check("backup", "Backups", status, detail, last["started_at"], "/security#backups"))
     if drill is None:
         out.append(_check("drill", "Δοκιμή επαναφοράς", "unknown", "Γίνεται αυτόματα μετά το πρώτο backup.", link="/security#backups"))
-    elif drill["status"] == "failed":
+    elif drill["status"] == "running":
+        out.append(_check("drill", "Δοκιμή επαναφοράς", "unknown", f"Ξεκίνησε {_ago(now, drill['started_at'])} και δεν έχει τελειώσει.", drill["started_at"], "/security#backups"))
+    elif drill["status"] != "ok":
         out.append(_check("drill", "Δοκιμή επαναφοράς", "critical", f"Απέτυχε {_ago(now, drill['started_at'])}: {drill['error']}", drill["started_at"], "/security#backups"))
     else:
         age = now - drill["started_at"]
@@ -186,8 +192,9 @@ def check_backups(db: Session, now: datetime) -> list[dict[str, Any]]:
 
 
 def check_notifications(db: Session, now: datetime) -> dict[str, Any]:
-    rows = db.scalars(select(Notification.deliveries).where(Notification.created_at >= now - WEEK)).all()
-    failed = sum(1 for d in rows if isinstance(d, dict) and "failed" in d.values())
+    rows = db.execute(select(Notification.deliveries, Notification.delivery_error).where(Notification.created_at >= now - WEEK)).all()
+    # Held with an error: quiet hours are over but the channel does not answer (still retried).
+    failed = sum(1 for d, err in rows if isinstance(d, dict) and ("failed" in d.values() or (err and "held" in d.values())))
     if failed:
         return _check("notifications", "Αποστολή ειδοποιήσεων", "warning", f"{failed} ειδοποιήσεις δεν έφτασαν σε κανάλι (Telegram/email) τις 7 ημέρες.", link="/notifications")
     return _check("notifications", "Αποστολή ειδοποιήσεων", "ok", f"{len(rows)} ειδοποιήσεις τις 7 ημέρες, καμία αποτυχία αποστολής.", link="/notifications")

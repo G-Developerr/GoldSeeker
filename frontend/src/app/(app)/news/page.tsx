@@ -49,7 +49,7 @@ export default function NewsPage() {
           ))}
         </div>
         <div className="w-44">
-          <Input placeholder="Νόμισμα, π.χ. BTC" value={symbol} onChange={(e) => setSymbol(e.target.value)} />
+          <Input aria-label="Φίλτρο ανά νόμισμα" placeholder="Νόμισμα, π.χ. BTC" value={symbol} onChange={(e) => setSymbol(e.target.value)} />
         </div>
         {data?.refreshed_at && <span className="text-xs text-ink-400">Τελευταία λήψη {athens(data.refreshed_at)}</span>}
       </div>

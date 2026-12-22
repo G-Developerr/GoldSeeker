@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { DataState } from "@/components/data-state";
 import { changeTone, StatusBadge } from "@/components/market";
 import {
   Alert,
@@ -115,15 +116,19 @@ export default function ResearchPage() {
               κάθε {schedule.data.interval_hours} ώρες · επόμενος{" "}
               {athens(schedule.data.next_run_at)}
             </>
-          ) : (
+          ) : schedule.data ? (
             "ανενεργός"
+          ) : (
+            "—"
           )}
         </span>
         <span>
           Σχόλιο AI:{" "}
           {schedule.data?.ai_narrative
             ? "τοπικό μοντέλο (δωρεάν)"
-            : "ανενεργό (μόνο υπολογισμένα στοιχεία)"}
+            : schedule.data
+              ? "ανενεργό (μόνο υπολογισμένα στοιχεία)"
+              : "—"}
         </span>
       </div>
 
@@ -137,7 +142,12 @@ export default function ResearchPage() {
         </div>
       )}
 
-      {!c ? (
+      {latest.error && (
+        <div className="mb-4">
+          <Alert tone="critical">{latest.error}</Alert>
+        </div>
+      )}
+      {!c && latest.error ? null : !c ? (
         <Card title="Δεν υπάρχει ακόμη σάρωση">
           <p className="text-sm text-ink-300">
             Πάτησε «Νέα σάρωση τώρα» ή περίμενε τον αυτόματο κύκλο. Η σάρωση
@@ -155,84 +165,92 @@ export default function ResearchPage() {
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Card title="Ιστορικό σαρώσεων">
-          {cycles.data?.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[420px] text-sm">
-                <thead className="text-left text-xs text-ink-400">
-                  <tr>
-                    <th className="py-1.5">Έναρξη</th>
-                    <th>Τρόπος</th>
-                    <th>Κατάσταση</th>
-                    <th className="text-right">Υποψήφια</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {cycles.data.map((r) => (
-                    <tr key={r.id} className="border-t border-ink-800">
-                      <td className="py-1.5 tabular-nums">
-                        {athens(r.started_at)}
-                      </td>
-                      <td className="text-ink-300">
-                        {r.trigger === "scheduled" ? "αυτόματα" : "χειροκίνητα"}
-                      </td>
-                      <td>
-                        <Badge tone={CYCLE_STATUS[r.status]?.tone}>
-                          {CYCLE_STATUS[r.status]?.label ?? r.status}
-                        </Badge>
-                      </td>
-                      <td className="text-right tabular-nums">
-                        {r.status === "running" ? "…" : r.candidates}
-                      </td>
+          <DataState
+            of={cycles}
+            isEmpty={(rows) => rows.length === 0}
+            empty={<p className="text-sm text-ink-400">Καμία σάρωση ακόμη.</p>}
+          >
+            {(rows) => (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[420px] text-sm">
+                  <thead className="text-left text-xs text-ink-400">
+                    <tr>
+                      <th className="py-1.5">Έναρξη</th>
+                      <th>Τρόπος</th>
+                      <th>Κατάσταση</th>
+                      <th className="text-right">Υποψήφια</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="text-sm text-ink-400">Καμία σάρωση ακόμη.</p>
-          )}
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.id} className="border-t border-ink-800">
+                        <td className="py-1.5 tabular-nums">
+                          {athens(r.started_at)}
+                        </td>
+                        <td className="text-ink-300">
+                          {r.trigger === "scheduled" ? "αυτόματα" : "χειροκίνητα"}
+                        </td>
+                        <td>
+                          <Badge tone={CYCLE_STATUS[r.status]?.tone}>
+                            {CYCLE_STATUS[r.status]?.label ?? r.status}
+                          </Badge>
+                        </td>
+                        <td className="text-right tabular-nums">
+                          {r.status === "running" ? "…" : r.candidates}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </DataState>
         </Card>
 
         <Card
           title="Αμετάβλητο ιστορικό σημάτων"
-          subtitle="Κάθε υποψήφιο καταγράφεται με την τιμή της στιγμής. Δεν αλλάζει ποτέ: έτσι θα μετρηθεί αν το σύστημα είχε δίκιο (Φάση 6)."
+          subtitle="Κάθε υποψήφιο καταγράφεται με την τιμή της στιγμής. Δεν αλλάζει ποτέ: έτσι μετράμε αν το σύστημα είχε δίκιο, στην Ακρίβεια Σημάτων."
         >
-          {ledger.data?.length ? (
-            <div className="max-h-80 overflow-auto">
-              <table className="w-full min-w-[460px] text-sm">
-                <thead className="sticky top-0 bg-ink-900 text-left text-xs text-ink-400">
-                  <tr>
-                    <th className="py-1.5">Ημ/νία</th>
-                    <th>Νόμισμα</th>
-                    <th className="text-right">Τιμή τότε</th>
-                    <th className="text-right">Σκορ</th>
-                    <th className="text-right">Ακύρωση</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ledger.data.map((r) => (
-                    <tr key={r.id} className="border-t border-ink-800">
-                      <td className="py-1.5 tabular-nums">
-                        {athens(r.created_at)}
-                      </td>
-                      <td className="font-medium">{r.symbol}</td>
-                      <td className="text-right tabular-nums">
-                        {price(r.price_eur_at_publication)}
-                      </td>
-                      <td className="text-right tabular-nums">
-                        {r.technical_score}
-                      </td>
-                      <td className="text-right tabular-nums text-ink-300">
-                        {price(r.invalidation)}
-                      </td>
+          <DataState
+            of={ledger}
+            isEmpty={(rows) => rows.length === 0}
+            empty={<p className="text-sm text-ink-400">Κανένα σήμα ακόμη.</p>}
+          >
+            {(rows) => (
+              <div className="max-h-80 overflow-auto">
+                <table className="w-full min-w-[460px] text-sm">
+                  <thead className="sticky top-0 bg-ink-900 text-left text-xs text-ink-400">
+                    <tr>
+                      <th className="py-1.5">Ημ/νία</th>
+                      <th>Νόμισμα</th>
+                      <th className="text-right">Τιμή τότε</th>
+                      <th className="text-right">Σκορ</th>
+                      <th className="text-right">Ακύρωση</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <p className="text-sm text-ink-400">Κανένα σήμα ακόμη.</p>
-          )}
+                  </thead>
+                  <tbody>
+                    {rows.map((r) => (
+                      <tr key={r.id} className="border-t border-ink-800">
+                        <td className="py-1.5 tabular-nums">
+                          {athens(r.created_at)}
+                        </td>
+                        <td className="font-medium">{r.symbol}</td>
+                        <td className="text-right tabular-nums">
+                          {price(r.price_eur_at_publication)}
+                        </td>
+                        <td className="text-right tabular-nums">
+                          {r.technical_score}
+                        </td>
+                        <td className="text-right tabular-nums text-ink-300">
+                          {price(r.invalidation)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </DataState>
         </Card>
       </div>
     </>
@@ -335,7 +353,7 @@ function CycleView({
 
       <Card
         title="Υποψήφια για βαθύτερη έρευνα"
-        subtitle="Τεχνικά υγιή, χωρίς κόκκινες σημαίες, με στενό spread. Η τελική απόφαση θέλει θεμελιώδη, ρίσκο και μέγεθος θέσης με τα όριά σου (Φάση 4)."
+        subtitle="Τεχνικά υγιή, χωρίς κόκκινες σημαίες, με στενό spread. Η τελική απόφαση θέλει θεμελιώδη, ρίσκο και μέγεθος θέσης με τα όριά σου: δες τις Κορυφαίες Ευκαιρίες."
       >
         {c.candidates_list.length === 0 && c.analysed === 0 ? (
           <Alert tone="warning">

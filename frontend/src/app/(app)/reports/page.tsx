@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { BarChart, Pct, signTone } from "@/components/learning";
 import { Alert, Button, Card, cx, PageHeader, Select, Spinner, Stat } from "@/components/ui";
-import { athens, money } from "@/lib/format";
+import { athens, money, number, percent } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { MonthlyReport, MonthRow, OutcomeBlock } from "@/lib/types";
 
@@ -24,11 +24,11 @@ function OutcomeCells({ o }: { o: OutcomeBlock | undefined }) {
     );
   return (
     <>
-      <td className="pl-3 text-right" title={`${o.n} μετρήσεις, διάμεσος ${o.median_return_eur_pct ?? "—"}%`}>
+      <td className="pl-3 text-right" title={`${o.n} μετρήσεις, διάμεσος ${percent(o.median_return_eur_pct)}`}>
         <Pct v={o.avg_return_eur_pct} />
         <span className="text-xs text-ink-400"> ({o.n})</span>
       </td>
-      <td className="text-right tabular-nums">{o.win_rate_pct === null ? "—" : `${o.win_rate_pct}%`}</td>
+      <td className="text-right tabular-nums">{percent(o.win_rate_pct)}</td>
     </>
   );
 }
@@ -83,14 +83,14 @@ export default function ReportsPage() {
           label="30 ημέρες μετά (μέσος όρος)"
           value={<Pct v={o30?.avg_return_eur_pct} />}
           tone="gold"
-          hint={o30?.n ? `${o30.n} μετρήσεις · κερδοφόρα ${o30.win_rate_pct}% · vs BTC ${o30.avg_vs_btc_pct ?? "—"}%` : "Δεν υπάρχουν ακόμα μετρήσεις"}
+          hint={o30?.n ? `${o30.n} μετρήσεις · κερδοφόρα ${percent(o30.win_rate_pct)} · vs BTC ${percent(o30.avg_vs_btc_pct)}` : "Δεν υπάρχουν ακόμα μετρήσεις"}
         />
         <Stat
           label="Brier 30 ημερών"
-          value={o30?.brier?.toFixed(3) ?? "—"}
+          value={number(o30?.brier, 3, 3)}
           hint={o30?.brier_skill === null || o30?.brier_skill === undefined ? "0 = τέλειο" : `δεξιότητα ${(o30.brier_skill * 100).toFixed(0)}% (πάνω από 0 = βοηθά)`}
         />
-        <Stat label="7 ημέρες μετά (μέσος όρος)" value={<Pct v={o7?.avg_return_eur_pct} />} hint={o7?.n ? `${o7.n} μετρήσεις · κερδοφόρα ${o7.win_rate_pct}%` : "—"} />
+        <Stat label="7 ημέρες μετά (μέσος όρος)" value={<Pct v={o7?.avg_return_eur_pct} />} hint={o7?.n ? `${o7.n} μετρήσεις · κερδοφόρα ${percent(o7.win_rate_pct)}` : "—"} />
         <Stat label="Πραγματοποιημένο (χαρτοφυλάκιο)" value={<Money v={t.portfolio_realized_eur} />} hint={t.portfolio_invested_eur ? `επενδύθηκαν ${money(t.portfolio_invested_eur)}` : "Καμία κίνηση"} />
         <Stat label="Πραγματοποιημένο (paper)" value={<Money v={t.paper_realized_eur} />} hint="Εικονικά χρήματα" />
         <Stat label="Έξοδα Κανόνα #1" value={money(t.spend_eur)} tone={Number(t.spend_eur) > 0 ? "warn" : "gain"} hint="Μόνο με δική σου έγκριση" />

@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import RateLimiter, client_ip, current_user, owner_user
+from app.api.deps import client_ip, current_user, owner_user, secret_rate_limit
 from app.core.crypto import get_cipher
 from app.core.db import get_db, utcnow
 from app.core.security import verify_password
@@ -27,7 +27,6 @@ router = APIRouter(prefix="/api", tags=["ops"])
 MAX_UPLOAD = 1024 * 1024 * 1024  # 1 GB
 UPLOAD_TTL = 3600
 _uploads: dict[str, tuple[Path, float]] = {}
-secret_rate_limit = RateLimiter(limit=5, window_seconds=300)
 
 
 def _bad(e: Exception) -> HTTPException:
@@ -180,13 +179,18 @@ class PasswordIn(BaseModel):
 
 @router.post("/system/recovery-key", dependencies=[Depends(secret_rate_limit)])
 def recovery_key(body: PasswordIn, request: Request, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
-    """The encryption key, for the owner to keep offline. Without it no backup can be read."""
+    """The encryption key(s), for the owner to keep offline. Without them no backup can be read.
+
+    After a key rotation the older keys still open older backups and values, so all of them are
+    returned, comma-separated and current one first: exactly the text that `encryption.key` or
+    GOLDSEEKER_ENCRYPTION_KEYS expects."""
     if not verify_password(user.password_hash, body.password):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Λάθος κωδικός.")
-    raw = get_cipher().keys[0]
+    keys = get_cipher().keys
     audit.record(db, "security.recovery_key_shown", user_id=user.id, ip=client_ip(request))
     db.commit()
-    return {"key": base64.urlsafe_b64encode(raw).decode(), "key_id": backups._kid(raw).decode()}  # noqa: SLF001
+    return {"key": ",".join(base64.urlsafe_b64encode(k).decode() for k in keys),
+            "key_id": backups._kid(keys[0]).decode(), "keys": len(keys)}  # noqa: SLF001
 
 
 # ------------------------------------------------------------------ reports

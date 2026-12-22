@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -11,8 +12,11 @@ from sqlalchemy.orm import Session
 from app.core import security
 from app.core.config import get_settings
 from app.core.db import utcnow
-from app.models import User, UserSession
+from app.models import AppSetting, User, UserSession
 from app.services import audit
+from app.services.app_settings import set_setting
+
+_totp_lock = threading.Lock()
 
 
 class AuthError(Exception):
@@ -99,9 +103,11 @@ def login(
     if user.totp_enabled:
         if not totp_code:
             raise TotpRequiredError("Χρειάζεται ο κωδικός 2FA")
-        if not user.totp_secret or not security.verify_totp(user.totp_secret, totp_code):
+        try:
+            _use_totp(db, user, totp_code)
+        except AuthError:
             fail("bad_totp")
-            raise AuthError("Λάθος κωδικός 2FA")
+            raise
 
     user.failed_logins = 0
     user.locked_until = None
@@ -176,8 +182,27 @@ def totp_begin(db: Session, user: User) -> str:
     return security.totp_uri(secret, user.username)
 
 
+def _use_totp(db: Session, user: User, code: str) -> None:
+    """Accept a 2FA code once (RFC 6238 5.2): one that was seen being typed cannot be used again.
+
+    The last accepted 30-second step is a setting, not a column: a migration would stop backups of
+    the previous version from being restored."""
+    with _totp_lock:
+        step = security.totp_step(user.totp_secret, code) if user.totp_secret else None
+        if step is None:
+            raise AuthError("Λάθος κωδικός 2FA")
+        key = f"auth.totp_step:{user.id}"
+        db.commit()  # see what another request stored a moment ago
+        last = db.scalar(select(AppSetting.value).where(AppSetting.key == key))
+        if isinstance(last, int) and step <= last:
+            raise AuthError("Αυτός ο κωδικός 2FA χρησιμοποιήθηκε ήδη· περίμενε τον επόμενο")
+        set_setting(db, key, step)
+        db.commit()
+
+
 def totp_confirm(db: Session, user: User, code: str) -> None:
-    if not user.totp_secret or not security.verify_totp(user.totp_secret, code):
+    # Does not use the code up: whoever is here has just been shown the secret itself.
+    if not user.totp_secret or security.totp_step(user.totp_secret, code) is None:
         raise AuthError("Λάθος κωδικός 2FA")
     user.totp_enabled = True
     audit.record(db, "auth.totp_enabled", user_id=user.id)
@@ -185,10 +210,14 @@ def totp_confirm(db: Session, user: User, code: str) -> None:
 
 
 def totp_disable(db: Session, user: User, password: str, code: str) -> None:
+    # One answer for both, so a guesser never learns that the password alone was right.
+    wrong = AuthError("Λάθος κωδικός πρόσβασης ή κωδικός 2FA (κάθε κωδικός 2FA ισχύει μία φορά)")
     if not security.verify_password(user.password_hash, password):
-        raise AuthError("Ο κωδικός είναι λάθος")
-    if not user.totp_secret or not security.verify_totp(user.totp_secret, code):
-        raise AuthError("Λάθος κωδικός 2FA")
+        raise wrong
+    try:
+        _use_totp(db, user, code)
+    except AuthError:
+        raise wrong from None
     user.totp_enabled = False
     user.totp_secret = None
     audit.record(db, "auth.totp_disabled", user_id=user.id)

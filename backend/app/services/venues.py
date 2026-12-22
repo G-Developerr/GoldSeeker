@@ -88,6 +88,9 @@ EDITABLE_FIELDS = {
 }
 
 
+REQUIRED_FIELDS = {"name", "fee_model", "supports_limit_orders", "mica_status"}
+
+
 class VenueError(Exception):
     pass
 
@@ -122,6 +125,8 @@ def update_venue(db: Session, key: str, changes: dict, user_id: int) -> Venue:
     unknown = set(changes) - EDITABLE_FIELDS
     if unknown:
         raise VenueError(f"Fields not editable: {sorted(unknown)}")
+    if any(f in REQUIRED_FIELDS and val is None for f, val in changes.items()):
+        raise VenueError("Όνομα, τύπος χρέωσης, είδος παραγγελιών και άδεια MiCA δεν μένουν κενά")
     fee_fields = {"fee_model", "maker_fee_pct", "taker_fee_pct", "flat_fee_pct", "min_fee_eur"}
     fees_changed = any(f in fee_fields and getattr(v, f) != val for f, val in changes.items())
     for f, val in changes.items():

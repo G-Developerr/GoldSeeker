@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { Alert, Badge, Card, PageHeader, Spinner } from "@/components/ui";
-import { athens } from "@/lib/format";
+import { athens, money } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { PROVIDER_CATEGORY } from "@/lib/labels";
-import type { ProviderHealth } from "@/lib/types";
+import type { ProviderHealth, SpendOverview } from "@/lib/types";
 
 function health(p: ProviderHealth): { label: string; tone: "gain" | "warn" | "loss" | "default" } {
   if (!p.in_use) return { label: "Δεν χρησιμοποιείται ακόμη", tone: "default" };
@@ -16,6 +16,7 @@ function health(p: ProviderHealth): { label: string; tone: "gain" | "warn" | "lo
 
 export default function DataSourcesPage() {
   const { data, loading, error } = useApi<ProviderHealth[]>("/api/providers/status");
+  const spend = useApi<SpendOverview>("/api/spend/overview");
   if (loading && !data) {
     return (
       <div className="flex justify-center py-20">
@@ -27,13 +28,14 @@ export default function DataSourcesPage() {
 
   const free = data.filter((p) => !p.paid);
   const paid = data.filter((p) => p.paid);
+  const budget = (key: string) => spend.data?.providers.find((p) => p.key === key);
 
   return (
     <>
       <PageHeader title="Πηγές Δεδομένων" subtitle="Από πού έρχονται τα στοιχεία, αν λειτουργούν και πόσο κοστίζουν." />
       <div className="mb-6">
         <Alert tone="success">
-          Όλες οι πηγές που χρησιμοποιούνται είναι δωρεάν. Οι επί πληρωμή είναι κλειδωμένες από τον{" "}
+          Οι πηγές της αγοράς που χρησιμοποιούνται είναι δωρεάν. Οι επί πληρωμή υπηρεσίες ελέγχονται από τον{" "}
           <Link href="/rule-1" className="underline">
             Κανόνα #1
           </Link>{" "}
@@ -81,16 +83,25 @@ export default function DataSourcesPage() {
         </div>
       </Card>
 
-      <Card title="Επί πληρωμή (κλειδωμένες)" className="mt-6" subtitle="Δεν καλούνται ποτέ χωρίς εγκεκριμένο μηνιαίο όριο.">
+      <Card title="Επί πληρωμή" className="mt-6" subtitle="Δεν καλούνται ποτέ χωρίς εγκεκριμένο μηνιαίο όριο.">
         <ul className="grid gap-2 text-sm sm:grid-cols-2">
-          {paid.map((p) => (
-            <li key={p.key} className="flex items-center justify-between gap-3 rounded-lg border border-ink-800 px-3 py-2">
-              <span>
-                {p.name} <span className="text-xs text-ink-400">· {PROVIDER_CATEGORY[p.category] ?? p.category}</span>
-              </span>
-              <Badge>🔒 Κλειδωμένη</Badge>
-            </li>
-          ))}
+          {paid.map((p) => {
+            const b = budget(p.key);
+            return (
+              <li key={p.key} className="flex items-center justify-between gap-3 rounded-lg border border-ink-800 px-3 py-2">
+                <span>
+                  {p.name} <span className="text-xs text-ink-400">· {PROVIDER_CATEGORY[p.category] ?? p.category}</span>
+                </span>
+                {!b ? (
+                  <Badge>{spend.loading ? "…" : "Άγνωστο όριο"}</Badge>
+                ) : b.locked ? (
+                  <Badge>🔒 Κλειδωμένη</Badge>
+                ) : (
+                  <Badge tone="gain">Όριο {money(b.budget_eur)} / μήνα</Badge>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </Card>
     </>

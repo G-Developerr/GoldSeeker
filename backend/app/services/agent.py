@@ -339,14 +339,20 @@ def _try_claude(
     system = system_prompt(name)
     messages = _llm_messages(db, question, facts)
     reserve = claude_ai.max_cost_eur(system, messages)
+    chat = factory(key)
+    no_answer = f"{name}: καμία απάντηση, γράφτηκε το ανώτατο πιθανό κόστος"
     try:
         with sg.guarded_spend(db, CLAUDE_PROVIDER, reserve):
             try:
-                ans = factory(key).chat(system, messages)
+                ans = chat.chat(system, messages)
             except claude_ai.ClaudeError as exc:
                 if exc.cost_eur:
-                    sg.record_spend(db, CLAUDE_PROVIDER, exc.cost_eur, f"{name}: αποτυχημένη απάντηση")
+                    what = no_answer if exc.assumed else f"{name}: αποτυχημένη απάντηση"
+                    sg.record_spend(db, CLAUDE_PROVIDER, exc.cost_eur, what)
                 raise LookupError(str(exc)) from exc
+            except Exception as exc:  # noqa: BLE001 - the request may have been billed: record it
+                sg.record_spend(db, CLAUDE_PROVIDER, reserve, no_answer)
+                raise LookupError(f"Η κλήση στο Claude απέτυχε ({type(exc).__name__}).") from exc
             sg.record_spend(db, CLAUDE_PROVIDER, ans.cost_eur, f"{name}: απάντηση στη συνομιλία")
     except sg.SpendNotApproved as exc:
         raise LookupError(

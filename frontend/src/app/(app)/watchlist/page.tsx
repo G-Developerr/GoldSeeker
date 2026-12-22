@@ -8,7 +8,7 @@ import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, 
 import { del, patch, post } from "@/lib/api";
 import { athens, change, price } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { normaliseAmount } from "@/lib/numbers";
+import { readAmount, toAmountText } from "@/lib/numbers";
 import type { AssetRow, WatchItem } from "@/lib/types";
 
 function Sparkline({ values }: { values: (number | null)[] }) {
@@ -25,23 +25,21 @@ function Sparkline({ values }: { values: (number | null)[] }) {
   );
 }
 
-const num = (v: string) => (v.trim() === "" ? null : Number(normaliseAmount(v)));
-
 function Row({ it, onChanged }: { it: WatchItem; onChanged: () => void }) {
   const act = useAction();
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState(it.note ?? "");
-  const [below, setBelow] = useState(it.alert_below_eur?.toString() ?? "");
-  const [above, setAbove] = useState(it.alert_above_eur?.toString() ?? "");
+  const [below, setBelow] = useState(toAmountText(it.alert_below_eur));
+  const [above, setAbove] = useState(toAmountText(it.alert_above_eur));
 
   async function save() {
-    const b = num(below);
-    const a = num(above);
-    if ((b !== null && !(b > 0)) || (a !== null && !(a > 0))) {
-      act.setError("Τα επίπεδα ειδοποίησης πρέπει να είναι θετικοί αριθμοί");
+    const b = readAmount(below);
+    const a = readAmount(above);
+    if (b === undefined || a === undefined) {
+      act.setError("Τα επίπεδα ειδοποίησης πρέπει να είναι θετικοί αριθμοί, π.χ. 1,25");
       return;
     }
-    const ok = await act.run(() => patch(`/api/watchlist/${it.id}`, { note, alert_below_eur: b, alert_above_eur: a }));
+    const ok = await act.run(() => patch(`/api/watchlist/${it.id}`, { note, alert_below_eur: b === null ? null : Number(b), alert_above_eur: a === null ? null : Number(a) }));
     if (ok !== undefined) {
       setEditing(false);
       onChanged();
@@ -190,7 +188,7 @@ export default function WatchlistPage() {
       <Card title="Πρόσθεση νομίσματος" className="mb-6">
         <div className="flex flex-wrap items-end gap-2">
           <Field label="Αναζήτηση">
-            <Input className="w-48" placeholder="π.χ. SOL ή Solana" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <Input className="w-48" placeholder="π.χ. SOL ή Solana" value={query} onChange={(e) => { setQuery(e.target.value); setPick(""); }} />
           </Field>
           <Field label="Νόμισμα">
             <Select className="w-64" value={pick} onChange={(e) => setPick(e.target.value)}>

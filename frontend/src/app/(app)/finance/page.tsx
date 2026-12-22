@@ -6,7 +6,7 @@ import { post, put } from "@/lib/api";
 import { athens, money } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { normaliseAmount } from "@/lib/numbers";
-import { CAP_REASON, CATEGORY_LABEL, fieldLabel, INCOME_KIND_LABEL, PHASE_LABEL, PROTECTION_LABEL } from "@/lib/labels";
+import { CAP_REASON, CATEGORY_LABEL, fieldLabel, fieldValue, HORIZON_LABEL, INCOME_KIND_LABEL, PHASE_LABEL, PROTECTION_LABEL } from "@/lib/labels";
 import type { ExpenseItem, FinancialProfile, IncomeItem, Liability, ProfileResponse, ProtectionKey } from "@/lib/types";
 
 const EMPTY: FinancialProfile = {
@@ -78,6 +78,23 @@ function MoneyInput({ value, onChange, placeholder }: { value: string | null; on
   );
 }
 
+/** Keeps what is typed (also an empty box) while editing; only a whole number from 1 up reaches the profile. */
+function MonthsInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <Input
+      inputMode="numeric"
+      value={text ?? String(value)}
+      onChange={(e) => {
+        const t = e.target.value.replace(/\D/g, "");
+        setText(t);
+        if (Number(t) >= 1) onChange(Number(t));
+      }}
+      onBlur={() => setText(null)}
+    />
+  );
+}
+
 export default function FinancePage() {
   const prof = useApi<ProfileResponse>("/api/finance/profile");
   const [form, setForm] = useState<FinancialProfile | null>(null);
@@ -141,8 +158,8 @@ export default function FinancePage() {
                   {draft.changes.filter((c) => c.field !== "currency").map((c) => (
                     <li key={c.field} className="flex flex-wrap gap-x-2 rounded bg-ink-850 px-2 py-1">
                       <span className="text-ink-300">{fieldLabel(c.field)}</span>
-                      <span className="text-loss line-through">{c.before === null || c.before === undefined ? "—" : String(c.before)}</span>
-                      <span className="text-gain">{c.after === null || c.after === undefined ? "—" : String(c.after)}</span>
+                      <span className="text-loss line-through">{fieldValue(c.field, c.before)}</span>
+                      <span className="text-gain">{fieldValue(c.field, c.after)}</span>
                     </li>
                   ))}
                 </ul>
@@ -180,11 +197,13 @@ export default function FinancePage() {
             headers={[{ label: "Περιγραφή", span: "sm:col-span-5" }, { label: "Είδος", span: "sm:col-span-3" }, { label: "Ποσό / μήνα (€)", span: "sm:col-span-3" }]}
             render={(it: IncomeItem, upd) => (
               <>
-                <Input className="sm:col-span-5" placeholder="Περιγραφή" value={it.label} onChange={(e) => upd({ label: e.target.value })} />
-                <Select className="sm:col-span-3" value={it.kind} onChange={(e) => upd({ kind: e.target.value as IncomeItem["kind"] })}>
-                  {Object.entries(INCOME_KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </Select>
-                <div className="sm:col-span-3"><MoneyInput value={it.monthly_amount} onChange={(v) => upd({ monthly_amount: v })} /></div>
+                <Cell label="Περιγραφή" span="sm:col-span-5"><Input value={it.label} onChange={(e) => upd({ label: e.target.value })} /></Cell>
+                <Cell label="Είδος" span="sm:col-span-3">
+                  <Select value={it.kind} onChange={(e) => upd({ kind: e.target.value as IncomeItem["kind"] })}>
+                    {Object.entries(INCOME_KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </Select>
+                </Cell>
+                <Cell label="Ποσό / μήνα (€)" span="sm:col-span-3"><MoneyInput value={it.monthly_amount} onChange={(v) => upd({ monthly_amount: v })} /></Cell>
               </>
             )}
           />
@@ -206,11 +225,13 @@ export default function FinancePage() {
             headers={[{ label: "Περιγραφή", span: "sm:col-span-4" }, { label: "Κατηγορία", span: "sm:col-span-3" }, { label: "Ποσό / μήνα (€)", span: "sm:col-span-2" }, { label: "Βασικό;", span: "sm:col-span-2" }]}
             render={(it: ExpenseItem, upd) => (
               <>
-                <Input className="sm:col-span-4" placeholder="Περιγραφή" value={it.label} onChange={(e) => upd({ label: e.target.value })} />
-                <Select className="sm:col-span-3" value={it.category} onChange={(e) => upd({ category: e.target.value as ExpenseItem["category"] })}>
-                  {Object.entries(CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </Select>
-                <div className="sm:col-span-2"><MoneyInput value={it.monthly_amount} onChange={(v) => upd({ monthly_amount: v })} /></div>
+                <Cell label="Περιγραφή" span="sm:col-span-4"><Input value={it.label} onChange={(e) => upd({ label: e.target.value })} /></Cell>
+                <Cell label="Κατηγορία" span="sm:col-span-3">
+                  <Select value={it.category} onChange={(e) => upd({ category: e.target.value as ExpenseItem["category"] })}>
+                    {Object.entries(CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </Select>
+                </Cell>
+                <Cell label="Ποσό / μήνα (€)" span="sm:col-span-2"><MoneyInput value={it.monthly_amount} onChange={(v) => upd({ monthly_amount: v })} /></Cell>
                 <label className="flex items-center gap-2 text-xs text-ink-300 sm:col-span-2">
                   <input type="checkbox" checked={it.essential} onChange={(e) => upd({ essential: e.target.checked })} className="accent-amber-500" />
                   Βασικό
@@ -228,9 +249,9 @@ export default function FinancePage() {
             headers={[{ label: "Περιγραφή", span: "sm:col-span-5" }, { label: "Υπόλοιπο που χρωστάς (€)", span: "sm:col-span-3" }, { label: "Δόση / μήνα (€)", span: "sm:col-span-3" }]}
             render={(it: Liability, upd) => (
               <>
-                <Input className="sm:col-span-5" placeholder="Περιγραφή" value={it.label} onChange={(e) => upd({ label: e.target.value })} />
-                <div className="sm:col-span-3"><MoneyInput value={it.balance} placeholder="Υπόλοιπο" onChange={(v) => upd({ balance: v })} /></div>
-                <div className="sm:col-span-3"><MoneyInput value={it.monthly_payment} placeholder="Δόση/μήνα" onChange={(v) => upd({ monthly_payment: v })} /></div>
+                <Cell label="Περιγραφή" span="sm:col-span-5"><Input value={it.label} onChange={(e) => upd({ label: e.target.value })} /></Cell>
+                <Cell label="Υπόλοιπο που χρωστάς (€)" span="sm:col-span-3"><MoneyInput value={it.balance} onChange={(v) => upd({ balance: v })} /></Cell>
+                <Cell label="Δόση / μήνα (€)" span="sm:col-span-3"><MoneyInput value={it.monthly_payment} onChange={(v) => upd({ monthly_payment: v })} /></Cell>
               </>
             )}
           />
@@ -259,7 +280,7 @@ export default function FinancePage() {
               <MoneyInput value={form.objectives.max_acceptable_monthly_loss_eur} placeholder="όριο προφίλ" onChange={(v) => setObj({ max_acceptable_monthly_loss_eur: v })} />
             </Field>
             <Field label="Μήνες αποθεματικού">
-              <Input type="number" min={1} max={24} value={form.objectives.emergency_reserve_months} onChange={(e) => setObj({ emergency_reserve_months: Number(e.target.value) || 1 })} />
+              <MonthsInput value={form.objectives.emergency_reserve_months} onChange={(v) => setObj({ emergency_reserve_months: v })} />
             </Field>
             <Field label="Μέγιστη έκθεση σε κρυπτό (%)" hint="Ποσοστό των ρευστών σου.">
               <Input inputMode="decimal" value={form.objectives.max_crypto_exposure_pct} onChange={(e) => setObj({ max_crypto_exposure_pct: e.target.value })} />
@@ -269,9 +290,7 @@ export default function FinancePage() {
             </Field>
             <Field label="Ορίζοντας">
               <Select value={form.objectives.horizon} onChange={(e) => setObj({ horizon: e.target.value as FinancialProfile["objectives"]["horizon"] })}>
-                <option value="weeks">Εβδομάδες</option>
-                <option value="months">Μήνες</option>
-                <option value="years">Χρόνια</option>
+                {Object.entries(HORIZON_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </Select>
             </Field>
             <Field label="Στόχος κέρδους (€, προαιρετικό)">
@@ -289,6 +308,16 @@ export default function FinancePage() {
         </div>
       </div>
     </>
+  );
+}
+
+/** One box of a row: its name is visible on a phone, where the column titles are hidden, and always read aloud. */
+function Cell({ label, span, children }: { label: string; span: string; children: React.ReactNode }) {
+  return (
+    <label className={`block ${span}`}>
+      <span className="mb-1 block text-xs text-ink-400 sm:sr-only">{label}</span>
+      {children}
+    </label>
   );
 }
 

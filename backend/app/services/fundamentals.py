@@ -115,9 +115,25 @@ def supply_change(db: Session, coingecko_id: str) -> tuple[float | None, int]:
     return _pct(latest.circulating, base.circulating), span
 
 
+def unknown_sources(row: AssetFundamentals) -> list[str]:
+    """Sources that failed and have no older value either: what they would say is unknown, which is
+    not the same as "nothing wrong" (a coin that simply has no DeFi activity is known)."""
+    data = row.data or {}
+    out = [] if data.get("detail") else ["CoinGecko"]
+    defi_unknown = data.get("defi_unknown", "DeFiLlama" in (row.errors or []) and data.get("defi") is None)
+    if defi_unknown:
+        out.append("DeFiLlama")
+    if data.get("github_repo") and not data.get("github"):
+        out.append("GitHub")
+    return out
+
+
 def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamentals:
     data: dict[str, Any] = {"defi": None, "github": None, "detail": None}
     errors: list[str] = []
+    row = db.get(AssetFundamentals, coingecko_id)
+    old: dict[str, Any] = (row.data or {}) if row is not None else {}
+    old_unknown = unknown_sources(row) if row is not None else ["CoinGecko", "DeFiLlama", "GitHub"]
     try:
         detail = p.coingecko.coin_detail(coingecko_id)
         data["detail"] = asdict(detail)
@@ -139,11 +155,14 @@ def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamen
             }
     except ProviderError:
         errors.append("DeFiLlama")
-    repo = next((parse_repo(u) for u in (detail.github_repos if detail else ()) if parse_repo(u)), None)
-    data["github_repo"] = f"{repo[0]}/{repo[1]}" if repo else None
-    if repo:
+    if detail is not None:
+        repo = next((r for u in detail.github_repos if (r := parse_repo(u))), None)
+        data["github_repo"] = f"{repo[0]}/{repo[1]}" if repo else None
+    else:  # the link comes from CoinGecko: when it does not answer, the last known one still holds
+        data["github_repo"] = old.get("github_repo")
+    if data["github_repo"]:
         try:
-            act = p.github.activity(*repo)
+            act = p.github.activity(*data["github_repo"].split("/", 1))
             data["github"] = {
                 **asdict(act),
                 "pushed_at": act.pushed_at.isoformat() if act.pushed_at else None,
@@ -153,23 +172,19 @@ def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamen
 
     now = utcnow()
     data["attempted_at"] = now.isoformat()
-    row = db.get(AssetFundamentals, coingecko_id)
+    # Keep the last good value of a source that failed this time.
+    if "CoinGecko" in errors:
+        data["detail"] = old.get("detail")
+    if "DeFiLlama" in errors:
+        data["defi"] = old.get("defi")
+    if "GitHub" in errors and data["github_repo"] == old.get("github_repo"):
+        data["github"] = old.get("github")
+    data["defi_unknown"] = "DeFiLlama" in errors and "DeFiLlama" in old_unknown
     if row is None:
         row = AssetFundamentals(coingecko_id=coingecko_id)
         db.add(row)
         row.retrieved_at = now  # failed sources show as missing (errors) and are retried soon
-    elif errors:
-        # Keep the last good value of a source that failed this time.
-        pairs = (
-            ("detail", "CoinGecko"),
-            ("defi", "DeFiLlama"),
-            ("github", "GitHub"),
-            ("github_repo", "CoinGecko"),
-        )
-        for key, src in pairs:
-            if src in errors and data.get(key) is None and (row.data or {}).get(key) is not None:
-                data[key] = row.data[key]
-    else:
+    elif not errors:
         row.retrieved_at = now  # an update with a failed source keeps that source's older value
     row.data, row.errors = data, errors
     try:

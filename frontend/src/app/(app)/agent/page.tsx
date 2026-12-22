@@ -310,8 +310,9 @@ export default function AgentPage() {
     setPending(null);
     if (r) {
       history.setData([...(history.data ?? []), r.question, r.answer]);
+      void status.reload(); // message count and Claude spend in the settings tab
     } else {
-      setText(q); // keep the question so it can be re-sent
+      setText((t) => (t.trim() ? t : q)); // keep the question so it can be re-sent
     }
   }
 
@@ -417,6 +418,7 @@ export default function AgentPage() {
               className="flex items-end gap-2"
             >
               <textarea
+                aria-label={`Ερώτηση προς ${name}`}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={onKey}
