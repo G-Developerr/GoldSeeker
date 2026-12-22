@@ -56,13 +56,16 @@ def _agent_client(c: TestClient, claude_factory=FakeClaude, llm=None) -> TestCli
 def test_default_name_and_rename(owner_client: TestClient) -> None:
     c = _agent_client(owner_client)
     s = c.get("/api/agent").json()
-    assert s["name"] == "Άργος" and s["brain"] == "auto" and s["claude_ready"] is False
-    assert "Άργος" in s["welcome"]
+    assert s["name"] == "Τζίνι" and s["brain"] == "auto" and s["claude_ready"] is False
+    assert "Τζίνι" in s["welcome"]
     assert c.put("/api/agent/settings", json={"name": "  Ερμής  "}).json()["name"] == "Ερμής"
     assert c.put("/api/agent/settings", json={"name": "<script>"}).status_code == 422
     assert c.put("/api/agent/settings", json={"name": "123"}).status_code == 422
     assert c.put("/api/agent/settings", json={"brain": "gpt"}).status_code == 422
     assert c.get("/api/agent").json()["name"] == "Ερμής"
+    # Installs that kept the old default name follow the new default.
+    assert c.put("/api/agent/settings", json={"name": "Άργος"}).status_code == 200
+    assert c.get("/api/agent").json()["name"] == "Τζίνι"
 
 
 def test_chat_requires_login(client: TestClient) -> None:
@@ -80,7 +83,7 @@ def test_free_answers_are_grounded_in_app_data(owner_client: TestClient) -> None
     sol = c.post("/api/agent/chat", json={"message": "πες μου για το sol"}).json()["answer"]["content"]
     assert sol.startswith("SOL") and "Τιμή" in sol
     intro = c.post("/api/agent/chat", json={"message": "Γεια σου!"}).json()["answer"]["content"]
-    assert intro.startswith("Είμαι ο Άργος")
+    assert intro.startswith("Είμαι ο Τζίνι")
     limits = _ask(c, "Πόσα μπορώ να επενδύσω;")["content"]
     assert "οικονομικό προφίλ" in limits
     rule = _ask(c, "Πώς ενεργοποιώ το Claude;")["content"]
@@ -114,7 +117,7 @@ def test_claude_used_only_with_key_and_budget(owner_client: TestClient, db: Sess
     a = c.post("/api/agent/chat", json={"message": "Τι είναι το RSI;"}).json()["answer"]
     assert a["brain"] == "claude" and a["content"] == "Γεια από το Claude" and D(a["cost_eur"]) == D("0.01")
     call = FakeClaude.calls[0]
-    assert call["key"] == KEY and "Άργος" in call["system"]
+    assert call["key"] == KEY and "Τζίνι" in call["system"]
     last = call["messages"][-1]["content"]
     assert last.startswith("<app_facts>") and last.endswith("Ερώτηση: Τι είναι το RSI;")
     assert all(m["role"] in ("user", "assistant") for m in call["messages"])
@@ -168,7 +171,7 @@ def test_ollama_brain_and_history(owner_client: TestClient, db: Session) -> None
     c.post("/api/agent/chat", json={"message": "πρώτη"})
     a = c.post("/api/agent/chat", json={"message": "δεύτερη"}).json()["answer"]
     assert a["brain"] == "ollama" and a["model"] == "llama-test"
-    assert "Ιδιοκτήτης: πρώτη" in seen[1] and "Άργος: Απάντηση Ollama" in seen[1]
+    assert "Ιδιοκτήτης: πρώτη" in seen[1] and "Τζίνι: Απάντηση Ollama" in seen[1]
     assert seen[1].count("<app_facts>") == 1  # facts only with the current question
 
 

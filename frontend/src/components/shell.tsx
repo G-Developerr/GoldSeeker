@@ -7,6 +7,7 @@ import { get, post } from "@/lib/api";
 import { NOTIFICATIONS_CHANGED } from "@/lib/hooks";
 import type { AgentStatus, Me } from "@/lib/types";
 import { AGENT_RENAMED, AgentAvatar } from "./agent";
+import { BrandMark } from "./brand";
 import { cx, Spinner } from "./ui";
 
 type NavItem = { href: string; label: string; phase?: number };
@@ -103,7 +104,7 @@ function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges
 function Logo() {
   return (
     <Link href="/" className="flex items-center gap-2.5 px-3">
-      <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-gold-300 to-gold-600 text-sm font-black text-ink-950">G</span>
+      <BrandMark size={32} />
       <span className="text-[15px] font-semibold tracking-wide">
         Gold<span className="text-gold-400">Seeker</span>
       </span>
@@ -135,7 +136,7 @@ function AgentCard({ name, onNavigate }: { name: string; onNavigate?: () => void
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
-  const [agentName, setAgentName] = useState("Άργος");
+  const [agentName, setAgentName] = useState("Τζίνι");
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const router = useRouter();

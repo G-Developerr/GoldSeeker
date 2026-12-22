@@ -5,7 +5,7 @@ import { cx } from "./ui";
 /** Fired after the assistant is renamed, so the sidebar updates without a reload. */
 export const AGENT_RENAMED = "goldseeker:agent-renamed";
 
-/** The assistant's face: a watchful golden eye (Argos, the all-seeing watcher). */
+/** The assistant's face: a watchful golden eye. The app itself uses BrandMark. */
 export function AgentAvatar({ size = 36, pulse = false, className }: { size?: number; pulse?: boolean; className?: string }) {
   return (
     <span
