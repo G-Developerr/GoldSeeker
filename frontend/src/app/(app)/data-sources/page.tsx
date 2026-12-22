@@ -65,7 +65,7 @@ export default function DataSourcesPage() {
                     <td className="py-2">
                       <div className="font-medium">{p.name}</div>
                       {p.last_error && p.consecutive_failures > 0 && <div className="text-xs text-loss">{p.last_error}</div>}
-                      {!p.in_use && <div className="text-xs text-ink-400">Φάση {p.phase}</div>}
+                      {!p.in_use && <div className="text-xs text-ink-400">Δεν χρησιμοποιείται ακόμα</div>}
                     </td>
                     <td className="text-ink-300">{PROVIDER_CATEGORY[p.category] ?? p.category}</td>
                     <td>

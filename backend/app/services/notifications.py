@@ -146,11 +146,11 @@ def _deliver(
             sender.send(n.title, n.body)
             result[c] = "sent"
         except channels.ChannelError as e:
-            result[c] = "failed"
+            result[c] = "held"  # tried again by `flush_held`
             errors.append(str(e))
         except Exception:  # noqa: BLE001 - a channel must never break the caller
             log.warning("Notification channel %s failed", c, exc_info=True)
-            result[c] = "failed"
+            result[c] = "held"
             errors.append("Απρόβλεπτο σφάλμα αποστολής")
     n.deliveries = result
     n.delivery_error = "; ".join(errors)[:300] or None
@@ -207,7 +207,7 @@ def _wait_after(fails: int) -> timedelta:
 def flush_held(
     db: Session, user: User, factory: channels.ChannelFactory = channels.default_factory, now: datetime | None = None
 ) -> int:
-    """After quiet hours: one digest per channel with everything that waited. Returns items sent.
+    """One digest per channel with everything that waited (quiet hours, a channel that did not answer). Returns items sent.
 
     A channel that does not answer (e.g. the computer has no internet yet) keeps its messages held
     and is tried again after 5 minutes, then less often. They count as failed only after many
@@ -244,7 +244,7 @@ def flush_held(
             if len(items) > DIGEST_MAX_ITEMS:
                 lines.append(f"• …και άλλες {len(items) - DIGEST_MAX_ITEMS}")
             try:
-                sender.send(f"Όσο ήταν ώρες ησυχίας: {len(items)} ειδοποιήσεις", "\n".join(lines))
+                sender.send(f"Ειδοποιήσεις που περίμεναν: {len(items)}", "\n".join(lines))
                 status, sent = "sent", sent + len(items)
             except Exception as e:  # noqa: BLE001
                 first, fails = (state["first"], state["fails"] + 1) if state else (now.isoformat(), 1)

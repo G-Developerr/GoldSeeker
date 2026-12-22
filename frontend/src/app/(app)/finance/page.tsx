@@ -33,6 +33,28 @@ const EMPTY: FinancialProfile = {
   },
 };
 
+/** Boxes that must say something: an empty expense is unknown, not zero, and zero would allow investing. */
+function missing(p: FinancialProfile): string | null {
+  const rows: [string, { label: string }[], (r: never) => string[]][] = [
+    ["Εισόδημα", p.income, (r: IncomeItem) => [r.monthly_amount]],
+    ["Έξοδα", p.expenses, (r: ExpenseItem) => [r.monthly_amount]],
+    ["Οφειλές", p.liabilities, (r: Liability) => [r.balance, r.monthly_payment]],
+  ];
+  for (const [title, list, amounts] of rows) {
+    const i = list.findIndex((r) => amounts(r as never).some((v) => v.trim() === ""));
+    if (i >= 0) return `${title}, γραμμή ${i + 1}${list[i].label ? ` («${list[i].label}»)` : ""}: γράψε το ποσό, ή σβήσε τη γραμμή με το ✕ αν δεν υπάρχει.`;
+  }
+  return null;
+}
+
+const same = (a: FinancialProfile, b: FinancialProfile) => JSON.stringify(normalise(a), order(a)) === JSON.stringify(normalise(b), order(a));
+/** Every key once, sorted, so the order in which the server writes them does not matter. */
+function order(p: FinancialProfile): string[] {
+  const keys = new Set<string>();
+  JSON.stringify([EMPTY, p, { balance: 0, monthly_payment: 0 }], (k, v) => (keys.add(k), v));
+  return [...keys].sort();
+}
+
 // Send "" as 0 for required money fields and as null for optional ones.
 function normalise(p: FinancialProfile): FinancialProfile {
   const req = (v: string) => (v.trim() === "" ? "0" : normaliseAmount(v));
@@ -118,8 +140,16 @@ export default function FinancePage() {
   const setObj = (patch: Partial<FinancialProfile["objectives"]>) => setForm({ ...form, objectives: { ...form.objectives, ...patch } });
   const draft = prof.data?.draft;
 
+  // Compared by value: the server writes 900 as "900.00".
+  const plain = (p: FinancialProfile) => JSON.parse(JSON.stringify(p), (_, v) => (typeof v === "string" && /^\d+\.\d+$/.test(v) ? v.replace(/\.?0+$/, "") : v)) as FinancialProfile;
+  const changed = !!draft && !same(plain(form), plain(draft.data));
+
   async function saveDraft() {
     setSaved(false);
+    const blank = missing(form!);
+    if (blank) return save.setError(blank);
+    if (!form!.expenses.some((e) => e.essential && Number(normaliseAmount(e.monthly_amount)) > 0)
+      && !window.confirm("Δεν έγραψες κανένα βασικό έξοδο, οπότε το αποθεματικό θα υπολογιστεί στο μηδέν. Είναι σωστό ότι δεν έχεις βασικά έξοδα;")) return;
     const ok = await save.run(() => put("/api/finance/profile/draft", normalise(form!)));
     if (ok) {
       setSaved(true);
@@ -130,6 +160,7 @@ export default function FinancePage() {
 
   async function approve(approveIt: boolean) {
     if (!draft) return;
+    if (!approveIt && !window.confirm("Να πεταχτεί το πρόχειρο; Χάνονται και όσα άλλαξες στη φόρμα.")) return;
     const ok = await decide.run(() => post(`/api/finance/profile/${approveIt ? "approve" : "reject"}`, { version: draft.version, content_hash: draft.content_hash }));
     if (ok) {
       setSaved(false);
@@ -179,8 +210,9 @@ export default function FinancePage() {
             </div>
           </div>
           {decide.error && <div className="mt-3"><Alert tone="critical">{decide.error}</Alert></div>}
+          {changed && <div className="mt-3"><Alert tone="warning">Άλλαξες τη φόρμα μετά το πρόχειρο. Αποθήκευσέ το ξανά (στο τέλος της σελίδας), για να εγκρίνεις αυτά που βλέπεις.</Alert></div>}
           <div className="mt-4 flex gap-2">
-            <Button onClick={() => approve(true)} disabled={decide.busy}>Έγκριση</Button>
+            <Button onClick={() => approve(true)} disabled={decide.busy || changed}>Έγκριση</Button>
             <Button variant="ghost" onClick={() => approve(false)} disabled={decide.busy}>Απόρριψη</Button>
           </div>
         </Card>

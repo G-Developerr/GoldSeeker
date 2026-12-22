@@ -19,8 +19,8 @@ import csv
 import io
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from decimal import ROUND_DOWN, ROUND_UP, Decimal, InvalidOperation
-from typing import Any
+from decimal import ROUND_DOWN, ROUND_HALF_UP, ROUND_UP, Decimal, InvalidOperation
+from typing import Any, NamedTuple
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -61,6 +61,11 @@ def _d(v: Any) -> Decimal:
 
 def money(v: Decimal) -> Decimal:
     return v.quantize(CENT, rounding=ROUND_DOWN)
+
+
+def shown(v: Decimal) -> Decimal:
+    """A result as every page shows it: nearest cent, so the same number never differs between two of them."""
+    return v.quantize(CENT, rounding=ROUND_HALF_UP) + ZERO  # + 0: never "-0.00"
 
 
 def cost_up(v: Decimal) -> Decimal:
@@ -231,6 +236,8 @@ def _add_locked(
     db: Session, user: User, fund: Any, kind: str, symbol: str, coingecko_id: str | None, venue_key: str | None,
     executed_at: datetime, quantity: Decimal, price_eur: Decimal, fee_eur: Decimal, note: str | None, from_fund: bool,
 ) -> PortfolioTransaction:  # fmt: skip
+    from app.services import journal  # local: journal reads the portfolio
+
     existing = transactions(db, user)
     # Same id order as the database will give: a sell in the same minute as its buy comes after it.
     next_id = max((t.id for t in existing), default=0) + 1
@@ -265,8 +272,10 @@ def _add_locked(
             "from_fund": from_fund,
         },
     )
-    before_change(db, user, executed_at)
+    before_change(db, user, executed_at, existing, [*existing, new])
     db.add(row)
+    db.flush()
+    journal.relink(db, user, [row])
     if approval is not None:
         approval.used_at = utcnow()
     audit.record(db, "portfolio.transaction_added", user_id=user.id, kind=kind, symbol=symbol)
@@ -274,18 +283,68 @@ def _add_locked(
     return row
 
 
-def before_change(db: Session, user: User, executed_at: datetime) -> None:
-    """Keep the drawdown readings honest around a change in the records (call inside `money_lock`).
+def before_change(db: Session, user: User, executed_at: datetime, before: list[Tx], after: list[Tx]) -> None:
+    """Keep the drawdown honest around a change in the records (call inside `money_lock`).
 
     A buy or sell made today: take a reading first, so a fall that already happened is not mixed
     with the new money. An older or deleted one: readings from that day on did not know about it
-    (or knew a wrong one), so they are dropped and measuring continues from the last good reading.
+    (or knew a wrong one), so they are dropped, but the fall they had measured is not (`_carry_fall`).
     """
     day = athens_local(executed_at).date()
-    if day >= athens_local(utcnow()).date():
+    if len(after) > len(before) and day >= athens_local(utcnow()).date():
         summary(db, user)
     else:
-        forget_readings(db, user, day)
+        _carry_fall(db, user, day, before, after)
+
+
+def _worth_of(rp: Replay, quotes: dict[str, Quote]) -> Decimal:
+    return _held_value([p for p in rp.positions.values() if p.quantity > 0], quotes)
+
+
+def _carry_fall(db: Session, user: User, since: date, before: list[Tx], after: list[Tx]) -> None:
+    """Drop the readings from `since` on without forgetting how far the portfolio had fallen.
+
+    The changed records are weighed by their size: a forgotten buy of 1 euro cannot lift the freeze, and
+    a large one that never lost anything makes the fall smaller, as it would have been. What a changed
+    record itself lost is added (or taken out, when it is deleted: a mistyped price leaves no trace).
+    """
+    snaps = _readings(db, user)
+    old, new = replay(before), replay(after)
+    dropped = any(s.day >= since for s in snaps)
+    h = _history(snaps, None)
+    db.execute(delete(PortfolioSnapshot).where(PortfolioSnapshot.user_id == user.id, PortfolioSnapshot.day >= since))
+    if not dropped or h.unit is None:
+        return
+    ids = {p.coingecko_id for rp in (old, new) for p in rp.positions.values() if p.coingecko_id}
+    quotes = latest_quotes(db, sorted(ids))
+    v0, v1 = _worth_of(old, quotes), _worth_of(new, quotes)
+    unit = _grow(h.unit, h.prev, v0, old.invested, old.received) if old.invested > 0 else h.unit
+    fall = max(ZERO, 1 - unit / max(h.peak, unit)) if max(h.peak, unit) > 0 else ZERO
+    # What the changed records gained or lost by themselves.
+    own = (v1 + new.received - new.invested) - (v0 + old.received - old.invested)
+    if v0 > 0 and fall < 1:
+        best = v0 / (1 - fall)
+        lost = best - v0
+        if len(after) > len(before):
+            extra = max(ZERO, -own)
+            fall = (lost + extra) / (best + extra + max(ZERO, v1 - v0))
+        else:
+            extra = min(lost, max(ZERO, own))
+            fall = (lost - extra) / (best - extra)
+    left = _history([s for s in snaps if s.day < since], None)
+    if new.invested <= 0:
+        index = Decimal("1")
+    elif left.unit is None:
+        index = (v1 + new.received) / new.invested
+    else:
+        index = _grow(left.unit, left.prev, v1, new.invested, new.received)
+    high = index / (1 - min(fall, Decimal("0.99")))
+    if high <= max(left.peak, index):
+        return  # the older readings already say at least as much
+    db.add(PortfolioSnapshot(user_id=user.id, day=athens_local(utcnow()).date(), data={
+        "unit": str(index), "high": str(high), "value": str(v1), "invested": str(new.invested), "received": str(new.received),
+    }))
+    db.flush()
 
 
 def recorded_value(db: Session, user: User) -> Decimal:
@@ -294,16 +353,19 @@ def recorded_value(db: Session, user: User) -> Decimal:
     return _held_value(held, latest_quotes(db, [p.coingecko_id for p in held if p.coingecko_id]))
 
 
+def _dust(p: Position, quotes: dict[str, Quote]) -> bool:
+    """What a sale leaves behind (under a cent both in cost and in worth): kept in the records, not a position.
+    A coin that lost its whole worth is not dust: its cost still counts as a loss."""
+    q = quotes.get(p.coingecko_id or "")
+    return p.cost < CENT and (q is None or p.quantity * Decimal(str(q.price_eur)) < CENT)
+
+
 def _held_value(held: list[Position], quotes: dict[str, Any]) -> Decimal:
     total = ZERO
     for p in held:
         q = quotes.get(p.coingecko_id or "")
         total += money(p.quantity * Decimal(str(q.price_eur))) if q else p.cost
     return total
-
-
-def forget_readings(db: Session, user: User, since: date) -> None:
-    db.execute(delete(PortfolioSnapshot).where(PortfolioSnapshot.user_id == user.id, PortfolioSnapshot.day >= since))
 
 
 def delete_transaction(db: Session, user: User, tx_id: int) -> None:
@@ -315,14 +377,15 @@ def _delete_locked(db: Session, user: User, tx_id: int) -> None:
     row = db.get(PortfolioTransaction, tx_id)
     if row is None or row.user_id != user.id:
         raise LookupError("Δεν βρέθηκε η κίνηση")
-    remaining = [t for t in transactions(db, user) if t.id != tx_id]
+    existing = transactions(db, user)
+    remaining = [t for t in existing if t.id != tx_id]
     try:
         replay(remaining)
     except PortfolioError as e:
         raise PortfolioError(
             "Δεν διαγράφεται: μια μεταγενέστερη πώληση θα ξεπερνούσε την ποσότητα. Διάγραψε πρώτα την πώληση."
         ) from e
-    forget_readings(db, user, athens_local(row.executed_at).date())
+    before_change(db, user, row.executed_at, existing, remaining)
     db.delete(row)
     audit.record(db, "portfolio.transaction_deleted", user_id=user.id, symbol=row.symbol)
     db.commit()
@@ -380,7 +443,7 @@ def unit_price(v: Decimal | None) -> str | None:
 
 
 def _num(v: Decimal | None) -> str | None:
-    return None if v is None else str(money(v) if abs(v) >= 1 or v == 0 else v.quantize(Decimal("0.0001")))
+    return None if v is None else str(shown(v) if abs(v) >= 1 or v == 0 else v.quantize(Decimal("0.0001")))
 
 
 def summary(db: Session, user: User, record_snapshot: bool = True) -> dict[str, Any]:
@@ -394,8 +457,9 @@ def _summary(db: Session, user: User, record_snapshot: bool) -> dict[str, Any]:
     txs = transactions(db, user)
     rp = replay(txs)
     venue = active_venue(db)
-    open_pos = [p for p in rp.positions.values() if p.quantity > 0]
-    quotes = latest_quotes(db, [p.coingecko_id for p in open_pos if p.coingecko_id])
+    held = [p for p in rp.positions.values() if p.quantity > 0]
+    quotes = latest_quotes(db, [p.coingecko_id for p in held if p.coingecko_id])
+    open_pos = [p for p in held if not _dust(p, quotes)]
 
     holdings = []
     total_value: Decimal | None = ZERO
@@ -515,20 +579,18 @@ def _grow(unit: Decimal, prev: dict[str, Any], value: Decimal, invested: Decimal
     return unit * (value + taken_out) / base
 
 
-def drawdown(db: Session, user: User, value: Decimal | None, rp: Replay, record: bool) -> dict[str, Any]:
-    """Fall from the best point, measured on the worth of one unit (like a fund's share price).
+class _History(NamedTuple):
+    unit: Decimal | None  # the last reading (None: there is none)
+    peak: Decimal
+    prev: dict[str, Any]
+    today_high: Decimal
 
-    The first reading is what everything is worth against what was paid; later ones follow the
-    change since the previous reading. Adding money therefore neither hides a loss nor creates one.
-    """
-    if rp.invested <= 0:
-        return {"pct": 0.0, "index": None, "peak_index": None, "known": True}
-    if value is None:
-        return {"pct": None, "index": None, "peak_index": None, "known": False}
-    today = athens_local(utcnow()).date()
-    snaps = db.scalars(
-        select(PortfolioSnapshot).where(PortfolioSnapshot.user_id == user.id).order_by(PortfolioSnapshot.day)
-    ).all()
+
+def _readings(db: Session, user: User) -> list[PortfolioSnapshot]:
+    return list(db.scalars(select(PortfolioSnapshot).where(PortfolioSnapshot.user_id == user.id).order_by(PortfolioSnapshot.day)).all())
+
+
+def _history(snaps: list[PortfolioSnapshot], today: date | None) -> _History:
     unit, peak = None, Decimal("1")
     prev: dict[str, Any] = {}
     today_high = ZERO
@@ -546,6 +608,22 @@ def drawdown(db: Session, user: User, value: Decimal | None, rp: Replay, record:
         unit, prev = u, d
         if s.day == today:
             today_high = high
+    return _History(unit, peak, prev, today_high)
+
+
+def drawdown(db: Session, user: User, value: Decimal | None, rp: Replay, record: bool) -> dict[str, Any]:
+    """Fall from the best point, measured on the worth of one unit (like a fund's share price).
+
+    The first reading is what everything is worth against what was paid; later ones follow the
+    change since the previous reading. Adding money therefore neither hides a loss nor creates one.
+    """
+    if rp.invested <= 0:
+        return {"pct": 0.0, "index": None, "peak_index": None, "known": True}
+    if value is None:
+        return {"pct": None, "index": None, "peak_index": None, "known": False}
+    today = athens_local(utcnow()).date()
+    snaps = _readings(db, user)
+    unit, peak, prev, today_high = _history(snaps, today)
     if unit is None:
         index = (value + rp.received) / rp.invested
     else:

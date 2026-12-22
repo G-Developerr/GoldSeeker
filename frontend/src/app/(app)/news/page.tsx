@@ -11,7 +11,11 @@ import type { NewsResponse } from "@/lib/types";
 export default function NewsPage() {
   const [flagged, setFlagged] = useState(false);
   const [symbol, setSymbol] = useState("");
-  const clean = symbol.trim().toUpperCase();
+  const market = useApi<{ assets: { symbol: string; name: string }[] }>("/api/market/overview");
+  const typed = symbol.trim();
+  // "Bitcoin" finds BTC: the headlines are filed under the symbol.
+  const named = market.data?.assets.find((a) => a.name.toLowerCase() === typed.toLowerCase());
+  const clean = named?.symbol ?? typed.toUpperCase();
   const valid = /^[A-Z0-9._-]{1,30}$/.test(clean);
   const path = `/api/news?limit=100${flagged ? "&flagged=true" : ""}${valid ? `&symbol=${encodeURIComponent(clean)}` : ""}`;
   const { data, error, loading, reload } = useApi<NewsResponse>(path);
@@ -41,6 +45,7 @@ export default function NewsPage() {
           ].map(([v, label]) => (
             <button
               key={String(v)}
+              aria-pressed={flagged === v}
               onClick={() => setFlagged(v as boolean)}
               className={cx("rounded-md px-2.5 py-1", flagged === v ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}
             >
@@ -49,10 +54,11 @@ export default function NewsPage() {
           ))}
         </div>
         <div className="w-44">
-          <Input aria-label="Φίλτρο ανά νόμισμα" placeholder="Νόμισμα, π.χ. BTC" value={symbol} onChange={(e) => setSymbol(e.target.value)} />
+          <Input aria-label="Φίλτρο ανά νόμισμα" placeholder="Νόμισμα, BTC ή Bitcoin" value={symbol} onChange={(e) => setSymbol(e.target.value)} />
         </div>
         {data?.refreshed_at && <span className="text-xs text-ink-400">Τελευταία λήψη {athens(data.refreshed_at)}</span>}
       </div>
+      {typed && !valid && <div className="mb-4"><Alert tone="warning">Γράψε το σύμβολο ή το όνομα με λατινικά γράμματα, π.χ. BTC ή Bitcoin. Προς το παρόν βλέπεις όλες τις ειδήσεις.</Alert></div>}
       {action.error && <Alert tone="critical">{action.error}</Alert>}
       <div className="grid gap-4 lg:grid-cols-4">
         <Card className="lg:col-span-3">

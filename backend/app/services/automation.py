@@ -31,6 +31,7 @@ from app.services import (
     weekly,
 )
 from app.services import news as news_svc
+from app.services.app_settings import get_setting, set_setting
 
 log = logging.getLogger("goldseeker.automation")
 
@@ -94,8 +95,8 @@ def check_watchlist(db: Session, user: User, factory: channels.ChannelFactory) -
             level = {"below": f":{it['alert_below_eur']}", "above": f":{it['alert_above_eur']}"}.get(al["code"], "")
             notifications.notify(
                 db, user, "watchlist", f"watch:{al['code']}:{it['coingecko_id']}{level}",
-                f"{it['symbol']}: {al['label']}",
-                f"Τρέχουσα τιμή {_eur(it['price_eur'])} (από την τελευταία σάρωση).",
+                f"{it['symbol']}: {watchlist.ALERT_TITLE[al['code']]}",
+                f"{al['label']}. Τρέχουσα τιμή {_eur(it['price_eur'])} (από την τελευταία σάρωση).",
                 severity=WATCH_SEVERITY.get(al["code"], "info"), link="/watchlist", factory=factory,
             )
 
@@ -163,12 +164,17 @@ def check_btc_trend(db: Session, user: User, cycle: ResearchCycle, factory: chan
     state = ((cycle.market or {}).get("btc_trend") or {}).get("state")
     if state not in BTC_TREND_TEXT:
         return  # unknown is not news about the market
-    before = None
-    for m in db.scalars(select(ResearchCycle.market).where(ResearchCycle.id < cycle.id).order_by(ResearchCycle.id.desc()).limit(60)):
+    key = f"btc_trend.told:{user.id}"  # not only the previous cycle: the app may have stopped before telling
+    told = get_setting(db, key, None)
+    before = told
+    for m in () if told else db.scalars(select(ResearchCycle.market).where(ResearchCycle.id < cycle.id).order_by(ResearchCycle.id.desc()).limit(60)):
         before = ((m or {}).get("btc_trend") or {}).get("state")
         if before in BTC_TREND_TEXT:
             break
         before = None
+    if told != state:
+        set_setting(db, key, state)
+        db.commit()
     if before == state or (before is None and state == "above"):
         return
     severity, title, body = BTC_TREND_TEXT[state]

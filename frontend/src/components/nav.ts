@@ -1,0 +1,54 @@
+export type NavItem = { href: string; label: string; icon: string; words: string; phase?: number };
+export type NavGroup = { group: string; items: NavItem[]; folded?: boolean };
+
+// `icon`: one 20×20 stroke path. `words`: what else someone may type to find the page (no accents).
+// Items with `phase` are not built yet: their page explains what is coming, never fake screens.
+export const NAV: NavGroup[] = [
+  {
+    group: "Κύρια",
+    items: [
+      { href: "/", label: "Επισκόπηση", icon: "M3 9l7-6 7 6v8h-5v-5H8v5H3z", words: "αρχικη home σημερα στοχοι σερι" },
+      { href: "/intelligence", label: "Ημερήσια Σύνοψη", icon: "M10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6L15 15M5 15l1.4-1.4M13.6 6.4L15 5M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", words: "ημερα πρωι report daily" },
+      { href: "/weekly", label: "Η εβδομάδα σου", icon: "M3 5h14v12H3zM3 8h14M7 3v3M13 3v3", words: "κυριακη ανασκοπηση weekly" },
+      { href: "/market", label: "Αγορά", icon: "M3 16l4-5 3 3 6-8M12 6h4v4", words: "τιμες νομισματα market" },
+      { href: "/opportunities", label: "Κορυφαίες Ευκαιρίες", icon: "M10 3l2.1 4.5 4.9.6-3.6 3.4.9 4.9L10 14l-4.3 2.4.9-4.9L3 8.1l4.9-.6z", words: "σηματα υποψηφια signals top" },
+      { href: "/watchlist", label: "Παρακολούθηση", icon: "M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5zM10 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z", words: "λιστα watchlist ορια τιμης" },
+      { href: "/news", label: "Ειδήσεις", icon: "M3 4h11v12H5a2 2 0 0 1-2-2zM14 8h3v6a2 2 0 0 1-2 2M6 7h5M6 10h5M6 13h3", words: "νεα news rss" },
+      { href: "/research", label: "Κέντρο Έρευνας AI", icon: "M9 3a6 6 0 1 0 0 12A6 6 0 0 0 9 3zM13.5 13.5L17 17", words: "σαρωση κυκλος research scan" },
+      { href: "/notifications", label: "Ειδοποιήσεις", icon: "M10 3a5 5 0 0 0-5 5v3l-1.5 3h13L15 11V8a5 5 0 0 0-5-5zM8 16a2 2 0 0 0 4 0", words: "telegram email καμπανακι alerts" },
+      { href: "/smart-money", label: "Smart Money", icon: "M3 10h3l2-5 4 10 2-5h3", words: "πορτοφολια φαλαινες whales", phase: 3 },
+    ],
+  },
+  {
+    group: "Χρήματα",
+    items: [
+      { href: "/portfolio", label: "Χαρτοφυλάκιο", icon: "M3 6h14v10H3zM7 6V4h6v2M3 10h14", words: "θεσεις αγορες πωλησεις κινησεις revolut portfolio" },
+      { href: "/pnl", label: "Κέρδη / Ζημιές", icon: "M4 16V9M10 16V4M16 16v-5", words: "pnl κερδος ζημια" },
+      { href: "/risk", label: "Διαχείριση Ρίσκου", icon: "M10 3l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V5z", words: "ορια ασφαλεια risk drawdown" },
+      { href: "/finance", label: "Οικονομικό Προφίλ", icon: "M10 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 17c0-3 3-5 6-5s6 2 6 5", words: "εισοδημα εξοδα αποθεματικο μισθος" },
+      { href: "/venues", label: "Πλατφόρμες Αγοράς", icon: "M4 8l1-4h10l1 4M4 8v8h12V8M4 8h12M8 16v-4h4v4", words: "ανταλλακτηριο revolut χρεωσεις προμηθειες exchange" },
+      { href: "/statement", label: "Ετήσια κατάσταση", icon: "M5 3h7l3 3v11H5zM12 3v3h3M7.5 10h5M7.5 13h5", words: "λογιστης εφορια φορος excel csv" },
+    ],
+  },
+  {
+    group: "Μάθηση",
+    items: [
+      { href: "/paper", label: "Paper Trading", icon: "M3 10l14-6-5 13-3-5z", words: "εικονικα χρηματα εξασκηση ψευτικα stop" },
+      { href: "/journal", label: "Ημερολόγιο αποφάσεων", icon: "M5 3h10v14H5zM8 3v14M10.5 7h2.5M10.5 10h2.5", words: "σκεπτικο γιατι λογοι μαθημα journal" },
+      { href: "/learning", label: "Ακρίβεια Σημάτων", icon: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", words: "αποτελεσματα ποσοστο brier" },
+      { href: "/backtesting", label: "Backtesting Lab", icon: "M8 3h4M9 3v5l-5 8h12l-5-8V3", words: "δοκιμη ιστορικο παρελθον" },
+      { href: "/reports", label: "Ιστορικές Αναφορές", icon: "M4 4h12v12H4zM7 13v-3M10 13V7M13 13v-5", words: "μηνας αναφορα reports" },
+    ],
+  },
+  {
+    group: "Σύστημα",
+    folded: true,
+    items: [
+      { href: "/rule-1", label: "Κανόνας #1 · Έξοδα", icon: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12.5 7.5A3 3 0 1 0 12.5 12.5M6 9h4M6 11h4", words: "πληρωμη κοστος budget δωρεαν" },
+      { href: "/security", label: "Ασφάλεια & Δεδομένα", icon: "M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3", words: "2fa κωδικος backup επαναφορα κλειδι εξαγωγη" },
+      { href: "/health", label: "Υγεία Συστήματος", icon: "M3 10h3l2-4 3 8 2-4h4", words: "παρασκηνιο windows κλειστο προβλημα" },
+      { href: "/data-sources", label: "Πηγές Δεδομένων", icon: "M10 3c4 0 6 1 6 2.5S14 8 10 8 4 7 4 5.5 6 3 10 3zM4 5.5v9C4 16 6 17 10 17s6-1 6-2.5v-9M4 10c0 1.5 2 2.5 6 2.5s6-1 6-2.5", words: "coingecko binance api" },
+      { href: "/roadmap", label: "Οδικός Χάρτης", icon: "M3 5l5-2 4 2 5-2v12l-5 2-4-2-5 2zM8 3v12M12 5v12", words: "φασεις εκδοσεις τι νεο" },
+    ],
+  },
+];

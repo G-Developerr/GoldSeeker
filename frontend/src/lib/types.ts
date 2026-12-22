@@ -1384,3 +1384,62 @@ export interface YearStatement {
   warnings: string[];
   not_included: string[];
 }
+
+export interface TodayStep {
+  text: string;
+  link: string;
+  cta: string;
+  level: "urgent" | "todo" | "info";
+}
+
+export interface TodayGoal {
+  key: string;
+  label: string;
+  value: number;
+  target: number;
+  unit: string;
+  pct: number;
+  text: string;
+  link: string;
+  done: boolean;
+}
+
+export interface TodayCoin {
+  coingecko_id: string | null;
+  symbol: string;
+  name: string;
+  kinds: ("real" | "paper" | "watch" | "market")[];
+  price_eur: number | null;
+  change_24h_pct: number | null;
+  change_7d_pct: number | null;
+  status: string | null;
+  state: "alert" | "warn" | "signal" | "calm";
+  note: string | null;
+}
+
+export interface TodayOverview {
+  generated_at: string;
+  steps: TodayStep[];
+  goals: TodayGoal[];
+  streak: { days: number | null; best: number | null; text: string };
+  coins: TodayCoin[];
+  ranking: {
+    compared_at: string | null;
+    rows: {
+      place: number;
+      coingecko_id: string;
+      symbol: string;
+      name: string;
+      score: number;
+      status: string | null;
+      change_7d_pct: number | null;
+      moved: number | null;
+      is_new: boolean;
+    }[];
+  };
+  cards: {
+    paper: { equity_eur: Money | null; updated_at: string | null; return_pct: number | null; open_positions: number; series: number[] } | null;
+    portfolio: { value_eur: Money | null; unrealized_eur: Money | null; unrealized_pct: number | null; open_positions: number; stale: boolean; series: number[] } | null;
+    btc: { price_eur: number | null; change_24h_pct: number | null; change_7d_pct: number | null; at: string | null; trend: string | null; series: number[] } | null;
+  };
+}

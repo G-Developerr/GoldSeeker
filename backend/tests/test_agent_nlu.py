@@ -38,6 +38,11 @@ def _plan(q: str, *previous: str) -> nlu.Plan:
         ("πως παει το χαρτοφυλακιο μου", "portfolio", []),
         ("τι ειναι το rsi", "concept", []),
         ("ti kairo tha kanei avrio", "other", []),
+        ("Τι να κάνω σήμερα;", "today", []),
+        ("πωσ πανε οι στοχοι μου", "today", []),
+        ("poso einai to seri mou", "today", []),
+        ("ποιος είναι ο στόχος για το SOL;", "levels", ["SOL"]),
+        ("Τι να αγοράσω σήμερα;", "candidates", []),
         ("αγορασε μου 1 btc", "other", ["BTC"]),
     ],
 )

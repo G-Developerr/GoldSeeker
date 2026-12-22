@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { BarChart, Pct, signTone } from "@/components/learning";
 import { Alert, Button, Card, cx, PageHeader, Select, Spinner, Stat } from "@/components/ui";
-import { athens, money, number, percent } from "@/lib/format";
+import { athens, money, number, percent, spent } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { MonthlyReport, MonthRow, OutcomeBlock } from "@/lib/types";
 
@@ -93,7 +93,7 @@ export default function ReportsPage() {
         <Stat label="7 ημέρες μετά (μέσος όρος)" value={<Pct v={o7?.avg_return_eur_pct} />} hint={o7?.n ? `${o7.n} μετρήσεις · κερδοφόρα ${percent(o7.win_rate_pct)}` : "—"} />
         <Stat label="Πραγματοποιημένο (χαρτοφυλάκιο)" value={<Money v={t.portfolio_realized_eur} />} hint={t.portfolio_invested_eur ? `επενδύθηκαν ${money(t.portfolio_invested_eur)}` : "Καμία κίνηση"} />
         <Stat label="Πραγματοποιημένο (paper)" value={<Money v={t.paper_realized_eur} />} hint="Εικονικά χρήματα" />
-        <Stat label="Έξοδα Κανόνα #1" value={money(t.spend_eur)} tone={Number(t.spend_eur) > 0 ? "warn" : "gain"} hint="Μόνο με δική σου έγκριση" />
+        <Stat label="Έξοδα Κανόνα #1" value={spent(t.spend_eur)} tone={Number(t.spend_eur) > 0 ? "warn" : "gain"} hint="Μόνο με δική σου έγκριση" />
       </div>
 
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
@@ -153,7 +153,7 @@ export default function ReportsPage() {
                     <td className="pl-3 text-right tabular-nums">{m.portfolio ? `${m.portfolio.buys} / ${m.portfolio.sells}` : "—"}</td>
                   )}
                   {anyPortfolio && <td className="text-right">{m.portfolio ? <Money v={m.portfolio.realized_eur} /> : <span className="text-ink-400">—</span>}</td>}
-                  <td className="pl-3 text-right tabular-nums">{money(m.spend_eur)}</td>
+                  <td className="pl-3 text-right tabular-nums">{spent(m.spend_eur)}</td>
                 </tr>
               ))}
             </tbody>

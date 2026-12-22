@@ -1,5 +1,6 @@
 "use client";
 
+import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
 import { Alert, Badge, Button, Card, Input, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
@@ -158,6 +159,7 @@ export default function RiskPage() {
       )}
 
       <WeightsEditor r={r} onSaved={reload} />
+      <Glossary terms={["drawdown", "stop"]} />
     </>
   );
 }
