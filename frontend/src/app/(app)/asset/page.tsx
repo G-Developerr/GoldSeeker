@@ -9,6 +9,7 @@ import { changeTone, StatusBadge } from "@/components/market";
 import { EMA_LEGEND, PriceChart, Sparkline } from "@/components/price-chart";
 import { WatchButton } from "@/components/phase4";
 import { Alert, Badge, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
+import { Glance } from "@/components/glance";
 import { athens, change, compactMoney, number1, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { COMPONENT_LABEL } from "@/lib/labels";
@@ -78,6 +79,9 @@ function AssetView() {
         subtitle={`Από τη σάρωση ${athens(a.cycle_started_at)}${a.rank ? ` · #${a.rank} σε κεφαλαιοποίηση` : ""}`}
         actions={
           <span className="flex flex-wrap items-center gap-2">
+            <Link href={`/check?coin=${encodeURIComponent(a.coingecko_id)}`} className="rounded-lg bg-gold-500 px-3 py-1.5 text-sm font-medium text-ink-950 hover:bg-gold-400">
+              Πριν αγοράσεις
+            </Link>
             <WatchButton key={String(watched)} coingeckoId={a.coingecko_id} watched={watched} />
             {a.stage === "filtered" ? <Badge>{a.reasons_el[0] ?? "Φιλτραρίστηκε"}</Badge> : <StatusBadge s={a.status} />}
           </span>
@@ -104,6 +108,7 @@ function AssetView() {
         />
       </div>
 
+      <Glance lines={a.glance} />
       <ChartCard id={a.coingecko_id} />
 
       {t && (

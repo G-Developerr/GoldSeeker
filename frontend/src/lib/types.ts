@@ -330,6 +330,7 @@ export interface ListingSummary {
 export interface AssetDetail extends AssetRow {
   cycle_id: number;
   cycle_started_at: string | null;
+  glance: { tone: "good" | "mid" | "bad"; text: string }[];
   history: { cycle_id: number; at: string; stage: string; status: string | null; technical_score: number | null; price_eur: number | null }[];
 }
 
@@ -1442,4 +1443,33 @@ export interface TodayOverview {
     portfolio: { value_eur: Money | null; unrealized_eur: Money | null; unrealized_pct: number | null; open_positions: number; stale: boolean; series: number[] } | null;
     btc: { price_eur: number | null; change_24h_pct: number | null; change_7d_pct: number | null; at: string | null; trend: string | null; series: number[] } | null;
   };
+}
+
+export interface Precheck {
+  symbol: string;
+  name: string;
+  coingecko_id: string;
+  price_eur: number | null;
+  price_at: string | null;
+  amount_eur: Money;
+  allowed_eur: Money;
+  stop_eur: number | null;
+  target_eur: number | null;
+  quantity: number | null;
+  verdict: "no" | "careful" | "ok";
+  title: string;
+  text: string;
+  points: { level: "stop" | "warn" | "unknown" | "ok"; text: string }[];
+  numbers:
+    | { known: false }
+    | {
+        known: true;
+        venue_name: string;
+        round_trip_cost_eur: Money;
+        spread_included: boolean;
+        breakeven_move_pct: number | null;
+        at_stop_eur: Money | null;
+        at_target_eur: Money | null;
+      };
+  can_journal: boolean;
 }

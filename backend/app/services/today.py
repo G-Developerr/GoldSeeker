@@ -132,12 +132,18 @@ def _goal(key: str, label: str, value: float, target: float, unit: str, text: st
     return {"key": key, "label": label, "value": value, "target": target, "unit": unit, "pct": pct, "text": text, "link": link, "done": value >= target}
 
 
+def practice_days(db: Session, user: User, now: datetime) -> int | None:
+    """Days since the first paper account, up to the two months of the plan; None before there is one."""
+    first = db.scalar(select(func.min(PaperAccount.created_at)).where(PaperAccount.user_id == user.id))
+    return None if first is None else min(PRACTICE_DAYS, (now - first).days)
+
+
 def goals(db: Session, user: User, now: datetime, rows: list[Any]) -> list[dict[str, Any]]:
     out = []
-    first = db.scalar(select(func.min(PaperAccount.created_at)).where(PaperAccount.user_id == user.id))
-    days = 0 if first is None else min(PRACTICE_DAYS, (now - first).days)
+    since = practice_days(db, user, now)
+    days = since or 0
     out.append(_goal("practice", "Εξάσκηση με εικονικά χρήματα", days, PRACTICE_DAYS, "ημέρες",
-                     "Ξεκινά όταν ανοίξεις εικονικό λογαριασμό." if first is None
+                     "Ξεκινά όταν ανοίξεις εικονικό λογαριασμό." if since is None
                      else f"Λείπουν {_n(PRACTICE_DAYS - days, 'ημέρα', 'ημέρες')} ως το τέλος των δύο μηνών." if days < PRACTICE_DAYS
                      else "Πέρασαν οι δύο μήνες. Κοίτα πώς πήγαν πριν αποφασίσεις για αληθινά χρήματα.", "/paper"))
 
