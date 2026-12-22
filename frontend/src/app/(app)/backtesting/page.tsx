@@ -1,5 +1,313 @@
-import { ComingSoon } from "@/components/coming-soon";
+"use client";
 
-export default function Page() {
-  return <ComingSoon feature="backtesting" />;
+import { useEffect, useRef, useState } from "react";
+import { CalibrationView, LineChart, Pct } from "@/components/learning";
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
+import { post } from "@/lib/api";
+import { athens, change } from "@/lib/format";
+import { useAction, useApi } from "@/lib/hooks";
+import { ASSET_STATUS } from "@/lib/labels";
+import type { BacktestList, BacktestRun } from "@/lib/types";
+
+const STAGE_EL = (s: string | null) => {
+  if (!s) return "";
+  if (s.startsWith("candles:")) return `Κατεβάζω κεριά ${s.slice(8)} και τρέχω τη μηχανή μέρα-μέρα…`;
+  return { queued: "Στην ουρά…", pairs: "Βρίσκω ζεύγη Binance…", walk_forward: "Walk-forward και στατιστικά…", done: "Έτοιμο" }[s] ?? s;
+};
+
+const paramsText = (p: { min_score: number; max_hold: number; use_target: boolean }) =>
+  `σκορ ≥ ${p.min_score} · έως ${p.max_hold} ημ. · ${p.use_target ? "με στόχο" : "χωρίς στόχο"}`;
+
+function NewRun({ meta, onStarted }: { meta: BacktestList; onStarted: (r: BacktestRun) => void }) {
+  const [symbols, setSymbols] = useState<string[]>(meta.suggestions.slice(0, 6));
+  const [extra, setExtra] = useState("");
+  const [historyDays, setHistoryDays] = useState("1000");
+  const [trainDays, setTrainDays] = useState("365");
+  const [testDays, setTestDays] = useState("90");
+  const [fee, setFee] = useState(meta.default_fee_pct === null ? "" : String(meta.default_fee_pct));
+  const [slip, setSlip] = useState("0.1");
+  const act = useAction();
+  const toggle = (s: string) => setSymbols((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : cur.length >= meta.max_symbols ? cur : [...cur, s]));
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="mb-1 text-xs font-medium text-ink-300">Νομίσματα ({symbols.length}/{meta.max_symbols})</div>
+        <div className="flex flex-wrap gap-1.5">
+          {Array.from(new Set([...meta.suggestions, ...symbols])).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => toggle(s)}
+              className={cx("rounded-full border px-2.5 py-0.5 text-xs", symbols.includes(s) ? "border-gold-500 bg-gold-500/10 text-gold-300" : "border-ink-600 text-ink-300 hover:border-ink-400")}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+        <div className="mt-2 flex gap-2">
+          <Input value={extra} onChange={(e) => setExtra(e.target.value.toUpperCase())} placeholder="Άλλο σύμβολο, π.χ. ADA" className="w-48" />
+          <Button variant="ghost" disabled={!extra.trim()} onClick={() => { if (extra.trim()) toggle(extra.trim()); setExtra(""); }}>Πρόσθεσε</Button>
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <Field label="Ιστορικό (ημέρες)" hint="365–1000"><Input type="number" value={historyDays} onChange={(e) => setHistoryDays(e.target.value)} /></Field>
+        <Field label="Εκπαίδευση (ημέρες)" hint="Εδώ διαλέγονται οι ρυθμίσεις"><Input type="number" value={trainDays} onChange={(e) => setTrainDays(e.target.value)} /></Field>
+        <Field label="Δοκιμή (ημέρες)" hint="Εδώ μετράει το αποτέλεσμα"><Input type="number" value={testDays} onChange={(e) => setTestDays(e.target.value)} /></Field>
+        <Field label="Χρέωση ανά κίνηση (%)" hint={meta.default_fee_pct === null ? "Άγνωστη για την πλατφόρμα σου: συμπλήρωσέ τη" : "Της πλατφόρμας σου (taker)"}>
+          <Input type="number" step="0.01" value={fee} onChange={(e) => setFee(e.target.value)} placeholder="π.χ. 0.09" />
+        </Field>
+        <Field label="Slippage (%)" hint="Χειρότερη τιμή από το άνοιγμα"><Input type="number" step="0.01" value={slip} onChange={(e) => setSlip(e.target.value)} /></Field>
+      </div>
+      {act.error && <Alert tone="critical">{act.error}</Alert>}
+      <Button
+        disabled={act.busy || symbols.length === 0}
+        onClick={() =>
+          act.run(async () =>
+            onStarted(
+              await post<BacktestRun>("/api/learning/backtests", {
+                symbols,
+                history_days: Number(historyDays),
+                train_days: Number(trainDays),
+                test_days: Number(testDays),
+                fee_pct: fee === "" ? null : Number(fee),
+                slippage_pct: Number(slip),
+              }),
+            ),
+          )
+        }
+      >
+        Ξεκίνα backtest
+      </Button>
+      <p className="text-xs text-ink-400">
+        Δωρεάν: χρησιμοποιεί τα δημόσια ιστορικά κεριά της Binance. Παίρνει περίπου 1–2 δευτερόλεπτα ανά νόμισμα.
+      </p>
+    </div>
+  );
+}
+
+function Result({ run }: { run: BacktestRun }) {
+  const r = run.result;
+  if (!r) return null;
+  const wf = r.walk_forward;
+  const lr = r.live_rule;
+  const b = r.benchmarks;
+  const series = [
+    { name: "Walk-forward", color: "#e9c25a", values: r.chart.walk_forward },
+    { name: "Κανόνας της εφαρμογής", color: "#5b9cf0", values: r.chart.live_rule },
+    ...(r.chart.btc ? [{ name: "BTC (αγορά & κράτηση)", color: "#b07cf0", values: r.chart.btc, dashed: true }] : []),
+    { name: "Ίσα μερίδια (αγορά & κράτηση)", color: "#7b8499", values: r.chart.equal_weight, dashed: true },
+  ];
+  return (
+    <div className="space-y-6">
+      {r.missing_symbols.length > 0 && <Alert tone="warning">Χωρίς αρκετό ιστορικό στη Binance (εκτός δοκιμής): {r.missing_symbols.join(", ")}</Alert>}
+      {r.fx_note && <Alert tone="warning">{r.fx_note}</Alert>}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Walk-forward (εκτός δείγματος)" value={<Pct v={wf.return_pct} />} tone="gold" hint={`${wf.trades} κινήσεις · μέγ. πτώση ${wf.max_drawdown_pct}%`} />
+        <Stat label="Κανόνας της εφαρμογής" value={<Pct v={lr.return_pct} />} hint={`${paramsText(lr.params)} · ${lr.trades} κινήσεις · πτώση ${lr.max_drawdown_pct}%`} />
+        <Stat label="BTC αγορά & κράτηση" value={<Pct v={b.btc?.return_pct} />} hint={b.btc ? `μέγ. πτώση ${b.btc.max_drawdown_pct}%` : "Το BTC δεν ήταν στη δοκιμή"} />
+        <Stat label="Ίσα μερίδια / μετρητά" value={<><Pct v={b.equal_weight.return_pct} /> / 0%</>} hint={`μέγ. πτώση ${b.equal_weight.max_drawdown_pct}%`} />
+      </div>
+      <Card title="Απόδοση στις περιόδους δοκιμής" subtitle={`${r.period.from} έως ${r.period.to} (${r.period.days} ημέρες). Σε ευρώ, μετά από χρεώσεις ${run.params.fee_pct}% και slippage ${run.params.slippage_pct}% ανά κίνηση.`}>
+        <LineChart labels={r.chart.days} series={series} />
+      </Card>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card title="Υπερπροσαρμογή (overfitting)" subtitle="Οι ρυθμίσεις διαλέγονται στην εκπαίδευση· αν εκεί πάνε πολύ καλύτερα από τη δοκιμή, η «καλή» εικόνα ήταν τύχη.">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <div className="text-xs text-ink-400">Μέσο αποτέλεσμα στην εκπαίδευση</div>
+              <div className="text-lg font-semibold"><Pct v={r.overfitting.avg_train_return_pct} /></div>
+            </div>
+            <div>
+              <div className="text-xs text-ink-400">Μέσο αποτέλεσμα στη δοκιμή</div>
+              <div className="text-lg font-semibold"><Pct v={r.overfitting.avg_test_return_pct} /></div>
+            </div>
+          </div>
+        </Card>
+        <Card title="Στατιστικά κινήσεων (walk-forward)">
+          <ul className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+            <li className="flex justify-between"><span>Κερδοφόρες</span><span>{wf.win_rate_pct ?? "—"}%</span></li>
+            <li className="flex justify-between"><span>Μέση κίνηση</span><Pct v={wf.avg_trade_pct} /></li>
+            <li className="flex justify-between"><span>Διάμεση κίνηση</span><Pct v={wf.median_trade_pct} /></li>
+            <li className="flex justify-between"><span>Profit factor</span><span>{wf.profit_factor ?? "—"}</span></li>
+            <li className="flex justify-between"><span>Μέση διάρκεια</span><span>{wf.avg_hold_days ?? "—"} ημ.</span></li>
+            <li className="flex justify-between"><span>Καλύτερη / χειρότερη</span><span><Pct v={wf.best_pct} /> / <Pct v={wf.worst_pct} /></span></li>
+            {Object.entries(wf.by_exit).map(([k, v]) => (
+              <li key={k} className="flex justify-between text-ink-400"><span>Έξοδος: {{ stop: "stop", target: "στόχος", time: "λήξη χρόνου", end: "τέλος παραθύρου" }[k] ?? k}</span><span>{v}</span></li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+      <Card title="Παράθυρα walk-forward" subtitle="Κάθε γραμμή: ρυθμίσεις που διάλεξε η εκπαίδευση και πώς πήγαν μετά, σε δεδομένα που δεν είχε δει.">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-xs text-ink-400">
+              <tr className="text-left">
+                <th className="py-1 pr-3 font-medium">Εκπαίδευση</th>
+                <th className="py-1 pr-3 font-medium">Δοκιμή</th>
+                <th className="py-1 pr-3 font-medium">Ρυθμίσεις</th>
+                <th className="py-1 pr-3 text-right font-medium">Εκπαίδευση</th>
+                <th className="py-1 text-right font-medium">Δοκιμή</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.folds.map((f) => (
+                <tr key={f.test_from} className="border-t border-ink-800">
+                  <td className="py-1 pr-3 text-ink-300">{f.train_from} → {f.train_to}</td>
+                  <td className="py-1 pr-3 text-ink-300">{f.test_from} → {f.test_to}</td>
+                  <td className="py-1 pr-3">{paramsText(f.params)}{f.chosen_by !== "train" && <span className="ml-1 text-xs text-warn">(λίγες κινήσεις: προεπιλογή)</span>}</td>
+                  <td className="py-1 pr-3 text-right"><Pct v={f.train_return_pct} /> <span className="text-xs text-ink-500">({f.train_trades})</span></td>
+                  <td className="py-1 text-right"><Pct v={f.test_return_pct} /> <span className="text-xs text-ink-500">({f.test_trades})</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card title="Βαθμονόμηση τεχνικού σκορ" subtitle={`Κάθε ${r.calibration.step_days} ημέρες, κάθε νόμισμα: ήταν πιο ψηλά ${r.calibration.forward_days} ημέρες μετά;`}>
+          <CalibrationView c={r.calibration} event={`το νόμισμα θα είναι πιο ψηλά σε ${r.calibration.forward_days} ημέρες`} />
+        </Card>
+        <Card title={`Τι έγινε ${r.calibration.forward_days} ημέρες μετά, ανά ετικέτα`} subtitle="Αν οι ετικέτες έχουν νόημα, η «Αναμονή επιβεβαίωσης» πρέπει να πηγαίνει καλύτερα από την «Αποφυγή».">
+          <table className="w-full text-sm">
+            <thead className="text-xs text-ink-400">
+              <tr className="text-left">
+                <th className="py-1 font-medium">Ετικέτα</th>
+                <th className="py-1 text-right font-medium">Μετρήσεις</th>
+                <th className="py-1 text-right font-medium">Πιο ψηλά</th>
+                <th className="py-1 text-right font-medium">Μέση</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(r.calibration.by_status).map(([k, v]) => (
+                <tr key={k} className="border-t border-ink-800">
+                  <td className="py-1"><Badge tone={ASSET_STATUS[k]?.tone ?? "default"}>{ASSET_STATUS[k]?.label ?? k}</Badge></td>
+                  <td className="py-1 text-right tabular-nums">{v.n}</td>
+                  <td className="py-1 text-right tabular-nums">{v.up_pct}%</td>
+                  <td className="py-1 text-right"><Pct v={v.avg_fwd_pct} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      </div>
+      <Card title={`Κινήσεις (${r.trades_total})`} subtitle={r.trades_total > r.trades.length ? `Οι πιο πρόσφατες ${r.trades.length}.` : undefined}>
+        <div className="max-h-96 overflow-auto">
+          <table className="w-full text-sm">
+            <thead className="sticky top-0 bg-ink-900 text-xs text-ink-400">
+              <tr className="text-left">
+                <th className="py-1 pr-3 font-medium">Νόμισμα</th>
+                <th className="py-1 pr-3 font-medium">Είσοδος</th>
+                <th className="py-1 pr-3 font-medium">Έξοδος</th>
+                <th className="py-1 pr-3 text-right font-medium">Σκορ</th>
+                <th className="py-1 pr-3 text-right font-medium">Αποτέλεσμα</th>
+                <th className="py-1 pr-3 text-right font-medium">MAE / MFE</th>
+                <th className="py-1 font-medium">Λόγος</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.trades.map((t, i) => (
+                <tr key={i} className="border-t border-ink-800">
+                  <td className="py-1 pr-3 font-medium">{t.symbol}</td>
+                  <td className="py-1 pr-3 text-ink-300">{t.entry_day}</td>
+                  <td className="py-1 pr-3 text-ink-300">{t.exit_day} <span className="text-xs text-ink-500">({t.hold_days} ημ.)</span></td>
+                  <td className="py-1 pr-3 text-right tabular-nums">{t.score}</td>
+                  <td className="py-1 pr-3 text-right"><Pct v={t.return_pct} /></td>
+                  <td className="py-1 pr-3 text-right text-xs tabular-nums">{change(t.mae_pct)} / {change(t.mfe_pct)}</td>
+                  <td className="py-1 text-ink-300">{t.reason_label}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+      <Card title="Τι δεν δείχνει αυτή η δοκιμή">
+        <ul className="list-disc space-y-1 pl-5 text-sm text-ink-300">
+          {r.limits.map((l) => <li key={l}>{l}</li>)}
+        </ul>
+      </Card>
+    </div>
+  );
+}
+
+function RunView({ id, onFinished }: { id: number; onFinished: () => void }) {
+  const { data, reload } = useApi<BacktestRun>(`/api/learning/backtests/${id}`);
+  const running = data?.status === "running";
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => void reload(), 1500);
+    return () => clearInterval(t);
+  }, [running, reload]);
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (!data) return;
+    if (data.status === "running") wasRunning.current = true;
+    else if (wasRunning.current) {
+      wasRunning.current = false;
+      onFinished(); // refresh the list once, when this run finishes
+    }
+  }, [data, onFinished]);
+  if (!data) return <Spinner />;
+  if (data.status === "running")
+    return (
+      <Card title="Τρέχει…">
+        <ProgressBar value={data.progress} max={100} />
+        <p className="mt-2 text-sm text-ink-400">{STAGE_EL(data.stage)}</p>
+      </Card>
+    );
+  if (data.status === "failed") return <Alert tone="critical">{data.error ?? "Η δοκιμή απέτυχε"}</Alert>;
+  return <Result run={data} />;
+}
+
+export default function BacktestingPage() {
+  const { data, loading, error, reload } = useApi<BacktestList>("/api/learning/backtests");
+  const [selected, setSelected] = useState<number | null>(null);
+
+  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (error || !data) return <Alert tone="critical">{error}</Alert>;
+  const current = selected ?? data.runs[0]?.id ?? null;
+
+  return (
+    <>
+      <PageHeader
+        title="Backtesting Lab"
+        subtitle="Η πραγματική τεχνική μηχανή της εφαρμογής τρέχει μέρα-μέρα στο παρελθόν, μόνο με ό,τι ήξερε εκείνη τη μέρα, με χρεώσεις και slippage. Walk-forward: οι ρυθμίσεις διαλέγονται σε ένα κομμάτι και κρίνονται στο επόμενο."
+      />
+      <Card title="Νέα δοκιμή" className="mb-6">
+        <NewRun meta={data} onStarted={(r) => { setSelected(r.id); void reload(); }} />
+      </Card>
+      {data.runs.length > 0 && (
+        <Card title="Δοκιμές" className="mb-6">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-xs text-ink-400">
+                <tr className="text-left">
+                  <th className="py-1 pr-3 font-medium">Πότε</th>
+                  <th className="py-1 pr-3 font-medium">Νομίσματα</th>
+                  <th className="py-1 pr-3 text-right font-medium">Walk-forward</th>
+                  <th className="py-1 pr-3 text-right font-medium">Κανόνας εφαρμογής</th>
+                  <th className="py-1 pr-3 text-right font-medium">BTC</th>
+                  <th className="py-1 font-medium" />
+                </tr>
+              </thead>
+              <tbody>
+                {data.runs.map((r) => (
+                  <tr key={r.id} className={cx("border-t border-ink-800", r.id === current && "bg-gold-500/5")}>
+                    <td className="py-1 pr-3 text-ink-300">{athens(r.created_at)}</td>
+                    <td className="py-1 pr-3">{r.params.symbols.join(", ")}</td>
+                    <td className="py-1 pr-3 text-right">{r.status === "done" ? <Pct v={r.headline?.walk_forward_pct} /> : r.status === "running" ? `${r.progress}%` : <span className="text-loss">απέτυχε</span>}</td>
+                    <td className="py-1 pr-3 text-right">{r.status === "done" ? <Pct v={r.headline?.live_rule_pct} /> : "—"}</td>
+                    <td className="py-1 pr-3 text-right">{r.status === "done" ? <Pct v={r.headline?.btc_pct} /> : "—"}</td>
+                    <td className="py-1 text-right">
+                      <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => setSelected(r.id)}>Δες</Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+      {current !== null && <RunView key={current} id={current} onFinished={() => void reload()} />}
+    </>
+  );
 }

@@ -18,7 +18,7 @@ from app.core.db import session_factory, utcnow
 from app.core.format import eur
 from app.core.timeutil import month_key
 from app.models import AssetAssessment, ResearchCycle, SpendRequest, User
-from app.services import channels, daily_report, notifications, watchlist
+from app.services import channels, daily_report, notifications, outcomes, paper, watchlist
 from app.services import news as news_svc
 
 log = logging.getLogger("goldseeker.automation")
@@ -197,12 +197,48 @@ def ensure_daily_report(
               link="/intelligence", window=timedelta(days=2), factory=factory, now=now)
 
 
+OUTCOMES_EVERY = timedelta(minutes=15)
+_last_outcomes: datetime | None = None
+
+
+def run_outcomes(db: Session, now: datetime | None = None, factory: outcomes.SourceFactory = outcomes.default_source) -> int:
+    """Phase 6: evaluate due signal outcomes, at most every OUTCOMES_EVERY (one process)."""
+    global _last_outcomes
+    now = now or utcnow()
+    if _last_outcomes is not None and now - _last_outcomes < OUTCOMES_EVERY:
+        return 0
+    _last_outcomes = now
+    return outcomes.run(db, factory, now)
+
+
+def run_paper(
+    db: Session, now: datetime | None = None, prices: paper.PriceFactory = paper.default_prices,
+    factory: channels.ChannelFactory = channels.default_factory,
+) -> int:
+    """Phase 6: paper stops / targets. Each automatic close is a notification (no amounts)."""
+    closed = paper.run(db, prices, now)
+    for acc, t in closed:
+        user = db.get(User, acc.user_id)
+        if user is None:
+            continue
+        label = "στο stop" if t.reason == "stop" else "στον στόχο"
+        notifications.notify(
+            db, user, "paper", f"paper:{t.id}", f"Paper trading: {t.symbol} έκλεισε {label}",
+            "Μια εικονική θέση έκλεισε αυτόματα. Μόνο στο paper trading: τα αληθινά χρήματα δεν αγγίζονται ποτέ.",
+            severity="info", link="/paper", factory=factory, now=now,
+        )
+    return len(closed)
+
+
 def tick(now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory) -> None:
-    """Every scheduler tick: the daily report when due, and messages held during quiet hours."""
+    """Every scheduler tick: the daily report when due, messages held during quiet hours,
+    signal outcomes that came due and paper-trading stops."""
     with session_factory()() as db:
         _safe(ensure_daily_report, db, now, factory)
         for user in _owners(db):
             _safe(notifications.flush_held, db, user, factory, now)
+        _safe(run_outcomes, db, now)
+        _safe(run_paper, db, now, paper.default_prices, factory)
 
 
 def run_after_cycle(cycle_id: int) -> None:

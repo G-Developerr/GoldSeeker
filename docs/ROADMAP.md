@@ -117,11 +117,22 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
       invalidation, critical headlines, risk limits, Rule #1 requests, failed cycles
 - [x] External messages never contain amounts from the financial profile or the portfolio
 
-## Phase 6 — Learning
+## Phase 6 — Learning (0.7.0) ✅
 
-Immutable signal ledger outcomes (1/7/30/90/180 days), MAE/MFE, benchmarks
-(BTC, ETH, cash), walk-forward backtesting lab, paper trading, Brier score and
-calibration curves.
+- [x] Signal outcomes at 1/7/30/90/180 days from the signal's own Binance pair, written once:
+      entry = first open after publication, exit = last close before the horizon, euro returns via
+      EURUSDT, MAE/MFE, stop/target touched and which came first (same candle = "both", not guessed)
+- [x] Benchmarks over the same window: BTC, ETH (euro) and cash (0 %)
+- [x] Statistics per "episode" (first signal of a coin after 7+ days) so repeats every 3 hours do not
+      inflate hit rates; per status; small-sample warning
+- [x] Brier score with base-rate reference and skill, calibration table (score / 100 vs observed)
+- [x] Paper trading: virtual euro account, live Binance prices, the venue's taker fee and spread
+      estimate, unknown fees refuse the trade; stops/targets close positions automatically (hourly
+      candles + live price, gaps fill at the open); equity curve, drawdown, vs BTC; encrypted
+- [x] Backtesting lab: the real technical engine replayed day by day (no look-ahead), fees and
+      slippage, walk-forward parameter choice on training windows only, the live rule run unchanged,
+      BTC / equal-weight buy-and-hold / cash, in- vs out-of-sample gap, calibration by status, stated
+      limits (technical part only, survivorship bias)
 
 ## Phase 7 — ERP completion
 
