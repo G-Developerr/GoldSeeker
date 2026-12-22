@@ -23,7 +23,8 @@ export function niceTicks(lo: number, hi: number, target = 5): number[] {
   const mag = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => span / s <= target) ?? 10 * mag;
   const out: number[] = [];
-  for (let t = Math.floor(lo / step) * step; t <= hi + step * 1e-6; t += step) out.push(Math.round(t / step) * step || 0);
+  // The last tick is at or above `hi`: the top of every line must fit inside the scale.
+  for (let k = Math.floor(lo / step + 1e-6), end = Math.ceil(hi / step - 1e-6); k <= end; k++) out.push(k * step || 0);
   return out;
 }
 

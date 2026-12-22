@@ -81,6 +81,7 @@ class BuyIn(BaseModel):
     target_eur: Decimal | None = Field(default=None, gt=0, le=Decimal("1e9"))
     signal_id: int | None = Field(default=None, ge=1)
     note: str | None = Field(default=None, max_length=300)
+    follow_rule: bool = False
 
 
 class SellIn(BaseModel):
@@ -91,6 +92,7 @@ class SellIn(BaseModel):
 class LevelsIn(BaseModel):
     stop_eur: Decimal | None = Field(default=None, gt=0, le=Decimal("1e9"))
     target_eur: Decimal | None = Field(default=None, gt=0, le=Decimal("1e9"))
+    follow_rule: bool = False
 
 
 def _paper_state(db: Session, user: User, factory: paper.PriceFactory) -> dict[str, Any]:
@@ -133,7 +135,7 @@ def paper_buy(
     with _prices(factory) as src:
         try:
             paper.buy(db, user, src, coingecko_id=body.coingecko_id, amount_eur=body.amount_eur, stop_eur=body.stop_eur,
-                      target_eur=body.target_eur, signal_id=body.signal_id, note=body.note)
+                      target_eur=body.target_eur, signal_id=body.signal_id, note=body.note, follow_rule=body.follow_rule)
         except paper.PaperError as e:
             raise _bad(e) from e
     return _paper_state(db, user, factory)
@@ -164,7 +166,7 @@ def paper_levels(
 ) -> dict[str, Any]:
     with _prices(factory) as src:
         try:
-            paper.set_levels(db, user, src, symbol, body.stop_eur, body.target_eur)
+            paper.set_levels(db, user, src, symbol, body.stop_eur, body.target_eur, body.follow_rule)
         except paper.PaperError as e:
             raise _bad(e) from e
     return _paper_state(db, user, factory)
@@ -193,6 +195,7 @@ def list_backtests(user: User = Depends(current_user), db: Session = Depends(get
         "max_symbols": backtest.MAX_SYMBOLS,
         "grid": {"min_score": backtest.GRID_MIN_SCORE, "max_hold": backtest.GRID_MAX_HOLD, "use_target": backtest.GRID_TARGET},
         "live_rule": backtest.LIVE_RULE,
+        "previous_rule": backtest.PREVIOUS_RULE,
     }
 
 

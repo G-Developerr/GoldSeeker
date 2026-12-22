@@ -88,7 +88,7 @@ the report hour `daily_report_hour`.
 |---|---|
 | `signal_outcomes` | One row per (signal, horizon 1/7/30/90/180 days), written once and never changed: Binance pair and candle interval, entry (first open after publication) and exit (last close before the horizon), return in the quote and in euro (EURUSDT), MAE/MFE, stop/target touched and which came first, BTC/ETH euro returns over the same window, or `unavailable` with the reason |
 | `paper_accounts` | Virtual euro account per owner; a reset closes it and opens a new one. Encrypted `data`: start amount, stops/targets per coin, BTC price at the start |
-| `paper_trades` | Virtual buys and sells (`manual`, `stop`, `target`) with the research pair; encrypted quantity, fill price, fee, market price |
+| `paper_trades` | Virtual buys and sells (`manual`, `stop`, `target`, `trail`, `regime`) with the research pair; encrypted quantity, fill price, fee, market price |
 | `paper_snapshots` | One encrypted reading per Athens day of equity, cash and positions value |
 | `backtest_runs` | Walk-forward backtests: parameters, progress, status and the result (folds, out-of-sample curve, benchmarks, calibration, trades). Market data only; the last 20 are kept |
 

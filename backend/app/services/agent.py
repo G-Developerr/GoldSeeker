@@ -259,6 +259,7 @@ def gather_facts(db: Session, user: User, question: str) -> dict[str, Any]:
             "passed_filters": cycle.passed_filters,
             "analysed": cycle.analysed,
             "regime": market.get("regime"),
+            "btc_vs_ema200": (market.get("btc_trend") or {}).get("state"),
             "btc_dominance_pct": market.get("btc_dominance_pct"),
             "breadth_pct": market.get("breadth_pct"),
             "market_cap_change_24h_pct": market.get("market_cap_change_24h_pct"),
@@ -381,6 +382,11 @@ def _candidates_text(f: dict[str, Any]) -> str:
     c = f["cycle"]
     if c is None:
         return _cycle_text(f)
+    if not c["candidates"] and c.get("btc_vs_ema200") == "below":
+        return (
+            _cycle_text(f) + "\n\nΔεν βγάζω νέα υποψήφια τώρα: το Bitcoin έκλεισε κάτω από τον EMA200 και ο κανόνας μου "
+            "λέει να περιμένουμε μέχρι να ξανακλείσει πάνω του. Κρατάμε μετρητά."
+        )
     if not c["candidates"]:
         return (
             _cycle_text(f) + "\n\nΚανένα νόμισμα δεν πέρασε όλους τους ελέγχους αυτή τη φορά. "

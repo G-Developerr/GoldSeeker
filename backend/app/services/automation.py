@@ -30,6 +30,15 @@ RISK_WINDOW = timedelta(days=32)
 CYCLE_FAILED_WINDOW = timedelta(hours=6)
 OPP_STATUS_EL = {"POTENTIAL OPPORTUNITY": "Πιθανή ευκαιρία", "STRONG RESEARCH CANDIDATE": "Ισχυρός υποψήφιος"}
 WATCH_SEVERITY = {"below": "warning", "invalidated": "warning", "above": "info", "near_invalidation": "info"}
+PAPER_CLOSE_EL = {"stop": "στο stop", "target": "στον στόχο", "trail": "στο κινούμενο stop", "regime": "επειδή το BTC έκλεισε κάτω από τον EMA200"}
+BTC_TREND_WINDOW = timedelta(hours=20)
+BTC_TREND_TEXT = {
+    "below": ("warning", "Το Bitcoin έκλεισε κάτω από τον EMA200",
+              "Ο κανόνας της εφαρμογής σταματά τα νέα σήματα και βγαίνει από θέσεις. "
+              "Το GoldSeeker δεν πουλάει ποτέ μόνο του: αν έχεις ανοιχτές θέσεις, δες τις και αποφάσισε εσύ."),
+    "above": ("info", "Το Bitcoin ξανάκλεισε πάνω από τον EMA200",
+              "Ο κανόνας της εφαρμογής επιτρέπει ξανά νέα σήματα, αν κάποιο νόμισμα περάσει όλους τους ελέγχους."),
+}
 RISK_TEXT = {
     ("monthly_loss", "blocked"): ("critical", "Η μηνιαία ζημιά έφτασε το όριο", "Οι νέες αγορές σταματούν μέχρι τον επόμενο μήνα. Αυτό είναι το σχέδιο: προστατεύει το κεφάλαιο."),
     ("monthly_loss", "warn"): ("warning", "Η μηνιαία ζημιά πλησιάζει το όριο", "Είσαι πάνω από το 75% του ορίου ζημιάς του μήνα. Καμία βιασύνη."),
@@ -131,6 +140,24 @@ def check_risk(db: Session, user: User, factory: channels.ChannelFactory) -> Non
         )
 
 
+def check_btc_trend(db: Session, user: User, cycle: ResearchCycle, factory: channels.ChannelFactory) -> None:
+    """One notification when Bitcoin's daily close crosses its EMA200 (compared with the last known side)."""
+    state = ((cycle.market or {}).get("btc_trend") or {}).get("state")
+    if state not in BTC_TREND_TEXT:
+        return  # unknown is not news about the market
+    before = None
+    for m in db.scalars(select(ResearchCycle.market).where(ResearchCycle.id < cycle.id).order_by(ResearchCycle.id.desc()).limit(60)):
+        before = ((m or {}).get("btc_trend") or {}).get("state")
+        if before in BTC_TREND_TEXT:
+            break
+        before = None
+    if before == state or (before is None and state == "above"):
+        return
+    severity, title, body = BTC_TREND_TEXT[state]
+    notifications.notify(db, user, "risk", f"btc_trend:{state}", title, body, severity=severity, link="/research",
+                         window=BTC_TREND_WINDOW, factory=factory)
+
+
 def check_spend_requests(db: Session, user: User, factory: channels.ChannelFactory) -> None:
     for r in db.scalars(select(SpendRequest).where(SpendRequest.status == "pending")).all():
         notifications.notify(
@@ -159,6 +186,7 @@ def after_cycle(
             select(AssetAssessment.symbol).where(AssetAssessment.cycle_id == cycle.id, AssetAssessment.stage == "candidate")
         ).all())
         _safe(check_opportunities, db, user, cycle, factory)
+        _safe(check_btc_trend, db, user, cycle, factory)
         _safe(check_watchlist, db, user, factory)
         held = _safe(check_holdings, db, user, factory) or set()
         _safe(check_news, db, user, held | watched | candidates, factory)
@@ -221,7 +249,7 @@ def run_paper(
         user = db.get(User, acc.user_id)
         if user is None:
             continue
-        label = "στο stop" if t.reason == "stop" else "στον στόχο"
+        label = PAPER_CLOSE_EL.get(t.reason, "αυτόματα")
         notifications.notify(
             db, user, "paper", f"paper:{t.id}", f"Paper trading: {t.symbol} έκλεισε {label}",
             "Μια εικονική θέση έκλεισε αυτόματα. Μόνο στο paper trading: τα αληθινά χρήματα δεν αγγίζονται ποτέ.",
