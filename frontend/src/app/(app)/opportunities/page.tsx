@@ -51,6 +51,9 @@ function OpportunityCard({ item }: { item: OpportunityItem }) {
           {showScenarios ? "Κλείσιμο σεναρίων" : "Σενάρια κέρδους/ζημιάς"}
         </Button>
         <WatchButton coingeckoId={a.coingecko_id} />
+        <Link href={`/paper?coin=${encodeURIComponent(a.coingecko_id)}`} className="text-xs text-gold-300 hover:underline">
+          Δοκίμασέ το σε paper →
+        </Link>
         <Link href={`/asset?id=${encodeURIComponent(a.coingecko_id)}`} className="text-xs text-ink-400 hover:text-gold-300">
           Γράφημα και θεμελιώδη →
         </Link>

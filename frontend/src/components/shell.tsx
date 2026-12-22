@@ -40,9 +40,10 @@ const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: "Μάθηση",
     items: [
-      { href: "/backtesting", label: "Backtesting Lab", phase: 6 },
-      { href: "/paper", label: "Paper Trading", phase: 6 },
-      { href: "/reports", label: "Ιστορικές Αναφορές", phase: 6 },
+      { href: "/learning", label: "Ακρίβεια Σημάτων" },
+      { href: "/paper", label: "Paper Trading" },
+      { href: "/backtesting", label: "Backtesting Lab" },
+      { href: "/reports", label: "Ιστορικές Αναφορές", phase: 7 },
     ],
   },
   {

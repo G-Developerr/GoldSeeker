@@ -78,6 +78,12 @@ tracking will use public addresses or read-only API keys only.
   are sent as plain text (no markup is interpreted).
 * The daily report holds market facts only; the owner's reminders on that page are computed when
   it is opened and are not stored.
+* Paper trading (Phase 6) amounts are virtual but mirror the owner's plan, so they are encrypted
+  like the real portfolio (covered by `tests/test_phase6.py`) and the audit log records only the
+  action and the symbol. Paper stops close virtual positions only: nothing places a real order.
+  Unknown venue fees refuse a paper trade or a backtest instead of assuming zero.
+* Signal outcomes are written once and cannot be updated or deleted, like the signal ledger.
+  Outcomes, paper prices and backtests use Binance public market data (free, no key).
 
 ## Operational guidance
 

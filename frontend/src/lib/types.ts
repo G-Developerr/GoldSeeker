@@ -813,3 +813,238 @@ export interface NotificationSettings {
   in_quiet_hours: boolean;
   daily_report_hour: number;
 }
+
+// ---------------- Phase 6: learning ----------------
+
+export type CalibrationBucket = { range: string; n: number; predicted_pct: number; observed_pct: number };
+export type Calibration = {
+  n: number;
+  brier: number | null;
+  reference: number | null;
+  skill: number | null;
+  base_rate_pct?: number;
+  buckets: CalibrationBucket[];
+};
+
+export type OutcomeSummary = {
+  n: number;
+  n_done: number;
+  n_unavailable: number;
+  n_eur: number;
+  hit_rate_pct: number | null;
+  avg_return_pct: number | null;
+  median_return_pct: number | null;
+  best_pct: number | null;
+  worst_pct: number | null;
+  avg_mae_pct: number | null;
+  avg_mfe_pct: number | null;
+  beat_btc_pct: number | null;
+  avg_excess_vs_btc_pct: number | null;
+  avg_btc_pct: number | null;
+  avg_eth_pct: number | null;
+  stop_hit_pct: number | null;
+  target_first_pct: number | null;
+  small_sample: boolean;
+};
+
+export type HorizonStats = OutcomeSummary & {
+  days: number;
+  calibration: Calibration;
+  by_status: Record<string, OutcomeSummary>;
+};
+
+export type OutcomeStats = {
+  scope: "episodes" | "all";
+  signals: number;
+  episodes: number;
+  pending: number;
+  horizons: HorizonStats[];
+  engine_version: string;
+};
+
+export type SignalOutcome = {
+  horizon_days: number;
+  status: "done" | "unavailable";
+  reason: string | null;
+  reason_label: string | null;
+  pair: string | null;
+  return_pct: number | null;
+  return_eur_pct: number | null;
+  mae_pct: number | null;
+  mfe_pct: number | null;
+  stop_hit: boolean | null;
+  target_hit: boolean | null;
+  first_touch: "stop" | "target" | "both" | null;
+  btc_return_eur_pct: number | null;
+  eth_return_eur_pct: number | null;
+  evaluated_at: string;
+};
+
+export type SignalRow = {
+  id: number;
+  created_at: string;
+  symbol: string;
+  coingecko_id: string;
+  status: string;
+  price_eur: number;
+  invalidation: number | null;
+  resistance: number | null;
+  score: number | null;
+  episode: boolean;
+  outcomes: Record<string, SignalOutcome>;
+};
+
+export type PaperPosition = {
+  symbol: string;
+  coingecko_id: string | null;
+  pair: string;
+  quantity: string;
+  cost_eur: string | null;
+  avg_cost_eur: string | null;
+  price_eur: number | null;
+  value_eur: string | null;
+  unrealized_eur: string | null;
+  unrealized_pct: number | null;
+  stop_eur: string | null;
+  target_eur: string | null;
+  loss_at_stop_eur: string | null;
+};
+
+export type PaperTradeRow = {
+  id: number;
+  kind: "buy" | "sell";
+  symbol: string;
+  reason: string;
+  reason_label: string;
+  executed_at: string;
+  quantity: string;
+  price_eur: string | null;
+  fee_eur: string | null;
+  total_eur: string | null;
+  signal_id: number | null;
+  note: string | null;
+};
+
+export type PaperSummary = {
+  account: { id: number; created_at: string; days: number; venue_key: string | null; venue_name: string | null; checked_at: string | null };
+  start_eur: string;
+  cash_eur: string;
+  positions_value_eur: string | null;
+  equity_eur: string | null;
+  return_pct: number | null;
+  btc_return_pct: number | null;
+  realized_eur: string;
+  fees_paid_eur: string;
+  closed_trades: number;
+  win_rate_pct: number | null;
+  avg_win_eur: string | null;
+  avg_loss_eur: string | null;
+  drawdown_pct: number | null;
+  max_drawdown_pct: number | null;
+  positions: PaperPosition[];
+  trades: PaperTradeRow[];
+  realized: { tx_id: number; symbol: string; at: string; pnl_eur: string; reason: string | null }[];
+  equity_curve: { day: string; equity: string; cash: string; value: string }[];
+  prices_live: boolean;
+};
+
+export type PaperState = {
+  summary: PaperSummary | null;
+  accounts: { id: number; created_at: string; closed_at: string | null; start_eur: string; trades: number }[];
+};
+
+export type BacktestParams = {
+  symbols: string[];
+  history_days: number;
+  train_days: number;
+  test_days: number;
+  fee_pct: number;
+  slippage_pct: number;
+};
+
+export type StrategyParams = { min_score: number; max_hold: number; use_target: boolean };
+
+export type BacktestBlock = {
+  return_pct: number;
+  max_drawdown_pct: number;
+  trades: number;
+  win_rate_pct: number | null;
+  avg_trade_pct: number | null;
+  median_trade_pct: number | null;
+  profit_factor: number | null;
+  avg_hold_days: number | null;
+  best_pct: number | null;
+  worst_pct: number | null;
+  by_exit: Record<string, number>;
+};
+
+export type BacktestResult = {
+  period: { from: string; to: string; days: number };
+  walk_forward: BacktestBlock;
+  live_rule: BacktestBlock & { params: StrategyParams; exposure_pct: number };
+  benchmarks: {
+    btc: { return_pct: number; max_drawdown_pct: number } | null;
+    equal_weight: { return_pct: number; max_drawdown_pct: number };
+    cash: { return_pct: number; max_drawdown_pct: number };
+  };
+  overfitting: { avg_train_return_pct: number | null; avg_test_return_pct: number };
+  folds: {
+    train_from: string;
+    train_to: string;
+    test_from: string;
+    test_to: string;
+    params: StrategyParams;
+    chosen_by: string;
+    train_return_pct: number | null;
+    train_trades: number;
+    test_return_pct: number;
+    test_trades: number;
+  }[];
+  chart: { days: string[]; walk_forward: number[]; live_rule: number[]; btc: number[] | null; equal_weight: number[] };
+  calibration: Calibration & {
+    forward_days: number;
+    step_days: number;
+    by_status: Record<string, { n: number; avg_fwd_pct: number; up_pct: number }>;
+  };
+  trades: {
+    symbol: string;
+    entry_day: string;
+    exit_day: string;
+    score: number;
+    return_pct: number;
+    reason: string;
+    reason_label: string;
+    mae_pct: number;
+    mfe_pct: number;
+    hold_days: number;
+  }[];
+  trades_total: number;
+  per_symbol: { symbol: string; pair: string; candles: number; first_day: string | null; fx_known: boolean }[];
+  limits: string[];
+  missing_symbols: string[];
+  fx_note: string | null;
+};
+
+export type BacktestRun = {
+  id: number;
+  created_at: string;
+  finished_at: string | null;
+  status: "running" | "done" | "failed";
+  progress: number;
+  stage: string | null;
+  params: BacktestParams;
+  error: string | null;
+  engine_version: string;
+  headline?: { walk_forward_pct: number | null; live_rule_pct: number | null; btc_pct: number | null; trades: number | null };
+  result?: BacktestResult | null;
+};
+
+export type BacktestList = {
+  runs: BacktestRun[];
+  suggestions: string[];
+  default_fee_pct: number | null;
+  limits: Record<string, [number, number]>;
+  max_symbols: number;
+  grid: { min_score: number[]; max_hold: number[]; use_target: boolean[] };
+  live_rule: StrategyParams;
+};
