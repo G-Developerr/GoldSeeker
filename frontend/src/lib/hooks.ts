@@ -11,6 +11,34 @@ export const NOTIFICATIONS_CHANGED = "gs:notifications-changed";
  * so nothing that is being typed is lost. */
 export const REFRESH = "gs:refresh";
 
+/** Fired when 2FA is turned on or off, so the reminder in the header follows. */
+export const ACCOUNT_CHANGED = "gs:account-changed";
+
+const RETURN_TO = "goldseeker.return-to";
+
+/** The session ended in the middle of something: after signing in, the owner is back on the same page. */
+export function toLogin(router: { replace: (href: string) => void }) {
+  try {
+    // A second request that ends after the move must not write the sign-in page itself.
+    if (window.location.pathname.startsWith("/login")) return;
+    sessionStorage.setItem(RETURN_TO, window.location.pathname + window.location.search);
+  } catch {
+    // storage disabled: the first page opens
+  }
+  router.replace("/login");
+}
+
+/** Where to go after signing in. Read once; only a page of this app. */
+export function returnTo(): string {
+  try {
+    const to = sessionStorage.getItem(RETURN_TO) ?? "/";
+    sessionStorage.removeItem(RETURN_TO);
+    return /^\/(?![/\\]|login)/.test(to) ? to : "/";
+  } catch {
+    return "/";
+  }
+}
+
 const isSignedOut = (e: unknown) => e instanceof ApiError && e.status === 401;
 
 /** Load JSON from the API; redirects to /login on 401.
@@ -18,9 +46,11 @@ const isSignedOut = (e: unknown) => e instanceof ApiError && e.status === 401;
  * Only the latest request may update state: a slow response for an older path (e.g. the
  * previous chart interval or search text) is ignored instead of overwriting newer data. When a
  * reload fails the data stays, next to the error. When another path fails the data goes: last
- * year's figures must not stand under this year's title. */
+ * year's figures must not stand under this year's title. While another path loads, `other` is true: the
+ * page dims what it still shows, because the label above it is already the new one. */
 export function useApi<T>(path: string | null) {
   const [data, setState] = useState<T | null>(null);
+  const [from, setFrom] = useState<string | null>(null); // the path that `data` came from
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(path !== null);
   const router = useRouter();
@@ -35,13 +65,14 @@ export function useApi<T>(path: string | null) {
       const result = await get<T>(path);
       if (id !== latest.current) return;
       held.current = path;
+      setFrom(path);
       // The same answer keeps its identity, so a refresh does not redraw charts that did not change.
       setState((old) => (old !== null && JSON.stringify(old) === JSON.stringify(result) ? old : result));
       setError(null);
     } catch (e) {
       if (id !== latest.current) return;
       if (isSignedOut(e)) {
-        router.replace("/login");
+        toLogin(router);
         return;
       }
       if (held.current !== path) setState(null);
@@ -56,6 +87,7 @@ export function useApi<T>(path: string | null) {
     (value: T | null | ((old: T | null) => T | null)) => {
       latest.current++;
       held.current = path;
+      setFrom(path);
       setState(value);
       setError(null);
       setLoading(false);
@@ -72,7 +104,7 @@ export function useApi<T>(path: string | null) {
     return () => window.removeEventListener(REFRESH, again);
   }, [reload]);
 
-  return { data, error, loading, reload, setData };
+  return { data, error, loading, reload, setData, other: loading && data !== null && from !== path };
 }
 
 /** Wrap an async action with busy/error state; redirects to /login when the session has ended. */
@@ -86,7 +118,7 @@ export function useAction() {
     try {
       return await fn();
     } catch (e) {
-      if (isSignedOut(e)) router.replace("/login");
+      if (isSignedOut(e)) toLogin(router);
       else setError(e instanceof Error ? e.message : String(e));
       return undefined;
     } finally {

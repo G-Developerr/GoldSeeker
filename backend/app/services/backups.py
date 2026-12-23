@@ -639,6 +639,30 @@ def _keep_rule_one(conn: Connection, paid: list[tuple[Any, ...]], agreed: set[tu
     return len(old)
 
 
+_SIGN_IN = ("username", "password_hash", "totp_secret", "totp_enabled")
+
+
+def _access_now(conn: Connection) -> tuple[dict[int, dict[str, Any]], set[str]]:
+    """How the owner signs in today, and which services have a key saved."""
+    users, keys = (_raw_table(Base.metadata.tables[n], MetaData()) for n in ("users", "provider_secrets"))
+    signs = {r[0]: dict(zip(_SIGN_IN, r[1:], strict=True)) for r in conn.execute(select(users.c.id, *(users.c[c] for c in _SIGN_IN)))}
+    return signs, set(conn.execute(select(keys.c.provider_key)).scalars())
+
+
+def _keep_access(conn: Connection, signs: dict[int, dict[str, Any]], keys: set[str]) -> list[str]:
+    """A restore brings back data, not an old password, a 2FA that was off then, or a phone that was
+    signed out since. Returns the services whose saved key came back with the backup."""
+    from app.services import push
+
+    users = _raw_table(Base.metadata.tables["users"], MetaData())
+    for uid, now in signs.items():
+        conn.execute(users.update().where(users.c.id == uid).values(**now))
+    with Session(bind=conn) as s:
+        push.sign_out_all(s)
+        s.commit()  # into the restore's own transaction
+    return sorted(_access_now(conn)[1] - keys)
+
+
 def restore(
     db: Session, blob: bytes, trigger: str = "upload", now: datetime | None = None, file_name: str | None = None
 ) -> BackupRun:
@@ -664,12 +688,14 @@ def restore(
             with engine.begin() as conn:  # type: ignore[union-attr]
                 md = MetaData()
                 paid, agreed = _spend_now(conn)
+                signs, keys = _access_now(conn)
                 conn.execute(Base.metadata.tables["user_sessions"].delete())
                 for t in reversed(tables()):
                     conn.execute(_raw_table(t, md).delete())
                 rows = _load(conn, data)
                 _reset_sequences(conn)
                 revoked = _keep_rule_one(conn, paid, agreed)
+                keys_back = _keep_access(conn, signs, keys)
         except Exception as e:  # noqa: BLE001
             log.exception("Restore failed")
             db.rollback()
@@ -681,7 +707,7 @@ def restore(
     done = db.get(BackupRun, run_id)
     assert done is not None
     done.rows = rows
-    done.detail = {**(done.detail or {}), "tables": res.tables, "budgets_revoked": revoked}
+    done.detail = {**(done.detail or {}), "tables": res.tables, "budgets_revoked": revoked, "keys_back": keys_back}
     return _finish(db, done, ok=True)
 
 

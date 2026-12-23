@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import re
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 _MORE_THAN_2_DECIMALS = re.compile(r"\.\d{3,}$")
 
@@ -68,6 +68,12 @@ class Objectives(BaseModel):
     emergency_reserve_months: int = Field(default=3, ge=1, le=24)
     # Extra cash that must always stay liquid, on top of the emergency reserve.
     liquidity_needs_eur: Money = NonNeg
+
+    @field_validator("max_crypto_exposure_pct")
+    @classmethod
+    def _two_decimals(cls, v: Decimal) -> Decimal:
+        """Rounded down, not refused: a profile saved earlier with more digits must still open."""
+        return max(Decimal("0.01"), v.quantize(Decimal("0.01"), rounding=ROUND_DOWN))
 
 
 class FinancialProfile(BaseModel):

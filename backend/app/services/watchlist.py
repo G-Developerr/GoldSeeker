@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
-from app.core.format import eur
+from app.core.format import coin_price
 from app.models import AssetAssessment, ResearchCycle, SignalLedgerEntry, User, WatchlistItem
 from app.services import audit, live_prices, scoring
 
@@ -168,13 +168,13 @@ def items(db: Session, user: User, now: datetime | None = None) -> list[dict[str
         stale = price_at is None or now - price_at > PRICE_STALE_AFTER
         if price is not None and not stale:  # an old price says nothing about now
             if it.alert_below_eur is not None and price <= it.alert_below_eur:
-                alerts.append({"code": "below", "label": f"Η τιμή έπεσε σε ή κάτω από {eur(it.alert_below_eur)} που όρισες"})
+                alerts.append({"code": "below", "label": f"Η τιμή έπεσε σε ή κάτω από {coin_price(it.alert_below_eur)} που όρισες"})
             if it.alert_above_eur is not None and price >= it.alert_above_eur:
-                alerts.append({"code": "above", "label": f"Η τιμή έφτασε σε ή πάνω από {eur(it.alert_above_eur)} που όρισες"})
+                alerts.append({"code": "above", "label": f"Η τιμή έφτασε σε ή πάνω από {coin_price(it.alert_above_eur)} που όρισες"})
             if inv and price <= inv:
-                alerts.append({"code": "invalidated", "label": f"Κάτω από το προηγούμενο επίπεδο ακύρωσης ({eur(inv)}): η τεχνική ιδέα ακυρώθηκε"})
+                alerts.append({"code": "invalidated", "label": f"Κάτω από το προηγούμενο επίπεδο ακύρωσης ({coin_price(inv)}): η τεχνική ιδέα ακυρώθηκε"})
             elif inv and price <= inv * NEAR_INVALIDATION:
-                alerts.append({"code": "near_invalidation", "label": f"Πολύ κοντά στο προηγούμενο επίπεδο ακύρωσης ({eur(inv)}, έως 3%)"})
+                alerts.append({"code": "near_invalidation", "label": f"Πολύ κοντά στο προηγούμενο επίπεδο ακύρωσης ({coin_price(inv)}, έως 3%)"})
         ev = (latest.evaluation or {}) if latest else {}
         out.append(
             {

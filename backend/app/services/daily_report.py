@@ -246,7 +246,7 @@ def headlines(data: dict[str, Any], diff: dict[str, Any]) -> list[str]:
         out.append(f"Κρίσιμες ειδήσεις το τελευταίο 24ωρο για: {', '.join(syms[:8])} (δες τις κόκκινες σημαίες).")
     c24 = data["cycles_24h"]
     if c24["failed"]:
-        out.append(f"{c24['failed']} από {c24['total']} κύκλους έρευνας απέτυχαν το τελευταίο 24ωρο.")
+        out.append(f"{c24['failed']} από {c24['total']} κύκλους έρευνας {'απέτυχε' if c24['failed'] == 1 else 'απέτυχαν'} το τελευταίο 24ωρο.")
     return out
 
 

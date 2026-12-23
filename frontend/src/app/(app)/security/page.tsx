@@ -9,7 +9,7 @@ import { Alert, Badge, Button, Card, Field, Input, PageHeader } from "@/componen
 import { post } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { auditDetail, auditLabel } from "@/lib/audit";
-import { useAction, useApi } from "@/lib/hooks";
+import { ACCOUNT_CHANGED, useAction, useApi } from "@/lib/hooks";
 import type { Me } from "@/lib/types";
 
 interface AuditRow {
@@ -64,6 +64,7 @@ export default function SecurityPage() {
       setQr(null);
       setCode("");
       setMsg("Το 2FA ενεργοποιήθηκε.");
+      window.dispatchEvent(new Event(ACCOUNT_CHANGED));
       await me.reload();
     }
   }
@@ -74,6 +75,7 @@ export default function SecurityPage() {
     if (ok) {
       setDisable({ password: "", code: "" });
       setMsg("Το 2FA απενεργοποιήθηκε.");
+      window.dispatchEvent(new Event(ACCOUNT_CHANGED));
       await me.reload();
     }
   }

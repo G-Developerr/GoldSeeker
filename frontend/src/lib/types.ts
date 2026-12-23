@@ -589,6 +589,7 @@ export interface OpportunityItem {
   evaluation: Evaluation | null;
   sizing: Sizing;
   validation: Validation;
+  watched: boolean;
 }
 
 export interface OpportunitiesResponse {

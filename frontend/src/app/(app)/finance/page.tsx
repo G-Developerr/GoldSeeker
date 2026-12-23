@@ -180,7 +180,7 @@ export default function FinancePage() {
 
   // Compared by value: the server writes 900 as "900.00".
   const plain = (p: FinancialProfile) => JSON.parse(JSON.stringify(p), (_, v) => (typeof v === "string" && /^\d+\.\d+$/.test(v) ? v.replace(/\.?0+$/, "") : v)) as FinancialProfile;
-  const changed = !!draft && !same(plain(form), plain(draft.data));
+  const changed = !!draft && !same(plain(normalise(form)), plain(normalise(draft.data)));
 
   async function saveDraft() {
     setSaved(false);

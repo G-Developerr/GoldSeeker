@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Trouble } from "@/components/data-state";
+import { Settling, Trouble } from "@/components/data-state";
 import { PushCard } from "@/components/push-card";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, cx } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
-import { athens } from "@/lib/format";
+import { athens, count } from "@/lib/format";
 import { NOTIFICATIONS_CHANGED, useAction, useApi } from "@/lib/hooks";
 import type { Delivery, NotificationItem, NotificationSettings } from "@/lib/types";
 
@@ -86,7 +86,7 @@ function Inbox() {
 
   return (
     <Card
-      title={`Ειδοποιήσεις${data ? ` · ${data.unread} αδιάβαστες` : ""}`}
+      title={`Ειδοποιήσεις${data ? ` · ${count(data.unread, "αδιάβαστη", "αδιάβαστες")}` : ""}`}
       subtitle="Όλες μένουν εδώ. Ό,τι επιλέξεις έρχεται και στην οθόνη του κινητού, στο Telegram ή στο email σου."
       actions={
         <div className="flex flex-wrap items-center gap-2">
@@ -108,11 +108,13 @@ function Inbox() {
         </p>
       )}
       {data && data.items.length > 0 && (
-        <ul className="space-y-3">
-          {data.items.map((n) => (
-            <Item key={n.id} n={n} onRead={read} />
-          ))}
-        </ul>
+        <Settling of={page}>
+          <ul className="space-y-3">
+            {data.items.map((n) => (
+              <Item key={n.id} n={n} onRead={read} />
+            ))}
+          </ul>
+        </Settling>
       )}
     </Card>
   );

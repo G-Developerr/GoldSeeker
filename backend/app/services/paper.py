@@ -27,7 +27,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from typing import Any, Protocol
 
 from sqlalchemy import select
@@ -607,6 +607,11 @@ def _n(v: Decimal | None) -> str | None:
     return port._num(v)
 
 
+def _cents(v: Decimal) -> str:
+    """As the live figure is shown: rounded to the nearest cent, so the two never differ."""
+    return str(v.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 def _after_costs(venue: Venue | None, gross: Decimal) -> Decimal | None:
     """What selling now would bring, after half the spread and the fee (None = unknown fee)."""
     v = _m(gross * (1 - _half_spread(venue)))
@@ -737,7 +742,7 @@ def _snapshots_locked(db: Session, acc: PaperAccount, equity: Decimal | None, c:
     rows = list(db.scalars(select(PaperSnapshot).where(PaperSnapshot.account_id == acc.id).order_by(PaperSnapshot.day)).all())
     if record and equity is not None:
         today = athens_local(utcnow()).date()
-        payload = {"equity": str(_m(equity)), "cash": str(_m(c)), "value": str(_m(value or ZERO))}
+        payload = {"equity": _cents(equity), "cash": _cents(c), "value": _cents(value or ZERO)}
         row = next((r for r in rows if r.day == today), None)
         if row is None:
             row = PaperSnapshot(account_id=acc.id, day=today, data=payload)

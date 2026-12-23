@@ -365,7 +365,9 @@ export default function AgentPage() {
     if (r) {
       setAnswered(r.answer.id);
       const isNew = (m: AgentMessage) => m.id !== r.question.id && m.id !== r.answer.id;
-      history.setData((old) => [...(old ?? []).filter(isNew), r.question, r.answer]);
+      // Asked before the conversation was here: load all of it, with these two in it.
+      if (history.data === null) void history.reload();
+      else history.setData((old) => [...(old ?? []).filter(isNew), r.question, r.answer]);
       void status.reload(); // message count and Claude spend in the settings tab
     } else {
       setText((t) => (t.trim() ? `${t.trimEnd()}\n${q}` : q)); // keep the question so it can be sent again

@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import session_factory, utcnow
-from app.core.format import eur
+from app.core.format import coin_price, eur
 from app.core.timeutil import athens_local, month_key
 from app.models import AssetAssessment, Notification, ResearchCycle, SpendRequest, User
 from app.services import (
@@ -69,7 +69,6 @@ def _owners(db: Session) -> list[User]:
     return list(db.scalars(select(User).where(User.role == "owner")).all())
 
 
-_eur = eur
 
 
 def check_opportunities(db: Session, user: User, cycle: ResearchCycle, factory: channels.ChannelFactory) -> None:
@@ -85,7 +84,7 @@ def check_opportunities(db: Session, user: User, cycle: ResearchCycle, factory: 
         notifications.notify(
             db, user, "opportunity", f"opp:{a.coingecko_id}:{a.status}",
             f"{OPP_STATUS_EL[a.status or '']}: {a.symbol}",
-            f"{a.name}: σκορ πολλών παραγόντων {a.composite_score}/100, τιμή {_eur(a.price_eur)}, ακύρωση κάτω από {_eur(inv)}. "
+            f"{a.name}: σκορ πολλών παραγόντων {a.composite_score}/100, τιμή {coin_price(a.price_eur)}, ακύρωση κάτω από {coin_price(inv)}. "
             "Αποτέλεσμα έρευνας, όχι εντολή αγοράς: δες το μέγεθος θέσης και τον έλεγχο στις Κορυφαίες Ευκαιρίες.",
             link=f"/asset?id={a.coingecko_id}", window=OPPORTUNITY_WINDOW, factory=factory,
         )
@@ -117,7 +116,7 @@ def check_watchlist(db: Session, user: User, factory: channels.ChannelFactory, n
             notifications.notify(
                 db, user, "watchlist", key,
                 f"{it['symbol']}: {watchlist.ALERT_TITLE[code]}",
-                f"{active[code]['label']}. Τιμή {_eur(it['price_eur'])}{_at(it['price_retrieved_at'])}.",
+                f"{active[code]['label']}. Τιμή {coin_price(it['price_eur'])}{_at(it['price_retrieved_at'])}.",
                 severity=WATCH_SEVERITY.get(code, "info"), link="/watchlist", window=WATCH_WINDOW, factory=factory, now=now,
             )
             told[key] = now.isoformat()

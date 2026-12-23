@@ -148,7 +148,7 @@ function Entry({ e, options, onChanged }: { e: JournalEntry; options: JournalDat
           <TextBox label="Τι έμαθες;" value={lesson} onChange={setLesson} placeholder="Μια πρόταση που θα ήθελες να θυμάσαι την επόμενη φορά" />
           <div className="flex gap-2">
             <Button disabled={act.busy} onClick={() => act.run(() => save({ lesson }))}>Αποθήκευση</Button>
-            <Button variant="ghost" onClick={() => setMode(null)}>Άκυρο</Button>
+            <Button variant="ghost" onClick={() => { setMode(null); setLesson(e.lesson ?? ""); act.setError(null); }}>Άκυρο</Button>
           </div>
         </div>
       )}

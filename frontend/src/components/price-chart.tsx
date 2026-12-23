@@ -88,7 +88,7 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
   const box = useRef<HTMLDivElement>(null);
   const legend = useRef<HTMLDivElement>(null);
   /** Where the owner had scrolled or zoomed, for candles of the same length: newer figures keep the view. */
-  const view = useRef<{ step: number; bars: number; from: number; to: number } | null>(null);
+  const view = useRef<{ step: number; first: number; bars: number; from: number; to: number } | null>(null);
 
   useEffect(() => {
     const el = box.current;
@@ -195,10 +195,14 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
 
       const bars = narrow ? NARROW_BARS : INITIAL_BARS;
       const step = candles.length > 1 ? candles[1].t - candles[0].t : 0;
-      const kept = view.current?.step === step ? view.current : null;
+      const kept = step > 0 && view.current?.step === step ? view.current : null;
       if (kept) {
-        const added = candles.length - kept.bars;
-        chart.timeScale().setVisibleLogicalRange({ from: kept.from + added, to: kept.to + added });
+        // The list has a fixed length: each new candle pushes the oldest one out, so positions move by one.
+        const dropped = Math.max(0, Math.round((candles[0].t - kept.first) / step));
+        const added = candles.length - (kept.bars - dropped);
+        // At the newest candle the view follows; further back it stays on the same dates.
+        const shift = (kept.to >= kept.bars - 1 ? added : 0) - dropped;
+        chart.timeScale().setVisibleLogicalRange({ from: kept.from + shift, to: kept.to + shift });
       } else if (candles.length > bars + 40) {
         chart.timeScale().setVisibleLogicalRange({ from: candles.length - bars, to: candles.length + 2 });
       } else {
@@ -207,7 +211,7 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
       if (!kept) el.firstElementChild?.classList.add("animate-fade");
       cleanup = () => {
         const range = chart.timeScale().getVisibleLogicalRange();
-        view.current = range && { step, bars: candles.length, from: range.from, to: range.to };
+        view.current = range && { step, first: candles[0].t, bars: candles.length, from: range.from, to: range.to };
         chart.remove();
       };
     });

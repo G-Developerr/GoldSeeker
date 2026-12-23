@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { StatusBadge, changeTone } from "@/components/market";
 import { scoreTone } from "@/components/phase4";
-import { Trouble } from "@/components/data-state";
+import { Settling, Trouble } from "@/components/data-state";
 import { Alert, Badge, Button, Card, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
 import { post } from "@/lib/api";
-import { athens, change, price } from "@/lib/format";
+import { athens, change, count, price } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { REGIME_LABEL, warningLabel } from "@/lib/labels";
 import type { DailyReport, DailyResponse, ReportDiff } from "@/lib/types";
@@ -140,7 +140,7 @@ function Report({ r }: { r: DailyReport }) {
           label="Κύκλοι 24ώρου"
           value={`${r.cycles_24h.completed + r.cycles_24h.partial}/${r.cycles_24h.total}`}
           tone={r.cycles_24h.failed ? "warn" : "default"}
-          hint={r.cycles_24h.failed ? `${r.cycles_24h.failed} απέτυχαν` : r.cycles_24h.total ? "Όλοι ολοκληρώθηκαν" : "Δεν έγινε καμία σάρωση"}
+          hint={r.cycles_24h.failed ? count(r.cycles_24h.failed, "απέτυχε", "απέτυχαν") : r.cycles_24h.total ? "Όλοι ολοκληρώθηκαν" : "Δεν έγινε καμία σάρωση"}
         />
       </div>
 
@@ -194,12 +194,12 @@ function Report({ r }: { r: DailyReport }) {
         {r.red_flags.length === 0 ? (
           <p className="text-sm text-ink-300">Καμία είδηση με σημαία κινδύνου.</p>
         ) : (
-          <ul className="space-y-2 text-sm">
+          <ul className="space-y-4 text-sm sm:space-y-2">
             {r.red_flags.map((f) => (
               <li key={f.id} className="flex flex-wrap items-start gap-2">
                 <Badge tone={f.severity === "critical" ? "loss" : "warn"}>{f.flags_el.join(", ")}</Badge>
                 {f.symbols.length > 0 && <span className="text-xs font-medium text-gold-300">{f.symbols.join(", ")}</span>}
-                <a href={f.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 flex-1 text-ink-200 hover:text-gold-300">
+                <a href={f.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 basis-full break-words text-ink-200 hover:text-gold-300 sm:flex-1 sm:basis-0">
                   {f.title}
                 </a>
                 <span className="text-xs text-ink-400">
@@ -278,7 +278,7 @@ export default function IntelligencePage() {
             </Card>
           )}
           {data.report ? (
-            <Report r={data.report} />
+            <Settling of={page}><Report r={data.report} /></Settling>
           ) : (
             <Card title="Δεν υπάρχει σύνοψη ακόμα">
               <p className="text-sm text-ink-300">

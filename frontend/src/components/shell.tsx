@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, get, post } from "@/lib/api";
-import { NOTIFICATIONS_CHANGED, REFRESH } from "@/lib/hooks";
+import { count } from "@/lib/format";
+import { ACCOUNT_CHANGED, NOTIFICATIONS_CHANGED, REFRESH, toLogin } from "@/lib/hooks";
 import { badge, renew } from "@/lib/push";
 import type { AgentStatus, Me } from "@/lib/types";
 import { AGENT_RENAMED, AgentAvatar } from "./agent";
@@ -74,7 +75,7 @@ function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges
                         <NavIcon d={it.icon} />
                         <span className="min-w-0 flex-1 truncate">{it.label}</span>
                         {!!badges[it.href] && (
-                          <span className="shrink-0 rounded-full bg-gold-500 px-1.5 text-[10px] font-semibold text-ink-950" aria-label={`${badges[it.href]} αδιάβαστες`}>
+                          <span className="shrink-0 rounded-full bg-gold-500 px-1.5 text-[10px] font-semibold text-ink-950" aria-label={count(badges[it.href], "αδιάβαστη", "αδιάβαστες")}>
                             {badges[it.href] > 99 ? "99+" : badges[it.href]}
                           </span>
                         )}
@@ -148,7 +149,7 @@ function BottomBar({ agentName, unread, onMenu }: { agentName: string; unread: n
         <button type="button" onClick={onMenu} className={cx(tab, "text-ink-300")}>
           <NavIcon d="M3 5h14M3 10h14M3 15h14" />
           <span>Μενού</span>
-          {unread > 0 && <span className="absolute right-1/4 top-1.5 h-2 w-2 rounded-full bg-gold-500" aria-label={`${unread} αδιάβαστες ειδοποιήσεις`} />}
+          {unread > 0 && <span className="absolute right-1/4 top-1.5 h-2 w-2 rounded-full bg-gold-500" aria-label={count(unread, "αδιάβαστη ειδοποίηση", "αδιάβαστες ειδοποιήσεις")} />}
         </button>
       </div>
     </nav>
@@ -244,7 +245,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     const onEscape = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", onEscape);
     document.body.style.overflow = "hidden"; // the page behind the menu stays where it is
+    const wide = window.matchMedia("(min-width: 1024px)"); // a tablet turned on its side has the menu in the page
+    const turned = () => wide.matches && setOpen(false);
+    wide.addEventListener("change", turned);
     return () => {
+      wide.removeEventListener("change", turned);
       window.removeEventListener("keydown", onEscape);
       document.body.style.overflow = "";
     };
@@ -280,7 +285,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         .catch((e: unknown) => {
           if (!alive) return;
           // Signed out from another device: nothing of the owner's stays on this screen.
-          if (e instanceof ApiError && e.status === 401) router.replace("/login");
+          if (e instanceof ApiError && e.status === 401) toLogin(router);
           else {
             wasAway.current = e instanceof ApiError && e.status === 0;
             setAway(wasAway.current);
@@ -311,17 +316,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           .catch(() => undefined);
       })
       .catch((e: unknown) => {
-        // No answer is not "signed out": the password would not help.
-        if (e instanceof ApiError && e.status === 0) setAway(true);
-        else router.replace("/login");
+        // No answer or a fault is not "signed out": the password would not help.
+        if (e instanceof ApiError && e.status === 401) toLogin(router);
+        else setAway(true);
       });
   }, [router]);
 
   useEffect(() => {
     signIn();
     const onRename = (e: Event) => setAgentName((e as CustomEvent<string>).detail);
+    const onAccount = () => void get<Me>("/api/auth/me").then(setMe).catch(() => undefined);
     window.addEventListener(AGENT_RENAMED, onRename);
-    return () => window.removeEventListener(AGENT_RENAMED, onRename);
+    window.addEventListener(ACCOUNT_CHANGED, onAccount);
+    return () => {
+      window.removeEventListener(AGENT_RENAMED, onRename);
+      window.removeEventListener(ACCOUNT_CHANGED, onAccount);
+    };
   }, [signIn]);
 
   async function logout() {
@@ -408,7 +418,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Link
               href="/notifications"
               className="relative rounded-lg p-2 text-ink-300 hover:bg-ink-800 hover:text-gold-300"
-              title={unread ? `${unread} αδιάβαστες ειδοποιήσεις` : "Ειδοποιήσεις"}
+              title={unread ? count(unread, "αδιάβαστη ειδοποίηση", "αδιάβαστες ειδοποιήσεις") : "Ειδοποιήσεις"}
               aria-label="Ειδοποιήσεις"
             >
               <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">

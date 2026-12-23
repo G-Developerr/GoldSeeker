@@ -98,6 +98,13 @@ def _live(db: Session, d: dict[str, Any]) -> list[dict[str, Any]]:
     return [x for x in d["devices"] if x["session"] in open_]
 
 
+def sign_out_all(db: Session) -> None:
+    """After a restore no old sign-in exists, and the numbers of the old ones are given out again."""
+    d = channels._load(db, KEY)
+    if d and d.get("devices"):
+        channels._save(db, KEY, {**d, "devices": [{**x, "session": None} for x in d["devices"]]})
+
+
 def devices(db: Session) -> list[dict[str, Any]]:
     d = channels._load(db, KEY)
     return _live(db, d) if d else []

@@ -81,6 +81,9 @@ rounded down; costs are rounded up.
 active owner-approved budget with remaining room, authorisation raises
 `SpendNotApproved`. Unanswered requests expire and count as rejections. The
 ledger always records the real cost; overruns are audited and block further use.
+`guarded_spend()` commits a row at the highest possible cost before the call is sent;
+`record_spend(..., held)` turns it into the real cost and a refused call removes it. If the
+app is closed or the database fails in between, the highest cost stays.
 A paid call that was sent but never answered is recorded at the reserved maximum
 and never retried automatically: it may have been billed.
 
@@ -212,7 +215,8 @@ from the recorded trades with average cost and FIFO; every total is the sum of i
 The streak starts with the first written thought and breaks 48 hours after a trade without one; a day
 without trades counts. `portfolio.before_change` keeps the drawdown when an older trade is added,
 imported or deleted: the fall already measured is carried over, weighted by size. `backups` keeps the
-spend ledger and revokes budgets that are not allowed today when it restores an older copy.
+spend ledger and revokes budgets that are not allowed today when it restores an older copy. Since 0.25 it
+also keeps the current username, password and 2FA, and signs out every session and push device.
 
 0.15: `services/precheck.py` answers "what if I buy this for so much" by calling `sizing`, `validator` and
 `scenarios` and adding what they do not cover (amount over the limit, price that just ran up, averaging

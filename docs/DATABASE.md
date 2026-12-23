@@ -20,7 +20,7 @@ Conventions: integer surrogate keys, timezone-aware UTC timestamps
 | `venues` | Trading venues and fee profiles | — |
 | `provider_budgets` | Rule #1: owner-approved monthly caps per paid provider | — |
 | `spend_requests` | Rule #1: system asks permission; expires = rejected | — |
-| `spend_ledger` | Rule #1: every cost actually incurred | — |
+| `spend_ledger` | Rule #1: every cost actually incurred, and the highest possible cost of a paid call in progress or without a known end | — |
 
 The whole financial profile is a single encrypted JSON document, so salary,
 expenses and holdings are never stored in plaintext columns and never appear in

@@ -187,7 +187,7 @@ function Result({ run }: { run: BacktestRun }) {
         <Stat label="BTC αγορά & κράτηση" value={<Pct v={b.btc?.return_pct} />} hint={b.btc ? `μέγ. πτώση ${percent(b.btc.max_drawdown_pct)}` : "Το BTC δεν ήταν στη δοκιμή"} />
         <Stat label="Ίσα μερίδια / μετρητά" value={<><Pct v={b.equal_weight.return_pct} /> / 0%</>} hint={`μέγ. πτώση ${percent(b.equal_weight.max_drawdown_pct)}`} />
       </div>
-      <Card title="Απόδοση στις περιόδους δοκιμής" subtitle={`${r.period.from} έως ${r.period.to} (${r.period.days} ημέρες). Σε ευρώ, μετά από χρεώσεις ${number(run.params.fee_pct, 4)}% και slippage ${number(run.params.slippage_pct, 4)}% ανά κίνηση.`}>
+      <Card title="Απόδοση στις περιόδους δοκιμής" subtitle={`${shortDay(r.period.from)} έως ${shortDay(r.period.to)} (${r.period.days} ημέρες). Σε ευρώ, μετά από χρεώσεις ${number(run.params.fee_pct, 4)}% και slippage ${number(run.params.slippage_pct, 4)}% ανά κίνηση.`}>
         <LineChart labels={r.chart.days.map(shortDay)} series={series} height={280} />
       </Card>
       <div className="grid gap-6 lg:grid-cols-2">
@@ -232,8 +232,8 @@ function Result({ run }: { run: BacktestRun }) {
             <tbody>
               {r.folds.map((f) => (
                 <tr key={f.test_from} className="border-t border-ink-800">
-                  <td className="py-1 pr-3 text-ink-300">{f.train_from} → {f.train_to}</td>
-                  <td className="py-1 pr-3 text-ink-300">{f.test_from} → {f.test_to}</td>
+                  <td className="py-1 pr-3 text-ink-300">{shortDay(f.train_from)} → {shortDay(f.train_to)}</td>
+                  <td className="py-1 pr-3 text-ink-300">{shortDay(f.test_from)} → {shortDay(f.test_to)}</td>
                   <td className="py-1 pr-3">{paramsText(f.params)}{f.chosen_by !== "train" && <span className="ml-1 text-xs text-warn">(λίγες κινήσεις: προεπιλογή)</span>}</td>
                   <td className="py-1 pr-3 text-right"><Pct v={f.train_return_pct} /> <span className="text-xs text-ink-500">({f.train_trades})</span></td>
                   <td className="py-1 text-right"><Pct v={f.test_return_pct} /> <span className="text-xs text-ink-500">({f.test_trades})</span></td>
@@ -290,8 +290,8 @@ function Result({ run }: { run: BacktestRun }) {
               {r.trades.map((t, i) => (
                 <tr key={i} className="border-t border-ink-800">
                   <td className="py-1 pr-3 font-medium">{t.symbol}</td>
-                  <td className="py-1 pr-3 text-ink-300">{t.entry_day}</td>
-                  <td className="py-1 pr-3 text-ink-300">{t.exit_day} <span className="text-xs text-ink-500">({t.hold_days} ημ.)</span></td>
+                  <td className="py-1 pr-3 text-ink-300">{shortDay(t.entry_day)}</td>
+                  <td className="py-1 pr-3 text-ink-300">{shortDay(t.exit_day)} <span className="text-xs text-ink-500">({t.hold_days} ημ.)</span></td>
                   <td className="py-1 pr-3 text-right tabular-nums">{t.score}</td>
                   <td className="py-1 pr-3 text-right"><Pct v={t.return_pct} /></td>
                   <td className="py-1 pr-3 text-right text-xs tabular-nums">{change(t.mae_pct)} / {change(t.mfe_pct)}</td>

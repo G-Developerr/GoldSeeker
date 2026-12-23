@@ -17,3 +17,11 @@ def eur(v: float | Decimal | str | None) -> str:
         whole, _, dec = f"{Decimal(f'{f:.4g}'):f}".partition(".")
         s = f"{whole},{dec.rstrip('0').ljust(2, '0')}"
     return f"{s} €"
+
+
+def coin_price(v: float | Decimal | str | None) -> str:
+    """A coin's price or a price level: between 1 € and 10 € a cent is too coarse (1,2345 €, not 1,23 €)."""
+    if v is None or not 1 <= abs(float(v)) < 10:
+        return eur(v)
+    whole, _, dec = f"{float(v):.4f}".partition(".")
+    return f"{whole},{dec.rstrip('0').ljust(2, '0')} €"

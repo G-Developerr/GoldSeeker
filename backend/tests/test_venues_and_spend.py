@@ -147,12 +147,12 @@ def test_unknown_provider_rejected(owner_client):
 
 def test_in_flight_paid_calls_cannot_jointly_exceed_the_cap(db, owner_client):
     sg.set_budget(db, "anthropic", D("5"), user_id=1)
-    with sg.guarded_spend(db, "anthropic", D("4")):
+    with sg.guarded_spend(db, "anthropic", D("4")) as held:
         # A second concurrent call would fit the cap on its own, but not together.
         with pytest.raises(sg.SpendNotApproved):
             with sg.guarded_spend(db, "anthropic", D("4")):
                 pass
-        sg.record_spend(db, "anthropic", D("4"), "first call")
+        sg.record_spend(db, "anthropic", D("4"), "first call", held)
     assert sg.remaining(db, "anthropic") == D("1")
     with sg.guarded_spend(db, "anthropic", D("1")):
         pass  # reservation released after the first call

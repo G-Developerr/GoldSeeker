@@ -9,7 +9,7 @@ import { FundamentalsView, NewsList, RedFlags } from "@/components/fundamentals"
 import { changeTone, StatusBadge } from "@/components/market";
 import { EMA_LEGEND, PriceChart, Sparkline } from "@/components/price-chart";
 import { WatchButton } from "@/components/phase4";
-import { DataState, LoadFailed, Stale, Trouble } from "@/components/data-state";
+import { DataState, LoadFailed, Settling, Stale, Trouble } from "@/components/data-state";
 import { Alert, Badge, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
 import { Glance } from "@/components/glance";
 import { athens, change, compactMoney, number1, percent, price } from "@/lib/format";
@@ -216,7 +216,7 @@ function ChartCard({ id }: { id: string }) {
       ) : !data ? (
         <LoadFailed of={chart} />
       ) : data.available ? (
-        <>
+        <Settling of={chart}>
           <PriceChart candles={data.candles} levels={data.levels} />
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-400">
             {EMA_LEGEND.map((e) => (
@@ -239,7 +239,7 @@ function ChartCard({ id }: { id: string }) {
             </span>
             <span>Κάτω: όγκος συναλλαγών</span>
           </div>
-        </>
+        </Settling>
       ) : (
         <p className="text-sm text-ink-400">{data.reason ?? "Δεν υπάρχει γράφημα."}</p>
       )}

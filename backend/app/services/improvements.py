@@ -88,15 +88,33 @@ def clean_words(text: str, user: User | None = None) -> str:
     return _LONG_NUMBER.sub(lambda m: m.group(0) if re.fullmatch(r"20[0-4]\d", m.group(0)) else "[αριθμός]", text).strip()
 
 
-def findings(text: str, user: User | None = None) -> list[str]:
-    """What an edited text still holds that should not be sent."""
+def findings(text: str, user: User | None = None, theirs: str = "") -> list[str]:
+    """What an edited text still holds that should not be sent. `theirs`: the lines the owner wrote,
+    where any larger number may be a salary, a phone or a holding, not a version or a line of code."""
     out = []
+    if _FOLDER.search(text):
+        out.append("φάκελο με το όνομά σου")
+    if _QUANTITY.search(theirs):
+        out.append("ποσότητα νομίσματος")
+    if any(not re.fullmatch(r"20[0-4]\d", m.group(0)) for m in _LONG_NUMBER.finditer(theirs)):
+        out.append("αριθμό που ίσως είναι προσωπικός (από 100 και πάνω ή με δεκαδικά)")
     for name, pattern in (("διεύθυνση email", _EMAIL), ("αριθμό λογαριασμού", _IBAN), ("κλειδί ή κωδικό", _KEYS), ("ποσό χρημάτων", _MONEY)):
         if pattern.search(text.split(MARK)[0]):
             out.append(name)
     if user is not None and len(user.username) >= 3 and re.search(rf"(?<!\w){re.escape(user.username)}(?!\w)", text, re.IGNORECASE):
         out.append("το όνομα χρήστη σου")
     return out
+
+
+def left_in(row: ImprovementRequest, user: User) -> list[str]:
+    """`findings` for a request. The app's own lines are known: they are the ones of the first draft."""
+    title, text = row.data["title"], row.data["text"].split(MARK)[0]
+    own = set((row.data.get("first") or "").splitlines())
+    if own:
+        theirs = [x for x in (title, *text.splitlines()) if x.strip() and x not in own]
+    else:  # not edited, or by a version that did not note it: what was asked is cleaned either way
+        theirs = [x for x in text.splitlines() if x.startswith("> ")]
+    return findings(f"{title}\n{text}", user, "\n".join(theirs))
 
 
 def _plain(text: str) -> str:
@@ -352,7 +370,8 @@ def edit(db: Session, user: User, request_id: int, title: str, text: str) -> Imp
         raise ImprovementError("Χρειάζονται τίτλος και κείμενο")
     if len(title) > TITLE_MAX or len(text) > TEXT_MAX:
         raise ImprovementError("Το κείμενο είναι πολύ μεγάλο")
-    row.data = {**row.data, "title": title, "text": f"{_plain(text)}\n\n{MARK} {row.uid} -->"}
+    first = row.data.get("first") or f"{row.data['title']}\n{row.data['text'].split(MARK)[0]}"
+    row.data = {**row.data, "first": first, "title": title, "text": f"{_plain(text)}\n\n{MARK} {row.uid} -->"}
     db.commit()
     return row
 
@@ -371,7 +390,7 @@ def send(db: Session, user: User, request_id: int, factory: IssuesFactory = defa
     key = token(db)
     if key is None:
         raise ImprovementError("Δεν έχεις συνδέσει το GitHub ακόμα")
-    if left := findings(row.data["title"] + "\n" + row.data["text"], user):
+    if left := left_in(row, user):
         raise ImprovementError(f"Το κείμενο περιέχει {' και '.join(left)}. Σβήσ' το πρώτα από την «Αλλαγή κειμένου».")
     api = factory(key)
     try:
@@ -495,7 +514,7 @@ def out(row: ImprovementRequest, user: User) -> dict[str, Any]:
     text = row.data["text"].split(MARK)[0].rstrip()
     return {
         "id": row.id, "kind": row.kind, "kind_el": KINDS.get(row.kind, row.kind), "status": row.status, "auto": row.auto, "count": row.count,
-        "title": row.data["title"], "text": text, "findings": findings(row.data["title"] + "\n" + text, user) if row.status == "draft" else [],
+        "title": row.data["title"], "text": text, "findings": left_in(row, user) if row.status == "draft" else [],
         "url": f"https://github.com/{get_settings().improvements_repo}/issues/{row.issue_number}" if row.issue_number else None,
         "compose_url": compose_url(row) if row.status == "draft" else None,
         "reply": row.data.get("reply"), "reply_at": row.data.get("reply_at"), "fixed_in": row.fixed_in,

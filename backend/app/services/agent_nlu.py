@@ -135,9 +135,10 @@ def parse_number(raw: str) -> float | None:
     else:
         s = s.replace(",", ".")
     try:
-        return float(s)
+        v = float(s)
     except ValueError:
         return None
+    return v if v < 1e15 else None  # no amount, price or year is that large: a typo or a pasted id
 
 
 _NUMBER_WORDS = {

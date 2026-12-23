@@ -21,9 +21,8 @@ export default function MarketPage() {
   const [sort, setSort] = useState<SortKey>("rank");
 
   const rows = useMemo(() => {
-    const list = (data?.assets ?? []).filter(
-      (a) => !q || a.symbol.toLowerCase().includes(q.toLowerCase()) || a.name.toLowerCase().includes(q.toLowerCase()),
-    );
+    const find = q.trim().toLowerCase(); // a phone's keyboard adds a space after every word
+    const list = (data?.assets ?? []).filter((a) => !find || a.symbol.toLowerCase().includes(find) || a.name.toLowerCase().includes(find));
     const val = (a: AssetRow) => (sort === "rank" ? -(a.rank ?? 1e9) : (a[sort] ?? -1e18));
     return [...list].sort((x, y) => val(y) - val(x));
   }, [data, q, sort]);
@@ -107,6 +106,11 @@ export default function MarketPage() {
               </tr>
             </thead>
             <tbody>
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="py-6 text-ink-400">{q.trim() ? `Κανένα νόμισμα της σάρωσης δεν ταιριάζει με «${q.trim()}».` : "Η σάρωση δεν έχει νομίσματα."}</td>
+                </tr>
+              )}
               {rows.map((a) => (
                 <tr key={a.coingecko_id} className="border-t border-ink-800">
                   <td className="py-1.5 text-xs text-ink-400 tabular-nums">{a.rank ?? "—"}</td>
