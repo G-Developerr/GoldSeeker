@@ -7,11 +7,11 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Qu
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_user, owner_user
+from app.api.deps import RowId, current_user, owner_user
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.models import AssetAssessment, AssetSparkline, ProviderStatus, ResearchCycle, SignalLedgerEntry, User
-from app.providers.base import ProviderError
+from app.providers.base import ProviderError, hurry
 from app.services import charts, fundamentals, plain, research, scheduler
 from app.services.filters import REASON_EL
 from app.services.providers import PROVIDERS
@@ -117,7 +117,12 @@ def run_now(
         cycle = research.start_cycle(db, "manual")
     except research.CycleAlreadyRunning as e:
         raise HTTPException(status.HTTP_409_CONFLICT, "Ένας κύκλος έρευνας τρέχει ήδη") from e
-    background.add_task(scheduler.run_started_cycle, cycle.id, providers_factory, llm_factory)
+
+    def run() -> None:
+        hurry(False)  # nobody waits for a cycle: it may ask a source again and again
+        scheduler.run_started_cycle(cycle.id, providers_factory, llm_factory)
+
+    background.add_task(run)
     return {"cycle_id": cycle.id, "status": "running"}
 
 
@@ -153,7 +158,7 @@ def latest_cycle(_: User = Depends(current_user), db: Session = Depends(get_db))
 
 
 @router.get("/research/cycles/{cycle_id}")
-def cycle_detail(cycle_id: int, _: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def cycle_detail(cycle_id: RowId, _: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     c = db.get(ResearchCycle, cycle_id)
     if c is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν βρέθηκε η σάρωση")

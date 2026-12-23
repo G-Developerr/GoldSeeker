@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_user, owner_user
+from app.api.deps import RowId, current_user, owner_user
 from app.core.db import get_db
 from app.models import BacktestRun, User
 from app.services import backtest, benchmark, outcomes, paper
@@ -237,7 +237,7 @@ def list_backtests(user: User = Depends(current_user), db: Session = Depends(get
 
 
 @router.get("/backtests/{run_id}")
-def get_backtest(run_id: int, _: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+def get_backtest(run_id: RowId, _: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
     r = db.get(BacktestRun, run_id)
     if r is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν βρέθηκε η δοκιμή")

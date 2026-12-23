@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
+    RowId,
     auth_rate_limit,
     client_ip,
     current_user,
@@ -214,7 +215,7 @@ def revoke_others(request: Request, user: User = Depends(current_user),
 
 
 @router.post("/sessions/{session_id}/revoke")
-def revoke_one(session_id: int, request: Request, user: User = Depends(current_user),
+def revoke_one(session_id: RowId, request: Request, user: User = Depends(current_user),
                db: Session = Depends(get_db)) -> dict:
     """A lost phone, for example. The other sessions stay."""
     if not auth.revoke_session(db, user, session_id):

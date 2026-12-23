@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_user, owner_user
+from app.api.deps import RowId, current_user, owner_user
 from app.core.db import get_db
 from app.models import User
 from app.services import watchlist as svc
@@ -40,7 +40,7 @@ def add(body: AddIn, user: User = Depends(owner_user), db: Session = Depends(get
 
 @router.patch("/{item_id}")
 def update(
-    item_id: int, body: UpdateIn, user: User = Depends(owner_user), db: Session = Depends(get_db)
+    item_id: RowId, body: UpdateIn, user: User = Depends(owner_user), db: Session = Depends(get_db)
 ) -> dict:
     try:
         svc.update(db, user, item_id, body.model_dump(exclude_unset=True))
@@ -52,7 +52,7 @@ def update(
 
 
 @router.delete("/{item_id}")
-def remove(item_id: int, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+def remove(item_id: RowId, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
     try:
         svc.remove(db, user, item_id)
     except LookupError as e:

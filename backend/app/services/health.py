@@ -26,6 +26,7 @@ from app.models import (
     ResearchCycle,
     SignalOutcome,
     SpendRequest,
+    Venue,
 )
 from app.services import backups, jobs, outcomes, spend_guard
 
@@ -37,6 +38,10 @@ GB = 1024**3
 
 def _check(key: str, title: str, status: str, detail: str, at: datetime | None = None, link: str | None = None) -> dict[str, Any]:
     return {"key": key, "title": title, "status": status, "detail": detail, "at": at, "link": link}
+
+
+def _count(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
 
 
 def _ago(now: datetime, t: datetime) -> str:
@@ -113,10 +118,15 @@ def check_research(db: Session, now: datetime) -> list[dict[str, Any]]:
     else:
         age = now - (last_ok.finished_at or last_ok.started_at)
         status = "critical" if age > every * 6 else "warning" if age > every * 2 + timedelta(minutes=30) else "ok"
-        extra = " · μερικά δεδομένα" if last_ok.status == "partial" else ""
+        extra, link = " · μερικά δεδομένα" if last_ok.status == "partial" else "", "/research"
+        only = (last_ok.data_warnings or [None])[0] if len(last_ok.data_warnings or []) == 1 else None
+        if only and only.startswith("venue_listing_unknown:"):
+            # Nothing is broken: some platforms do not publish what they sell, so the owner gives the list once.
+            names = db.scalars(select(Venue.name).where(Venue.key.in_(only.split(":", 1)[1].split(",")))).all()
+            extra, link = f" · δεν ξέρω ποια νομίσματα έχει: {', '.join(names) or 'η πλατφόρμα σου'}. Βάλε τη λίστα μία φορά στις Πλατφόρμες Αγοράς", "/venues"
         out.append(_check("research", "Κύκλος έρευνας", status,
                           f"Τελευταίος επιτυχημένος {_ago(now, last_ok.finished_at or last_ok.started_at)}{extra}" + (" · τρέχει νέος τώρα" if running else ""),
-                          last_ok.finished_at or last_ok.started_at, "/research"))
+                          last_ok.finished_at or last_ok.started_at, link))
     rows = db.execute(select(ResearchCycle.status, func.count()).where(ResearchCycle.started_at >= now - WEEK)
                       .group_by(ResearchCycle.status)).all()
     by = {k: v for k, v in rows}
@@ -124,7 +134,7 @@ def check_research(db: Session, now: datetime) -> list[dict[str, Any]]:
     failed = by.get("failed", 0)
     status = "ok" if total == 0 or failed == 0 else "critical" if failed / total > 0.5 else "warning"
     out.append(_check("research_week", "Κύκλοι 7 ημερών", status if total else "unknown",
-                      f"{total} κύκλοι: {by.get('completed', 0)} πλήρεις, {by.get('partial', 0)} με μερικά δεδομένα, {failed} απέτυχαν" if total else "Κανένας κύκλος τις τελευταίες 7 ημέρες.",
+                      f"{_count(total, 'κύκλος', 'κύκλοι')}: {_count(by.get('completed', 0), 'πλήρης', 'πλήρεις')}, {by.get('partial', 0)} με μερικά δεδομένα, {_count(failed, 'απέτυχε', 'απέτυχαν')}" if total else "Κανένας κύκλος τις τελευταίες 7 ημέρες.",
                       link="/research"))
     return out
 
@@ -196,8 +206,8 @@ def check_notifications(db: Session, now: datetime) -> dict[str, Any]:
     # Held with an error: quiet hours are over but the channel does not answer (still retried).
     failed = sum(1 for d, err in rows if isinstance(d, dict) and ("failed" in d.values() or (err and "held" in d.values())))
     if failed:
-        return _check("notifications", "Αποστολή ειδοποιήσεων", "warning", f"{failed} ειδοποιήσεις δεν έφτασαν σε κανάλι (κινητό, Telegram, email) τις 7 ημέρες.", link="/notifications")
-    return _check("notifications", "Αποστολή ειδοποιήσεων", "ok", f"{len(rows)} ειδοποιήσεις τις 7 ημέρες, καμία αποτυχία αποστολής.", link="/notifications")
+        return _check("notifications", "Αποστολή ειδοποιήσεων", "warning", f"{_count(failed, 'ειδοποίηση δεν έφτασε', 'ειδοποιήσεις δεν έφτασαν')} σε κανάλι (κινητό, Telegram, email) τις 7 ημέρες.", link="/notifications")
+    return _check("notifications", "Αποστολή ειδοποιήσεων", "ok", f"{_count(len(rows), 'ειδοποίηση', 'ειδοποιήσεις')} τις 7 ημέρες, καμία αποτυχία αποστολής.", link="/notifications")
 
 
 def check_outcomes(db: Session, now: datetime) -> dict[str, Any]:
@@ -205,7 +215,7 @@ def check_outcomes(db: Session, now: datetime) -> dict[str, Any]:
     unavailable = db.scalar(select(func.count()).select_from(SignalOutcome).where(SignalOutcome.status != "done")) or 0
     done = db.scalar(select(func.count()).select_from(SignalOutcome).where(SignalOutcome.status == "done")) or 0
     status = "warning" if pending > 200 else "ok"
-    return _check("outcomes", "Μετρήσεις σημάτων", status, f"{done} μετρήσεις έγιναν · {pending} σε αναμονή · {unavailable} χωρίς δεδομένα", link="/learning")
+    return _check("outcomes", "Μετρήσεις σημάτων", status, f"{_count(done, 'μέτρηση έγινε', 'μετρήσεις έγιναν')} · {pending} σε αναμονή · {unavailable} χωρίς δεδομένα", link="/learning")
 
 
 def spend(db: Session) -> dict[str, Any]:

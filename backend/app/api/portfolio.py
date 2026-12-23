@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_user, owner_user
+from app.api.deps import RowId, current_user, owner_user
 from app.core.db import get_db
 from app.core.locks import money_lock
 from app.models import User
@@ -62,7 +62,7 @@ def add_transaction(body: TxIn, user: User = Depends(owner_user), db: Session = 
 
 
 @router.delete("/transactions/{tx_id}")
-def delete_transaction(tx_id: int, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+def delete_transaction(tx_id: RowId, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
     try:
         svc.delete_transaction(db, user, tx_id)
     except LookupError as e:
@@ -145,7 +145,7 @@ def approve(body: ApprovalIn, user: User = Depends(owner_user), db: Session = De
 
 
 @router.delete("/fund/approvals/{approval_id}")
-def revoke(approval_id: int, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+def revoke(approval_id: RowId, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
     try:
         fund_svc.revoke(db, user, approval_id)
     except LookupError as e:
