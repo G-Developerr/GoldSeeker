@@ -273,7 +273,7 @@ def test_sizing_respects_risk_budget_and_fees(db: Session) -> None:
     out = sizing.size(db, _ctx(db, u), symbol="SOL", coingecko_id="sol", entry_eur=100, stop_eur=90)
     assert out["blockers"] == [] and out["capital_eur"] == "300.00"
     assert out["risk_budget_eur"] == "4.50" and out["binding"] == "risk"
-    assert D(out["amount_eur"]) == D("45.00")  # 4.50 / (10% stop + 0% maker fees)
+    assert D(out["amount_eur"]) == D("44.59")  # 4.50 / (10% stop + 0% maker in + 0.09% taker out)
     assert D(out["loss_at_stop_eur"]) <= D("4.50")
     # Unknown fees -> no estimate at all
     rx = db.scalar(select(Venue).where(Venue.key == "revolut_x"))

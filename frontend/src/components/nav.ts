@@ -26,6 +26,7 @@ export const NAV: NavGroup[] = [
       { href: "/pnl", label: "Κέρδη / Ζημιές", icon: "M4 16V9M10 16V4M16 16v-5", words: "pnl κερδος ζημια" },
       { href: "/risk", label: "Διαχείριση Ρίσκου", icon: "M10 3l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V5z", words: "ορια ασφαλεια risk drawdown" },
       { href: "/finance", label: "Οικονομικό Προφίλ", icon: "M10 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 17c0-3 3-5 6-5s6 2 6 5", words: "εισοδημα εξοδα αποθεματικο μισθος" },
+      { href: "/expenses", label: "Έξοδα του μήνα", icon: "M4 3h12v14l-2-1.5L12 17l-2-1.5L8 17l-2-1.5L4 17zM7 7h6M7 10h6", words: "ξοδεψα πραγματικα εσοδα εξοδα μηνας λογαριασμοι budget" },
       { href: "/venues", label: "Πλατφόρμες Αγοράς", icon: "M4 8l1-4h10l1 4M4 8v8h12V8M4 8h12M8 16v-4h4v4", words: "ανταλλακτηριο revolut χρεωσεις προμηθειες exchange" },
       { href: "/statement", label: "Ετήσια κατάσταση", icon: "M5 3h7l3 3v11H5zM12 3v3h3M7.5 10h5M7.5 13h5", words: "λογιστης εφορια φορος excel csv" },
     ],

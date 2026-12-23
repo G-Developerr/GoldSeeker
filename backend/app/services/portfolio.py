@@ -467,10 +467,10 @@ def active_venue(db: Session) -> Venue | None:
     return db.scalar(select(Venue).where(Venue.is_active.is_(True)))
 
 
-def _sell_fee(venue: Venue | None, value: Decimal) -> Decimal | None:
+def _sell_fee(venue: Venue | None, value: Decimal, order: str | None = None) -> Decimal | None:
     if venue is None or value <= 0:
         return None if venue is None else ZERO
-    fee = venue_svc.side_fee(venue, value, "limit" if venue.supports_limit_orders else "market")
+    fee = venue_svc.side_fee(venue, value, order or ("limit" if venue.supports_limit_orders else "market"))
     if fee is None:
         return None
     spread = value * (venue.spread_estimate_pct or ZERO) / 100

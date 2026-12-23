@@ -12,7 +12,7 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.models import AssetAssessment, AssetSparkline, ProviderStatus, ResearchCycle, SignalLedgerEntry, User
 from app.providers.base import ProviderError, hurry
-from app.services import charts, flows, fundamentals, plain, research, scheduler
+from app.services import archive, charts, evidence, flows, fundamentals, plain, research, scheduler
 from app.services.filters import REASON_EL
 from app.services.providers import PROVIDERS
 
@@ -81,7 +81,8 @@ def _asset_out(a: AssetAssessment) -> dict[str, Any]:
 
 
 def _cycle_detail(db: Session, c: ResearchCycle) -> dict[str, Any]:
-    assets = db.scalars(select(AssetAssessment).where(AssetAssessment.cycle_id == c.id)).all()
+    kept = db.scalars(select(AssetAssessment).where(AssetAssessment.cycle_id == c.id)).all()
+    assets = [*kept, *archive.of_cycle(db, c.id)]
     candidates = sorted((a for a in assets if a.stage == "candidate"), key=lambda a: a.rank_in_cycle or 0)
     analysed = sorted((a for a in assets if a.stage == "analysed"), key=lambda a: -(a.technical_score or 0))
     filtered = [a for a in assets if a.stage == "filtered"]
@@ -204,6 +205,10 @@ def _latest_assessment(db: Session, coingecko_id: str) -> AssetAssessment | None
     )
 
 
+def _btc_state(c: ResearchCycle | None) -> str | None:
+    return (((c.market if c else None) or {}).get("btc_trend") or {}).get("state")
+
+
 @router.get("/research/assets/{coingecko_id}")
 def asset_detail(
     coingecko_id: str = COINGECKO_ID,
@@ -227,6 +232,7 @@ def asset_detail(
         "cycle_id": latest.cycle_id,
         "cycle_started_at": cycle.started_at if cycle else None,
         "glance": plain.glance(latest),
+        "evidence": evidence.similar(latest, _btc_state(cycle)),
         "history": [
             {
                 "cycle_id": a.cycle_id,

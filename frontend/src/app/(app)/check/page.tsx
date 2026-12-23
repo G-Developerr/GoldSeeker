@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { type FormEvent, Suspense, useRef, useState } from "react";
+import { EvidenceCard } from "@/components/evidence";
 import { Glossary } from "@/components/glossary";
 import { NumberChoice } from "@/components/number-choice";
 import { Alert, Button, Card, cx, Field, Input, PageHeader, Select, Spinner, Stat } from "@/components/ui";
@@ -165,6 +166,8 @@ function Answer({ r }: { r: Precheck }) {
           );
         })}
       </div>
+
+      <EvidenceCard e={r.evidence} />
 
       <Card title="Τι μπορείς να κάνεις τώρα" subtitle={`Τιμή ${price(r.price_eur)} από τη σάρωση ${athens(r.price_at)}${r.quantity ? ` · ${money(r.amount_eur)} είναι περίπου ${quantity(r.quantity)} ${r.symbol}` : ""}`}>
         <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">

@@ -1,4 +1,4 @@
-"""DeFiLlama public API (free, keyless): TVL, fees and revenue.
+"""DeFiLlama public API (free, keyless): TVL, fees, revenue and security breaches.
 
 The whole protocol list is downloaded once and indexed by CoinGecko id, so looking up one coin
 costs nothing extra. Amounts are in US dollars, as DeFiLlama publishes them.
@@ -7,6 +7,7 @@ costs nothing extra. Amounts are in US dollars, as DeFiLlama publishes them.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from app.providers.base import HttpProvider, require, to_float
@@ -24,6 +25,19 @@ class DefiEntity:
     fees_30d: float | None = None
     revenue_30d: float | None = None
     children: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Hack:
+    """A breach as DeFiLlama records it. `ids`: the protocols it belongs to; empty when not said."""
+
+    day: datetime
+    name: str
+    amount_usd: float | None
+    returned_usd: float | None
+    kind: str | None
+    target: str | None
+    ids: tuple[str, ...] = ()
 
 
 def _add(a: float | None, b: float | None) -> float | None:
@@ -114,6 +128,29 @@ class DefiLlama(HttpProvider):
                 counted.add(key)
                 setattr(target, attr, _add(getattr(target, attr), total))
         return by_gecko
+
+
+    def hacks(self) -> list[Hack]:
+        """Every breach on record, newest first."""
+        data = self.get_json("/hacks").data
+        require(isinstance(data, list) and len(data) > 0, self.key, "hacks")
+        out = []
+        for h in data:
+            at = to_float(h.get("date")) if isinstance(h, dict) else None
+            if at is None or not h.get("name"):
+                continue
+            ids = tuple(str(h[k]) for k in ("defillamaId", "parentProtocolId") if h.get(k))
+            out.append(Hack(
+                datetime.fromtimestamp(at, UTC), str(h["name"])[:120],
+                to_float(h.get("amount")), to_float(h.get("returnedFunds")),
+                _text(h.get("classification")), _text(h.get("targetType")), ids,
+            ))  # fmt: skip
+        require(bool(out), self.key, "hacks")
+        return sorted(out, key=lambda h: h.day, reverse=True)
+
+
+def _text(v: Any) -> str | None:
+    return v[:80] if isinstance(v, str) and v else None
 
 
 def _url(v: Any) -> str | None:

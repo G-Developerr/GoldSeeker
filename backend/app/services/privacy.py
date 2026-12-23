@@ -15,6 +15,7 @@ from app.models import (
     DecisionEntry,
     FundApproval,
     ImprovementRequest,
+    MonthlyActual,
     Notification,
     PaperAccount,
     PaperSnapshot,
@@ -37,6 +38,7 @@ def records(db: Session, user: User) -> dict[str, list[dict[str, Any]]]:
 
     accounts = select(PaperAccount.id).where(PaperAccount.user_id == user.id)
     return {
+        "monthly_actuals": mine(MonthlyActual),
         "portfolio_transactions": mine(PortfolioTransaction),
         "portfolio_values": mine(PortfolioSnapshot),
         "opportunity_fund_approvals": mine(FundApproval),

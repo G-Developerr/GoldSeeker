@@ -1,6 +1,6 @@
 "use client";
 
-import { athens, change, number1 } from "@/lib/format";
+import { athens, change, number1, shortDay } from "@/lib/format";
 import type { Fundamentals, NewsItem, RedFlag } from "@/lib/types";
 import { Alert, Badge, Card, cx } from "./ui";
 
@@ -35,6 +35,25 @@ function Row({ k, v, hint }: { k: string; v: string; hint?: string }) {
       </dt>
       <dd className="text-right tabular-nums">{v}</dd>
     </div>
+  );
+}
+
+/** Breaches on record for the project itself (never for something that only has a similar name). */
+function Hacks({ hacks }: { hacks: Fundamentals["hacks"] }) {
+  if (!hacks) return <Row k="Παραβιάσεις ασφάλειας" v="Δεν απάντησε η πηγή" />;
+  if (hacks.length === 0) return <Row k="Παραβιάσεις ασφάλειας" v="Καμία καταγεγραμμένη" />;
+  return (
+    <>
+      {hacks.map((h) => (
+        <div key={h.day + h.name} className="flex justify-between gap-3 border-b border-ink-800 py-1.5 text-sm last:border-0">
+          <dt className="min-w-0 text-ink-400">
+            Παραβίαση {shortDay(h.day)}
+            <span className="block break-words text-xs">{h.name}</span>
+          </dt>
+          <dd className="shrink-0 text-right tabular-nums">{h.amount_usd == null ? "Άγνωστο ποσό" : fmt.usd(h.amount_usd)}</dd>
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -87,6 +106,7 @@ export function FundamentalsView({ f }: { f: Fundamentals }) {
               <Row k="TVL 30 ημ." v={change(f.defi.tvl_change_30d_pct)} />
               <Row k="Χρεώσεις χρηστών 30 ημ." v={fmt.usd(f.defi.fees_30d_usd)} />
               <Row k="Έσοδα πρωτοκόλλου 30 ημ." v={fmt.usd(f.defi.revenue_30d_usd)} />
+              <Hacks hacks={f.hacks} />
             </dl>
           ) : (
             <p className="text-sm text-ink-400">Δεν βρέθηκε στο DeFiLlama. Δεν είναι κακό σημάδι: πολλά νομίσματα (π.χ. πληρωμών) δεν έχουν TVL.</p>

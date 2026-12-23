@@ -92,6 +92,17 @@ def round_trip_pct(v: Venue) -> tuple[Decimal | None, Decimal]:
     return side * 2 + (v.spread_estimate_pct or ZERO), v.min_fee_eur or ZERO
 
 
+def stop_exit_pct(v: Venue) -> Decimal | None:
+    """Like `round_trip_pct` when the position ends at its stop: a stop order sells at the market, so
+    the way out pays the taker fee even where the owner buys with a limit order."""
+    if v.fee_model == "flat":
+        return round_trip_pct(v)[0]
+    side_in = v.maker_fee_pct if v.supports_limit_orders else v.taker_fee_pct
+    if side_in is None or v.taker_fee_pct is None:
+        return None
+    return side_in + v.taker_fee_pct + (v.spread_estimate_pct or ZERO)
+
+
 @dataclass
 class Context:
     user: User
@@ -171,7 +182,8 @@ def held_loss_at(p: port_svc.Position | None, stop: Decimal, venue: Venue | None
     if p is None or p.quantity <= 0:
         return ZERO
     proceeds = port_svc.money(p.quantity * stop)
-    return max(ZERO, p.cost - proceeds + (port_svc._sell_fee(venue, proceeds) or ZERO))  # noqa: SLF001
+    fee = port_svc._sell_fee(venue, proceeds, "market")  # noqa: SLF001 - a stop sells at the market
+    return max(ZERO, p.cost - proceeds + (fee or ZERO))
 
 
 def phase_blocker(s: FinanceSummary | None) -> str | None:
@@ -254,11 +266,14 @@ def size(
     if symbol not in held and len(held) >= limits.max_open_positions:
         blockers.append("max_positions")
 
-    rt_pct, min_fee = (None, ZERO)
+    rt_pct, min_fee, stop_fees = (None, ZERO, None)
     if venue is not None:
         rt_pct, min_fee = round_trip_pct(venue)
-        if rt_pct is None:
+        stop_fees = stop_exit_pct(venue)
+        if rt_pct is None or stop_fees is None:
             blockers.append("fees_unknown")
+        if venue.spread_estimate_pct is None:
+            warnings.append("spread_unknown")
     out["round_trip_fee_pct"] = str(rt_pct) if rt_pct is not None else None
 
     capital = crypto_capital(ctx)
@@ -270,7 +285,7 @@ def size(
     if left + extra <= 0:
         blockers.append("budget_used")
 
-    if blockers or entry_eur is None or stop_eur is None or rt_pct is None:
+    if blockers or entry_eur is None or stop_eur is None or rt_pct is None or stop_fees is None:
         return _labelled(out)
 
     entry, stop = Decimal(str(entry_eur)), Decimal(str(stop_eur))
@@ -282,7 +297,7 @@ def size(
     out["risk_budget_eur"] = str(_m(risk))
 
     candidates: dict[str, Decimal] = {
-        "risk": position_size_for_stop(risk, entry, stop, rt_pct, min_fee),
+        "risk": position_size_for_stop(risk, entry, stop, stop_fees, min_fee),
         "budget": _m(left + extra),
         "exposure": _m(s.exposure_headroom_eur),
     }
@@ -314,7 +329,7 @@ def size(
         blockers.append("nothing_left")
         return _labelled(out)
     out["amount_eur"] = str(amount)
-    fee_cost = amount * rt_pct / 100 + 2 * min_fee
+    fee_cost = amount * stop_fees / 100 + 2 * min_fee
     out["loss_at_stop_eur"] = str((amount * stop_pct / 100 + fee_cost).quantize(CENT))
     if venue is not None:
         real_cost = venue_svc.estimate_round_trip(venue, amount).round_trip_pct
@@ -331,6 +346,7 @@ def size(
 
 
 WARNING_EL = {
+    "spread_unknown": "Δεν ξέρουμε το spread της πλατφόρμας σου και δεν το μετράμε: το πραγματικό κόστος και η ζημιά στο stop θα είναι λίγο μεγαλύτερα. Μπορείς να το συμπληρώσεις στις Πλατφόρμες Αγοράς.",
     "correlation_unknown": "Δεν ξέρουμε τη συσχέτιση με κάποιο νόμισμα που ήδη έχεις: μετράει ως «κινείται μαζί» (ασφαλής πλευρά).",
     "small_order": f"Πολύ μικρό ποσό (κάτω από €{MIN_SENSIBLE_ORDER_EUR}): οι ελάχιστες χρεώσεις και τα όρια παραγγελίας μπορεί να μην το επιτρέπουν.",
     "heavy_fees": f"Οι χρεώσεις ξεπερνούν το {HEAVY_FEES_PCT}% του ποσού: σε τόσο μικρή θέση τρώνε μεγάλο μέρος του κέρδους.",

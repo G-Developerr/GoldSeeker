@@ -3,7 +3,7 @@
 
 These are "if the price moves X%" calculations, NOT predictions: no probability is attached.
 Fees: buy fee on the amount, sell fee on the exit value, spread estimate on the amount; all
-rounded up. Unknown venue fees -> no numbers at all.
+rounded up. Leaving at the stop pays the market (taker) fee. Unknown venue fees -> no numbers at all.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ def _up(v: Decimal) -> Decimal:
     return v.quantize(CENT, rounding=ROUND_UP)
 
 
-def _row(v: Venue, amount: Decimal, move_pct: Decimal, order: str, label: str) -> dict[str, Any] | None:
+def _row(v: Venue, amount: Decimal, move_pct: Decimal, order: str, label: str, exit_order: str | None = None) -> dict[str, Any] | None:
     buy_fee = side_fee(v, amount, order)
     if buy_fee is None:
         return None
@@ -34,7 +34,7 @@ def _row(v: Venue, amount: Decimal, move_pct: Decimal, order: str, label: str) -
     spread = _up(amount * (v.spread_estimate_pct or Decimal("0")) / 100)
     coins_value = amount - buy_fee
     exit_value = max(Decimal("0"), coins_value * (1 + move_pct / 100)).quantize(CENT)
-    sell_fee = side_fee(v, exit_value, order) if exit_value > 0 else Decimal("0")
+    sell_fee = side_fee(v, exit_value, exit_order or order) if exit_value > 0 else Decimal("0")
     if sell_fee is None:
         return None
     sell_fee = min(_up(sell_fee), exit_value)
@@ -86,7 +86,7 @@ def simulate(
     if moves is None and entry and target and target > entry:
         specials.append((AT_TARGET, (Decimal(str(target)) / Decimal(str(entry)) - 1) * 100))
     for label, mv in specials:
-        r = _row(v, amount, mv.quantize(Decimal("0.01")), order, label)
+        r = _row(v, amount, mv.quantize(Decimal("0.01")), order, label, "market" if label == AT_STOP else None)
         if r is None:
             return _unknown(v, amount)
         rows.append(r)

@@ -19,6 +19,7 @@ from app.core.format import coin_price, eur
 from app.core.timeutil import athens_local, month_key
 from app.models import AssetAssessment, Notification, ResearchCycle, SpendRequest, User
 from app.services import (
+    archive,
     backups,
     channels,
     daily_report,
@@ -29,6 +30,7 @@ from app.services import (
     notifications,
     outcomes,
     paper,
+    push,
     watchlist,
     weekly,
 )
@@ -445,7 +447,22 @@ def run_drill(db: Session, now: datetime | None = None,
         raise
 
 
+COMPACT_EVERY = timedelta(hours=1)
+_last_compact: datetime | None = None
+
+
+def run_compaction(db: Session, now: datetime | None = None) -> object:
+    """Old scans' rejected coins, packed without losing anything (services/archive.py)."""
+    global _last_compact
+    now = now or utcnow()
+    if _last_compact is not None and timedelta(0) <= now - _last_compact < COMPACT_EVERY:
+        return jobs.SKIPPED
+    _last_compact = now
+    return archive.run(db, now) or jobs.SKIPPED
+
+
 def _flush_all(db: Session, factory: channels.ChannelFactory, now: datetime | None) -> None:
+    _safe(push.last_words, db)
     for user in _owners(db):
         notifications.flush_held(db, user, factory, now)
 
@@ -465,6 +482,7 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "backup", run_backups, now, factory, sensitive=True)
         jobs.run(db, "drill", run_drill, now, factory, sensitive=True)
         jobs.run(db, "improvements", improvements.tick, now, factory)
+        jobs.run(db, "compact", run_compaction, now)
 
 
 def run_after_cycle(cycle_id: int) -> None:

@@ -133,3 +133,14 @@ The yearly statement is computed from `portfolio_transactions` when asked and is
 |---|---|
 | 3 | on-chain flows and holder concentration (when a labelled-wallet source exists) |
 | 5 | `agent_runs` (model, version, prompt hash, cost) |
+
+## 0.26.0 tables (migration 0014)
+
+| Table | Purpose |
+|---|---|
+| `monthly_actuals` | What really came in and went out in one month, one row per owner and month; `data` is encrypted (`EncryptedJSON`). An amount not written yet is NULL, never 0 |
+| `assessment_archives` | Rows of `asset_assessments` older than 90 days, packed: one compressed row per scan. Immutable |
+
+Only rows of coins that never went past the filters are packed. Candidates, analysed coins, rows with a trading
+pair and the last row of every coin stay where they are. The packed copy is read back and compared with the
+original before the originals are removed, in the same transaction; the scan's page shows both.

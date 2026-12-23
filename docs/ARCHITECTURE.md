@@ -224,6 +224,11 @@ down, a recent "not buying" note, paper months). It has no limits of its own exc
 the assistant and the opportunities list cannot disagree. `services/plain.py` turns the stored numbers of a
 coin into sentences; a missing number gives no sentence.
 
+0.26: `services/evidence.py` holds the result of one study of past signals and gives the group a coin belongs to, or says
+that the cases are too few. `services/actuals.py` puts what the owner really earned and spent next to the approved profile;
+its finding is a sentence, and only a new approved profile can move a limit. `services/archive.py` packs old scans.
+`backend/tests/ui_server.py` runs the real app with a made-up market and no network for the screen tests in `frontend/e2e`.
+
 ## Time
 
 All timestamps are stored in UTC (`UTCDateTime` rejects naive datetimes) and

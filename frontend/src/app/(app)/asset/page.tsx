@@ -11,6 +11,7 @@ import { EMA_LEGEND, PriceChart, Sparkline } from "@/components/price-chart";
 import { WatchButton } from "@/components/phase4";
 import { DataState, LoadFailed, Settling, Stale, Trouble } from "@/components/data-state";
 import { Alert, Badge, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
+import { EvidenceCard } from "@/components/evidence";
 import { Glance } from "@/components/glance";
 import { athens, change, compactMoney, number1, percent, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -173,6 +174,7 @@ function AssetView() {
         </Card>
       )}
 
+      <EvidenceCard e={a.evidence} className="mt-6" />
       <FundamentalsSection key={`f:${a.coingecko_id}`} id={a.coingecko_id} />
       <AssetNews key={`n:${a.symbol}`} symbol={a.symbol} />
       <Glossary terms={["ema200", "rsi", "support", "invalidation", "spread", "drawdown"]} />

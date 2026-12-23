@@ -92,10 +92,19 @@ def _state(db: Session) -> dict[str, Any]:
 
 
 def _live(db: Session, d: dict[str, Any]) -> list[dict[str, Any]]:
-    """Without the devices whose sign-in was closed: a lost phone must go quiet too."""
+    """Without the devices whose sign-in was closed or ran out: a lost phone must go quiet too."""
     ids = [x["session"] for x in d["devices"]]
-    open_ = set(db.scalars(select(UserSession.id).where(UserSession.id.in_(ids), UserSession.revoked_at.is_(None))).all())
+    open_ = set(db.scalars(select(UserSession.id).where(
+        UserSession.id.in_(ids), UserSession.revoked_at.is_(None), UserSession.expires_at > utcnow())).all())
     return [x for x in d["devices"] if x["session"] in open_]
+
+
+def _ran_out(db: Session, d: dict[str, Any]) -> list[dict[str, Any]]:
+    """Devices whose sign-in ended by itself and that have not been told so yet."""
+    ids = [x["session"] for x in d["devices"] if not x.get("told")]
+    over = set(db.scalars(select(UserSession.id).where(
+        UserSession.id.in_(ids), UserSession.revoked_at.is_(None), UserSession.expires_at <= utcnow())).all())
+    return [x for x in d["devices"] if x["session"] in over]
 
 
 def sign_out_all(db: Session) -> None:
@@ -160,6 +169,43 @@ def remove(db: Session, device_id: str) -> bool:
 
 # ---------------------------------------------------------------- sending
 
+def _post(client: httpx.Client, private: str, x: dict[str, Any], message: bytes) -> int:
+    return client.post(x["endpoint"], content=encrypt(message, x["p256dh"], x["auth"]), headers={
+        "TTL": str(TTL), "Urgency": "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream",
+        "Authorization": _signature(private, x["endpoint"], time.time()),
+    }).status_code  # fmt: skip
+
+
+def last_words(db: Session, client: httpx.Client | None = None) -> int:
+    """A sign-in lasts 30 days. The device then gets no more notifications, and is told once why:
+    silence would look like "nothing happened". After the next sign-in there it goes on as before."""
+    d = channels._load(db, KEY)
+    over = _ran_out(db, d) if d and d.get("devices") else []
+    if not d or not over:
+        return 0
+    message = json.dumps({
+        "title": "Οι ειδοποιήσεις σταμάτησαν σε αυτή τη συσκευή",
+        "body": "Η σύνδεσή της στο GoldSeeker έληξε. Άνοιξε την εφαρμογή και συνδέσου ξανά για να συνεχίσουν.",
+        "link": "/notifications", "unread": 0,
+    }, ensure_ascii=False).encode()  # fmt: skip
+    own = client or httpx.Client(timeout=channels.TIMEOUT, follow_redirects=False)
+    told = set()
+    try:
+        for x in over:
+            try:
+                _post(own, d["private"], x, message)
+            except httpx.HTTPError:
+                continue  # no internet now: at the next look
+            told.add(x["id"])
+    finally:
+        if client is None:
+            own.close()
+    if told:
+        channels._save(db, KEY, {**d, "devices": [{**x, "told": True} if x["id"] in told else x for x in d["devices"]]})
+        db.commit()
+    return len(told)
+
+
 class PushChannel:
     def __init__(self, db: Session, client: httpx.Client | None = None) -> None:
         self.db, self.client = db, client
@@ -175,17 +221,14 @@ class PushChannel:
         try:
             for x in have:
                 try:
-                    r = client.post(x["endpoint"], content=encrypt(message, x["p256dh"], x["auth"]), headers={
-                        "TTL": str(TTL), "Urgency": "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream",
-                        "Authorization": _signature(d["private"], x["endpoint"], time.time()),
-                    })  # fmt: skip
+                    code = _post(client, d["private"], x, message)
                 except httpx.HTTPError as e:
                     errors.append(type(e).__name__)
                     continue
-                if r.status_code in (404, 410):
+                if code in (404, 410):
                     gone.append(x["id"])  # the app was deleted there, or notifications were turned off
-                elif r.status_code >= 300:
-                    errors.append(str(r.status_code))
+                elif code >= 300:
+                    errors.append(str(code))
                 else:
                     arrived += 1
         finally:

@@ -24,7 +24,7 @@ from app.core.db import utcnow
 from app.core.format import eur
 from app.core.timeutil import athens_local
 from app.models import AssetAssessment, DecisionEntry, ResearchCycle, User
-from app.services import news, scenarios, sizing, today, validator
+from app.services import evidence, news, scenarios, sizing, today, validator
 from app.services.filters import REASON_EL
 
 ZERO = Decimal("0")
@@ -103,7 +103,8 @@ def check(db: Session, user: User, coingecko_id: str, amount: Decimal, now: date
         else:
             say("ok", f"Το ποσό χωράει στα όριά σου (έως {eur(allowed)}).")
     for code, label in zip(size["warnings"], size["warnings_el"], strict=True):
-        if code not in ("small_order", "heavy_fees"):  # those are about the maximum, not about this amount
+        # Those are about the maximum, not about this amount; the unknown spread is said next to the cost.
+        if code not in ("small_order", "heavy_fees", "spread_unknown"):
             say("warn", label)
 
     # --- the plan itself, exactly as the opportunities page checks it
@@ -176,4 +177,5 @@ def check(db: Session, user: User, coingecko_id: str, amount: Decimal, now: date
         "quantity": float(f"{amount / Decimal(str(a.price_eur)):.6g}") if a.price_eur else None,
         "verdict": verdict, "title": title, "text": text, "points": sorted(points, key=lambda p: order.index(p["level"])), "numbers": numbers,
         "can_journal": a.candle_pair is not None,
+        "evidence": evidence.similar(a, ((cycle.market or {}).get("btc_trend") or {}).get("state")),
     }

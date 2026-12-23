@@ -2,14 +2,15 @@ from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Path, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user, owner_user
 from app.core.db import get_db
 from app.models import User
-from app.schemas.finance import FinanceSummary, FinancialProfile
+from app.schemas.finance import FinanceSummary, FinancialProfile, MonthActual
+from app.services import actuals
 from app.services import portfolio as portfolio_svc
 from app.services import profile as profile_svc
 from app.services.finance_engine import (
@@ -83,6 +84,31 @@ def summary(user: User = Depends(current_user), db: Session = Depends(get_db)) -
     if p is None:
         return None
     return with_recorded_holdings(p, compute_summary(p), portfolio_svc.recorded_value(db, user))
+
+
+MONTH = Path(pattern=r"^20\d{2}-(0[1-9]|1[0-2])$")
+
+
+@router.get("/months")
+def months(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return actuals.overview(db, user)
+
+
+@router.put("/months/{month}")
+def save_month(body: MonthActual, month: str = MONTH, user: User = Depends(owner_user),
+               db: Session = Depends(get_db)) -> dict:
+    try:
+        actuals.save(db, user, month, body)
+    except actuals.ActualsError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    return actuals.overview(db, user)
+
+
+@router.delete("/months/{month}")
+def delete_month(month: str = MONTH, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    if not actuals.delete(db, user, month):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν έχεις γράψει κάτι για αυτόν τον μήνα")
+    return actuals.overview(db, user)
 
 
 @router.get("/protection-profiles")

@@ -363,10 +363,60 @@ export interface ListingSummary {
 
 // ---------------- Asset page (charts + Phase 3) ----------------
 
+/** What happened in similar cases. The percentages are there only when there were enough of them. */
+export interface Evidence {
+  enough: boolean;
+  cases: number;
+  months: number;
+  min_cases: number;
+  like: string;
+  days: number;
+  period: string;
+  coins: number;
+  target_pct?: number;
+  low_pct?: number;
+  high_pct?: number;
+  stop_pct?: number;
+  avg_pct?: number;
+  avg_low?: number;
+  avg_high?: number;
+}
+
+export interface ActualExpense {
+  label: string;
+  category: string;
+  amount: Money | null;
+}
+
+export interface MonthRecord {
+  month: string;
+  income: Money | null;
+  expenses: ActualExpense[];
+  spent: Money;
+  missing: number;
+  running: boolean;
+  complete: boolean;
+  left: Money | null;
+  planned_income: Money | null;
+  planned_spent: Money | null;
+  over_plan: Money | null;
+  updated_at: string;
+}
+
+export interface MonthsResponse {
+  months: MonthRecord[];
+  current: string;
+  last: string;
+  template: { label: string; category: string; planned: Money }[];
+  planned_income: Money | null;
+  average: { months: number; needed: number; spent: Money | null; income: Money | null; finding: "worse" | "better" | "same" | null };
+}
+
 export interface AssetDetail extends AssetRow {
   cycle_id: number;
   cycle_started_at: string | null;
   glance: { tone: "good" | "mid" | "bad"; text: string }[];
+  evidence: Evidence | null;
   history: { cycle_id: number; at: string; stage: string; status: string | null; technical_score: number | null; price_eur: number | null }[];
 }
 
@@ -413,6 +463,7 @@ export interface Fundamentals {
     commits_4w: number | null;
     commits_52w: number | null;
   } | null;
+  hacks: { day: string; name: string; amount_usd: number | null; returned_usd: number | null; kind: string | null }[] | null;
   github_repo: string | null;
   tokenomics: {
     circulating: number | null;
@@ -1569,4 +1620,5 @@ export interface Precheck {
         at_target_eur: Money | null;
       };
   can_journal: boolean;
+  evidence: Evidence | null;
 }

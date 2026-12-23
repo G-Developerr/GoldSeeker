@@ -36,3 +36,8 @@ data/
 # Desktop packaging output
 /build/
 /dist/
+
+# Screen tests
+frontend/e2e/.state/
+test-results/
+playwright-report/

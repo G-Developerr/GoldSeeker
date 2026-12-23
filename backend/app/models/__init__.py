@@ -3,11 +3,12 @@
 from app.models.agent import AgentMessage, ProviderSecret
 from app.models.audit import AuditLog
 from app.models.automation import DailyReport, Notification, WeeklyReview
-from app.models.finance import FinancialProfileVersion
+from app.models.finance import FinancialProfileVersion, MonthlyActual
 from app.models.improvement import ImprovementRequest
 from app.models.journal import DecisionEntry
 from app.models.learning import BacktestRun, PaperAccount, PaperSnapshot, PaperTrade, SignalOutcome
 from app.models.market import (
+    AssessmentArchive,
     AssetAssessment,
     ProviderStatus,
     ResearchCycle,
@@ -44,6 +45,7 @@ __all__ = [
     "AssetSparkline",
     "NewsItem",
     "SupplySnapshot",
+    "AssessmentArchive",
     "AssetAssessment",
     "ProviderStatus",
     "ResearchCycle",
@@ -61,6 +63,7 @@ __all__ = [
     "Notification",
     "WeeklyReview",
     "FinancialProfileVersion",
+    "MonthlyActual",
     "ProviderBudget",
     "SpendLedgerEntry",
     "SpendRequest",
