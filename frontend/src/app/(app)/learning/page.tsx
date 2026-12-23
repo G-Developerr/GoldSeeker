@@ -6,7 +6,7 @@ import { useState } from "react";
 import { DataState, LoadFailed, Stale } from "@/components/data-state";
 import { CalibrationView, Pct } from "@/components/learning";
 import { Alert, Badge, Button, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
-import { athens, change, percent, price } from "@/lib/format";
+import { athens, change, count, percent, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { ASSET_STATUS } from "@/lib/labels";
 import type { OutcomeStats, SignalOutcome, SignalRow } from "@/lib/types";
@@ -95,7 +95,7 @@ export default function LearningPage() {
         <>
           {h.small_sample && (
             <div className="mb-4">
-              <Alert tone="warning">Λίγα δεδομένα ({h.n_eur} μετρήσεις): τα ποσοστά αλλάζουν πολύ με κάθε νέο σήμα. Μην βγάζεις συμπεράσματα ακόμα.</Alert>
+              <Alert tone="warning">Λίγα δεδομένα ({count(h.n_eur, "μέτρηση", "μετρήσεις")}): τα ποσοστά αλλάζουν πολύ με κάθε νέο σήμα. Μην βγάζεις συμπεράσματα ακόμα.</Alert>
             </div>
           )}
           <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">

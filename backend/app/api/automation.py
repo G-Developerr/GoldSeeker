@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_user, owner_user
+from app.api.deps import RowId, current_user, owner_user
 from app.api.learning import get_price_factory
 from app.core.db import get_db, utcnow
 from app.models import DailyReport, User
@@ -111,7 +111,7 @@ def unread(user: User = Depends(current_user), db: Session = Depends(get_db)) ->
 
 
 @router.post("/notifications/{notification_id}/read")
-def read_one(notification_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def read_one(notification_id: RowId, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     try:
         notifications.mark_read(db, user, notification_id)
     except LookupError as e:

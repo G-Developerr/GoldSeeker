@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import owner_user
+from app.api.deps import RowId, owner_user
 from app.api.learning import CG_ID
 from app.core.db import get_db, utcnow
 from app.models import User
@@ -59,7 +59,7 @@ def create(body: EntryIn, user: User = Depends(owner_user), db: Session = Depend
 
 
 @router.patch("/{entry_id}")
-def update(entry_id: int, body: EntryPatch, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+def update(entry_id: RowId, body: EntryPatch, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
     changes = body.model_dump(exclude_unset=True)
     # An empty text clears it; an empty choice means "leave it as it is".
     changes = {k: v for k, v in changes.items() if v is not None or k in ("text", "against", "lesson")}
@@ -73,7 +73,7 @@ def update(entry_id: int, body: EntryPatch, user: User = Depends(owner_user), db
 
 
 @router.delete("/{entry_id}")
-def delete(entry_id: int, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, bool]:
+def delete(entry_id: RowId, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, bool]:
     try:
         journal.delete(db, user, entry_id)
     except LookupError as e:

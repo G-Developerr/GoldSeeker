@@ -10,6 +10,11 @@ const dt = new Intl.DateTimeFormat("el-GR", {
 const flat = (n: number, decimals: number) => (Math.abs(n) * 10 ** decimals < 0.5 ? 0 : n);
 
 /** +1, 0 or -1 of an amount as it is shown, to the cent: "0,00 €" is never green or red. */
+/** «1 μέτρηση», «5 μετρήσεις». */
+export function count(n: number, one: string, many: string): string {
+  return `${n} ${Math.abs(n) === 1 ? one : many}`;
+}
+
 export function sign(v: string | number | null | undefined): -1 | 0 | 1 {
   const n = flat(Number(v ?? 0), 2);
   return n > 0 ? 1 : n < 0 ? -1 : 0;

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.api.deps import owner_user, secret_rate_limit
+from app.api.deps import RowId, owner_user, secret_rate_limit
 from app.core.db import get_db
 from app.models import AgentMessage, User
 from app.providers.github_issues import IssuesError
@@ -118,7 +118,7 @@ def delete_token(user: User = Depends(owner_user), db: Session = Depends(get_db)
 
 
 @router.patch("/{request_id}")
-def edit(request_id: int, body: EditIn, user: User = Depends(owner_user),
+def edit(request_id: RowId, body: EditIn, user: User = Depends(owner_user),
          db: Session = Depends(get_db)) -> dict[str, Any]:
     with _greek_errors():
         return improvements.out(improvements.edit(db, user, request_id, body.title, body.text), user)
@@ -130,18 +130,20 @@ def _one(fn: Callable[..., Any], db: Session, user: User, *args: Any) -> dict[st
 
 
 @router.post("/{request_id}/send")
-def send(request_id: int, user: User = Depends(owner_user), db: Session = Depends(get_db),
+def send(request_id: RowId, user: User = Depends(owner_user), db: Session = Depends(get_db),
          factory: improvements.IssuesFactory = Depends(get_issues_factory)) -> dict[str, Any]:
     return _one(improvements.send, db, user, request_id, factory)
 
 
 @router.post("/{request_id}/sent")
-def sent(request_id: int, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+def sent(
+    request_id: RowId, user: User = Depends(owner_user), db: Session = Depends(get_db)
+) -> dict[str, Any]:
     return _one(improvements.sent_by_hand, db, user, request_id)
 
 
 @router.delete("/{request_id}")
-def remove(request_id: int, user: User = Depends(owner_user),
+def remove(request_id: RowId, user: User = Depends(owner_user),
            db: Session = Depends(get_db)) -> dict[str, bool]:
     with _greek_errors():
         improvements.remove(db, user, request_id)

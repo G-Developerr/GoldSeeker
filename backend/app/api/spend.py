@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_user, owner_user
+from app.api.deps import RowId, current_user, owner_user
 from app.core.db import get_db
 from app.models import ProviderBudget, SpendLedgerEntry, SpendRequest, User
 from app.services import spend_guard as sg
@@ -86,7 +86,7 @@ def revoke_budget(provider_key: str, user: User = Depends(owner_user),
 
 
 @router.post("/requests/{request_id}/decision")
-def decide(request_id: int, body: DecisionIn, user: User = Depends(owner_user),
+def decide(request_id: RowId, body: DecisionIn, user: User = Depends(owner_user),
            db: Session = Depends(get_db)) -> dict:
     try:
         r = sg.decide_request(db, request_id, body.approve, user.id)
