@@ -1,0 +1,33 @@
+name: Private
+
+# Personal details and keys. On its own, because the CI workflow skips pull requests that only change
+# docs, and a phone number can be written there too.
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: private-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read  # gitleaks lists the PR's commits
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Personal details
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/check_private.py $BASE $HEAD
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

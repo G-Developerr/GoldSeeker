@@ -15,10 +15,10 @@ from app.core.db import get_db
 from app.core.locks import money_lock
 from app.models import User
 from app.providers.binance import Binance
+from app.services import guard, revolut_import
 from app.services import opportunity_fund as fund_svc
 from app.services import portfolio as svc
 from app.services import profile as profile_svc
-from app.services import revolut_import
 from app.services.finance_engine import compute_summary
 
 router = APIRouter(prefix="/api/portfolio", tags=["portfolio"])
@@ -47,6 +47,11 @@ class ApprovalIn(BaseModel):
 @router.get("")
 def overview(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     return svc.public(svc.summary(db, user))
+
+
+@router.get("/guard")
+def guard_view(user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    return guard.view(db, user)
 
 
 @router.get("/transactions")

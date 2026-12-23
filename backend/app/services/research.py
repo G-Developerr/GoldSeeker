@@ -196,6 +196,8 @@ def _fx_reference(
     """EUR per unit of quote currency, from the median across assets (needs >= 3 samples)."""
     ratios: dict[str, list[float]] = {"USD": [], "EUR": []}
     for row, _, pair, ta in fetched:
+        if _pegged(ta):
+            continue
         if row.price_eur and ta.price:
             ratios[_quote_group(pairs_quote[pair])].append(row.price_eur / ta.price)
     out: dict[str, float | None] = {}
@@ -204,6 +206,11 @@ def _fx_reference(
     if out["EUR"] is None:
         out["EUR"] = 1.0  # an EUR pair is already in euros
     return out
+
+
+def _pegged(ta: TechnicalAssessment) -> bool:
+    calm = ta.volatility_annual_pct
+    return bool(ta.sufficient_data and calm is not None and calm < PEGGED_MAX_VOLATILITY_PCT)
 
 
 def _round_price(v: float) -> float:
@@ -473,10 +480,8 @@ def run_cycle(
                 h4 = providers.binance.klines(pair, "4h", 200)
             except ProviderError:
                 db.add(
-                    _assessment(
-                        cycle, row, retrieved_at, "filtered", [*why, "candles_unavailable"], avail,
-                        candle_pair=pair,
-                    )
+                    # No pair is kept: without its candles nobody checked that it is this coin.
+                    _assessment(cycle, row, retrieved_at, "filtered", [*why, "candles_unavailable"], avail)
                 )
                 continue
             ta = analyse(daily, h4)
@@ -490,17 +495,6 @@ def run_cycle(
                     done[-1].open_time.date(),
                     contiguous_closes([(c.open_time.date(), c.close) for c in done[-PRICE_HISTORY_DAYS:]]),
                 )
-            if (
-                ta.sufficient_data
-                and ta.volatility_annual_pct is not None
-                and ta.volatility_annual_pct < PEGGED_MAX_VOLATILITY_PCT
-            ):
-                db.add(
-                    _assessment(
-                        cycle, row, retrieved_at, "filtered", [*why, "pegged_price"], avail, candle_pair=pair
-                    )
-                )
-                continue
             fetched.append((row, avail, pair, ta))
 
         if history:
@@ -530,6 +524,14 @@ def run_cycle(
                     why = aside.get(row.coingecko_id, [])
                     db.add(_assessment(cycle, row, retrieved_at, "filtered", [*why, "price_mismatch"], avail))
                     continue
+            if _pegged(ta):
+                # Its pair counts for the live price like every other: only after the check above.
+                why, kept = [*aside.get(row.coingecko_id, []), "pegged_price"], {}
+                if rate is not None:
+                    checked = {"quote": quote, "eur_per_quote": round(rate, 6)}
+                    kept = {"candle_pair": pair, "technical": checked}
+                db.add(_assessment(cycle, row, retrieved_at, "filtered", why, avail, **kept))
+                continue
             status = technical_status(ta)
             quality = 100
             if avail is None:

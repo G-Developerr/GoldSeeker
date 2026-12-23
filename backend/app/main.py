@@ -43,6 +43,7 @@ from app.core.config import get_settings
 from app.core.crypto import get_cipher
 from app.core.db import session_factory
 from app.providers.base import hurry
+from app.services import agent as agent_svc
 from app.services import backups
 from app.services import improvements as improvements_svc
 from app.services import research as research_svc
@@ -91,6 +92,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         seed_venues(db)
         backups.release_interrupted(db)
         research_svc.release_interrupted(db)
+        agent_svc.hide_own_money(db)
     task = asyncio.create_task(scheduler_loop()) if get_settings().research_scheduler_enabled else None
     yield
     if task:

@@ -6,7 +6,8 @@ import { useState } from "react";
 import { signTone } from "@/components/learning";
 import { LoadFailed, Settling, Stale } from "@/components/data-state";
 import { SaveLink } from "@/components/save-link";
-import { Alert, Button, Card, cx, PageHeader, Select, Spinner, Stat } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Button, Card, cx, PageHeader, Select, Stat } from "@/components/ui";
 import { athens, money, price, quantity } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { StatementHolding, YearStatement } from "@/lib/types";
@@ -50,7 +51,7 @@ export default function StatementPage() {
   const [year, setYear] = useState<number | null>(null);
   const page = useApi<YearStatement>(`/api/reports/statement${year ? `?year=${year}` : ""}`);
   const { data: s, loading } = page;
-  if (loading && !s) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !s) return <Skeleton />;
   if (!s) return <LoadFailed of={page} />;
   const t = s.totals;
   return (

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from app import upgrade
@@ -15,15 +15,17 @@ from app.core.security import verify_password
 from app.models import (
     AuditLog,
     FinancialProfileVersion,
+    MonthlyActual,
     SpendLedgerEntry,
     User,
 )
 from app.services import audit, privacy, research
+from app.services import backups as backup_svc
 from app.services import venues as venue_svc
 
 router = APIRouter(prefix="/api", tags=["system"])
 
-APP_VERSION = "0.29.0"
+APP_VERSION = "0.30.0"
 
 
 @router.get("/health")
@@ -92,12 +94,13 @@ def export_data(request: Request, user: User = Depends(owner_user),
 class DeleteIn(BaseModel):
     password: str = Field(max_length=256)
     confirm: str = Field(max_length=64)
+    backups: bool = False  # also the backup files, which hold the same data
 
 
 @router.post("/privacy/delete-financial-data", dependencies=[Depends(secret_rate_limit)])
 def delete_financial_data(body: DeleteIn, request: Request, user: User = Depends(owner_user),
                           db: Session = Depends(get_db)) -> dict:
-    """Permanently deletes all financial profile versions (right to erasure)."""
+    """Permanently deletes all financial profile versions and the real months (right to erasure)."""
     if body.confirm != "DELETE" or not verify_password(user.password_hash, body.password):
         raise HTTPException(status.HTTP_400_BAD_REQUEST,
                             "Χρειάζονται ο κωδικός σου και η λέξη DELETE")
@@ -105,12 +108,15 @@ def delete_financial_data(body: DeleteIn, request: Request, user: User = Depends
                       .where(FinancialProfileVersion.user_id == user.id)).all()
     for r in rows:
         db.delete(r)
+    months = db.execute(delete(MonthlyActual).where(MonthlyActual.user_id == user.id)).rowcount or 0
     audit.record(db, "privacy.financial_data_deleted", user_id=user.id, ip=client_ip(request),
                  versions=len(rows))
     db.commit()
     if folder := get_settings().desktop_data_dir:
         upgrade.forget_copies(Path(folder))  # they hold what was just deleted
-    return {"deleted_versions": len(rows)}
+    gone = backup_svc.delete_all(db) if body.backups else 0
+    return {"deleted_versions": len(rows), "deleted_months": months, "deleted_backups": gone,
+            "backups_left": len(backup_svc.list_files(db))}
 
 
 @router.get("/me/overview-meta")

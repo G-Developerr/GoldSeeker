@@ -7,6 +7,7 @@ import os
 import sqlite3
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi import FastAPI
@@ -157,8 +158,9 @@ def test_a_failed_upgrade_puts_the_database_back(tmp_path: Path, monkeypatch: py
 
     db, url = _old_database(tmp_path)
 
-    def half_done(*_: object) -> None:
-        with contextlib.closing(sqlite3.connect(db)) as con:
+    def half_done(cfg: Any, _: str) -> None:
+        file = cfg.get_main_option("sqlalchemy.url").removeprefix("sqlite:///")
+        with contextlib.closing(sqlite3.connect(file)) as con:
             con.execute("DELETE FROM audit_log")
             con.execute("UPDATE alembic_version SET version_num = 'half'")
             con.commit()

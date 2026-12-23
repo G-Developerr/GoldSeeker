@@ -257,6 +257,15 @@ estimates the next one only from a steady pace. `services/truth.py` follows ever
 a finished result is never worked out again. `services/race.py` works out our rule and the slow trend (`services/slow_trend.py`)
 from the same fixed day every time, so it does not depend on the installation. Truth and race are read by pages and the assistant only.
 
+0.30: `services/guard.py` works out, every hour and from daily candles, the trailing stop of the app's rule for each coin really
+bought; it is kept in memory, so days with the app closed are not missed, and an unknown price gives no stop. It also sums what
+every stop hit together would cost, what a fall of Bitcoin would do (an unknown sensitivity counts double) and proposes a pause
+after three losing sales in a row. It has no way to sell and raises no limit. `services/autopaper.py` turns new signals into paper
+positions when the owner has switched it on; it knows only `paper`, never a real account. A coin bought with another coin is
+marked `exchanged` in the transaction's encrypted data, so the drawdown unit does not take it for new money.
+`backend/app/upgrade.py` updates a second file, which takes the place
+of the database only when it is finished, so an update cut off half way leaves everything as it was.
+
 ## Time
 
 All timestamps are stored in UTC (`UTCDateTime` rejects naive datetimes) and

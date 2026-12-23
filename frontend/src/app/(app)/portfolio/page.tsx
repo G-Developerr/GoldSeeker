@@ -8,7 +8,8 @@ import { JournalNudge } from "@/components/journal";
 import { NumberChoice } from "@/components/number-choice";
 import { RevolutImport } from "@/components/revolut-import";
 import { SaveLink } from "@/components/save-link";
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
+import { Flash, Skeleton } from "@/components/motion";
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Stat, cx } from "@/components/ui";
 import { del, post } from "@/lib/api";
 import { athens, athensLocal, athensToIso, money, percent, price, quantity, sign } from "@/lib/format";
 import { useAction, useApi, useNow } from "@/lib/hooks";
@@ -314,7 +315,7 @@ export default function PortfolioPage() {
   const venues = useApi<{ venues: Venue[] }>("/api/venues");
   const act = useAction();
 
-  if (sum.loading && !sum.data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (sum.loading && !sum.data) return <Skeleton />;
   if (!sum.data) return <LoadFailed of={sum} />;
   const s = sum.data;
 
@@ -390,7 +391,7 @@ export default function PortfolioPage() {
                       <td className="py-1.5 pr-3 text-right tabular-nums">{quantity(h.quantity)}</td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{price(h.avg_cost_eur)}</td>
                       <td className={cx("py-1.5 pr-3 text-right tabular-nums", h.price_stale && "text-warn")} title={h.price_retrieved_at ? `Τιμή από ${athens(h.price_retrieved_at)}` : "Άγνωστη τιμή"}>
-                        {price(h.price_eur)}
+                        <Flash value={h.price_eur}>{price(h.price_eur)}</Flash>
                         {h.price_stale && " ⚠"}
                       </td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{money(h.value_eur)}</td>

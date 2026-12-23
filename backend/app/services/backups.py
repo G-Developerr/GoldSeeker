@@ -51,6 +51,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlalchemy import (
     Column,
+    ColumnElement,
     Date,
     DateTime,
     Float,
@@ -675,6 +676,7 @@ def restore(
             f"Το backup είναι από άλλη έκδοση βάσης ({data['alembic']}, τώρα {current}). "
             "Κλείσε και ξανάνοιξε την εφαρμογή για να ολοκληρωθεί η αναβάθμιση και δοκίμασε ξανά."
         )
+    where = get_setting(db, "backups", None)  # the folder in use today: an old one may not exist here
     safety = create(db, "pre_restore", now)
     run = BackupRun(kind="restore", trigger=trigger, started_at=now or utcnow(), status="running", file_name=file_name,
                     sha256=hashlib.sha256(blob).hexdigest(), size_bytes=len(blob),
@@ -704,6 +706,9 @@ def restore(
                 _finish(db, failed, ok=False, error=f"{type(e).__name__}: η βάση έμεινε όπως ήταν")
             raise BackupError("Η επαναφορά απέτυχε· η βάση έμεινε όπως ήταν.") from e
     db.expire_all()
+    if get_setting(db, "backups", None) != where:
+        set_setting(db, "backups", where or {})
+        db.commit()
     done = db.get(BackupRun, run_id)
     assert done is not None
     done.rows = rows
@@ -724,8 +729,23 @@ def release_interrupted(db: Session) -> int:
     return len(rows)
 
 
-def _last(db: Session, kind: str, ok_only: bool = True) -> BackupRun | None:
-    q = select(BackupRun).where(BackupRun.kind == kind)
+def delete_all(db: Session) -> int:
+    """Every backup file in the folder. For the owner who deletes financial data for good."""
+    n = 0
+    with _lock:
+        for f in list_files(db):
+            file_path(db, f["name"]).unlink(missing_ok=True)
+            n += 1
+    return n
+
+
+def _past(now: datetime | None) -> ColumnElement[bool]:
+    """Not a run that was written while the computer's clock was ahead: it would count as recent for months."""
+    return BackupRun.started_at <= (now or utcnow()) + timedelta(minutes=5)
+
+
+def _last(db: Session, kind: str, ok_only: bool = True, now: datetime | None = None) -> BackupRun | None:
+    q = select(BackupRun).where(BackupRun.kind == kind, _past(now))
     if ok_only:
         q = q.where(BackupRun.status == "ok")
     return db.scalars(q.order_by(BackupRun.id.desc()).limit(1)).first()
@@ -735,10 +755,10 @@ def is_due(db: Session, now: datetime) -> bool:
     every = SCHEDULES[config(db)["schedule"]]
     if every is None:
         return False
-    last = db.scalars(select(BackupRun).where(BackupRun.kind == "backup", BackupRun.trigger == "scheduled")
+    last = db.scalars(select(BackupRun).where(BackupRun.kind == "backup", BackupRun.trigger == "scheduled", _past(now))
                       .order_by(BackupRun.id.desc()).limit(1)).first()
     if last is None:
-        ok = _last(db, "backup")
+        ok = _last(db, "backup", now=now)
         return ok is None or now - ok.started_at >= every
     if last.status != "ok":  # retry a failed (or interrupted) backup after an hour, not every minute
         return now - last.started_at >= timedelta(hours=1)
@@ -748,7 +768,7 @@ def is_due(db: Session, now: datetime) -> bool:
 def drill_due(db: Session, now: datetime) -> bool:
     if not list_files(db):
         return False
-    last = _last(db, "drill", ok_only=False)
+    last = _last(db, "drill", ok_only=False, now=now)
     if last is None:
         return True
     if last.status != "ok":
@@ -763,9 +783,9 @@ def run_out(r: BackupRun) -> dict[str, Any]:
             "detail": r.detail or {}}
 
 
-def overview(db: Session) -> dict[str, Any]:
+def overview(db: Session, now: datetime | None = None) -> dict[str, Any]:
     runs = db.scalars(select(BackupRun).order_by(BackupRun.id.desc()).limit(30)).all()
-    last_b, last_d = _last(db, "backup"), _last(db, "drill", ok_only=False)
+    last_b, last_d = _last(db, "backup", now=now), _last(db, "drill", ok_only=False, now=now)
     return {
         "config": config(db),
         "schedules": list(SCHEDULES),

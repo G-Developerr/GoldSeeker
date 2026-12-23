@@ -1,0 +1,127 @@
+/* The larger movements of the app. The same rules as in globals.css: only transform and opacity, so that the
+ * graphics card does the work, never a number that counts through amounts that were never true, and nothing that
+ * moves for ever unless something is really going on. "Reduce motion" of the device stops all of it. */
+
+@theme {
+  --animate-sheen: sheen 1.5s ease-in-out infinite;
+  --animate-ping-soft: ping-soft 2.4s var(--ease-glide) infinite;
+  --animate-flash: flash 1.4s ease-out both;
+  --animate-draw: draw 0.5s var(--ease-glide) 0.12s both;
+  --animate-bell: bell 0.7s ease-in-out;
+  --animate-sweep: sweep 1.5s var(--ease-glide) 0.25s both;
+  --animate-heed: heed 1.6s ease-in-out 3 both;
+  --animate-stand: stand 0.6s var(--ease-glide) both;
+}
+
+@keyframes sheen {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+@keyframes ping-soft {
+  0% { transform: scale(0.6); opacity: 0.7; }
+  70%, 100% { transform: scale(2.6); opacity: 0; }
+}
+@keyframes flash {
+  0% { opacity: 0; }
+  15% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes bell {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(13deg); }
+  40% { transform: rotate(-10deg); }
+  60% { transform: rotate(6deg); }
+  80% { transform: rotate(-3deg); }
+}
+@keyframes sweep {
+  from { transform: translateX(-60%) skewX(-18deg); opacity: 0; }
+  25% { opacity: 1; }
+  to { transform: translateX(260%) skewX(-18deg); opacity: 0; }
+}
+@keyframes heed {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+@keyframes stand {
+  from { transform: scaleY(0); }
+}
+
+/* While a page waits: its shape in quiet blocks, with one light that passes. Most answers come sooner than this. */
+.skeleton {
+  animation: fade 0.25s ease-out 0.18s backwards;
+}
+.skeleton-block {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: var(--color-ink-800);
+}
+.skeleton-block::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-gold-400) 12%, transparent), transparent);
+  animation: var(--animate-sheen);
+}
+
+/* A card that opens something: a warm light follows the mouse behind its figures (lib/spotlight.ts). */
+@media (hover: hover) and (pointer: fine) {
+  .lit {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .lit::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    left: -11rem;
+    top: -11rem;
+    width: 22rem;
+    height: 22rem;
+    border-radius: 9999px;
+    background: radial-gradient(circle, color-mix(in srgb, var(--color-gold-500) 15%, transparent), transparent 65%);
+    transform: translate(var(--mx, 50%), var(--my, 0));
+    opacity: 0;
+    transition: opacity 0.35s;
+    pointer-events: none;
+  }
+  .lit:hover::before {
+    opacity: 1;
+  }
+}
+
+/* The page that is open: a gold line grows beside its name, and icons lean towards whoever points at them. */
+.nav-line {
+  position: absolute;
+  inset-block: 0.4rem;
+  left: 0;
+  width: 2px;
+  border-radius: 9999px;
+  background: var(--color-gold-500);
+  transform: scaleY(0);
+  opacity: 0;
+  transition: transform 0.35s var(--ease-glide), opacity 0.2s;
+}
+[aria-current="page"] > .nav-line {
+  transform: scaleY(1);
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav-item > svg {
+    transition: transform 0.25s var(--ease-glide);
+  }
+  .nav-item:hover > svg {
+    transform: translateX(2px) scale(1.08);
+  }
+}
+
+@media print {
+  .lit::before, .skeleton {
+    display: none !important;
+  }
+}

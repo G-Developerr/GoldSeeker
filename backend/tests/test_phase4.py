@@ -243,7 +243,7 @@ def test_csv_export_neutralises_formulas(db: Session) -> None:
 
 def test_drawdown_from_peak(db: Session) -> None:
     u = _user(db)
-    rp = portfolio.Replay(invested=D("100"))
+    rp = portfolio.Replay(invested=D("100"), put_in=D("100"))
     assert portfolio.drawdown(db, u, D("120"), rp, record=True)["pct"] == 0.0
     dd = portfolio.drawdown(db, u, D("96"), rp, record=False)
     assert dd["peak_index"] == 1.2 and dd["pct"] == 20.0
@@ -389,7 +389,7 @@ def test_fund_accrues_unused_budget_with_hard_cap_and_needs_approval(db: Session
     st = fund.state(db, u, portfolio.transactions(db, u), D("300"), True)
     assert D(st["reserved_eur"]) == D("100")
     out = sizing.size(db, _ctx(db, u), symbol="SOL", coingecko_id="sol", entry_eur=100, stop_eur=90)
-    assert out["fund_extra_eur"] == "100.00" and "uses_fund" in out["warnings"]
+    assert out["fund_extra_eur"] == "100.00" and "uses_fund" not in out["warnings"]  # this month's money is enough
     assert out["risk_budget_eur"] == "4.50"  # the fund never raises a risk limit
     _buy(db, u, "SOL", "1", "50", from_fund=True, days_ago=0)
     assert fund.active_approval(db, u, "SOL") is None  # one use

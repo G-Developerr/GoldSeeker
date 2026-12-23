@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import RowId, current_user, owner_user
 from app.core.db import get_db
 from app.models import BacktestRun, User
-from app.services import backtest, benchmark, outcomes, paper, race, truth
+from app.services import autopaper, backtest, benchmark, outcomes, paper, race, truth
 
 router = APIRouter(prefix="/api/learning", tags=["learning"])
 
@@ -106,6 +106,10 @@ class SellIn(BaseModel):
     percent: Decimal = Field(default=Decimal("100"), gt=0, le=100)
 
 
+class AutoIn(BaseModel):
+    on: bool
+
+
 class LevelsIn(BaseModel):
     stop_eur: Decimal | None = Field(default=None, gt=0, le=Decimal("1e9"))
     target_eur: Decimal | None = Field(default=None, gt=0, le=Decimal("1e9"))
@@ -115,7 +119,7 @@ class LevelsIn(BaseModel):
 def _paper_state(db: Session, user: User, factory: paper.PriceFactory) -> dict[str, Any]:
     with _prices(factory) as src:
         s = paper.summary(db, user, src)
-    return {"summary": s, "accounts": paper.history_accounts(db, user)}
+    return {"summary": s, "accounts": paper.history_accounts(db, user), "auto": autopaper.state(paper.active_account(db, user))}
 
 
 @router.get("/paper")
@@ -139,6 +143,19 @@ def open_paper(
             paper.open_account(db, user, body.start_eur, src)
         except paper.PaperError as e:
             raise _bad(e) from e
+    return _paper_state(db, user, factory)
+
+
+@router.post("/paper/auto")
+def paper_auto(
+    body: AutoIn, user: User = Depends(owner_user), db: Session = Depends(get_db),
+    factory: Callable = Depends(get_view_factory),
+) -> dict[str, Any]:  # fmt: skip
+    """Virtual money only: every new signal becomes a paper position by itself, or no longer."""
+    try:
+        autopaper.switch(db, user, body.on)
+    except paper.PaperError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     return _paper_state(db, user, factory)
 
 

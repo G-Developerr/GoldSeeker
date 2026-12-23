@@ -6,7 +6,8 @@ import { type FormEvent, Suspense, useRef, useState } from "react";
 import { EvidenceCard } from "@/components/evidence";
 import { Glossary } from "@/components/glossary";
 import { NumberChoice } from "@/components/number-choice";
-import { Alert, Button, Card, cx, Field, Input, PageHeader, Select, Spinner, Stat } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Button, Card, cx, Field, Input, PageHeader, Select, Stat } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
 import { athens, money, percent, price, quantity, sign } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -25,7 +26,7 @@ const GROUPS = [
 
 export default function Page() {
   return (
-    <Suspense fallback={<div className="flex justify-center py-20"><Spinner /></div>}>
+    <Suspense fallback={<Skeleton />}>
       <CheckPage />
     </Suspense>
   );

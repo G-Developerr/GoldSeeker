@@ -147,3 +147,42 @@ test("the bar at the top fits every width", async ({ page }) => {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), { message: `at ${width}px` }).toBeLessThanOrEqual(0);
   }
 });
+
+test("the guard shows a stop for what was bought, and what a fall of Bitcoin would do", async ({ page }) => {
+  await page.goto("/guard");
+  await expect(page.locator("main article").filter({ hasText: "SOL" })).toContainText("Stop τώρα");
+  await expect(page.getByText("Bitcoin -20%")).toBeVisible();
+  await expect(page.locator("main")).toContainText("δεν είναι εντολή στην πλατφόρμα σου");
+});
+
+test("the pilot is switched off and on, and says that the money is virtual", async ({ page }) => {
+  await page.goto("/paper");
+  const pilot = page.getByRole("switch", { name: "Αυτόματος πιλότος" });
+  await expect(pilot).toBeChecked();
+  await pilot.click();
+  await expect(pilot).not.toBeChecked();
+  await page.reload();
+  await expect(pilot).not.toBeChecked();
+  await pilot.click();
+  await expect(pilot).toBeChecked();
+  await expect(page.locator("main")).toContainText("Μόνο εικονικά χρήματα");
+});
+
+test("the menu of the phone takes the keyboard in and gives it back", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/");
+  const open = page.getByRole("button", { name: "Μενού" });
+  await open.click();
+  await expect(page.getByRole("dialog").getByRole("link").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+});
+
+test("a device that wants less motion gets none", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const path of ["/", "/guard", "/paper"]) {
+    await page.goto(path);
+    await expect(page.locator("main h1")).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => Number(a.effect?.getComputedTiming().duration) > 20).length), { message: path }).toBe(0);
+  }
+});

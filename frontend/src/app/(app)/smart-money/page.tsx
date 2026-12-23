@@ -6,7 +6,8 @@ import { LoadFailed, Stale } from "@/components/data-state";
 import { flowText, Leaning, SplitBar } from "@/components/flows";
 import { Glossary } from "@/components/glossary";
 import { changeTone } from "@/components/market";
-import { Badge, Card, cx, PageHeader, Spinner, Stat } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Badge, Card, cx, PageHeader, Stat } from "@/components/ui";
 import { athens, change, compactMoney, count, number, percent, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { FlowCoin, FlowsOverview } from "@/lib/types";
@@ -30,7 +31,7 @@ export default function SmartMoneyPage() {
   const page = useApi<FlowsOverview>("/api/market/flows");
   const { data, loading } = page;
   const [sort, setSort] = useState<keyof typeof SORTS>("volume");
-  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
 
   const m = data.market;
@@ -83,7 +84,7 @@ export default function SmartMoneyPage() {
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {unusual.slice(0, 9).map((c) => (
-                  <Link key={c.coingecko_id} href={`/asset?id=${c.coingecko_id}`} className="enter flex min-w-0 flex-col gap-2 rounded-xl border border-ink-700 bg-ink-900/80 p-4 hover:border-gold-600">
+                  <Link key={c.coingecko_id} href={`/asset?id=${c.coingecko_id}`} className="enter lit flex min-w-0 flex-col gap-2 rounded-xl border border-ink-700 bg-ink-900/80 p-4 hover:border-gold-600">
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="min-w-0 truncate"><b>{c.symbol}</b> <span className="text-xs text-ink-400">{c.name}</span></span>
                       <span className={cx("shrink-0 text-sm tabular-nums", changeTone(c.change_7d_pct))}>{change(c.change_7d_pct)}</span>

@@ -25,7 +25,7 @@ from app.models import (
     User,
     WatchlistItem,
 )
-from app.providers.base import ProviderUnavailable
+from app.providers.base import ProviderRefused
 from app.providers.binance import Candle
 from app.providers.coingecko import CoinGecko
 from app.providers.defillama import DefiLlama
@@ -76,6 +76,8 @@ def _cycle(db: Session, at: datetime | None = None, status: str = "completed") -
 
 
 def _asset(db: Session, c: ResearchCycle, cid: str, price: float, sym: str | None = None, **kw: Any) -> AssetAssessment:
+    if kw.get("candle_pair"):  # the research writes the rate with which it compared the pair's price
+        kw["technical"] = {"eur_per_quote": 1.0, **kw.get("technical", {})}
     a = AssetAssessment(cycle_id=c.id, coingecko_id=cid, symbol=sym or cid.upper(), name=kw.pop("name", cid), price_eur=price,
                         **{"stage": "analysed", "reasons": [], "price_retrieved_at": c.started_at, **kw})
     db.add(a)
@@ -501,7 +503,7 @@ class Quotes:
     def prices(self, pairs: list[str]) -> dict[str, float]:
         self.asked += 1
         if self.refuse and len(pairs) > 1:
-            raise ProviderUnavailable("binance: HTTP 400")
+            raise ProviderRefused("binance: HTTP 400")
         return {p: self.p[p] for p in pairs if p in self.p}
 
     def price(self, pair: str) -> float | None:

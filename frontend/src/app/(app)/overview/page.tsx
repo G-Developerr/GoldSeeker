@@ -7,7 +7,8 @@ import { AgentAvatar } from "@/components/agent";
 import { DataState } from "@/components/data-state";
 import { Pct } from "@/components/learning";
 import { ScanLive } from "@/components/scan-live";
-import { Alert, Badge, Button, Card, cx, Spinner } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Badge, Button, Card, cx } from "@/components/ui";
 import { Area, Ring, Segments } from "@/components/visual";
 import { handOver } from "@/lib/ask";
 import { athens, change, count, money, percent, price, spent } from "@/lib/format";
@@ -129,7 +130,7 @@ function Steps({ steps }: { steps: TodayStep[] }) {
 
 function Goal({ g, wide }: { g: TodayGoal; wide: boolean }) {
   return (
-    <Link href={g.link} className={cx("enter flex items-center gap-4 rounded-xl border border-ink-700 bg-linear-to-br from-gold-500/8 to-transparent p-4 hover:-translate-y-0.5 hover:border-gold-600", wide && "xl:col-span-2")}>
+    <Link href={g.link} className={cx("enter lit flex items-center gap-4 rounded-xl border border-ink-700 bg-linear-to-br from-gold-500/8 to-transparent p-4 hover:-translate-y-0.5 hover:border-gold-600", wide && "xl:col-span-2")}>
       <Ring pct={g.pct} label={g.label} size={72} />
       <span className="min-w-0 flex-1">
         <span className="block text-xs text-ink-400">{g.label}</span>
@@ -146,7 +147,7 @@ function Goal({ g, wide }: { g: TodayGoal; wide: boolean }) {
 
 function Tile({ href, label, value, hint, children }: { href: string; label: string; value: ReactNode; hint: ReactNode; children?: ReactNode }) {
   return (
-    <Link href={href} className="enter flex min-w-0 flex-col rounded-xl border border-ink-700 bg-linear-to-b from-ink-850 to-ink-900 p-4 hover:-translate-y-0.5 hover:border-gold-600">
+    <Link href={href} className="enter lit flex min-w-0 flex-col rounded-xl border border-ink-700 bg-linear-to-b from-ink-850 to-ink-900 p-4 hover:-translate-y-0.5 hover:border-gold-600">
       <span className="text-[11px] uppercase tracking-wider text-ink-400">{label}</span>
       <span className="mt-1 break-words text-base font-semibold tabular-nums text-ink-100 min-[360px]:text-xl">{value}</span>
       <span className="mt-0.5 text-xs text-ink-400">{hint}</span>
@@ -300,7 +301,7 @@ function SystemStrip() {
 export default function OverviewPage() {
   const today = useApi<TodayOverview>("/api/today");
   const summary = useApi<FinanceSummary | null>("/api/finance/summary");
-  if (today.loading && !today.data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (today.loading && !today.data) return <Skeleton />;
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold text-ink-100">Στόχοι και πορεία</h1>

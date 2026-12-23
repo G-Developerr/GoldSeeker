@@ -353,7 +353,7 @@ def test_broken_invalidation_alerts_for_held_and_watched_assets(db: Session) -> 
     _level_cycles(db, [(208.0, 180.0)], utcnow())
     automation.check_holdings(db, u, f)
     automation.check_watchlist(db, u, f)
-    assert {n.kind for n in notifications.items(db, u)} == {"holding", "watchlist"}
+    assert {n.kind for n in notifications.items(db, u)} == {"holding"}  # one message, though it is also watched
     it = watchlist.items(db, u)[0]
     assert [a["code"] for a in it["alerts"]] == ["invalidated"] and "325,00 €" in it["alerts"][0]["label"]
     assert it["invalidation_reference_eur"] == 325.0 and it["invalidation_eur"] == 180.0

@@ -9,8 +9,10 @@ Method: average cost. A buy adds quantity and cost (price x quantity + fee). A s
 the active venue; when that fee or the current price is unknown, the figure is unknown, not 0.
 
 Drawdown follows the worth of one unit, like a fund's share price: it starts at (current value +
-money received from sells) / money put in, and then moves only with gains and losses, so adding
+sale money not used again) / new money put in, and then moves only with gains and losses, so adding
 money neither hides a loss nor creates one. The drop is measured from max(1.0, best reading).
+Money that goes round (a sale that pays for the next buy, one coin exchanged for another) is counted
+once: counted every time, a year of trades would make any loss look small and the freeze would not come.
 """
 
 from __future__ import annotations
@@ -156,13 +158,20 @@ class Realized:
 class Replay:
     positions: dict[str, Position] = field(default_factory=dict)
     realized: list[Realized] = field(default_factory=list)
-    invested: Decimal = ZERO  # all buys incl. fees
-    received: Decimal = ZERO  # all sells net of fees
+    invested: Decimal = ZERO  # all buys incl. fees, except what an exchange paid for
+    received: Decimal = ZERO  # all sells net of fees, except what an exchange spent at the same moment
+    exchanged: Decimal = ZERO  # what went straight from one coin into another
+    put_in: Decimal = ZERO  # buys that no earlier sale could have paid for
+    spare: Decimal = ZERO  # sale money that no later buy used
 
 
 def replay(txs: list[Tx]) -> Replay:
     """Average-cost replay in time order. Raises PortfolioError if a sell exceeds holdings."""
     out = Replay()
+    sales: dict[datetime, Decimal] = {}  # what the sales of a moment can pay for in the same moment
+    for t in txs:
+        if t.kind == "sell":
+            sales[t.executed_at] = sales.get(t.executed_at, ZERO) + t.cash
     for t in sorted(txs, key=lambda t: (t.executed_at, t.id)):
         p = out.positions.setdefault(t.symbol, Position(symbol=t.symbol))
         p.coingecko_id = t.coingecko_id or p.coingecko_id
@@ -171,7 +180,17 @@ def replay(txs: list[Tx]) -> Replay:
             p.quantity += t.quantity
             p.cost += t.cash
             p.bought += t.cash
-            out.invested += t.cash
+            swapped = max(ZERO, min(t.cash, sales.get(t.executed_at, ZERO))) if t.exchanged else ZERO
+            if swapped:  # the sale may come right after: until then these two are below zero
+                sales[t.executed_at] -= swapped
+                out.exchanged += swapped
+                out.received -= swapped
+                out.spare -= swapped
+            fresh = t.cash - swapped
+            out.invested += fresh
+            reused = min(fresh, max(ZERO, out.spare))
+            out.spare -= reused
+            out.put_in += fresh - reused
             continue
         if p.quantity <= 0 or t.quantity > p.quantity + QTY_EPS:
             raise PortfolioError(
@@ -187,6 +206,7 @@ def replay(txs: list[Tx]) -> Replay:
         if p.quantity <= QTY_EPS:
             p.quantity, p.cost = ZERO, ZERO
         out.received += t.cash
+        out.spare += t.cash
         out.realized.append(
             Realized(t.id, t.symbol, t.executed_at, month_key(t.executed_at), q, t.cash, removed, pnl)
         )
@@ -369,14 +389,14 @@ def _carry_fall(db: Session, user: User, since: date, before: list[Tx], after: l
     if new.invested <= 0:
         index = Decimal("1")
     elif left.unit is None:
-        index = (v1 + new.received) / new.invested
+        index = _first_index(v1, new)
     else:
-        index = _grow(left.unit, left.prev, v1, new.invested, new.received)
+        index = _grow(left.unit, left.prev, v1, *_same_way(left.prev, new))
     high = index / (1 - min(fall, Decimal("0.99")))
     if high <= max(left.peak, index):
         return  # the older readings already say at least as much
     db.add(PortfolioSnapshot(user_id=user.id, day=athens_local(utcnow()).date(), data={
-        "unit": str(index), "high": str(high), "value": str(v1), "invested": str(new.invested), "received": str(new.received),
+        "unit": str(index), "high": str(high), "value": str(v1), "invested": str(new.invested), "received": str(new.received), "net": True,
     }))
     db.flush()
 
@@ -622,6 +642,16 @@ def _grow(unit: Decimal, prev: dict[str, Any], value: Decimal, invested: Decimal
     return unit * (value + taken_out) / base
 
 
+def _first_index(value: Decimal, rp: Replay) -> Decimal:
+    return (value + rp.spare) / rp.put_in if rp.put_in > 0 else ONE
+
+
+def _same_way(prev: dict[str, Any], rp: Replay) -> tuple[Decimal, Decimal]:
+    """Money in and out counted as the previous reading counted it: before 0.30 an exchange was in both."""
+    extra = ZERO if prev.get("net") else rp.exchanged
+    return rp.invested + extra, rp.received + extra
+
+
 def _unit_now(db: Session, unit: Decimal, prev: dict[str, Any], txs: Sequence[Tx], rp: Replay, value: Decimal) -> Decimal:
     """Worth of one unit now. When records were added while no price was known (`pending`), what was
     held until then is weighed first: a fall that had already happened is not spread over new money."""
@@ -634,9 +664,11 @@ def _unit_now(db: Session, unit: Decimal, prev: dict[str, Any], txs: Sequence[Tx
         if old.invested > 0:
             ids = [p.coingecko_id for p in old.positions.values() if p.quantity > 0 and p.coingecko_id]
             worth = _worth_of(old, latest_quotes(db, ids))
-            unit = _grow(unit, prev, worth, old.invested, old.received)
-            prev = {"value": str(worth), "invested": str(old.invested), "received": str(old.received)}
-    return _grow(unit, prev, value, rp.invested, rp.received)
+            unit = _grow(unit, prev, worth, *_same_way(prev, old))
+            prev = {"value": str(worth), "invested": str(old.invested), "received": str(old.received), "net": True}
+    grown = _grow(unit, prev, value, *_same_way(prev, rp))
+    # Readings from before 0.30 may hide a loss behind exchanges: the honest first reading wins when it is worse.
+    return min(grown, _first_index(value, rp)) if rp.exchanged and not prev.get("net") else grown
 
 
 class _History(NamedTuple):
@@ -685,7 +717,7 @@ def drawdown(db: Session, user: User, value: Decimal | None, rp: Replay, record:
     snaps = _readings(db, user)
     unit, peak, prev, today_high = _history(snaps, today)
     if unit is None:
-        index = (value + rp.received) / rp.invested
+        index = _first_index(value, rp)
     else:
         index = _unit_now(db, unit, prev, txs, rp, value)
     peak = max(peak, index)
@@ -693,7 +725,7 @@ def drawdown(db: Session, user: User, value: Decimal | None, rp: Replay, record:
         row = next((s for s in snaps if s.day == today), None)
         payload = {
             "unit": str(index), "high": str(max(today_high, index)), "value": str(value),
-            "invested": str(rp.invested), "received": str(rp.received),
+            "invested": str(rp.invested), "received": str(rp.received), "net": True,
         }  # fmt: skip
         if row is None:
             db.add(PortfolioSnapshot(user_id=user.id, day=today, data=payload))

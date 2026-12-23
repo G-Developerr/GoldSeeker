@@ -24,7 +24,7 @@ from app.core.db import utcnow
 from app.core.format import eur
 from app.core.timeutil import athens_local
 from app.models import AssetAssessment, DecisionEntry, ResearchCycle, User
-from app.services import evidence, news, scenarios, sizing, today, validator
+from app.services import evidence, guard, live_prices, news, portfolio, scenarios, sizing, today, validator
 from app.services.filters import REASON_EL
 
 ZERO = Decimal("0")
@@ -78,10 +78,11 @@ def check(db: Session, user: User, coingecko_id: str, amount: Decimal, now: date
     a, cycle = found
     t = a.technical or {}
     stop, target = t.get("invalidation_eur"), t.get("resistance_eur")
+    price, price_at = live_prices.of(a)
     ctx = sizing.build_context(db, user)
-    size = sizing.size(db, ctx, symbol=a.symbol, coingecko_id=a.coingecko_id, entry_eur=a.price_eur, stop_eur=stop)
+    size = sizing.size(db, ctx, symbol=a.symbol, coingecko_id=a.coingecko_id, entry_eur=price, stop_eur=stop)
     venue, _ = sizing.choose_venue(db, ctx, a.symbol, amount)
-    sim = scenarios.simulate(venue, amount, entry=a.price_eur, stop=stop, target=target) if venue is not None else {"known": False}
+    sim = scenarios.simulate(venue, amount, entry=price, stop=stop, target=target) if venue is not None else {"known": False}
     # The fees of this amount: without a profile `size` has none, and a minimum fee weighs more on a small order.
     fee_pct = Decimal(sim["round_trip_cost_eur"]) / amount * 100 if sim["known"] else None
     plan = validator.validate(a, {**size, "effective_fee_pct": fee_pct, "round_trip_fee_pct": fee_pct})
@@ -127,7 +128,15 @@ def check(db: Session, user: User, coingecko_id: str, amount: Decimal, now: date
             critical = news.RISK_SEVERITY.get(code) == "critical" and a.coingecko_id not in today.MARKET_COINS
             say("stop" if critical else "warn", f"Είδηση κινδύνου ({news.RISK_LABEL.get(code, code)}): «{item.title}». Διάβασε αν αφορά το ίδιο το νόμισμα.")
             seen.add(code)
-    if a.status not in validator.UPGRADED:
+    pause = guard.pause_until(portfolio.replay(portfolio.transactions(db, user)), now)
+    if pause:
+        say("warn", f"Οι τελευταίες πωλήσεις σου έκλεισαν με ζημιά, {guard.LOSSES_IN_A_ROW} ή περισσότερες στη σειρά. Περίμενε έως τις {athens_local(pause):%d/%m, %H:%M} πριν βάλεις νέα χρήματα.")
+    over = guard.view(db, user, now)["at_stops"]["over"]
+    if over:
+        say("warn", "Αν χτυπούσαν μαζί όλα τα stop όσων ήδη έχεις, η ζημιά θα ξεπερνούσε το όριο του μήνα. Μην προσθέσεις τίποτα πριν μικρύνει.")
+    if a.stage == "candidate" and a.status not in validator.UPGRADED:
+        say("warn", "Είναι στους υποψηφίους της τελευταίας έρευνας, αλλά όχι στις επικυρωμένες ευκαιρίες: λείπει ακόμα κάποιος έλεγχος.")
+    elif a.status not in validator.UPGRADED:
         say("warn", "Η έρευνα δεν το ξεχωρίζει τώρα: αν το πάρεις, είναι δική σου ιδέα και όχι σήμα της εφαρμογής.")
     if ((cycle.market or {}).get("btc_trend") or {}).get("state") == "below":
         say("warn", "Το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών. Σε τέτοιες περιόδους τα περισσότερα νομίσματα πέφτουν μαζί του.")
@@ -138,9 +147,9 @@ def check(db: Session, user: User, coingecko_id: str, amount: Decimal, now: date
 
     # --- the owner's own history
     held = next((p for p in ctx.portfolio["_raw"]["positions"] if p.symbol == a.symbol), None)
-    if held is not None and a.price_eur:
+    if held is not None and price:
         avg = held.cost / held.quantity
-        if Decimal(str(a.price_eur)) < avg * BELOW_COST:
+        if Decimal(str(price)) < avg * BELOW_COST:
             say("warn", f"Το έχεις ήδη, με μέση τιμή {eur(avg)}. Αγοράζοντας κι άλλο ενώ πέφτει, μεγαλώνεις μια θέση που χάνει.")
     skipped = db.scalars(
         select(DecisionEntry).where(DecisionEntry.user_id == user.id, DecisionEntry.action == "skip", DecisionEntry.symbol == a.symbol,
@@ -172,9 +181,9 @@ def check(db: Session, user: User, coingecko_id: str, amount: Decimal, now: date
     order = ("stop", "warn", "unknown", "ok")
     title, text = VERDICT[verdict]
     return {
-        "symbol": a.symbol, "name": a.name, "coingecko_id": a.coingecko_id, "price_eur": a.price_eur, "price_at": a.price_retrieved_at,
+        "symbol": a.symbol, "name": a.name, "coingecko_id": a.coingecko_id, "price_eur": price, "price_at": price_at,
         "amount_eur": str(amount), "allowed_eur": size["amount_eur"], "stop_eur": stop, "target_eur": target,
-        "quantity": float(f"{amount / Decimal(str(a.price_eur)):.6g}") if a.price_eur else None,
+        "quantity": float(f"{amount / Decimal(str(price)):.6g}") if price else None,
         "verdict": verdict, "title": title, "text": text, "points": sorted(points, key=lambda p: order.index(p["level"])), "numbers": numbers,
         "can_journal": a.candle_pair is not None,
         "evidence": evidence.similar(a, ((cycle.market or {}).get("btc_trend") or {}).get("state")),

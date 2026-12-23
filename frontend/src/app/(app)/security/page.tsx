@@ -8,7 +8,7 @@ import { SessionsCard } from "@/components/sessions";
 import { SaveLink } from "@/components/save-link";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader } from "@/components/ui";
 import { post } from "@/lib/api";
-import { athens } from "@/lib/format";
+import { athens, count } from "@/lib/format";
 import { auditDetail, auditLabel } from "@/lib/audit";
 import { ACCOUNT_CHANGED, useAction, useApi } from "@/lib/hooks";
 import type { AccountSafety, Me } from "@/lib/types";
@@ -40,7 +40,7 @@ export default function SecurityPage() {
   const [qr, setQr] = useState<{ svg: string; uri: string } | null>(null);
   const [code, setCode] = useState("");
   const [disable, setDisable] = useState({ password: "", code: "" });
-  const [del, setDel] = useState({ password: "", confirm: "" });
+  const [del, setDel] = useState({ password: "", confirm: "", backups: false });
 
   async function changePassword() {
     at("password");
@@ -87,11 +87,15 @@ export default function SecurityPage() {
   async function deleteFinancial() {
     at("delete");
     if (!del.password) return act.setError("Γράψε και τον κωδικό σου.");
-    if (!window.confirm("Οριστική διαγραφή όλων των εκδόσεων του οικονομικού προφίλ. Δεν αναιρείται. Συνέχεια;")) return;
-    const r = await act.run(() => post<{ deleted_versions: number }>("/api/privacy/delete-financial-data", del));
+    if (!window.confirm(`Οριστική διαγραφή του οικονομικού προφίλ, με όλες τις εκδόσεις του, και των πραγματικών εξόδων ανά μήνα${del.backups ? ", και ΟΛΩΝ των αρχείων backup, με ό,τι άλλο κρατούν" : ""}. Δεν αναιρείται. Συνέχεια;`)) return;
+    const r = await act.run(() => post<{ deleted_versions: number; deleted_months: number; deleted_backups: number; backups_left: number }>("/api/privacy/delete-financial-data", del));
     if (r) {
-      setDel({ password: "", confirm: "" });
-      setMsg(`Διαγράφηκαν ${r.deleted_versions} εκδόσεις.`);
+      setDel({ password: "", confirm: "", backups: false });
+      setMsg(
+        `Διαγράφηκαν ${count(r.deleted_versions, "έκδοση", "εκδόσεις")} του προφίλ, ${count(r.deleted_months, "μήνας", "μήνες")} εξόδων` +
+          (r.deleted_backups ? ` και ${count(r.deleted_backups, "αρχείο backup", "αρχεία backup")}.` : ".") +
+          (r.backups_left ? ` Προσοχή: ${count(r.backups_left, "αρχείο backup κρατά", "αρχεία backup κρατούν")} ακόμα τα ίδια στοιχεία, κρυπτογραφημένα.` : ""),
+      );
     }
   }
 
@@ -159,6 +163,10 @@ export default function SecurityPage() {
               <h3 className="text-sm font-medium text-loss">Οριστική διαγραφή οικονομικών στοιχείων</h3>
               <Field label="Κωδικός"><Input type="password" value={del.password} onChange={(e) => setDel({ ...del, password: e.target.value })} /></Field>
               <Field label='Γράψε DELETE για επιβεβαίωση'><Input value={del.confirm} onChange={(e) => setDel({ ...del, confirm: e.target.value })} /></Field>
+              <label className="flex items-start gap-2 text-sm text-ink-300">
+                <input type="checkbox" className="mt-1" checked={del.backups} onChange={(e) => setDel({ ...del, backups: e.target.checked })} />
+                <span>Και τα αρχεία backup: κρατούν τα ίδια στοιχεία, κρυπτογραφημένα. Σβήνονται όλα, με ό,τι άλλο έχουν μέσα.</span>
+              </label>
               <Button variant="danger" onClick={deleteFinancial} disabled={act.busy || del.confirm !== "DELETE"}>Διαγραφή</Button>
               {note("delete")}
             </div>

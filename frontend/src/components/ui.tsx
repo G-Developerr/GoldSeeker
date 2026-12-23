@@ -67,8 +67,8 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" }) {
   const styles = {
     primary: "bg-gold-500 text-ink-950 hover:bg-gold-400 disabled:bg-ink-700 disabled:text-ink-400",
-    ghost: "border border-ink-600 text-ink-100 hover:border-gold-500 hover:text-gold-300",
-    danger: "border border-loss/60 text-loss hover:bg-loss/10",
+    ghost: "border border-ink-600 text-ink-100 enabled:hover:border-gold-500 enabled:hover:text-gold-300 disabled:border-ink-700 disabled:text-ink-500",
+    danger: "border border-loss/60 text-loss enabled:hover:bg-loss/10 disabled:opacity-50",
   }[variant];
   return (
     <button
@@ -135,7 +135,12 @@ export function Alert({ tone, children }: { tone: "info" | "warning" | "critical
   }[tone];
   // Read out by screen readers when it appears: a refusal at once, a success after what is being said.
   const role = tone === "critical" ? "alert" : tone === "success" ? "status" : undefined;
-  return <div role={role} className={cx("animate-fade whitespace-pre-line rounded-lg border px-3.5 py-2.5 text-sm", styles)}>{children}</div>;
+  return (
+    <div role={role} className={cx("relative animate-fade whitespace-pre-line rounded-lg border px-3.5 py-2.5 text-sm", tone === "success" && "flex items-start gap-2.5", styles)}>
+      {tone === "critical" && <span aria-hidden className="pointer-events-none absolute -inset-px animate-heed rounded-lg border-2 border-loss/70" />}
+      {tone === "success" ? <><DrawnCheck className="mt-px" /><div className="min-w-0 flex-1">{children}</div></> : children}
+    </div>
+  );
 }
 
 export function ProgressBar({ value, max, label = "Πρόοδος" }: { value: number; max: number; label?: string }) {
@@ -156,6 +161,33 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
       </div>
       {actions}
     </div>
+  );
+}
+
+/** "Done": a check mark that is drawn. */
+export function DrawnCheck({ size = 18, className }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cx("shrink-0", className)} aria-hidden>
+      <circle cx="10" cy="10" r="8" opacity="0.3" strokeWidth="1.5" />
+      <path d="M6 10.4l2.7 2.7L14.2 7.4" pathLength={1} strokeDasharray="1" className="animate-draw" />
+    </svg>
+  );
+}
+
+/** On or off, with a knob that slides. */
+export function Switch({ on, label, busy, onChange }: { on: boolean; label: string; busy?: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={busy}
+      onClick={() => onChange(!on)}
+      className={cx("inline-flex h-7 min-h-0! w-12 shrink-0 items-center rounded-full border p-0.5 disabled:opacity-60", on ? "border-gold-500 bg-gold-500/25" : "border-ink-600 bg-ink-800")}
+    >
+      <span aria-hidden className={cx("h-5 w-5 rounded-full transition-[translate,background-color] duration-300 ease-glide", on ? "translate-x-5 bg-gold-400" : "bg-ink-400")} />
+    </button>
   );
 }
 

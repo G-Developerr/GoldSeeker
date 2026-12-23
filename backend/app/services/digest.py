@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
 from app.core.format import coin_price, eur
+from app.core.timeutil import athens_local
 from app.models import (
     AssetAssessment,
     AssetFundamentals,
@@ -39,6 +40,7 @@ from app.services import (
     actuals,
     daily_report,
     fundamentals,
+    guard,
     health,
     journal,
     landscape,
@@ -166,6 +168,7 @@ def _coins(db: Session, user: User, now: datetime, cycle: ResearchCycle | None, 
         if hour:
             t = {**t, "support_eur": hour["support_eur"], "resistance_eur": hour["resistance_eur"], "rsi_14": hour["rsi_14"], "change_30d_pct": hour["change_30d_pct"]}
         usd = landscape.price_usd(db, a) if a else None
+        own = guard.of(user.id, c.coingecko_id, now) if h else None
         ev = scoring.explain(a.evaluation) if a else None
         coin: dict[str, Any] = {
             "coingecko_id": c.coingecko_id, "symbol": symbol, "name": name, "kinds": c.kinds, "has_page": a is not None,
@@ -177,6 +180,7 @@ def _coins(db: Session, user: User, now: datetime, cycle: ResearchCycle | None, 
             "technical_score": a.technical_score if a else None, "score_before": b.technical_score if b else None,
             "composite_score": a.composite_score if a else None, "candidate": bool(a and a.stage == "candidate"),
             "support_eur": t.get("support_eur"), "resistance_eur": t.get("resistance_eur"), "invalidation_eur": level or t.get("invalidation_eur"),
+            "stop_eur": own.stop_eur if own else None, "stop_broken": bool(own and guard.past_stop(own, None if stale else price)),
             "above_ema200": hour["above_ema200"] if hour and hour["above_ema200"] is not None else t["price"] > t["ema_200"] if t.get("price") and t.get("ema_200") else None, "rsi_14": t.get("rsi_14"),
             "funding": landscape.funding_of(db, symbol, usd) if usd else None,
             "vetoes_el": (ev or {}).get("vetoes_el", []), "red_flags": [{"code": f["code"], "label": f["label"], "severity": f["severity"]} for f in flags],
@@ -188,13 +192,18 @@ def _coins(db: Session, user: User, now: datetime, cycle: ResearchCycle | None, 
             "holding": {k: h[k] for k in ("quantity", "value_eur", "cost_eur", "unrealized_eur", "unrealized_pct", "weight_pct")} if h and "weight_pct" in h
             else {**{k: h[k] for k in ("quantity", "value_eur", "cost_eur", "unrealized_eur", "unrealized_pct")}, "weight_pct": None} if h else None,
         }  # fmt: skip
-        coin["level"], coin["reasons"] = _judge(coin)
+        found = _judge(coin)
+        coin["level"], coin["reasons"] = (found[0][0] if found else None), [text for _, text in found]
+        coin["strong"] = [text for level, text in found if level in STRONG]
         coin["text"] = _sentence(coin)
         out.append(coin)
     return out
 
 
-def _judge(c: dict[str, Any]) -> tuple[str | None, list[str]]:
+STRONG = ("urgent", "important")
+
+
+def _judge(c: dict[str, Any]) -> list[tuple[str, str]]:
     """How much this coin wants the owner today, and why. For what is bought everything weighs one step more."""
     held = "real" in c["kinds"] or "wallet" in c["kinds"]
     found: list[tuple[str, str]] = []
@@ -204,7 +213,12 @@ def _judge(c: dict[str, Any]) -> tuple[str | None, list[str]]:
 
     codes = {a["code"] for a in c["alerts"]}
     price, inv = c["price_eur"], c["invalidation_eur"]
-    if price is not None and not c["price_stale"] and inv:
+    stop = c["stop_eur"]
+    if c["stop_broken"]:
+        add("urgent", "έπεσε κάτω από το κινούμενο stop")
+    elif stop and price is not None and not c["price_stale"] and price <= stop * (1 + guard.NEAR / 100):
+        add("important", "πολύ κοντά στο κινούμενο stop")
+    elif price is not None and not c["price_stale"] and inv and not (stop and stop >= inv):
         if price <= inv:
             add("urgent" if held else "important", "κάτω από το επίπεδο ακύρωσης")
         elif price <= inv * (1 + NEAR / 100):
@@ -243,7 +257,7 @@ def _judge(c: dict[str, Any]) -> tuple[str | None, list[str]]:
     if held and c["funding"] and c["funding"]["crowded"] == "buyers":
         add("info", "πολλοί ποντάρουν με δανεικά στην άνοδο")
     found.sort(key=lambda x: LEVELS.index(x[0]))
-    return (found[0][0] if found else None), [text for _, text in found]
+    return found
 
 
 def _sentence(c: dict[str, Any]) -> str:
@@ -254,7 +268,9 @@ def _sentence(c: dict[str, Any]) -> str:
     if c["above_ema200"] is not None:
         parts.append("Μακροπρόθεσμα ανοδικό" if c["above_ema200"] else "Μακροπρόθεσμα πτωτικό")
     price, inv, res = c["price_eur"], c["invalidation_eur"], c["resistance_eur"]
-    if price and inv:
+    if price and c["stop_eur"]:
+        parts.append(f"{_plain((price / c['stop_eur'] - 1) * 100)} πάνω από το stop σου ({coin_price(c['stop_eur'])})" if not c["stop_broken"] else f"έσπασε το stop σου ({coin_price(c['stop_eur'])})")
+    elif price and inv:
         parts.append(f"{_plain((price / inv - 1) * 100)} πάνω από την ακύρωση ({coin_price(inv)})" if price > inv else f"έσπασε την ακύρωση ({coin_price(inv)})")
     if price and res and res > price:
         parts.append(f"αντίσταση στα {coin_price(res)}, {_plain((res / price - 1) * 100)} πιο ψηλά")
@@ -277,9 +293,10 @@ def _coin_items(coins: list[dict[str, Any]]) -> list[dict[str, Any]]:
         details += [f"«{n['title']}» ({n['source']}, {n['trust']['label'].lower()})" for n in c["news"] if n["severity"] == "critical" and n["about_coin"]][:1]
         details += [f["label"] for f in c["red_flags"] if f["code"] in supply.CODES]
         details.append(c["text"].rstrip("."))
-        out.append(_item(c["level"], "coin", f"{c['symbol']}: {', '.join(c['reasons'][:3])}",
+        shown = c["reasons"][:3]
+        out.append({"says": [f"{c['symbol']}: {r}" for r in shown if r in c["strong"]], **_item(c["level"], "coin", f"{c['symbol']}: {', '.join(shown)}",
                          f"{OWNED[c['kinds'][0]][:1].upper()}{OWNED[c['kinds'][0]][1:]}. {'. '.join(details)}.",
-                         f"/asset?id={c['coingecko_id']}" if c["coingecko_id"] and c["has_page"] else "/portfolio", "Δες το νόμισμα"))
+                         f"/asset?id={c['coingecko_id']}" if c["coingecko_id"] and c["has_page"] else "/portfolio", "Δες το νόμισμα")})
     return out
 
 
@@ -331,6 +348,21 @@ def _system(checks: list[dict[str, Any]], warnings: list[str], db: Session) -> l
     return out
 
 
+NEAR_TREND = 3.0  # percent between Bitcoin and its EMA200
+
+
+def _guard_items(db: Session, user: User, now: datetime) -> list[dict[str, Any]]:
+    v = guard.view(db, user, now)
+    out = []
+    if v["at_stops"]["over"]:
+        out.append(_item("important", "money", "Τα stop μαζί ξεπερνούν το όριο ζημιάς του μήνα",
+                         "Αν χτυπούσαν όλα την ίδια ημέρα, θα έχανες περισσότερα από το όριό σου. Μην προσθέσεις τίποτα πριν μικρύνει.", "/guard", "Φύλακας"))
+    if v["pause_until"]:
+        out.append(_item("important", "money", f"{v['losses_in_a_row']} πωλήσεις στη σειρά με ζημιά: παύση έως {athens_local(v['pause_until']):%d/%m}",
+                         "Άφησε δύο ημέρες πριν από την επόμενη αγορά. Μετά από σερί ζημιών αγοράζουμε βιαστικά.", "/guard", "Φύλακας"))
+    return out
+
+
 def _market_items(db: Session, cycle: ResearchCycle, before: ResearchCycle | None, candidates: list[AssetAssessment], old: set[str]) -> list[dict[str, Any]]:
     out = []
     m, was = cycle.market or {}, (before.market or {}) if before else {}
@@ -339,6 +371,9 @@ def _market_items(db: Session, cycle: ResearchCycle, before: ResearchCycle | Non
         up = trend == "above"
         out.append(_item("important", "market", f"Το Bitcoin πέρασε {'πάνω' if up else 'κάτω'} από τον EMA200",
                          "Ο κανόνας της εφαρμογής επιτρέπει ξανά νέα σήματα." if up else "Ο κανόνας της εφαρμογής σταματά τα νέα σήματα μέχρι να ξαναπεράσει πάνω.", "/research", "Κέντρο Έρευνας"))
+    elif (gap := (m.get("btc_trend") or {}).get("gap_pct")) is not None and abs(gap) < NEAR_TREND:
+        out.append(_item("info", "market", f"Το Bitcoin είναι μόλις {_plain(gap)} {'πάνω' if trend == 'above' else 'κάτω'} από τον EMA200",
+                         "Εκεί αλλάζει η γνώμη του κανόνα για όλη την αγορά: μην πάρεις βιαστικές αποφάσεις πριν ξεκαθαρίσει.", "/market", "Αγορά"))
     if m.get("regime") and was.get("regime") and m["regime"] != was["regime"]:
         el = daily_report.REGIME_EL
         out.append(_item("info", "market", f"Το κλίμα της αγοράς άλλαξε από {el.get(was['regime'], was['regime'])} σε {el.get(m['regime'], m['regime'])}", "", "/market", "Αγορά"))
@@ -466,7 +501,7 @@ def build(db: Session, user: User, now: datetime | None = None) -> dict[str, Any
     money = _money(db, user)
     market = _market(db, cycle, {c["coingecko_id"] for c in coins}) if cycle else None
 
-    top = _coin_items(coins) + _records(db, user, now, safety) + _system(status["checks"], (cycle.data_warnings or []) if cycle else [], db)
+    top = _coin_items(coins) + _guard_items(db, user, now) + _records(db, user, now, safety) + _system(status["checks"], (cycle.data_warnings or []) if cycle else [], db)
     if cycle:
         top += _market_items(db, cycle, before, candidates, old if before else {a.coingecko_id for a in candidates})
     folio = money["portfolio"]
@@ -495,15 +530,20 @@ def build(db: Session, user: User, now: datetime | None = None) -> dict[str, Any
 
 # ---------------------------------------------------------------- what is new since the morning
 
-STRONG = ("urgent", "important")
+MORNING_LINES, UPDATE_LINES = 4, 6
+
+
+def _mark(area: str, text: str) -> str:
+    """One thing that was said, without its numbers: "SOL: −9,1% σε 24 ώρες" is the same news at −9,4%. A number
+    inside «…» is a name ("Ledger 2") and stays. Kept as a fingerprint, so that the list of settings does not
+    name the owner's coins."""
+    plain = re.sub(r"«[^»]*»|\d+(,\d+)?", lambda m: m[0] if m[0][0] == "«" else "#", f"{area}|{text}")
+    return hashlib.sha256(plain.encode()).hexdigest()[:16]
 
 
 def _marks(item: dict[str, Any]) -> set[str]:
-    """What an item says, without its numbers: "SOL: −9,1% σε 24 ώρες" is the same news at −9,4%. Kept as
-    a fingerprint, so that the list of settings does not name the owner's coins."""
-    head, _, rest = item["title"].partition(": ")
-    says = [f"{head}: {part}" for part in rest.split(", ")] if item["area"] == "coin" else [item["title"]]
-    return {hashlib.sha256(re.sub(r"\d+(,\d+)?", "#", f"{item['area']}|{x}").encode()).hexdigest()[:16] for x in says}
+    """What an item says. Of a coin only the serious reasons: a score that moved is not news by itself."""
+    return {_mark(item["area"], x) for x in item.get("says") or [item["title"]]}
 
 
 def _tellable(top: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -528,26 +568,55 @@ def _all_marks(top: list[dict[str, Any]]) -> set[str]:
     return {m for i in top if i["level"] in STRONG for m in _marks(i)}
 
 
-def keep_morning(db: Session, user: User, now: datetime | None = None) -> None:
+def _covered(top: list[dict[str, Any]], said: list[dict[str, Any]]) -> set[str]:
+    """What needs no other message: what was said, and what never leaves the app."""
+    may = _tellable(top)
+    return _all_marks([i for i in top if i not in may]) | _all_marks(said)
+
+
+def _lines(items: list[dict[str, Any]], most: int) -> list[str]:
+    out = [i["title"] for i in items[:most]]
+    left = len(items) - most
+    return [*out, "…και άλλο ένα σημαντικό μέσα στην εφαρμογή" if left == 1 else f"…και άλλα {left} σημαντικά μέσα στην εφαρμογή"] if left > 0 else out
+
+
+def keep_morning(db: Session, user: User, now: datetime | None = None, sent: bool = True) -> None:
+    """`sent`: the morning message went out. What did not fit in it, or a message that is switched off, was not
+    told: the next one says it."""
     now = now or utcnow()
-    marks = _all_marks(build(db, user, now)["top"])
-    _keep(db, user, now, marks, marks)
+    top = build(db, user, now)["top"]
+    _keep(db, user, now, _all_marks(top), _covered(top, _tellable(top)[:MORNING_LINES] if sent else []))
 
 
-def news_since(db: Session, user: User, now: datetime | None = None) -> list[str]:
-    """Titles of what became important after the last message of the day. Each is told once a day."""
+def remember(db: Session, user: User, area: str, *texts: str, now: datetime | None = None) -> None:
+    """A message that went out by itself, at once: the next update of the day does not repeat it."""
+    now = now or utcnow()
+    kept = _kept(db, user, now)
+    if kept is not None:
+        _keep(db, user, now, set(kept["morning"]), set(kept["known"]) | {_mark(area, t) for t in texts})
+
+
+def fresh(db: Session, user: User, now: datetime | None = None) -> tuple[list[str], int]:
+    """(lines of the message, how many things they stand for): what became important after the last message
+    of the day. Each is told once a day; what did not fit is told by the next one."""
     now = now or utcnow()
     top = build(db, user, now)["top"]
     kept = _kept(db, user, now)
-    marks = _all_marks(top)
-    if kept is None:  # no morning message today: this one is the first look, and says everything
-        _keep(db, user, now, marks, marks)
-        return [i["title"] for i in _tellable(top)]
-    known = set(kept["known"])
-    _keep(db, user, now, set(kept["morning"]), known | marks)
-    return [i["title"] for i in _tellable(top) if not _marks(i) <= known]
+    if kept is None:
+        key = f"daily:{daily_report.athens_day(now).isoformat()}"
+        if db.scalar(select(Notification.id).where(Notification.user_id == user.id, Notification.dedup_key == key).limit(1)):
+            _keep(db, user, now, _all_marks(top), _all_marks(top))  # an earlier version sent the morning message
+            return [], 0
+    known = set(kept["known"]) if kept else set()  # no morning message today: this one says everything
+    new = [i for i in _tellable(top) if not _marks(i) <= known]
+    _keep(db, user, now, set(kept["morning"]) if kept else _all_marks(top), known | _covered(top, new[:UPDATE_LINES]))
+    return _lines(new, UPDATE_LINES), len(new)
+
+
+def news_since(db: Session, user: User, now: datetime | None = None) -> list[str]:
+    return fresh(db, user, now)[0]
 
 
 def message(db: Session, user: User, now: datetime | None = None) -> list[str]:
     """Lines for the morning message."""
-    return [i["title"] for i in _tellable(build(db, user, now)["top"])][:4]
+    return _lines(_tellable(build(db, user, now)["top"]), MORNING_LINES)

@@ -122,7 +122,7 @@ class Row:
     def tx(self, tx_id: int) -> port.Tx:
         assert self.kind and self.quantity is not None and self.price_eur is not None
         assert self.fee_eur is not None and self.executed_at is not None
-        return port.Tx(tx_id, self.kind, self.symbol, self.coingecko_id, self.venue, self.executed_at, self.quantity, self.price_eur, self.fee_eur, None, False)
+        return port.Tx(tx_id, self.kind, self.symbol, self.coingecko_id, self.venue, self.executed_at, self.quantity, self.price_eur, self.fee_eur, None, False, self.kind == "buy" and self.exchanged)
 
 
 # ---------------------------------------------------------------- text, numbers, dates
@@ -483,6 +483,8 @@ def commit(db: Session, user: User, raw: bytes, lines: set[int], binance: Callab
 
 
 def _commit_locked(db: Session, user: User, raw: bytes, lines: set[int], binance: Callable[[], Binance]) -> int:
+    from app.services import exchange_import
+
     rows = analyse(db, user, raw, binance)
     chosen = [r for r in rows if r.line in lines and r.status in ("new", "possible_duplicate")]
     if len(chosen) != len(lines):
@@ -490,6 +492,10 @@ def _commit_locked(db: Session, user: User, raw: bytes, lines: set[int], binance
     groups = {r.group for r in chosen if r.group is not None}
     chosen += [r for r in rows if r.group in groups and r.status == "new" and r.line not in lines]
     chosen.sort(key=_order)
+    # Paid with coins the portfolio really had. The fee in a third coin (BNB) is a sale too, but it pays for nothing.
+    sold = {r.group for r in chosen if r.kind == "sell" and r.line // exchange_import.LEG != 2}
+    for r in chosen:
+        r.exchanged = r.exchanged and r.group in sold
     existing = port.transactions(db, user)
     top = max((t.id for t in existing), default=0)
     after = [*existing, *(r.tx(top + i) for i, r in enumerate(chosen, 1))]
@@ -498,14 +504,13 @@ def _commit_locked(db: Session, user: User, raw: bytes, lines: set[int], binance
         port.check_same_coin(after, sym)
     source = chosen[0].venue
     venue = db.scalar(select(Venue.key).where(Venue.key == source))
-    sold = {r.group for r in chosen if r.kind == "sell"}  # paid with coins the portfolio really had
     port.before_change(db, user, min(r.executed_at for r in chosen if r.executed_at), existing, after)
     added = []
     for r in chosen:
         added.append(PortfolioTransaction(
             user_id=user.id, kind=r.kind or "", symbol=r.symbol, coingecko_id=r.coingecko_id, venue_key=venue, executed_at=r.executed_at,
             data={"quantity": str(r.quantity), "price_eur": str(r.price_eur), "fee_eur": str(r.fee_eur), "note": f"Εισαγωγή από {VENUE_EL[source]}", "from_fund": False,
-                  **({"exchanged": True} if r.kind == "buy" and r.exchanged and r.group in sold else {})},
+                  **({"exchanged": True} if r.kind == "buy" and r.exchanged else {})},
         ))
         db.add(added[-1])
         db.flush()  # ids follow the time order

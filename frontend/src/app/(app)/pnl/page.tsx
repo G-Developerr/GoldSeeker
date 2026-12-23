@@ -5,7 +5,8 @@ import { BenchmarkCard } from "@/components/benchmark";
 import { LoadFailed, Stale } from "@/components/data-state";
 import { signTone } from "@/components/learning";
 import { SaveLink } from "@/components/save-link";
-import { Card, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Card, PageHeader, ProgressBar, Stat, cx } from "@/components/ui";
 import { athens, money, percent, quantity, sign } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { PortfolioSummary, RiskOverview } from "@/lib/types";
@@ -22,7 +23,7 @@ export default function PnlPage() {
   const { data, loading } = page;
   const risk = useApi<RiskOverview>("/api/risk");
 
-  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
 
   const lossCheck = risk.data?.checks.find((c) => c.code === "monthly_loss");

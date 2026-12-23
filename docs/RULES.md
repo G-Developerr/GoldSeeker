@@ -33,6 +33,10 @@ enforced by code and covered by tests; an agent cannot override them.
    from the Opportunity Fund (unused monthly budget), with owner approval per use, at most one
    monthly cap per approval and three monthly caps in total (a running balance: money used does not
    come back except from later unused months). The fund never raises a risk limit.
+8. The guard (`services/guard.py`) follows what was really bought with a stop that only moves up. It warns, it never
+   sells. Three losing sales in a row: a pause of two days is proposed before the next purchase.
+9. The pilot (`services/autopaper.py`) is off until the owner turns it on and uses virtual money only. No code path leads
+   from it to a real order.
 
 ## Research integrity
 

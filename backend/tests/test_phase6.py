@@ -243,7 +243,8 @@ class FakePrices:
 
 def _asset(db: Session, cg: str = "solana", sym: str = "SOL", pair: str = "SOLUSDT") -> None:
     c = _cycle(db)
-    db.add(AssetAssessment(cycle_id=c.id, coingecko_id=cg, symbol=sym, name=cg.title(), stage="candidate", reasons=[], candle_pair=pair, price_eur=100.0))
+    db.add(AssetAssessment(cycle_id=c.id, coingecko_id=cg, symbol=sym, name=cg.title(), stage="candidate", reasons=[], candle_pair=pair, price_eur=100.0,
+                           technical={"eur_per_quote": 1.0}))
     db.commit()
 
 

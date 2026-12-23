@@ -320,7 +320,7 @@ def red_flags(view: dict[str, Any], news_risk: list[str]) -> list[dict[str, str]
 
 
 def _usd(v: float) -> str:
-    return f"{v / 1e6:.1f} εκατ. $".replace(".", ",") if v >= 1e6 else f"{v:,.0f} $".replace(",", ".")
+    return f"{v / 1e6:.1f}".replace(".", ",") + " εκατ. $" if v >= 1e6 else f"{v:,.0f} $".replace(",", ".")
 
 
 def _hack_flags(hacks: list[dict[str, Any]], tvl: float | None) -> list[dict[str, str]]:

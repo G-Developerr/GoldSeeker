@@ -33,6 +33,8 @@ INVERSE = {"USDT", "USDC"}  # Binance quotes these as EURUSDT, EURUSDC
 STATE = FIAT | {"JPY", "CAD", "AUD", "TRY", "BRL", "UAH", "ZAR", "ARS", "AED"}
 QUOTES = ("USDT", "USDC", "FDUSD", "TUSD", "BUSD", "DAI", "EUR", "USD", "GBP", "CHF", "AUD", "CAD", "JPY", "TRY", "BRL", "BTC", "ETH", "BNB")
 KRAKEN_NAMES = {"XBT": "BTC", "XDG": "DOGE"}
+# Only these ever had an extra X in front; XAUT and XDCE are the real names of other coins.
+KRAKEN_OLD = {"XXBT", "XETH", "XXRP", "XLTC", "XXLM", "XXMR", "XZEC", "XETC", "XREP", "XMLN", "XXDG"}
 
 BINANCE = {"date(utc)", "pair", "side", "price", "executed", "amount", "fee"}
 BINANCE_OLD = {"date(utc)", "market", "type", "price", "amount", "total", "fee", "fee coin"}
@@ -98,7 +100,7 @@ def _split_by_name(pair: str) -> tuple[str, str] | None:
 
 
 def _kraken_coin(name: str) -> str:
-    if len(name) == 4 and name[0] in "XZ" and (name[1:] in KRAKEN_NAMES or name[1:] in STATE or name[0] == "X"):
+    if name in KRAKEN_OLD or (len(name) == 4 and name[0] == "Z" and name[1:] in STATE):
         name = name[1:]
     return KRAKEN_NAMES.get(name, name)
 

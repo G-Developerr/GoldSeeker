@@ -412,7 +412,8 @@ def test_an_outage_never_becomes_a_result(db: Session) -> None:
     def down(*_: Any) -> Any:
         raise ProviderError("binance_public", "down")
 
-    truth.refresh(db, lambda: (down, lambda: None), T0 + timedelta(days=3))
+    with pytest.raises(ProviderError):  # the job is recorded as failed, what is known stays
+        truth.refresh(db, lambda: (down, lambda: None), T0 + timedelta(days=3))
     row = db.get(MarketPicture, truth.KEY)
     assert row is not None and row.error and row.data == {} and truth.view(db)["rows"][0]["state"] == "waiting"
 

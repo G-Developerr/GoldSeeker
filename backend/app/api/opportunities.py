@@ -12,7 +12,7 @@ from app.api.deps import current_user, owner_user
 from app.api.research import _asset_out, _cycle_out
 from app.core.db import get_db
 from app.models import AssetAssessment, ResearchCycle, User, Venue, WatchlistItem
-from app.services import audit, precheck, scenarios, scoring, sizing, validator
+from app.services import audit, live_prices, precheck, scenarios, scoring, sizing, validator
 from app.services import risk as risk_svc
 
 router = APIRouter(prefix="/api", tags=["opportunities"])
@@ -29,11 +29,12 @@ def _latest_cycle(db: Session) -> ResearchCycle | None:
 
 def _item(db: Session, ctx: sizing.Context, a: AssetAssessment, watched: set[str]) -> dict:
     t = a.technical or {}
+    price, price_at = live_prices.of(a)
     sz = sizing.size(
-        db, ctx, symbol=a.symbol, coingecko_id=a.coingecko_id, entry_eur=a.price_eur, stop_eur=t.get("invalidation_eur")
+        db, ctx, symbol=a.symbol, coingecko_id=a.coingecko_id, entry_eur=price, stop_eur=t.get("invalidation_eur")
     )
     return {
-        "asset": {**_asset_out(a), "composite_score": a.composite_score},
+        "asset": {**_asset_out(a), "composite_score": a.composite_score, "price_eur": price, "price_retrieved_at": price_at},
         "evaluation": scoring.explain(a.evaluation),
         "sizing": sz,
         "validation": validator.validate(a, sz),
@@ -86,7 +87,7 @@ def run_scenarios(body: ScenarioIn, user: User = Depends(current_user), db: Sess
         if a is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν υπάρχει έρευνα για αυτό το νόμισμα ακόμα")
         t = a.technical or {}
-        entry, stop, target, symbol = a.price_eur, t.get("invalidation_eur"), t.get("resistance_eur"), a.symbol
+        entry, stop, target, symbol = live_prices.of(a)[0], t.get("invalidation_eur"), t.get("resistance_eur"), a.symbol
     if body.venue_key:
         venue = db.scalar(select(Venue).where(Venue.key == body.venue_key))
         if venue is None:

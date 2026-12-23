@@ -43,7 +43,7 @@ def overview(db: Session, user: User, now: datetime | None = None) -> dict[str, 
         select(AuditLog.created_at).where(AuditLog.action.in_(FAILURES), _mine(user), AuditLog.created_at >= now - WEEK).order_by(AuditLog.id.desc())
     ).all()
     open_ = [s for s in user.sessions if s.revoked_at is None and s.expires_at > now]
-    backup = db.scalar(select(func.max(BackupRun.started_at)).where(BackupRun.kind == "backup", BackupRun.status == "ok"))
+    backup = db.scalar(select(func.max(BackupRun.started_at)).where(BackupRun.kind == "backup", BackupRun.status == "ok", BackupRun.started_at <= now + timedelta(minutes=5)))
     key_seen = db.scalar(select(AuditLog.id).where(AuditLog.action == "security.recovery_key_shown", AuditLog.user_id == user.id).limit(1))
     checks = [
         {"key": "totp", "ok": user.totp_enabled, "label": "Κωδικός από το κινητό (2FA)",

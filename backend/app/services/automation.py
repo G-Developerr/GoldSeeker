@@ -9,7 +9,8 @@ notifications only tell the owner what to look at.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -21,6 +22,7 @@ from app.core.timeutil import athens_local, month_key
 from app.models import (
     AssetAssessment,
     AssetFundamentals,
+    NewsItem,
     Notification,
     ResearchCycle,
     SpendRequest,
@@ -30,15 +32,18 @@ from app.models import (
 from app.services import (
     account_safety,
     archive,
+    autopaper,
     backups,
     channels,
     daily_report,
     digest,
+    guard,
     improvements,
     jobs,
     journal,
     landscape,
     live_prices,
+    news_trust,
     notifications,
     outcomes,
     own_coins,
@@ -62,6 +67,9 @@ WATCH_WINDOW = timedelta(hours=3)
 OPPORTUNITY_WINDOW = timedelta(days=3)
 NEWS_WINDOW = timedelta(days=7)
 HOLDING_WINDOW = timedelta(days=3)
+GUARD_WINDOW = timedelta(days=3650)  # the key belongs to one purchase: said once
+GUARD_RISK_WINDOW = timedelta(days=7)
+NEAR_TREND, NEAR_TREND_WINDOW = 2.0, timedelta(days=7)  # percent between Bitcoin and its EMA200
 SPEND_WINDOW = timedelta(days=365)
 RISK_WINDOW = timedelta(days=32)
 CYCLE_FAILED_WINDOW = timedelta(hours=6)
@@ -110,6 +118,12 @@ def check_opportunities(db: Session, user: User, cycle: ResearchCycle, factory: 
         )
 
 
+def _held(db: Session, user: User) -> set[str]:
+    from app.services import portfolio
+
+    return {p.coingecko_id for p in portfolio.replay(portfolio.transactions(db, user)).positions.values() if p.quantity > 0 and p.coingecko_id}
+
+
 def check_watchlist(db: Session, user: User, factory: channels.ChannelFactory, now: datetime | None = None) -> None:
     """One message when a price reaches a level, not one a day for as long as it stays there: the
     same level is news again when the price left it and came back, or after WATCH_REMIND."""
@@ -117,12 +131,15 @@ def check_watchlist(db: Session, user: User, factory: channels.ChannelFactory, n
     setting = f"watch.told:{user.id}"
     before: dict[str, str] = get_setting(db, setting, None) or {}
     told: dict[str, str] = {}
+    bought = _held(db, user)
     for it in watchlist.items(db, user, now):
         if it["price_stale"] is not False:  # nothing known about now: what was told stays as it was
             told |= {k: before[k] for c in watchlist.ALERT_TITLE if (k := watchlist.alert_key(it, c)) in before}
             continue
         active = {al["code"]: al for al in it["alerts"]}
         for code in watchlist.ALERT_TITLE:
+            if code == "invalidated" and it["coingecko_id"] in bought:
+                continue  # `check_holdings` says it
             key = watchlist.alert_key(it, code)
             since = before.get(key)
             recent = since is not None and now - datetime.fromisoformat(since) < WATCH_REMIND
@@ -133,12 +150,14 @@ def check_watchlist(db: Session, user: User, factory: channels.ChannelFactory, n
             if since and recent:
                 told[key] = since
                 continue
-            notifications.notify(
-                db, user, "watchlist", key,
-                f"{it['symbol']}: {watchlist.ALERT_TITLE[code]}",
+            title = f"{it['symbol']}: {watchlist.ALERT_TITLE[code]}"
+            sent = notifications.notify(
+                db, user, "watchlist", key, title,
                 f"{active[code]['label']}. Τιμή {coin_price(it['price_eur'])}{_at(it['price_retrieved_at'])}.",
                 severity=WATCH_SEVERITY.get(code, "info"), link="/watchlist", window=WATCH_WINDOW, factory=factory, now=now,
             )
+            if sent:
+                digest.remember(db, user, "coin", title, now=now)
             told[key] = now.isoformat()
     if told != before:
         set_setting(db, setting, told)
@@ -168,15 +187,57 @@ def check_holdings(db: Session, user: User, factory: channels.ChannelFactory) ->
         ).first()
         fresh = bool(now_in and live_prices.newest(cg, now_in[2]))
         inv = watchlist.reference(db, cg, now_in[0], now_in[1], fresh) if now_in else None
+        own = guard.of(user.id, cg, utcnow())
+        if own and (not inv or own.stop_eur >= inv):
+            continue  # the stop of the purchase itself is higher: `check_guard` tells when it goes
         if inv and h["price_eur"] <= inv:
-            notifications.notify(
-                db, user, "holding", f"hold:inv:{cg}",
-                f"{h['symbol']}: κάτω από το επίπεδο ακύρωσης",
+            title = f"{h['symbol']}: {watchlist.ALERT_TITLE['invalidated']}"
+            sent = notifications.notify(
+                db, user, "holding", f"hold:inv:{cg}", title,
                 "Ένα νόμισμα που έχεις έπεσε κάτω από το επίπεδο ακύρωσης της τεχνικής εικόνας. "
                 "Το GoldSeeker δεν πουλάει ποτέ μόνο του: δες το στο Χαρτοφυλάκιο και αποφάσισε εσύ.",
                 severity="warning", link="/portfolio", window=HOLDING_WINDOW, factory=factory,
             )
+            if sent:
+                digest.remember(db, user, "coin", title)
     return {h["symbol"] for h in held}
+
+
+GUARD_TEXT = {
+    "broken": ("warning", "Ο κανόνας της εφαρμογής λέει έξοδος. Το GoldSeeker δεν πουλάει ποτέ μόνο του: δες το στον Φύλακα και αποφάσισε εσύ."),
+    "safe": ("info", "Το stop ανέβηκε τόσο, που ακόμα και αν χτυπήσει βγαίνεις κερδισμένος, με τα έξοδα μέσα. Από εδώ και πέρα δεν κατεβαίνει."),
+}
+
+
+def check_guard(db: Session, user: User, factory: channels.ChannelFactory, now: datetime | None = None) -> int:
+    """The trailing stop of what was really bought: when the price goes under it, and when it passes the cost.
+    Said once for each purchase, without amounts."""
+    now, sent = now or utcnow(), 0
+    for n in guard.news(db, user, now):
+        severity, body = GUARD_TEXT[n.code]
+        title = f"{n.symbol}: {n.text}"
+        if notifications.notify(db, user, "holding", n.key, title, body, severity=severity, link="/guard", window=GUARD_WINDOW, factory=factory, now=now):
+            digest.remember(db, user, "coin", title, now=now)
+            sent += 1
+    return sent
+
+
+def check_guard_risk(db: Session, user: User, factory: channels.ChannelFactory, now: datetime | None = None) -> None:
+    """All the stops together against the month's loss limit, and the pause after losing sales in a row."""
+    now = now or utcnow()
+    v = guard.view(db, user, now)
+    if v["at_stops"]["over"]:
+        notifications.notify(
+            db, user, "risk", "guard:over", "Τα stop μαζί ξεπερνούν το όριο ζημιάς του μήνα",
+            "Αν χτυπούσαν όλα την ίδια ημέρα, θα έχανες περισσότερα από όσα επιτρέπει το όριό σου για αυτόν τον μήνα. Μην προσθέσεις τίποτα πριν μικρύνει.",
+            severity="warning", link="/guard", window=GUARD_RISK_WINDOW, factory=factory, now=now,
+        )
+    if v["pause_until"]:
+        notifications.notify(
+            db, user, "risk", f"guard:pause:{v['pause_until']:%Y%m%d}", f"{v['losses_in_a_row']} πωλήσεις στη σειρά με ζημιά: δύο ημέρες παύση",
+            "Μετά από σερί ζημιών οι περισσότεροι αγοράζουν βιαστικά για να τα πάρουν πίσω. Άφησε δύο ημέρες πριν από την επόμενη αγορά.",
+            severity="warning", link="/guard", window=RISK_WINDOW, factory=factory, now=now,
+        )
 
 
 TOLD_FOR = {"move": timedelta(hours=24), "level": timedelta(hours=24)}
@@ -194,9 +255,10 @@ def check_moves(db: Session, user: User, factory: channels.ChannelFactory, now: 
     new: dict[str, list[pulse.Event]] = {}
     for coin in mine:
         for e in pulse.events(coin, now):
-            if e.key not in told:
-                told[e.key] = now.isoformat()
+            if not pulse.said(e.key, told):
                 new.setdefault(coin, []).append(e)
+                for k in (e.key, *e.also):
+                    told[k] = now.isoformat()
     if told != before:
         set_setting(db, setting, told)
         db.commit()
@@ -207,6 +269,8 @@ def check_moves(db: Session, user: User, factory: channels.ChannelFactory, now: 
         owned = {"real", "wallet"} & set(mine[coin].kinds)
         return "warning" if owned and any(not e.up for e in new[coin]) else "info"
 
+    # The noon and evening updates do not say the same again.
+    digest.remember(db, user, "coin", *(f"{e.symbol}: {x}" for es in new.values() for e in es for x in (e.text, *e.again)), now=now)
     said = {coin: f"{es[0].symbol}: {' και '.join(e.text for e in es)}" for coin, es in new.items()}
     calm = "Μια απότομη κίνηση δεν λέει τι ακολουθεί. Δες τα επίπεδα και τα όριά σου πριν κάνεις οτιδήποτε."
     if len(new) >= MANY_COINS:
@@ -222,6 +286,15 @@ def check_moves(db: Session, user: User, factory: channels.ChannelFactory, now: 
     return len(new)
 
 
+SUPPLY_AGAIN, SOON_AGAIN = timedelta(days=40), timedelta(days=12)
+
+
+def _told_lately(db: Session, user: User, about: str, since: datetime) -> bool:
+    return db.scalar(
+        select(Notification.id).where(Notification.user_id == user.id, Notification.created_at >= since, Notification.dedup_key.startswith(about, autoescape=True)).limit(1)
+    ) is not None
+
+
 def check_supply(db: Session, user: User, factory: channels.ChannelFactory, now: datetime | None = None) -> None:
     """New coins that entered circulation, or usually do in the coming days, for the owner's own coins."""
     now = now or utcnow()
@@ -233,25 +306,49 @@ def check_supply(db: Session, user: User, factory: channels.ChannelFactory, now:
         known = live_prices.pair_of(db, c.coingecko_id or "")
         for f in supply.flags(grown, now.date()):
             soon = f["code"] == "unlock_soon"
-            day = grown["next_day"] if soon else (grown["jumps"][-1]["day"] if grown["jumps"] else grown["day"][:7])
+            about = f"supply:{f['code']}:{c.coingecko_id}"
+            if not soon and (big := [j["day"] for j in grown["jumps"] if j["pct"] >= supply.SUDDEN_PCT and (now.date() - date.fromisoformat(j["day"])).days <= 9]):
+                about = f"{about}:{big[-1]}"  # one large jump is news by itself
+            elif _told_lately(db, user, about, now - (SOON_AGAIN if soon else SUPPLY_AGAIN)):
+                continue  # a coin that gives out a little every day is one piece of news a month, not one a day
             notifications.notify(
-                db, user, "move", f"supply:{f['code']}:{c.coingecko_id}:{day}",
+                db, user, "move", about,
                 f"{known[1] if known else c.symbol}: {'πλησιάζουν νέα νομίσματα' if soon else 'μπήκαν νέα νομίσματα στην κυκλοφορία'}",
-                f"{f['label']}.", severity="info", link=f"/asset?id={c.coingecko_id}", window=timedelta(days=25), factory=factory, now=now,
+                f"{f['label']}.", severity="info", link=f"/asset?id={c.coingecko_id}", window=SUPPLY_AGAIN, factory=factory, now=now,
             )
 
 
-def check_news(db: Session, user: User, symbols: set[str], factory: channels.ChannelFactory) -> None:
-    for sym in sorted(symbols):
-        for flag, n in news_svc.recent_risk(db, sym):
-            if news_svc.RISK_SEVERITY.get(flag) != "critical":
-                continue
-            notifications.notify(
-                db, user, "news", f"news:{n.id}:{flag}",
-                f"{sym}: {news_svc.RISK_LABEL.get(flag, flag)}",
+def _followed(db: Session, user: User, cycle: ResearchCycle) -> dict[str, str]:
+    """Symbol -> name of every coin whose bad news concerns the owner: their own (bought, in a wallet, on paper,
+    watched) and the candidates of this cycle."""
+    mine = own_coins.of_user(db, user)
+    ids = [c.coingecko_id for c in mine if c.coingecko_id]
+    rows = db.execute(select(AssetAssessment.coingecko_id, AssetAssessment.symbol, AssetAssessment.name).where(
+        AssetAssessment.cycle_id == cycle.id, (AssetAssessment.stage == "candidate") | AssetAssessment.coingecko_id.in_(ids))).all()
+    found = {r[0] for r in rows}
+    return {**{c.symbol: c.name for c in mine if c.coingecko_id not in found and "wallet" not in c.kinds[:1]}, **{r[1]: r[2] for r in rows}}
+
+
+def check_news(db: Session, user: User, coins: dict[str, str], factory: channels.ChannelFactory) -> None:
+    """A theft, a stop of withdrawals and the like that the headline itself puts next to a coin. One message for
+    each story, however many outlets write it."""
+    for sym, name in sorted(coins.items()):
+        alias = news_svc.CoinAlias(sym, name)
+        stories: list[tuple[frozenset[str], str, NewsItem]] = []
+        for n in sorted({n.id: n for _, n in news_svc.recent_risk(db, sym, name)}.values(), key=lambda n: n.id):
+            flag = next((x for x in news_svc.about_coin(n, alias) if news_svc.RISK_SEVERITY.get(x) == "critical"), None)
+            words = news_trust._words(n.title)  # noqa: SLF001
+            if flag and not any(f == flag and news_trust._same_story(words, w) for w, f, _ in stories):  # noqa: SLF001
+                stories.append((words, flag, n))
+        for _, flag, n in stories:
+            label = news_svc.RISK_LABEL.get(flag, flag)
+            sent = notifications.notify(
+                db, user, "news", f"news:{sym}:{n.id}:{flag}", f"{sym}: {label}",
                 f"Είδηση από {n.source}: «{n.title[:220]}». Έλεγξέ το πριν από οποιαδήποτε κίνηση.",
                 severity="critical", link="/news", window=NEWS_WINDOW, factory=factory,
             )
+            if sent:
+                digest.remember(db, user, "coin", f"{sym}: είδηση κινδύνου ({label})")
 
 
 def check_risk(db: Session, user: User, factory: channels.ChannelFactory) -> None:
@@ -287,10 +384,25 @@ def check_btc_trend(db: Session, user: User, cycle: ResearchCycle, factory: chan
         set_setting(db, key, state)
         db.commit()
     if before == state or (before is None and state == "above"):
+        _near_trend(db, user, cycle, factory)
         return
     severity, title, body = BTC_TREND_TEXT[state]
-    notifications.notify(db, user, "risk", f"btc_trend:{state}", title, body, severity=severity, link="/research",
-                         window=BTC_TREND_WINDOW, factory=factory)
+    if notifications.notify(db, user, "risk", f"btc_trend:{state}", title, body, severity=severity, link="/research",
+                            window=BTC_TREND_WINDOW, factory=factory):
+        digest.remember(db, user, "market", f"Το Bitcoin πέρασε {'πάνω' if state == 'above' else 'κάτω'} από τον EMA200")
+
+
+def _near_trend(db: Session, user: User, cycle: ResearchCycle, factory: channels.ChannelFactory) -> None:
+    """Before the market changes side, not only after. Quiet for a week after a crossing: it is close then anyway."""
+    t = (cycle.market or {}).get("btc_trend") or {}
+    gap, up = t.get("gap_pct"), t.get("state") == "above"
+    now = utcnow()
+    if gap is None or abs(gap) >= NEAR_TREND or _told_lately(db, user, "btc_trend:", now - NEAR_TREND_WINDOW):
+        return
+    title = f"Το Bitcoin είναι κοντά στην αλλαγή τάσης ({abs(gap):.1f}% {'πάνω' if up else 'κάτω'} από τον EMA200)".replace(".", ",")
+    body = ("Αν κλείσει από κάτω, ο κανόνας σταματά τα νέα σήματα και βγαίνει από θέσεις. Δεν είναι ώρα για βιαστική αγορά: περίμενε να ξεκαθαρίσει."
+            if up else "Αν κλείσει από πάνω, ο κανόνας επιτρέπει ξανά νέα σήματα. Μέχρι τότε δεν αλλάζει τίποτα.")
+    notifications.notify(db, user, "risk", "btc_near", title, body, severity="info", link="/market", window=NEAR_TREND_WINDOW, factory=factory, now=now)
 
 
 def check_spend_requests(db: Session, user: User, factory: channels.ChannelFactory) -> None:
@@ -304,36 +416,53 @@ def check_spend_requests(db: Session, user: User, factory: channels.ChannelFacto
         )
 
 
+class StepsFailed(RuntimeError):
+    """Some checks of a job could not run. The others did; the page of the system's health says which."""
+
+
+class _Steps:
+    """Runs the checks one after the other. One that breaks does not stop the rest, and is not hidden either."""
+
+    def __init__(self, db: Session) -> None:
+        self.db, self.failed = db, dict[str, None]()
+
+    def __call__(self, fn: Any, *args: Any, **kwargs: Any) -> None:
+        try:
+            fn(self.db, *args, **kwargs)
+        except Exception:  # noqa: BLE001 - recorded, automation must never break research
+            self.db.rollback()
+            name = getattr(fn, "__name__", str(fn))
+            self.failed[name] = None
+            log.warning("Automation step %s failed", name, exc_info=True)
+
+    def done(self) -> None:
+        if self.failed:
+            raise StepsFailed(f"Δεν ολοκληρώθηκαν: {', '.join(self.failed)}")
+
+
 def after_cycle(
     db: Session, cycle_id: int, factory: channels.ChannelFactory = channels.default_factory
 ) -> None:
     cycle = db.get(ResearchCycle, cycle_id)
     if cycle is None:
         return
+    step = _Steps(db)
     for user in _owners(db):
         if cycle.status == "failed":
-            _safe(notifications.notify, db, user, "system", "cycle_failed", "Ο κύκλος έρευνας απέτυχε",
-                  "Θα ξαναδοκιμάσει αυτόματα σε 30 λεπτά. Αν συνεχίσει, δες τις Πηγές Δεδομένων.",
-                  severity="warning", link="/research", window=CYCLE_FAILED_WINDOW, factory=factory)
+            step(notifications.notify, user, "system", "cycle_failed", "Ο κύκλος έρευνας απέτυχε",
+                 "Θα ξαναδοκιμάσει αυτόματα σε 30 λεπτά. Αν συνεχίσει, δες τις Πηγές Δεδομένων.",
+                 severity="warning", link="/research", window=CYCLE_FAILED_WINDOW, factory=factory)
             continue
-        watched = {it.symbol for it in user_watch(db, user)}
-        candidates = set(db.scalars(
-            select(AssetAssessment.symbol).where(AssetAssessment.cycle_id == cycle.id, AssetAssessment.stage == "candidate")
-        ).all())
-        _safe(check_opportunities, db, user, cycle, factory)
-        _safe(check_btc_trend, db, user, cycle, factory)
-        _safe(check_watchlist, db, user, factory)
-        held = _safe(check_holdings, db, user, factory) or set()
-        _safe(check_supply, db, user, factory)
-        _safe(check_news, db, user, held | watched | candidates, factory)
-        _safe(check_risk, db, user, factory)
-        _safe(check_spend_requests, db, user, factory)
-
-
-def user_watch(db: Session, user: User):  # type: ignore[no-untyped-def]
-    from app.models import WatchlistItem
-
-    return db.scalars(select(WatchlistItem).where(WatchlistItem.user_id == user.id)).all()
+        step(check_opportunities, user, cycle, factory)
+        step(check_btc_trend, user, cycle, factory)
+        step(check_watchlist, user, factory)
+        step(check_holdings, user, factory)
+        step(check_guard, user, factory)
+        step(check_supply, user, factory)
+        step(lambda db, u: check_news(db, u, _followed(db, u, cycle), factory), user)
+        step(check_risk, user, factory)
+        step(check_spend_requests, user, factory)
+    step.done()
 
 
 def _safe(fn, db: Session, *args, **kwargs):  # type: ignore[no-untyped-def]
@@ -366,7 +495,7 @@ def ensure_daily_report(
         _safe(notifications.notify, db, user, "daily", key,
               f"Ημερήσια σύνοψη {r.day.strftime('%d/%m')}", "\n".join([*mine, *lines[: max(2, 5 - len(mine))]]) or "Δες τη σύνοψη στην εφαρμογή.",
               link="/intelligence", window=timedelta(days=2), factory=factory, now=now)
-        _safe(digest.keep_morning, db, user, now)
+        _safe(digest.keep_morning, db, user, now, bool(notifications.get_prefs(db, user)["kinds"].get("daily")))
 
 
 UPDATES = (("noon", 14, 18, "Μεσημέρι"), ("evening", 20, 24, "Βράδυ"))  # Athens: from, until
@@ -385,14 +514,14 @@ def run_updates(db: Session, now: datetime | None = None, factory: channels.Chan
         setting, this = f"update.looked:{user.id}", f"{here.date().isoformat()}:{slot[0]}"
         if get_setting(db, setting, None) == this:
             continue
-        lines = digest.news_since(db, user, now)
+        lines, count = digest.fresh(db, user, now)
         set_setting(db, setting, this)
         db.commit()
         done += 1
         if lines:
             notifications.notify(
-                db, user, "update", f"update:{this}", f"{slot[1]}: {'ένα σημαντικό νέο' if len(lines) == 1 else f'{len(lines)} σημαντικά νέα'}",
-                "\n".join(lines[:6]), link="/", window=timedelta(days=2), factory=factory, now=now,
+                db, user, "update", f"update:{this}", f"{slot[1]}: {'ένα σημαντικό νέο' if count == 1 else f'{count} σημαντικά νέα'}",
+                "\n".join(lines), link="/", window=timedelta(days=2), factory=factory, now=now,
             )
     return done or jobs.SKIPPED
 
@@ -442,11 +571,13 @@ def run_prices(
         fresh = live_prices.refresh(db, coins, src, known, now)
     finally:
         close()
-    if fresh:
-        for u in owners:
-            _safe(check_watchlist, db, u, factory, now)
-            _safe(check_holdings, db, u, factory)
-            _safe(check_moves, db, u, factory, now)
+    step = _Steps(db)
+    for u in owners if fresh else ():
+        step(check_watchlist, u, factory, now)
+        step(check_holdings, u, factory)
+        step(check_guard, u, factory, now)
+        step(check_moves, u, factory, now)
+    step.done()
     return fresh
 
 
@@ -471,6 +602,62 @@ def run_pulse(db: Session, now: datetime | None = None, prices: paper.PriceFacto
         close()
     _last_pulse = now
     return done
+
+
+GUARD_RETRY = timedelta(minutes=10)
+_last_guard: datetime | None = None
+
+
+def run_guard(
+    db: Session, now: datetime | None = None, prices: paper.PriceFactory = paper.default_prices,
+    factory: channels.ChannelFactory = channels.default_factory,
+) -> object:
+    """Every hour: the trailing stops of what was bought, and what all of them mean together."""
+    from app.services import portfolio
+
+    global _last_guard
+    now = now or utcnow()
+    if _last_guard and timedelta(0) <= now - _last_guard < guard.EVERY:
+        return jobs.SKIPPED
+    owners = _owners(db)
+    if not any(guard.opened(portfolio.transactions(db, u)) or guard.pause_until(portfolio.replay(portfolio.transactions(db, u)), now) for u in owners):
+        return jobs.SKIPPED
+    _last_guard = now - guard.EVERY + GUARD_RETRY  # until it is known to have worked
+    src, close = prices()
+    try:
+        done = guard.refresh(db, owners, src, now)
+    finally:
+        close()
+    step = _Steps(db)
+    for u in owners:
+        step(check_guard, u, factory, now)
+        step(check_guard_risk, u, factory, now)
+    step.done()
+    _last_guard = now
+    return done
+
+
+def run_autopaper(
+    db: Session, now: datetime | None = None, prices: paper.PriceFactory = paper.default_prices,
+    factory: channels.ChannelFactory = channels.default_factory,
+) -> object:
+    """After a scan: the new signals become positions with virtual money, for whoever turned it on."""
+    now = now or utcnow()
+    on = [u for u in _owners(db) if autopaper.state(paper.active_account(db, u))["on"]]
+    if not on:
+        return jobs.SKIPPED
+    src, close = prices()
+    try:
+        bought = [(u, t) for u in on for t in autopaper.run(db, u, src, now)]
+    finally:
+        close()
+    for user, t in bought:
+        notifications.notify(
+            db, user, "paper", f"autopaper:{t.id}", f"Αυτόματος πιλότος: εικονική αγορά {t.symbol}",
+            "Ένα νέο σήμα έγινε θέση με εικονικά χρήματα, με stop και τον κανόνα της εφαρμογής. Τα αληθινά χρήματα δεν αγγίζονται ποτέ.",
+            severity="info", link="/paper", factory=factory, now=now,
+        )
+    return len(bought)
 
 
 def run_paper(
@@ -625,11 +812,13 @@ def run_wallets(
                 continue
             done += 1
             if wallets.check(db, w, explorer, gecko):
+                title = f"Κίνηση στο πορτοφόλι «{w.data['label']}»"
                 notifications.notify(
-                    db, user, "wallet", f"wallet:{w.id}:{now.isoformat()}", f"Κίνηση στο πορτοφόλι «{w.data['label']}»",
+                    db, user, "wallet", f"wallet:{w.id}:{now.isoformat()}", title,
                     "Άλλαξε το υπόλοιπό του από την τελευταία φορά. Αν δεν το περίμενες, δες το αμέσως.",
                     severity="warning", link="/wallets", window=timedelta(hours=1), factory=factory, now=now,
                 )
+                digest.remember(db, user, "wallet", title, now=now)
     return done or jobs.SKIPPED
 
 
@@ -649,6 +838,7 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "security", run_security, now, factory)
         jobs.run(db, "outcomes", run_outcomes, now)
         jobs.run(db, "pulse", run_pulse, now, paper.default_prices, sensitive=True)
+        jobs.run(db, "guard", run_guard, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "prices", run_prices, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "paper", run_paper, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "journal", run_journal, now, outcomes.default_source, factory, sensitive=True)
@@ -667,4 +857,5 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
 def run_after_cycle(cycle_id: int) -> None:
     with session_factory()() as db:
         jobs.run(db, "after_cycle", after_cycle, cycle_id)
+        jobs.run(db, "autopaper", run_autopaper, sensitive=True)
         _safe(notifications.prune, db)

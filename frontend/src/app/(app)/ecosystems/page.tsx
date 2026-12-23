@@ -6,7 +6,8 @@ import { LoadFailed, Stale } from "@/components/data-state";
 import { Glossary } from "@/components/glossary";
 import { changeTone } from "@/components/market";
 import { Sparkline } from "@/components/price-chart";
-import { Alert, Badge, Button, Card, cx, PageHeader, Spinner, Stat } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Badge, Button, Card, cx, PageHeader, Stat } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens, change, compactDollars, compactMoney, count, number } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -102,7 +103,7 @@ export default function EcosystemsPage() {
     const t = setInterval(() => void reload(), 10_000);
     return () => clearInterval(t);
   }, [busy, reload]);
-  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
 
   const eth = data.eth_btc.data;

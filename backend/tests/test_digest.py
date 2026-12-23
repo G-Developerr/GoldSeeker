@@ -36,7 +36,7 @@ def scan(db: Session, hours_ago: float, coins: dict[str, dict], market: dict | N
     db.flush()
     for sym, k in coins.items():
         d = {"stage": "analyzed", "status": "HOLD / MONITOR", "technical_score": 50, "price_eur": 100.0, "change_24h_pct": 1.0, "change_7d_pct": 2.0, **k}
-        d["technical"] = {**LEVELS, **d.get("technical", {})}
+        d["technical"] = {**LEVELS, **({"eur_per_quote": 1.0} if d.get("candle_pair") else {}), **d.get("technical", {})}
         db.add(AssetAssessment(cycle_id=c.id, coingecko_id=sym.lower(), symbol=sym, name={"SOL": "Solana"}.get(sym, sym.title()), price_retrieved_at=at, reasons=[], **d))
     db.commit()
     return c

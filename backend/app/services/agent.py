@@ -408,6 +408,7 @@ def chat(
         said = _add(db, "agent", wallets.REFUSED_EL, True, brain="local")
         db.commit()
         return kept, said
+    own_money = nlu.household(question)
     name = get_name(db)
     cycle = skills.latest_cycle(db)
     asked = db.scalars(select(AgentMessage).where(AgentMessage.role == "user").order_by(AgentMessage.id.desc()).limit(4)).all()
@@ -417,14 +418,14 @@ def chat(
         found = skills.run(ctx)
     except Exception as exc:  # noqa: BLE001 - an answer that says so, and a request for the fix
         log.exception("The assistant could not answer")
-        row = improvements.crashed(db, f"Απάντηση βοηθού ({', '.join(plan.intents)})", exc, user=user, words=question)
+        row = improvements.crashed(db, f"Απάντηση βοηθού ({', '.join(plan.intents)})", exc, user=user, words=None if own_money else question)
         found = skills.Answer(
             "Κάτι χάλασε μέσα μου και δεν μπορώ να απαντήσω σε αυτό τώρα." + (" Έγραψα ήδη τι πρέπει να διορθωθεί: δες το και στείλ' το με ένα πάτημα." if row else ""),
             [{"label": "Αιτήματα βελτίωσης", "href": "/improvements"}], [], [], True,
         )  # fmt: skip
     finally:
         ctx.close()
-    private = found.private or plan.private
+    private = found.private or plan.private or own_money
     q_row = _add(db, "user", question, private)
     db.commit()
 
@@ -472,6 +473,19 @@ def chat(
     )  # fmt: skip
     db.commit()
     return q_row, a_row
+
+
+def hide_own_money(db: Session) -> int:
+    """At startup: questions that named the owner's income or savings and were kept as plain text by an earlier
+    version, with their answers."""
+    n, hide = 0, False
+    for r in db.scalars(select(AgentMessage).where(AgentMessage.private.is_(False)).order_by(AgentMessage.id)).all():
+        hide = nlu.household(r.content) if r.role == "user" else hide
+        if hide:
+            r.private, r.secret, r.content = True, r.content, ""
+            n += 1
+    db.commit()
+    return n
 
 
 def messages(db: Session, limit: int = 100) -> list[AgentMessage]:

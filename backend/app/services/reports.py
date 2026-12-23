@@ -142,7 +142,7 @@ def _portfolio_months(db: Session, user: User, start: datetime, end: datetime) -
         m["fees_eur"] += t.fee_eur
         if t.kind == "buy":
             m["buys"] += 1
-            m["invested_eur"] += t.cash
+            m["invested_eur"] += Decimal(0) if t.exchanged else t.cash  # an exchange is not new money
         else:
             m["sells"] += 1
             m["received_eur"] += t.cash

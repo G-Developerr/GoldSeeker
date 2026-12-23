@@ -37,6 +37,8 @@ JOBS: dict[str, tuple[str, timedelta | None]] = {
     "outcomes": ("Μέτρηση αποτελεσμάτων σημάτων", timedelta(minutes=15)),
     "prices": ("Τιμές όσων έχεις ή παρακολουθείς", timedelta(minutes=5)),
     "pulse": ("Τεχνική εικόνα των δικών σου νομισμάτων", timedelta(hours=1)),
+    "guard": ("Φύλακας: stop όσων έχεις αγοράσει", timedelta(hours=1)),
+    "autopaper": ("Αυτόματος πιλότος (εικονικά χρήματα)", None),
     "updates": ("Ενημέρωση μεσημεριού και βραδιού", None),
     "race": ("Σύγκριση των δύο κανόνων", timedelta(days=1)),
     "truth": ("Πίνακας αλήθειας", None),

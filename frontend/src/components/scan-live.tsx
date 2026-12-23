@@ -36,7 +36,7 @@ export function ScanLive({ onFinished }: { onFinished: () => unknown }) {
   }, [running, onFinished]);
   if (!data || !running) return null;
   return (
-    <Link href="/research" className="block rounded-xl border border-ink-700 bg-ink-900/80 p-4 hover:border-gold-600" aria-label="Σάρωση σε εξέλιξη. Άνοιγμα του Κέντρου Έρευνας">
+    <Link href="/research" className="lit block rounded-xl border border-ink-700 bg-ink-900/80 p-4 hover:border-gold-600" aria-label="Σάρωση σε εξέλιξη. Άνοιγμα του Κέντρου Έρευνας">
       <ScanPulse progress={data.progress} compact />
     </Link>
   );

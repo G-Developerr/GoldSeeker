@@ -342,6 +342,14 @@ Not built, no free and reliable source: token unlock calendars, labelled wallets
 - [x] Table of truth: every published signal as the rule would have lived it, losses included (`services/truth.py`)
 - [x] The slow trend next to our rule, virtual money only, from 2026-12-21 (`services/race.py`, docs/SIGNAL_STUDY.md)
 
+## Between phases — The guard, the pilot, a strict check of everything (0.30.0) ✅
+- [x] A trailing stop for every coin really bought, from the rule of the app; it warns and never sells (`services/guard.py`)
+- [x] All stops together against the month's loss limit, falls of Bitcoin, a pause after three losing sales in a row
+- [x] New signals become positions by themselves, virtual money only, off by default (`services/autopaper.py`)
+- [x] Money, prices, messages, start and update of the database checked for mistakes; one test for each in `tests/test_audit_030.py`
+- [x] The assistant knows orders, budgets, "how do I", past days, and keeps what is said about income encrypted
+- [x] More motion in the style of the app, transform and opacity only (`app/motion.css`, `components/motion.tsx`)
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

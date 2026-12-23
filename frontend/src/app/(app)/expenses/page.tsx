@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { LoadFailed, Stale } from "@/components/data-state";
 import { Cell, MoneyInput, Rows } from "@/components/money-rows";
-import { Alert, Button, Card, cx, Field, Input, PageHeader, Select, Spinner, Stat } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Button, Card, cx, Field, Input, PageHeader, Select, Stat } from "@/components/ui";
 import { del, put } from "@/lib/api";
 import { scrollStyle } from "@/lib/device";
 import { count, money, sign } from "@/lib/format";
@@ -28,7 +29,7 @@ export default function ExpensesPage() {
   const of = useApi<MonthsResponse>("/api/finance/months");
   const [picked, setPicked] = useState<string | null>(null);
   const { data: d } = of;
-  if (!d) return of.loading ? <div className="flex justify-center py-20"><Spinner /></div> : <LoadFailed of={of} />;
+  if (!d) return of.loading ? <Skeleton /> : <LoadFailed of={of} />;
 
   const written = (m: string) => d.months.find((x) => x.month === m);
   // The month that has just ended, until it is written down; after that the running one.

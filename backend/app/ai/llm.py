@@ -36,6 +36,11 @@ class LLMProvider(Protocol):
     def complete(self, system: str, user: str, max_chars: int = 1500) -> LLMResult: ...
 
 
+def _direct(url: str) -> bool:
+    """Is it on this computer? Then a proxy of the system is not asked, nor shown what the owner wrote."""
+    return (httpx.URL(url).host or "") in ("127.0.0.1", "localhost", "::1")
+
+
 class OllamaProvider:
     name = "ollama_local"
 
@@ -46,7 +51,8 @@ class OllamaProvider:
 
     def complete(self, system: str, user: str, max_chars: int = 1500) -> LLMResult:
         try:
-            with httpx.Client(timeout=120, transport=self._transport) as client:
+            env = not _direct(self.url)
+            with httpx.Client(timeout=120, transport=self._transport, trust_env=env) as client:
                 r = client.post(
                     f"{self.url}/api/chat",
                     json={
@@ -74,7 +80,7 @@ def ollama_models(url: str, transport: httpx.BaseTransport | None = None) -> lis
     Ollama also lists "cloud" models: they run on somebody else's servers and may cost money,
     so they are left out (Rule #1, and the owner's data stays here)."""
     try:
-        with httpx.Client(timeout=2, transport=transport) as client:
+        with httpx.Client(timeout=2, transport=transport, trust_env=not _direct(url)) as client:
             r = client.get(f"{url.rstrip('/')}/api/tags")
             r.raise_for_status()
             rows = r.json()["models"]
