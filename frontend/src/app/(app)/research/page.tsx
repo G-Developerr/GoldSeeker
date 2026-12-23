@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DataState, Trouble } from "@/components/data-state";
 import { changeTone, StatusBadge } from "@/components/market";
+import { ScanPulse } from "@/components/scan-live";
 import {
   Alert,
   Badge,
@@ -51,7 +52,7 @@ export default function ResearchPage() {
     if (!running) return;
     const t = setInterval(async () => {
       await reloadSchedule();
-    }, 4000);
+    }, 2500);
     return () => clearInterval(t);
   }, [running, reloadSchedule]);
 
@@ -141,6 +142,12 @@ export default function ResearchPage() {
             είναι από την τελευταία επιτυχημένη σάρωση.
           </Alert>
         </div>
+      )}
+
+      {running && (
+        <Card title="Η σάρωση τρέχει τώρα" className="mb-6">
+          <ScanPulse progress={schedule.data?.progress ?? null} />
+        </Card>
       )}
 
       <Trouble of={latest} />

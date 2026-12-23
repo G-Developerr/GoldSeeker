@@ -301,6 +301,8 @@ export interface ResearchSchedule {
   interval_hours: number;
   next_run_at: string | null;
   running_cycle_id: number | null;
+  /** Null when another process runs the scan. */
+  progress: { pct: number; stage: "market" | "coins" | "filters" | "candles" | "scoring" | "summary"; detail: string | null } | null;
   ai_narrative: boolean;
 }
 

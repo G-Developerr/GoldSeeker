@@ -86,6 +86,7 @@ export default function PnlPage() {
           {data.realized_by_asset.length === 0 && data.holdings.length === 0 ? (
             <p className="text-sm text-ink-400">Τίποτα ακόμα.</p>
           ) : (
+            <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="text-xs text-ink-400">
                 <tr className="text-left">
@@ -110,6 +111,7 @@ export default function PnlPage() {
                 })}
               </tbody>
             </table>
+            </div>
           )}
         </Card>
       </div>

@@ -281,6 +281,14 @@ def _news_flags(db: Session, symbol: str) -> list[tuple[str, str]] | None:
     return [(code, news_svc.RISK_SEVERITY.get(code, "warning")) for code, _ in risk]
 
 
+# How far the running scan is, for the screen. Kept in memory: it matters only while this process runs it.
+_progress: dict[int, dict[str, Any]] = {}
+
+
+def progress(cycle_id: int | None) -> dict[str, Any] | None:
+    return _progress.get(cycle_id) if cycle_id is not None else None
+
+
 def run_cycle(
     db: Session,
     providers: Providers,
@@ -302,6 +310,11 @@ def run_cycle(
         cycle.heartbeat_at = utcnow()
         db.commit()
 
+    def at(pct: int, stage: str, detail: str | None = None) -> None:
+        _progress.clear()  # one scan at a time
+        _progress[cycle.id] = {"pct": pct, "stage": stage, "detail": detail}
+
+    at(2, "market")
     try:
         market: dict[str, Any] = {}
         try:
@@ -317,6 +330,7 @@ def run_cycle(
             warnings.append(f"global_market_unavailable: {e}")
         beat()
 
+        at(6, "coins")
         try:
             rows, retrieved_at = providers.coingecko.markets(pages=cfg.universe_pages)
         except ProviderError as e:
@@ -333,6 +347,7 @@ def run_cycle(
             log.warning("Could not record supply snapshots / sparklines", exc_info=True)
         beat()
 
+        at(14, "filters")
         warnings += listing_svc.refresh_stale(db, providers, cycle_venue_keys(db, cycle), LISTING_MAX_AGE)
         availability, w = _target_listing(db, cycle)
         warnings += w
@@ -368,8 +383,9 @@ def run_cycle(
         fetched: list[tuple[MarketRow, bool | None, str, TechnicalAssessment]] = []
         history: dict[str, tuple[str, Any, list[float]]] = {}
         btc_trend = rule.btc_trend([])
-        for row, avail in deep:
+        for i, (row, avail) in enumerate(deep):
             beat()
+            at(20 + 60 * i // len(deep), "candles", f"{row.symbol} · {i + 1} από {len(deep)}")
             pair = pairs.get(row.symbol)
             if not pair:
                 db.add(_assessment(cycle, row, retrieved_at, "filtered", ["no_candle_source"], avail))
@@ -417,6 +433,7 @@ def run_cycle(
         # Pass 2: EUR conversion. The median CoinGecko-EUR / Binance-quote ratio is the
         # market FX rate; an asset far from it is a different coin behind the same ticker
         # (or bad data) and is dropped instead of being analysed on the wrong chart.
+        at(82, "scoring")
         fx = _fx_reference(fetched, pairs_quote)
         if fx.get("USD") is None:
             warnings.append("fx_reference_unavailable")
@@ -588,6 +605,7 @@ def run_cycle(
         cycle.summary_text = deterministic_summary(market, cand_dicts, counts)
         cycle.summary_source = "deterministic"
         beat()
+        at(94, "summary")
         text, source = narrate(llm, {"market": market, "counts": counts, "candidates": cand_dicts})
         if text:
             cycle.summary_text = f"{cycle.summary_text}\n\n— Σχόλιο AI ({source}) —\n{text}"
@@ -617,3 +635,5 @@ def run_cycle(
         cycle.data_warnings = warnings
         db.commit()
         raise
+    finally:
+        _progress.clear()

@@ -229,6 +229,7 @@ export function CalibrationView({ c, event }: { c: Calibration; event: string })
         Το σκορ ÷ 100 διαβάζεται σαν «πόσο σίγουρο είναι το σύστημα» ότι {event}. Δεξιότητα πάνω από 0 σημαίνει ότι το σκορ
         προβλέπει καλύτερα από το να λες πάντα τη μέση συχνότητα ({percent(c.base_rate_pct)}). Κάτω από 0: το σκορ δεν βοηθά ακόμα.
       </p>
+      <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="text-xs text-ink-400">
           <tr className="text-left">
@@ -258,6 +259,7 @@ export function CalibrationView({ c, event }: { c: Calibration; event: string })
           ))}
         </tbody>
       </table>
+      </div>
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-400">
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-2 w-5 rounded-full bg-gold-500/60" /> πόσο συχνά έγινε

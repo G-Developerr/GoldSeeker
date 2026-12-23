@@ -222,8 +222,31 @@ def test_research_api_flow(owner_client: TestClient) -> None:
     assert status["binance_public"]["last_success_at"] is not None
     assert status["anthropic"]["paid"] is True and not status["anthropic"]["in_use"]
     sched = c.get("/api/research/schedule").json()
-    assert sched["interval_hours"] == 3 and sched["running_cycle_id"] is None
+    assert sched["interval_hours"] == 3 and sched["running_cycle_id"] is None and sched["progress"] is None
     assert c.get("/api/health").json()["research_engine"] == research.ENGINE_VERSION
+
+
+def test_a_running_scan_tells_how_far_it_is(seeded: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[dict] = []
+    fm = FakeMarket(default_coins())
+    real = research.analyse
+
+    def watched(*a):  # type: ignore[no-untyped-def]
+        seen.append(next(iter(research._progress.values())))
+        return real(*a)
+
+    monkeypatch.setattr(research, "analyse", watched)
+    c = _run(seeded, fm)
+    assert [p["stage"] for p in seen] == ["candles"] * len(seen) and len(seen) > 1
+    pcts = [p["pct"] for p in seen]
+    assert pcts == sorted(pcts) and 20 <= pcts[0] < pcts[-1] < 80
+    assert "BTC · 1 από" in seen[0]["detail"]
+    # over, or failed: nothing is left
+    assert research.progress(c.id) is None and research.progress(None) is None
+    with pytest.raises(RuntimeError):
+        monkeypatch.setattr(research, "analyse", lambda *a: (_ for _ in ()).throw(RuntimeError()))
+        _run(seeded, fm)
+    assert not research._progress
 
 
 def test_run_conflict_when_already_running(owner_client: TestClient, db: Session) -> None:
