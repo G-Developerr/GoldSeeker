@@ -64,8 +64,8 @@ def klines_payload(closes: list[float], interval_ms: int = DAY_MS) -> list[list]
                 t + interval_ms - 1,
                 f"{vol * c}",
                 10,
-                "0",
-                "0",
+                f"{vol * 0.5}",
+                f"{vol * c * 0.5}",
                 "0",
             ]
         )

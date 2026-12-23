@@ -908,6 +908,46 @@ def market(ctx: Ctx) -> Section:
     return Section("\n".join(lines), [("Αγορά", "/market"), ("Κέντρο Έρευνας", "/research")], ["Γιατί κινήθηκε έτσι η αγορά;", "Ποια ανέβηκαν πιο πολύ σήμερα;", "Τι άλλαξε από χθες;"], ["Σάρωση", "CoinGecko", "Binance"])
 
 
+def _pushes(f: dict[str, Any]) -> str:
+    if f["pressure"] == "usual":
+        s = f"οι αγοραστές που βιάστηκαν ήταν το {plain_pct(f['buyers_pct'])} του όγκου της εβδομάδας, όσο συνήθως ({plain_pct(f['usual_pct'])})"
+    else:
+        who = "αγοραστές" if f["pressure"] == "buyers" else "πωλητές"
+        s = f"πιέζουν οι {who} περισσότερο από το συνηθισμένο: οι βιαστικές αγορές ήταν το {plain_pct(f['buyers_pct'])} του όγκου, με συνηθισμένο το {plain_pct(f['usual_pct'])}"
+    size = {"bigger": "μεγαλύτερες από", "smaller": "μικρότερες από", "usual": "όσο"}[f["trades"]]
+    return s + f". Οι συναλλαγές είναι {size} το συνηθισμένο (×{num(f['trade_ratio'])})"
+
+
+def who_pushes(ctx: Ctx) -> Section:
+    """Buyers or sellers in a hurry. What happened on Binance, never who did it."""
+    if ctx.cycle is None:
+        return _no_cycle()
+    page = ("Smart Money", "/smart-money")
+    source = ["Binance", "Σάρωση"]
+    honest = "Δεν ξέρω ποιος είναι πίσω από κάθε συναλλαγή, και στο παρελθόν αυτό δεν πρόβλεψε την επόμενη εβδομάδα. Δες το σαν εικόνα, όχι σαν σήμα."
+    asked = [(s, ctx.asset(s)) for s in ctx.plan.coins[:3]]
+    if asked:
+        lines = []
+        for s, a in asked:
+            f = ((a.technical or {}) if a else {}).get("flow")
+            lines.append(f"{s}: {_pushes(f)}." if f else f"{s}: δεν έχω στοιχεία συναλλαγών από την τελευταία σάρωση, ή το ιστορικό του είναι μικρό.")
+        links = [asset_link(a) for _, a in asked if a]
+        return Section("\n".join([*lines, honest]), [*links[:2], page], ["Πού πιέζουν οι αγοραστές;", f"Πες μου για το {asked[0][0]}"], source)
+    m = (ctx.cycle.market or {}).get("flow")
+    if not m:
+        return Section("Δεν έχω ακόμα στοιχεία για το ποιος πιέζει την τιμή. Θα υπάρχουν μετά την επόμενη σάρωση.", [page, ("Κέντρο Έρευνας", "/research")], ["Πότε είναι η επόμενη σάρωση;"], source)
+    side = "περισσότερο οι αγοραστές" if m["buyers_pct"] > 50 else "περισσότερο οι πωλητές" if m["buyers_pct"] < 50 else "το ίδιο και οι δύο"
+    lines = [f"Στα {m['coins']} νομίσματα που ανέλυσα, αυτή την εβδομάδα βιάστηκαν {side}: οι βιαστικές αγορές ήταν το {plain_pct(m['buyers_pct'])} του όγκου."]
+    rows = sorted((a for a in ctx.rows if a.stage != "filtered" and (a.technical or {}).get("flow")), key=lambda a: -(a.volume_24h_eur or 0))
+    for key, value, title in (("pressure", "buyers", "Ασυνήθιστα πολλοί βιαστικοί αγοραστές"), ("pressure", "sellers", "Ασυνήθιστα πολλοί βιαστικοί πωλητές"), ("trades", "bigger", "Μεγαλύτερες συναλλαγές από το συνηθισμένο")):
+        names = [a.symbol for a in rows if (a.technical or {})["flow"][key] == value]
+        if names:
+            lines.append(f"• {title}: " + ", ".join(names[:6]) + (f" και άλλα {len(names) - 6}" if len(names) > 6 else ""))
+    if len(lines) == 1:
+        lines.append("• Κανένα νόμισμα δεν ξεφεύγει από το συνηθισμένο του.")
+    return Section("\n".join([*lines, honest]), [page, ("Αγορά", "/market")], ["Ποιοι σπρώχνουν το BTC;", "Πώς πάει η αγορά;"], source)
+
+
 def _nearest(ctx: Ctx, n: int = 3) -> list[AssetAssessment]:
     """Best technical scores that did not become candidates."""
     rows = [a for a in ctx.rows if a.stage != "filtered" and a.stage != "candidate" and a.technical_score is not None]
@@ -1853,7 +1893,7 @@ def buy_check(ctx: Ctx) -> Section:
 
 SKILLS: dict[str, Callable[[Ctx], Section]] = {
     "asset": asset, "price": price, "levels": levels, "why": why, "risk": risk, "fundamentals": fundamentals, "compare": compare, "screen": screen,
-    "candidates": candidates, "market": market, "btc_trend": btc_trend, "changes": changes, "news": news_search, "limits": limits, "portfolio": portfolio,
+    "candidates": candidates, "market": market, "flows": who_pushes, "btc_trend": btc_trend, "changes": changes, "news": news_search, "limits": limits, "portfolio": portfolio,
     "paper": paper_account, "dca": monthly_buy, "weekly": week, "journal": decisions, "statement": for_accountant, "today": my_day, "check": buy_check, "watchlist": watch, "accuracy": accuracy, "rule": rule_info, "scenario": scenario, "fees": fees, "concept": concept,
     "schedule": schedule, "health": health_info, "devices": other_devices, "upgrade": upgrade_info, "report": app_request, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
 }  # fmt: skip
@@ -1861,7 +1901,7 @@ SKILLS: dict[str, Callable[[Ctx], Section]] = {
 EXAMPLE = {
     "asset": "Πες μου για το {coin}", "check": "Να βάλω 50€ στο {coin};", "price": "Πόσο έχει το {coin};", "levels": "Στηρίξεις και stop για το {coin}", "why": "Γιατί κινήθηκε το {coin};",
     "risk": "Είναι ασφαλές το {coin};", "fundamentals": "Θεμελιώδη του {coin}", "compare": "Σύγκρινε BTC με ETH", "screen": "Ποια έχουν το καλύτερο σκορ;",
-    "candidates": "Τι βρήκες σήμερα;", "market": "Πώς πάει η αγορά;", "btc_trend": "Πότε θα ξαναβγούν σήματα;", "changes": "Τι άλλαξε από χθες;",
+    "candidates": "Τι βρήκες σήμερα;", "market": "Πώς πάει η αγορά;", "flows": "Τι κάνουν οι φάλαινες;", "btc_trend": "Πότε θα ξαναβγούν σήματα;", "changes": "Τι άλλαξε από χθες;",
     "news": "Τι ειδήσεις υπάρχουν;", "limits": "Πόσα μπορώ να βάλω;", "portfolio": "Πώς πάει το χαρτοφυλάκιό μου;", "paper": "Πώς πάει το paper trading;",
     "dca": "Νικάμε τη σταθερή μηνιαία αγορά BTC/ETH;", "weekly": "Πώς πήγε η εβδομάδα μου;",
     "journal": "Ποιες αποφάσεις μου βγήκαν σωστές;", "statement": "Βγάλε κατάσταση για τον λογιστή", "today": "Τι να κάνω σήμερα;",

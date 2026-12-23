@@ -23,7 +23,7 @@ from app.services import venues as venue_svc
 
 router = APIRouter(prefix="/api", tags=["system"])
 
-APP_VERSION = "0.21.0"
+APP_VERSION = "0.22.0"
 
 
 @router.get("/health")
@@ -126,9 +126,9 @@ def overview_meta(_: User = Depends(current_user)) -> dict:
             {"key": "research_scan", "status": "ready", "phase": 2},
             {"key": "research_scheduler", "status": "ready", "phase": 2},
             {"key": "signal_ledger", "status": "ready", "phase": 2},
-            {"key": "fundamentals_smart_money", "status": "planned", "phase": 3},
-            {"key": "scoring_risk", "status": "planned", "phase": 4},
-            {"key": "reports_notifications", "status": "planned", "phase": 5},
-            {"key": "outcomes_backtesting", "status": "planned", "phase": 6},
+            {"key": "fundamentals_smart_money", "status": "ready", "phase": 3},
+            {"key": "scoring_risk", "status": "ready", "phase": 4},
+            {"key": "reports_notifications", "status": "ready", "phase": 5},
+            {"key": "outcomes_backtesting", "status": "ready", "phase": 6},
         ]
     }

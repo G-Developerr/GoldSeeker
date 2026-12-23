@@ -20,6 +20,8 @@ class Candle:
     close: float
     volume: float  # base-asset volume
     quote_volume: float
+    trades: int | None = None
+    taker_quote: float | None = None  # part of quote_volume where the buyer took the price on offer
 
 
 @dataclass(frozen=True)
@@ -87,7 +89,13 @@ class Binance(HttpProvider):
             o, h, low, c, v, qv = vals  # type: ignore[misc]
             if not (low <= min(o, c) and h >= max(o, c) and low > 0):  # type: ignore[operator]
                 continue  # internally inconsistent candle: skip rather than trust
-            candles.append(Candle(datetime.fromtimestamp(row[0] / 1000, UTC), o, h, low, c, v, qv))  # type: ignore[arg-type]
+            trades = row[8] if len(row) > 8 and isinstance(row[8], int) and row[8] >= 0 else None
+            taker = to_float(row[10]) if len(row) > 10 else None
+            if taker is not None and not 0 <= taker <= qv * 1.000001:  # type: ignore[operator]
+                taker = None
+            candles.append(
+                Candle(datetime.fromtimestamp(row[0] / 1000, UTC), o, h, low, c, v, qv, trades, taker)  # type: ignore[arg-type]
+            )
         return candles
 
     def tickers_24h(self) -> dict[str, Ticker]:

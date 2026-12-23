@@ -41,10 +41,10 @@ from app.models import (
 from app.providers.base import ProviderError
 from app.providers.coingecko import MarketRow
 from app.providers.registry import Providers
+from app.services import flows, rule, scoring
 from app.services import fundamentals as fundamentals_svc
 from app.services import listings as listing_svc
 from app.services import news as news_svc
-from app.services import rule, scoring
 from app.services.correlation import contiguous_closes
 from app.services.filters import FilterConfig, reject_reasons
 from app.services.technical import TechnicalAssessment, analyse, technical_status
@@ -382,6 +382,7 @@ def run_cycle(
         # Pass 1: candles + technicals in the pair's quote currency.
         fetched: list[tuple[MarketRow, bool | None, str, TechnicalAssessment]] = []
         history: dict[str, tuple[str, Any, list[float]]] = {}
+        pushes: dict[str, dict[str, Any] | None] = {}
         btc_trend = rule.btc_trend([])
         for i, (row, avail) in enumerate(deep):
             beat()
@@ -404,6 +405,7 @@ def run_cycle(
             done = daily[:-1]  # completed days only
             if row.symbol == "BTC":
                 btc_trend = rule.btc_trend([c.close for c in done])
+            pushes[row.coingecko_id] = flows.measure(done)
             if len(done) >= 30:
                 history[row.coingecko_id] = (
                     row.symbol,
@@ -468,6 +470,7 @@ def run_cycle(
             for k in ("support", "resistance", "invalidation"):
                 v = tech.get(k)
                 tech[f"{k}_eur"] = _round_price(v * rate) if v is not None and rate is not None else None
+            tech["flow"] = flows.in_eur(pushes.get(row.coingecko_id), rate)
             tech_by_symbol[row.symbol] = tech
             analysed.append(
                 _assessment(
@@ -490,6 +493,7 @@ def run_cycle(
         above = [t for t in tech_by_symbol.values() if t.get("sufficient_data") and t.get("ema_50")]
         breadth = (sum(1 for t in above if t["price"] > t["ema_50"]) / len(above) * 100) if above else None
         market["breadth_pct"] = breadth
+        market["flow"] = flows.together([t["flow"] for t in tech_by_symbol.values() if t.get("flow")])
         market["regime"] = market_regime(tech_by_symbol.get("BTC"), breadth)
         market["btc_trend"] = btc_trend
         trend_reason = TREND_REASON.get(btc_trend["state"])

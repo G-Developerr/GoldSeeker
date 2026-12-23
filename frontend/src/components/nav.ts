@@ -1,8 +1,7 @@
-export type NavItem = { href: string; label: string; icon: string; words: string; phase?: number };
+export type NavItem = { href: string; label: string; icon: string; words: string };
 export type NavGroup = { group: string; items: NavItem[]; folded?: boolean };
 
 // `icon`: one 20×20 stroke path. `words`: what else someone may type to find the page (no accents).
-// Items with `phase` are not built yet: their page explains what is coming, never fake screens.
 export const NAV: NavGroup[] = [
   {
     group: "Κύρια",
@@ -16,7 +15,7 @@ export const NAV: NavGroup[] = [
       { href: "/news", label: "Ειδήσεις", icon: "M3 4h11v12H5a2 2 0 0 1-2-2zM14 8h3v6a2 2 0 0 1-2 2M6 7h5M6 10h5M6 13h3", words: "νεα news rss" },
       { href: "/research", label: "Κέντρο Έρευνας AI", icon: "M9 3a6 6 0 1 0 0 12A6 6 0 0 0 9 3zM13.5 13.5L17 17", words: "σαρωση κυκλος research scan" },
       { href: "/notifications", label: "Ειδοποιήσεις", icon: "M10 3a5 5 0 0 0-5 5v3l-1.5 3h13L15 11V8a5 5 0 0 0-5-5zM8 16a2 2 0 0 0 4 0", words: "telegram email καμπανακι alerts" },
-      { href: "/smart-money", label: "Smart Money", icon: "M3 10h3l2-5 4 10 2-5h3", words: "πορτοφολια φαλαινες whales", phase: 3 },
+      { href: "/smart-money", label: "Smart Money", icon: "M3 10h3l2-5 4 10 2-5h3", words: "πορτοφολια φαλαινες whales ροες πιεση αγοραστες πωλητες" },
     ],
   },
   {

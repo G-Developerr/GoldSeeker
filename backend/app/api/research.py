@@ -12,7 +12,7 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.models import AssetAssessment, AssetSparkline, ProviderStatus, ResearchCycle, SignalLedgerEntry, User
 from app.providers.base import ProviderError, hurry
-from app.services import charts, fundamentals, plain, research, scheduler
+from app.services import charts, flows, fundamentals, plain, research, scheduler
 from app.services.filters import REASON_EL
 from app.services.providers import PROVIDERS
 
@@ -319,6 +319,42 @@ def market_overview(_: User = Depends(current_user), db: Session = Depends(get_d
         "cycle": _cycle_out(c),
         "assets": [_asset_out(a) for a in top],
         "sparklines": {s.coingecko_id: s.points for s in lines},
+    }
+
+
+@router.get("/market/flows")
+def market_flows(_: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    """Buyers or sellers in a hurry, and the size of the trades, from the last scan."""
+    c = db.scalar(
+        select(ResearchCycle)
+        .where(ResearchCycle.status.in_(("completed", "partial")))
+        .order_by(ResearchCycle.id.desc())
+        .limit(1)
+    )
+    if c is None:
+        return {"study": flows.STUDY, "scanned_at": None, "analysed": 0, "market": None, "coins": []}
+    rows = db.scalars(
+        select(AssetAssessment).where(AssetAssessment.cycle_id == c.id, AssetAssessment.stage != "filtered")
+    ).all()
+    coins = [
+        {
+            "symbol": a.symbol,
+            "name": a.name,
+            "coingecko_id": a.coingecko_id,
+            "price_eur": a.price_eur,
+            "change_7d_pct": a.change_7d_pct,
+            **{k: v for k, v in a.technical["flow"].items() if k != "days"},
+        }
+        for a in rows
+        if (a.technical or {}).get("flow")
+    ]
+    coins.sort(key=lambda x: -(x["volume_7d_eur"] or 0))
+    return {
+        "study": flows.STUDY,
+        "scanned_at": c.started_at,
+        "analysed": c.analysed,
+        "market": (c.market or {}).get("flow"),
+        "coins": coins,
     }
 
 

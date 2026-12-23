@@ -800,6 +800,16 @@ NOT_WORKING = ("χαλασε|χαλασει|χαλασμεν*|χαλαει|κο�
                "βγαζει|δειχνει|γραφει|λεει λαθοσ|λαθη|σφαλμα")
 
 
+def wants_flows(words: Sequence[Token]) -> bool:
+    """«τι κάνουν οι φάλαινες;», «ποιοι σπρώχνουν το SOL;»: who pushes the price, not whether to buy."""
+    if says(words, "φαλαινα|φαλαινεσ|φαλαινων|φαλαινασ|whale|whales", "smart money", "πιεση αγορασ|πωλησησ|αγοραστων|πωλητων|αγορων|πωλησεων", "αγοραστεσ|αγοραστων|πωλητεσ|πωλητων"):
+        return True
+    if says(words, "να|θα|πρεπει|εγω|μου|αγορασα|πουλησα|χρεωση*|προμηθει*|φθην*|φτην*|πλατφορμα*|ανταλλακτηρι*|ελλαδα"):
+        return False
+    return says(words, "ποιοσ|ποιοι αγοραζει|αγοραζουν|πουλαει|πουλανε|πουλουν|πιεζει|πιεζουν|σπρωχνει|σπρωχνουν|μαζευει|μαζευουν",
+                "μεγαλοι|μεγαλα αγοραζουν|πουλανε|πουλουν|μαζευουν|κεφαλαια|παικτεσ|παιχτεσ|πορτοφολια", "μεγαλεσ συναλλαγεσ")  # fmt: skip
+
+
 def wants_test(words: Sequence[Token]) -> bool:
     """«δοκίμασέ τα όλα», «κάνε έλεγχο στην εφαρμογή»: try the app now, not the market or the money."""
     if says(words, "διαγνωστικ*|αυτοελεγχο*|selftest"):
@@ -909,6 +919,8 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         decided = ["health"]  # «τρέχεις με κλειστό laptop;»
     if decided is None and not coinish and wants_test(tokens):
         decided = ["health"]
+    if amount is None and target is None and wants_flows(tokens):
+        return Plan(intents=["flows"], coins=symbols, unknown=unknown, topic=words, tokens=tokens)
     if decided is None and amount is None and _devices(tokens, len(symbols) + len(unknown)):
         return Plan(intents=["devices"], topic=words, tokens=tokens)
     coins_said = len(symbols) + len([u for u in unknown if fold(u) not in ABOUT_APP])
