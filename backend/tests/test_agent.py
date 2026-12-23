@@ -479,3 +479,18 @@ def test_other_devices(owner_client: TestClient, q: str, word: str, link: str) -
                                "πόσο έχει το pepe στο κινητό;", "έχασα λεφτά, το είδα από το κινητό"])
 def test_not_about_devices(q: str) -> None:
     assert nlu.understand(q, [], [nlu.Coin("BTC", "Bitcoin", 1), nlu.Coin("SOL", "Solana", 5)]).intents != ["devices"]
+
+
+@pytest.mark.parametrize("q", ["πώς βάζω τη νέα έκδοση;", "πως κανω update το goldseeker", "τι έκδοση έχω;", "υπάρχει νεότερη έκδοση;",
+                               "πώς αναβαθμίζω την εφαρμογή;", "θα χάσω τα δεδομένα μου αν βάλω την καινούργια έκδοση;"])
+def test_a_newer_version(owner_client: TestClient, q: str) -> None:
+    from app.api.system import APP_VERSION
+
+    a = _ask(_agent_client(owner_client), q)
+    assert APP_VERSION in a["content"] and "/health#upgrade" in [x["href"] for x in a["links"]]
+
+
+@pytest.mark.parametrize("q", ["πότε είναι η αναβάθμιση του SOL;", "δώσε μου ένα update", "τι νέα έχουμε;", "αναβάθμιση δικτύου",
+                               "κάνε μου μια ενημέρωση για την αγορά", "κατέβασε ο bitcoin νέα έκδοση;", "δουλεύουν όλα κανονικά;"])
+def test_not_about_a_newer_version(q: str) -> None:
+    assert nlu.understand(q, [], [nlu.Coin("BTC", "Bitcoin", 1), nlu.Coin("SOL", "Solana", 5)]).intents != ["upgrade"]

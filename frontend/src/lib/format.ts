@@ -6,10 +6,19 @@ const dt = new Intl.DateTimeFormat("el-GR", {
   timeStyle: "short",
 });
 
+/** What rounds to nothing is 0: never "-0,00 €" or "-0%". */
+const flat = (n: number, decimals: number) => (Math.abs(n) * 10 ** decimals < 0.5 ? 0 : n);
+
+/** +1, 0 or -1 of an amount as it is shown, to the cent: "0,00 €" is never green or red. */
+export function sign(v: string | number | null | undefined): -1 | 0 | 1 {
+  const n = flat(Number(v ?? 0), 2);
+  return n > 0 ? 1 : n < 0 ? -1 : 0;
+}
+
 export function money(v: string | number | null | undefined): string {
   if (v === null || v === undefined || v === "") return "—";
   const n = typeof v === "number" ? v : Number(v);
-  return Number.isFinite(n) ? eur.format(n) : "—";
+  return Number.isFinite(n) ? eur.format(flat(n, 2)) : "—";
 }
 
 /** Money that was really spent: an amount under a cent is shown, never as 0,00 €. */
@@ -23,7 +32,7 @@ export function spent(v: string | number | null | undefined): string {
 export function percent(v: string | number | null | undefined, fraction = false): string {
   if (v === null || v === undefined || v === "") return "—";
   const n = Number(v) * (fraction ? 100 : 1);
-  return Number.isFinite(n) ? `${pct.format(n)}%` : "—";
+  return Number.isFinite(n) ? `${pct.format(flat(n, 2))}%` : "—";
 }
 
 /** Dates are stored in UTC and shown in Athens time. */
@@ -57,7 +66,7 @@ export function quantity(v: string | number | null | undefined): string {
 export function number(v: string | number | null | undefined, max = 2, min = 0): string {
   if (v === null || v === undefined || v === "") return "—";
   const n = Number(v);
-  return Number.isFinite(n) ? new Intl.NumberFormat("el-GR", { maximumFractionDigits: max, minimumFractionDigits: min }).format(n) : "—";
+  return Number.isFinite(n) ? new Intl.NumberFormat("el-GR", { maximumFractionDigits: max, minimumFractionDigits: min }).format(flat(n, max)) : "—";
 }
 
 /** Market caps and volumes: 1,5 τρισ. € */
@@ -75,7 +84,7 @@ export function change(v: number | null | undefined): string {
 
 export function number1(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
-  return num1.format(v);
+  return num1.format(flat(v, 1));
 }
 
 /** "2026-03-27" → "27/03/26" (a calendar day, no time zone maths). */

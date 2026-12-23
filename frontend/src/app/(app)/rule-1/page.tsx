@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { DataState } from "@/components/data-state";
+import { DataState, LoadFailed, Stale } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Spinner, Stat } from "@/components/ui";
 import { del, post } from "@/lib/api";
 import { athens, money, spent } from "@/lib/format";
@@ -25,7 +25,7 @@ export default function RuleOnePage() {
   const [cap, setCap] = useState("");
 
   if (ov.loading && !ov.data) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (ov.error || !ov.data) return <Alert tone="critical">{ov.error}</Alert>;
+  if (!ov.data) return <LoadFailed of={ov} />;
 
   const free = ov.data.providers.filter((p) => !p.paid);
   const paid = ov.data.providers.filter((p) => p.paid);
@@ -64,6 +64,7 @@ export default function RuleOnePage() {
 
   return (
     <>
+      <Stale of={ov} />
       <PageHeader title="Κανόνας #1" subtitle="Καμία πληρωμή χωρίς το δικό σου ΟΚ. Αν δεν απαντήσεις σε ένα αίτημα, η απάντηση είναι όχι." />
       {act.error && !budgetFor && <div className="mb-4"><Alert tone="critical">{act.error}</Alert></div>}
 

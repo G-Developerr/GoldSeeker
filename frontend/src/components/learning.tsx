@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { cx } from "./ui";
-import { change, number, percent } from "@/lib/format";
+import { change, number, percent, sign } from "@/lib/format";
 import type { Calibration } from "@/lib/types";
 
 export const signTone = (v: number | string | null | undefined) =>
-  v === null || v === undefined || v === "" ? "" : Number(v) > 0 ? "text-gain" : Number(v) < 0 ? "text-loss" : "";
+  ({ "1": "text-gain", "0": "", "-1": "text-loss" })[sign(v)];
 
 /** Signed % with one decimal; a value that rounds to 0 shows as plain 0% (never a red "-0%"). */
 export function Pct({ v }: { v: number | null | undefined }) {
@@ -221,7 +221,7 @@ export function CalibrationView({ c, event }: { c: Calibration; event: string })
         <div>
           <div className="text-xs text-ink-400">Δεξιότητα</div>
           <div className={cx("text-lg font-semibold tabular-nums", skill === null ? "" : skill > 0 ? "text-gain" : "text-loss")}>
-            {skill === null ? "—" : `${skill > 0 ? "+" : ""}${(skill * 100).toFixed(0)}%`}
+            {skill === null ? "—" : change(skill * 100)}
           </div>
         </div>
       </div>

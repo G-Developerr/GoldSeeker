@@ -3,7 +3,7 @@
 import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
-import { DataState } from "@/components/data-state";
+import { DataState, LoadFailed, Stale } from "@/components/data-state";
 import { CalibrationView, Pct } from "@/components/learning";
 import { Alert, Badge, Button, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
 import { athens, change, percent, price } from "@/lib/format";
@@ -37,15 +37,17 @@ export default function LearningPage() {
   const [scope, setScope] = useState<"episodes" | "all">("episodes");
   const [days, setDays] = useState(7);
   const [offset, setOffset] = useState(0);
-  const { data, loading, error } = useApi<OutcomeStats>(`/api/learning/outcomes?scope=${scope}`);
+  const page = useApi<OutcomeStats>(`/api/learning/outcomes?scope=${scope}`);
+  const { data, loading } = page;
   const sigs = useApi<{ total: number; items: SignalRow[] }>(`/api/learning/signals?limit=${PAGE}&offset=${offset}&episodes=${scope === "episodes"}`);
 
   if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (error || !data) return <Alert tone="critical">{error}</Alert>;
+  if (!data) return <LoadFailed of={page} />;
   const h = data.horizons.find((x) => x.days === days) ?? data.horizons[0];
 
   return (
     <>
+      <Stale of={page} />
       <PageHeader
         title="Ακρίβεια Σημάτων"
         subtitle="Τι έγινε πραγματικά μετά από κάθε σήμα: 1, 7, 30, 90 και 180 ημέρες μετά, σε ευρώ, με τις χειρότερες/καλύτερες στιγμές και σύγκριση με BTC, ETH και μετρητά."

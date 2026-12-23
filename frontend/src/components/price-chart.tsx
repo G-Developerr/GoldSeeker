@@ -87,6 +87,8 @@ function priceFormatFor(candles: ChartCandle[]) {
 export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCandle[]; levels?: ChartLevels; height?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const legend = useRef<HTMLDivElement>(null);
+  /** Where the owner had scrolled or zoomed, for candles of the same length: newer figures keep the view. */
+  const view = useRef<{ step: number; bars: number; from: number; to: number } | null>(null);
 
   useEffect(() => {
     const el = box.current;
@@ -175,14 +177,14 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
         const box2 = legend.current;
         if (!c || !box2) return;
         const prev = i > 0 ? candles[i - 1].c : c.o;
-        const ch = prev ? ((c.c - prev) / prev) * 100 : 0;
+        const ch = Math.round((prev ? (c.c - prev) / prev : 0) * 10_000) / 100 || 0;
         const local = new Date(toAthens(c.t) * 1000);
         const when = `${local.getUTCDate()} ${MONTHS[local.getUTCMonth()]} ${local.getUTCFullYear()} ${pad2(local.getUTCHours())}:${pad2(local.getUTCMinutes())}`;
-        const tone = ch >= 0 ? COLORS.up : COLORS.down;
+        const tone = ch > 0 ? COLORS.up : ch < 0 ? COLORS.down : COLORS.text;
         box2.innerHTML =
           `<span style="color:#c9cfdb">${when}</span>` +
           ` <span>Α ${priceFmt(c.o)}</span> <span>Υ ${priceFmt(c.h)}</span> <span>Χ ${priceFmt(c.l)}</span> <span>Κ ${priceFmt(c.c)}</span>` +
-          ` <span style="color:${tone}">${ch >= 0 ? "+" : ""}${ch.toLocaleString("el-GR", { maximumFractionDigits: 2 })}%</span>` +
+          ` <span style="color:${tone}">${ch > 0 ? "+" : ""}${ch.toLocaleString("el-GR", { maximumFractionDigits: 2 })}%</span>` +
           ` <span>Όγκος ${volFmt(c.v)}</span>`;
       };
       show(candles.length - 1);
@@ -192,13 +194,22 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
       });
 
       const bars = narrow ? NARROW_BARS : INITIAL_BARS;
-      if (candles.length > bars + 40) {
+      const step = candles.length > 1 ? candles[1].t - candles[0].t : 0;
+      const kept = view.current?.step === step ? view.current : null;
+      if (kept) {
+        const added = candles.length - kept.bars;
+        chart.timeScale().setVisibleLogicalRange({ from: kept.from + added, to: kept.to + added });
+      } else if (candles.length > bars + 40) {
         chart.timeScale().setVisibleLogicalRange({ from: candles.length - bars, to: candles.length + 2 });
       } else {
         chart.timeScale().fitContent();
       }
-      el.firstElementChild?.classList.add("animate-fade");
-      cleanup = () => chart.remove();
+      if (!kept) el.firstElementChild?.classList.add("animate-fade");
+      cleanup = () => {
+        const range = chart.timeScale().getVisibleLogicalRange();
+        view.current = range && { step, bars: candles.length, from: range.from, to: range.to };
+        chart.remove();
+      };
     });
 
     return () => {

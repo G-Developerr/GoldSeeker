@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { LoadFailed, Stale } from "@/components/data-state";
 import { Alert, Badge, Button, Card, cx, Field, Input, PageHeader, Select, Spinner, Stat } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { scrollStyle } from "@/lib/device";
@@ -159,8 +160,7 @@ export default function FinancePage() {
   }, [prof.data, form]);
 
   if (prof.loading && !prof.data) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (prof.error) return <Alert tone="critical">{prof.error}</Alert>;
-  if (!form) return null;
+  if (!form) return <LoadFailed of={prof} />;
 
   const set = (patch: Partial<FinancialProfile>) => setForm({ ...form, ...patch });
   const setObj = (patch: Partial<FinancialProfile["objectives"]>) => setForm({ ...form, objectives: { ...form.objectives, ...patch } });
@@ -210,6 +210,7 @@ export default function FinancePage() {
 
   return (
     <>
+      <Stale of={prof} />
       <PageHeader
         title="Οικονομικό Προφίλ"
         subtitle="Κρυπτογραφημένο. Καμία αλλαγή δεν ισχύει πριν την εγκρίνεις."

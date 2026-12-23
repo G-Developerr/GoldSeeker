@@ -3,21 +3,20 @@
 import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
-import { DataState } from "@/components/data-state";
+import { DataState, LoadFailed, Stale } from "@/components/data-state";
 import { JournalNudge } from "@/components/journal";
 import { NumberChoice } from "@/components/number-choice";
 import { RevolutImport } from "@/components/revolut-import";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
 import { del, post } from "@/lib/api";
-import { athens, athensLocal, athensToIso, money, percent, price, quantity } from "@/lib/format";
-import { useAction, useApi } from "@/lib/hooks";
+import { athens, athensLocal, athensToIso, money, percent, price, quantity, sign } from "@/lib/format";
+import { useAction, useApi, useNow } from "@/lib/hooks";
 import { normaliseAmount, readAmount, toAmountText, twoReadings } from "@/lib/numbers";
 import type { AssetRow, FundState, PortfolioSummary, PortfolioTx, Venue } from "@/lib/types";
 
 function tone(v: string | null | undefined): "gain" | "loss" | "default" {
   if (v === null || v === undefined) return "default";
-  const n = Number(v);
-  return n > 0 ? "gain" : n < 0 ? "loss" : "default";
+  return ({ "1": "gain", "0": "default", "-1": "loss" } as const)[sign(v)];
 }
 
 const OTHER = "other";
@@ -52,10 +51,11 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
     by: "total" as "total" | "price",
     coin: "",
     symbol: "",
-    executed_at: athensLocal(new Date()), // always Greek time, whatever the device is set to
+    executed_at: null as string | null, // null = now, until the owner writes another time
     venue_key: null as string | null, // null = not chosen yet: the active venue (it may load later)
     ...BLANK,
   });
+  const now = useNow();
   const [done, setDone] = useState<string | null>(null);
   const venue = f.venue_key ?? active;
   const set = (k: keyof typeof f, v: string | boolean) => {
@@ -77,7 +77,7 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
     if (!symbol) return act.setError(f.coin === OTHER ? "Γράψε το σύμβολο του νομίσματος" : "Διάλεξε νόμισμα");
     if (same.length > 1) return act.setError(`Υπάρχουν ${same.length} νομίσματα με το σύμβολο ${typed}: διάλεξε το σωστό από τη λίστα`);
     if (typeof read === "string") return act.setError(read);
-    const executedAt = athensToIso(f.executed_at);
+    const executedAt = f.executed_at === null ? new Date().toISOString() : athensToIso(f.executed_at);
     if (!executedAt) return act.setError("Συμπλήρωσε ημερομηνία και ώρα");
     const ok = await act.run(() =>
       post("/api/portfolio/transactions", {
@@ -152,8 +152,8 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
         <Field label="Χρέωση (€)" hint="Από την απόδειξη. Αν δεν είχε, γράψε 0.">
           <Input inputMode="decimal" value={f.fee_eur} onChange={(e) => set("fee_eur", e.target.value)} />
         </Field>
-        <Field label="Ημερομηνία και ώρα (Ελλάδας)">
-          <Input type="datetime-local" value={f.executed_at} onChange={(e) => set("executed_at", e.target.value)} />
+        <Field label="Ημερομηνία και ώρα (Ελλάδας)" hint={f.executed_at === null ? "Τώρα. Άλλαξέ την αν έγινε νωρίτερα." : undefined}>
+          <Input type="datetime-local" value={f.executed_at ?? athensLocal(now)} onChange={(e) => set("executed_at", e.target.value)} />
         </Field>
         <Field label="Πλατφόρμα">
           <Select value={venue} onChange={(e) => set("venue_key", e.target.value)}>
@@ -314,7 +314,7 @@ export default function PortfolioPage() {
   const act = useAction();
 
   if (sum.loading && !sum.data) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (sum.error || !sum.data) return <Alert tone="critical">{sum.error}</Alert>;
+  if (!sum.data) return <LoadFailed of={sum} />;
   const s = sum.data;
 
   async function refreshAll() {
@@ -330,6 +330,7 @@ export default function PortfolioPage() {
   const assets = [...(market.data?.assets ?? [])].sort((a, b) => a.symbol.localeCompare(b.symbol));
   return (
     <>
+      <Stale of={sum} />
       <PageHeader
         title="Χαρτοφυλάκιο"
         subtitle="Τι έχεις, με τι κόστος και πόσο αξίζει, μετά τις χρεώσεις. Τα ποσά αποθηκεύονται κρυπτογραφημένα και δεν στέλνονται ποτέ σε AI."
@@ -406,6 +407,11 @@ export default function PortfolioPage() {
         )}
       </Card>
 
+      {market.error && !market.data && (
+        <div className="mb-4">
+          <Alert tone="warning">Δεν φορτώθηκε η λίστα νομισμάτων, γράψε το σύμβολο με το χέρι: {market.error}</Alert>
+        </div>
+      )}
       <div className="mb-6">
         <TxForm assets={assets} venues={(venues.data?.venues ?? []).filter((v) => v.enabled)} onSaved={refreshAll} />
       </div>

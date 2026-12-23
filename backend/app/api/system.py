@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
+from app import upgrade
 from app.api.deps import client_ip, current_user, owner_user, secret_rate_limit
 from app.core.config import get_settings
 from app.core.db import get_db, utcnow
@@ -20,7 +23,7 @@ from app.services import venues as venue_svc
 
 router = APIRouter(prefix="/api", tags=["system"])
 
-APP_VERSION = "0.16.0"
+APP_VERSION = "0.17.0"
 
 
 @router.get("/health")
@@ -105,6 +108,8 @@ def delete_financial_data(body: DeleteIn, request: Request, user: User = Depends
     audit.record(db, "privacy.financial_data_deleted", user_id=user.id, ip=client_ip(request),
                  versions=len(rows))
     db.commit()
+    if folder := get_settings().desktop_data_dir:
+        upgrade.forget_copies(Path(folder))  # they hold what was just deleted
     return {"deleted_versions": len(rows)}
 
 

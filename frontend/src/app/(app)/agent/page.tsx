@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { AGENT_RENAMED, AgentAvatar, BRAIN_LABEL } from "@/components/agent";
+import { Trouble } from "@/components/data-state";
 import { Alert, Badge, Button, Card, cx, Field, Input, Select, Spinner } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { ASK_EVENT, takeOver } from "@/lib/ask";
@@ -109,8 +110,7 @@ function LocalModel({ onChanged }: { onChanged: () => void }) {
   return (
     <Card title="Τοπικό μοντέλο (Ollama)" subtitle="Δωρεάν · τρέχει στον υπολογιστή σου, τα δεδομένα δεν φεύγουν από αυτόν">
       {action.error && <Alert tone="critical">{action.error}</Alert>}
-      {ollama.error && <Alert tone="critical">{ollama.error}</Alert>}
-      {!o && !ollama.error && <Spinner />}
+      {!o && ollama.loading ? <Spinner /> : <Trouble of={ollama} />}
       {o && !o.running && (
         <div className="space-y-2 text-sm text-ink-300">
           <p>Δεν βρήκα το Ollama να τρέχει σε αυτόν τον υπολογιστή. Είναι προαιρετικό: βοηθάει σε ελεύθερες ερωτήσεις.</p>
@@ -293,6 +293,7 @@ export default function AgentPage() {
   const history = useApi<AgentMessage[]>("/api/agent/messages?limit=200");
   const [text, setText] = useState("");
   const [pending, setPending] = useState<string | null>(null);
+  const [next, setNext] = useState<string[]>([]); // asked from the search box while an answer was on its way
   const [tab, setTab] = useState<"chat" | "settings">("chat");
   const [answered, setAnswered] = useState<AgentMessage["id"] | null>(null); // the answer that just came
   const action = useAction();
@@ -314,32 +315,48 @@ export default function AgentPage() {
   async function send(question: string) {
     const q = question.trim();
     if (!q || pending) return;
-    setText("");
+    setText((t) => (t.trim() === q ? "" : t)); // a suggestion was pressed: what is half written stays
     setPending(q);
     const r = await action.run(() => post<{ question: AgentMessage; answer: AgentMessage }>("/api/agent/chat", { message: q }));
     setPending(null);
     if (r) {
       setAnswered(r.answer.id);
-      history.setData([...(history.data ?? []), r.question, r.answer]);
+      const isNew = (m: AgentMessage) => m.id !== r.question.id && m.id !== r.answer.id;
+      history.setData((old) => [...(old ?? []).filter(isNew), r.question, r.answer]);
       void status.reload(); // message count and Claude spend in the settings tab
     } else {
-      setText((t) => (t.trim() ? t : q)); // keep the question so it can be re-sent
+      setText((t) => (t.trim() ? `${t.trimEnd()}\n${q}` : q)); // keep the question so it can be sent again
     }
   }
 
   // A question typed in the search box or on the first screen: sent once the conversation is here.
   const ready = history.data !== null;
   const sendLatest = useRef(send);
+  const busy = useRef(false);
   useEffect(() => {
     sendLatest.current = send;
+    busy.current = pending !== null;
   });
+  useEffect(() => {
+    if (pending !== null || next.length === 0) return;
+    if (action.error) {
+      // The one before it was not answered: these wait in the box too, instead of failing one by one.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setText((t) => [t.trimEnd(), ...next].filter(Boolean).join("\n"));
+      setNext([]);
+      return;
+    }
+    setNext(next.slice(1));
+    void sendLatest.current(next[0]);
+  }, [pending, next, action.error]);
   useEffect(() => {
     if (!ready) return;
     const take = () => {
       const q = takeOver();
       if (!q) return;
       setTab("chat");
-      void sendLatest.current(q);
+      if (busy.current) setNext((n) => [...n, q]);
+      else void sendLatest.current(q);
     };
     take();
     window.addEventListener(ASK_EVENT, take);
@@ -392,7 +409,7 @@ export default function AgentPage() {
         </div>
       </div>
 
-      {status.error && <Alert tone="critical">{status.error}</Alert>}
+      {!status.loading && <Trouble of={status} />}
 
       {tab === "settings" && status.data && <Settings status={status.data} onChanged={refreshAll} />}
 
@@ -404,7 +421,7 @@ export default function AgentPage() {
                 <Spinner />
               </div>
             )}
-            {history.error && <Alert tone="critical">{history.error}</Alert>}
+            {!history.loading && <Trouble of={history} />}
             {status.data && history.data && (
               <div className="flex items-start gap-3">
                 <AgentAvatar size={32} />
@@ -430,6 +447,14 @@ export default function AgentPage() {
                     ))}
                   </span>
                 </div>
+                {next.map((q, i) => (
+                  <div key={i} className="flex animate-rise justify-end">
+                    <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gold-500/5 px-4 py-2.5 text-sm text-ink-300">
+                      {q}
+                      <span className="mt-1 block text-[11px] text-ink-400">Στη σειρά</span>
+                    </div>
+                  </div>
+                ))}
               </>
             )}
           </div>
