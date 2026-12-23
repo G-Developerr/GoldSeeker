@@ -24,6 +24,7 @@ from app.api.deps import auth_rate_limit, secret_rate_limit  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.crypto import reset_cipher  # noqa: E402
 from app.core.db import Base, configure_engine, session_factory  # noqa: E402
+from app.services import automation, live_prices  # noqa: E402
 
 OWNER = {"username": "owner", "password": "Correct-Horse-9-Battery"}
 CSRF = {"X-GoldSeeker-CSRF": "1"}
@@ -38,6 +39,8 @@ def _fresh_db() -> Iterator[None]:
     Base.metadata.create_all(engine)
     auth_rate_limit.reset()
     secret_rate_limit.reset()
+    live_prices.reset()
+    automation._last_prices = None
     import shutil
     from pathlib import Path
 

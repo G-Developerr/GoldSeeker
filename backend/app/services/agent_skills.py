@@ -1403,13 +1403,52 @@ def for_accountant(ctx: Ctx) -> Section:
     return Section("\n".join(lines), links, ask, src, True)
 
 
+FALLS = ("πεσει|πεσουν|πεφτ*|κατεβ*|κατω|κατρακυλ*|βουτ*|below|under|drops|falls",)
+RISES = ("ανεβ*|ανεβαιν*|πανω|ξεπερ*|σπασ*|above|over|rises",)
+
+
+def _alert(ctx: Ctx, a: AssetAssessment, watched: bool) -> Section | None:
+    """«Ειδοποίησέ με αν πέσει στα 40.000»: the alert, filled in and waiting for the owner's click."""
+    plan = ctx.plan
+    level = plan.amount_eur if plan.amount_eur is not None else plan.number
+    if level is None and plan.percent is None:
+        return None
+    if nlu.has(plan.tokens, "δολαρ*|usd|dollar*|usdt"):
+        return Section(f"Οι ειδοποιήσεις μετράνε σε ευρώ. Πες μου την τιμή του {a.symbol} σε € και σου την έχω έτοιμη.", [asset_link(a)])
+    quote = portfolio_svc.latest_quotes(ctx.db, [a.coingecko_id]).get(a.coingecko_id)
+    now = quote.price_eur if quote and quote.price_eur and not quote.stale else None
+    falls, rises = nlu.says(plan.tokens, *FALLS), nlu.says(plan.tokens, *RISES)
+    if level is None:  # «αν πέσει 10%»: from today's price
+        if now is None or falls == rises:
+            return None
+        level = now * (1 + (-1 if falls else 1) * abs(plan.percent or 0) / 100)
+        level = float(f"{level:.4g}")
+    if level <= 0:
+        return None
+    if falls == rises:  # «όταν φτάσει τα 200»: it depends on where it is now
+        if now is None:
+            return None
+        falls = level < now
+    side, word = ("below", "πέσει σε ή κάτω από") if falls else ("above", "ανέβει σε ή πάνω από")
+    lines = [f"Την έχω έτοιμη: ειδοποίηση αν το {a.symbol} {word} {eur(level)}. Πάτα το κουμπί και μετά «Αποθήκευση»: εγώ δεν αλλάζω τίποτα."]
+    if now is not None:
+        lines.append(f"Τώρα έχει {eur(now)}" + (", άρα θα χτυπήσει αμέσως." if (now <= level if falls else now >= level) else f", δηλαδή απέχει {plain_pct(abs(level / now - 1) * 100)}."))
+    lines.append("Όσο η εφαρμογή δουλεύει (και με κλειστό παράθυρο) ελέγχω την τιμή κάθε 5 λεπτά.")
+    text = f"{level:.10f}".rstrip("0").rstrip(".")
+    return Section("\n".join(lines), [("Βάλε την ειδοποίηση", f"/watchlist?coin={a.coingecko_id}&{side}={text}"), asset_link(a)],
+                   [f"Πες μου για το {a.symbol}"], private=watched)
+
+
 def watch(ctx: Ctx) -> Section:
     links = [("Παρακολούθηση", "/watchlist")]
     items = watchlist.items(ctx.db, ctx.user)
     if ctx.assets and not nlu.has(ctx.plan.tokens, "δειξε", "ποια", "τι εχω"):
         a = ctx.assets[0]
-        if any(i["coingecko_id"] == a.coingecko_id for i in items):
-            return Section(f"Το {a.symbol} το παρακολουθείς ήδη.", links + [asset_link(a)])
+        watched = any(i["coingecko_id"] == a.coingecko_id for i in items)
+        if ready := _alert(ctx, a, watched):
+            return ready
+        if watched:
+            return Section(f"Το {a.symbol} το παρακολουθείς ήδη. Για ειδοποίηση τιμής πες μου π.χ. «ειδοποίησέ με αν το {a.symbol} πέσει 10%».", links + [asset_link(a)])
         return Section(f"Δεν αλλάζω τίποτα μόνος μου. Άνοιξε τη σελίδα του {a.symbol} και πάτα «Παρακολούθηση»: ένα κλικ είναι.", [asset_link(a), *links], [f"Πες μου για το {a.symbol}"])
     if not items:
         return Section("Η λίστα παρακολούθησης είναι άδεια. Πρόσθεσε νομίσματα από τη σελίδα τους.", links, ["Ποια έχουν το καλύτερο σκορ;"])

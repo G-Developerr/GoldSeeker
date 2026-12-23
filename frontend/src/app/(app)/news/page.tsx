@@ -9,9 +9,12 @@ import { athens } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import type { NewsResponse } from "@/lib/types";
 
+const STEP = 25; // a hundred headlines at once are a very long page on a phone
+
 export default function NewsPage() {
   const [flagged, setFlagged] = useState(false);
   const [symbol, setSymbol] = useState("");
+  const [shown, setShown] = useState(STEP);
   const market = useApi<{ assets: { symbol: string; name: string }[] }>("/api/market/overview");
   const typed = symbol.trim();
   // "Bitcoin" finds BTC: the headlines are filed under the symbol.
@@ -64,7 +67,18 @@ export default function NewsPage() {
       {action.error && <div className="mb-4"><Alert tone="critical">{action.error}</Alert></div>}
       <div className="grid gap-4 lg:grid-cols-4">
         <Card className="lg:col-span-3">
-          <DataState of={page}>{(d) => <NewsList items={d.items} />}</DataState>
+          <DataState of={page}>{(d) => (
+            <>
+              <NewsList items={d.items.slice(0, shown)} />
+              {d.items.length > shown && (
+                <div className="mt-4 text-center">
+                  <Button variant="ghost" onClick={() => setShown(shown + STEP)}>
+                    Περισσότερες ({d.items.length - shown})
+                  </Button>
+                </div>
+              )}
+            </>
+          )}</DataState>
         </Card>
         <div className="space-y-4">
           <Card title="Πηγές">

@@ -31,6 +31,16 @@ export function niceTicks(lo: number, hi: number, target = 5): number[] {
 const fmtTick = (t: number, unit: string) =>
   unit === "%" ? (t === 0 ? "0%" : change(t)) : t.toLocaleString("el-GR", { maximumFractionDigits: 2 }) + unit;
 
+/** Axis label with as many decimals as the step needs: ticks 0,02% apart must not all read "0%". */
+function axisTick(t: number, ticks: number[], unit: string): string {
+  const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : 1;
+  const digits = Math.min(6, Math.max(0, Math.ceil(-Math.log10(step) - 1e-9) + (/^2\.?5/.test((step / 10 ** Math.floor(Math.log10(step))).toFixed(1)) ? 1 : 0)));
+  const usual = unit === "%" ? 1 : 2;
+  if (digits <= usual) return fmtTick(t, unit);
+  if (Math.abs(t) < step / 2) return `0${unit}`;
+  return `${unit === "%" && t > 0 ? "+" : ""}${t.toLocaleString("el-GR", { maximumFractionDigits: digits })}${unit}`;
+}
+
 /** SVG line chart (returns in % by default) with a round scale, several dates and a hover read-out. */
 export function LineChart({
   labels,
@@ -91,7 +101,7 @@ export function LineChart({
                 strokeDasharray={t === 0 && unit === "%" ? "4 4" : undefined}
               />
               <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#7b8499">
-                {fmtTick(t, unit)}
+                {axisTick(t, ticks, unit)}
               </text>
             </g>
           ))}
@@ -179,7 +189,7 @@ export function BarChart({ labels, values, height = 220, unit = "%" }: { labels:
         <g key={t}>
           <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke={t === 0 ? "#4a5368" : "#1b2030"} />
           <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#7b8499">
-            {fmtTick(t, unit)}
+            {axisTick(t, ticks, unit)}
           </text>
         </g>
       ))}

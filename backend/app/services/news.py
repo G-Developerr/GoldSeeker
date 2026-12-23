@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import lru_cache
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
@@ -57,6 +58,13 @@ AMBIGUOUS = {
     "THE", "FOR", "ONE", "CAN", "NOW", "ALL", "NEW", "TOP", "GAS", "SUN", "KEY", "MAX", "PEOPLE", "HIGH",
     "ICP", "OM", "IT", "ME", "AI", "ID", "OP", "S", "T", "GT", "BIG", "JUST", "TRUMP", "NEAR", "BEAM",
     "FLOW", "CORE", "GRASS", "MOVE", "SAFE", "SKY", "ZERO", "AERO", "HOME", "LINK", "HYPE", "SONIC",
+    "CASH", "RAIN", "VISION", "STABLE", "SOON", "GATE", "LIGHTER", "FLUID", "PEARL", "SHUFFLE", "KITE",
+    "MIDNIGHT", "STORY", "SIGN", "HUMANITY", "WORLD", "SPACE", "BLAST", "PORTAL", "PUMP",
+}
+# Names that are also common words: they count only as written, «Optimism», never «optimism».
+AS_WRITTEN = {
+    "OPTIMISM", "AVALANCHE", "STELLAR", "COMPOUND", "STACKS", "MANTLE", "RENDER", "PLASMA", "FLARE",
+    "BEDROCK", "BACKPACK", "QUANT", "DERIVE", "CANTON", "OLYMPUS", "JUPITER", "MAPLE", "GNOSIS", "SENTIENT",
 }
 
 
@@ -70,8 +78,8 @@ class CoinAlias:
     name: str
 
 
-def coin_aliases(db: Session, limit: int = 150) -> list[CoinAlias]:
-    """Top coins of the latest research cycle (what the owner can see in the app)."""
+def coin_aliases(db: Session, limit: int = 300) -> list[CoinAlias]:
+    """Every coin of the latest research cycle (it looks at the top 250)."""
     cycle_id = db.scalar(
         select(ResearchCycle.id).where(ResearchCycle.status.in_(("completed", "partial")))
         .order_by(ResearchCycle.id.desc()).limit(1)
@@ -87,22 +95,40 @@ def coin_aliases(db: Session, limit: int = 150) -> list[CoinAlias]:
     return [CoinAlias(s, n) for s, n in rows]
 
 
+def _by_ticker(symbol: str) -> bool:
+    return len(symbol) >= 3 and symbol not in AMBIGUOUS
+
+
+def _plain(name: str) -> str:
+    return re.sub(r"[\u200b-\u200f\ufeff]", "", name).strip()  # some names carry invisible characters
+
+
+def _by_name(name: str) -> bool:
+    return len(_plain(name)) >= 4 and _plain(name).upper() not in AMBIGUOUS
+
+
+def recognisable(a: CoinAlias) -> bool:
+    """False for a coin such as Flow (FLOW), which a headline can mention without us being sure:
+    finding nothing about it does not mean that nothing was written."""
+    return _by_ticker(a.symbol) or _by_name(a.name)
+
+
+@lru_cache(maxsize=2000)
+def _patterns(symbol: str, name: str) -> tuple[re.Pattern[str], ...]:
+    ticker = re.escape(symbol)
+    found = [re.compile(rf"\({ticker}\)|\${ticker}(?![A-Za-z0-9])")]  # "Flow (FLOW)", "$FLOW": no doubt
+    if _by_ticker(symbol):
+        found.append(re.compile(rf"(?<![A-Za-z0-9]){ticker}(?![A-Za-z0-9])"))
+    if _by_name(name):
+        exact = _plain(name).upper() in AS_WRITTEN
+        found.append(re.compile(rf"\b{re.escape(_plain(name))}\b", 0 if exact else re.IGNORECASE))
+    return tuple(found)
+
+
 def tag_symbols(text: str, aliases: Sequence[CoinAlias]) -> list[str]:
     found: list[str] = []
     for a in aliases:
-        if a.symbol in found:
-            continue
-        ticker = re.escape(a.symbol)
-        by_ticker = (
-            len(a.symbol) >= 3 and a.symbol not in AMBIGUOUS
-            and re.search(rf"(?<![A-Za-z0-9]){ticker}(?![A-Za-z0-9])", text)
-        )
-        name = a.name.strip()
-        by_name = (
-            len(name) >= 4 and name.upper() not in AMBIGUOUS
-            and re.search(rf"\b{re.escape(name)}\b", text, re.IGNORECASE)
-        )
-        if by_ticker or by_name:
+        if a.symbol not in found and any(p.search(text) for p in _patterns(a.symbol, a.name)):
             found.append(a.symbol)
         if len(found) >= 6:
             break
@@ -176,6 +202,12 @@ def _refresh(db: Session, feeds_factory: FeedsFactory) -> int:
 
     known = set(db.scalars(select(NewsItem.url).where(NewsItem.url.in_([h.url for h in headlines]))).all())
     now = utcnow()
+    if aliases:  # what was stored before a coin was known (the first scan, a newcomer) gets its tags now
+        for n in db.scalars(select(NewsItem).where(NewsItem.fetched_at >= now - RISK_WINDOW)):
+            tags = tag_symbols(f"{n.title}. {n.summary or ''}", aliases)
+            missing = [s for s in tags if s not in (n.symbols or [])]
+            if missing:
+                n.symbols = [*(n.symbols or []), *missing]
     new = 0
     for h in headlines:
         if h.url in known:
@@ -215,14 +247,18 @@ def refresh_if_stale(db: Session, feeds_factory: FeedsFactory = default_feeds) -
         refresh(db, feeds_factory)
 
 
-def recent_risk(db: Session, symbol: str) -> list[tuple[str, NewsItem]]:
-    """Risk-flagged headlines about `symbol` in the last 72 hours."""
+def recent_risk(db: Session, symbol: str, name: str | None = None) -> list[tuple[str, NewsItem]]:
+    """Risk-flagged headlines about `symbol` in the last 72 hours. With its `name` the text itself is
+    read too: a headline fetched before the coin was known has no tag for it yet."""
     since = utcnow() - RISK_WINDOW
     rows = db.scalars(
         select(NewsItem).where(NewsItem.fetched_at >= since).order_by(NewsItem.id.desc()).limit(500)
     ).all()
+    alias = [CoinAlias(symbol, name)] if name else []
     out = []
     for n in rows:
-        if symbol in (n.symbols or []) and n.flags and (n.published_at is None or n.published_at >= since):
+        if not n.flags or (n.published_at is not None and n.published_at < since):
+            continue
+        if symbol in (n.symbols or []) or tag_symbols(f"{n.title}. {n.summary or ''}", alias):
             out += [(f, n) for f in n.flags]
     return out

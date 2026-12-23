@@ -5,6 +5,7 @@ Uses data-api.binance.vision, Binance's official endpoint for public market data
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -120,6 +121,15 @@ class Binance(HttpProvider):
             return None
         p = to_float(f.data.get("price"))
         return p if p and p > 0 else None
+
+    def prices(self, symbols: list[str]) -> dict[str, float]:
+        """Last traded price of many pairs in one request (a pair without a usable price is left out).
+        Binance refuses the whole request when it does not know one of the pairs."""
+        f = self.get_json("/api/v3/ticker/price", {"symbols": json.dumps(symbols, separators=(",", ":"))})
+        require(isinstance(f.data, list), self.key, "price list")
+        rows = [t for t in f.data if isinstance(t, dict) and "symbol" in t]
+        found = {str(t["symbol"]): to_float(t.get("price")) for t in rows}
+        return {s: p for s, p in found.items() if p and p > 0}
 
     def spread_pct(self, symbol: str) -> float | None:
         """Best bid/ask spread in percent, from the live order book."""

@@ -35,7 +35,7 @@ from app.models import (
     SignalLedgerEntry,
     User,
 )
-from app.services import audit, benchmark, history, outcomes
+from app.services import audit, benchmark, history, live_prices, outcomes
 
 log = logging.getLogger("goldseeker.journal")
 
@@ -100,18 +100,16 @@ def _text(v: str | None) -> str | None:
     return (v or "").strip()[:TEXT_MAX] or None
 
 
-def _assessment(db: Session, coingecko_id: str, until: datetime | None = None, *, with_pair: bool = False) -> AssetAssessment | None:
+def _assessment(db: Session, coingecko_id: str, until: datetime | None = None) -> AssetAssessment | None:
     q = select(AssetAssessment).join(ResearchCycle, ResearchCycle.id == AssetAssessment.cycle_id).where(AssetAssessment.coingecko_id == coingecko_id)
-    if with_pair:
-        q = q.where(AssetAssessment.candle_pair.is_not(None))
     if until is not None:
         q = q.where(ResearchCycle.started_at <= until, ResearchCycle.started_at > until - SYSTEM_AGE)
     return db.scalars(q.order_by(AssetAssessment.cycle_id.desc()).limit(1)).first()
 
 
 def _pair(db: Session, coingecko_id: str | None) -> str | None:
-    a = _assessment(db, coingecko_id, with_pair=True) if coingecko_id else None
-    return a.candle_pair if a else benchmark.COIN_IDS.get(coingecko_id or "")
+    found = live_prices.pair_of(db, coingecko_id) if coingecko_id else None
+    return found[0] if found else benchmark.COIN_IDS.get(coingecko_id or "")
 
 
 def _system(db: Session, coingecko_id: str | None, at: datetime) -> dict[str, Any] | None:
@@ -148,10 +146,10 @@ def create(
     elif source == "idea":
         if action not in ("skip", "hold"):
             raise JournalError("Διάλεξε αν δεν αγόρασες ή αν κράτησες")
-        a = _assessment(db, coingecko_id, with_pair=True) if coingecko_id else None
-        if a is None:
+        found = live_prices.pair_of(db, coingecko_id) if coingecko_id else None
+        if found is None:
             raise JournalError("Διάλεξε νόμισμα που έχει αναλύσει η έρευνα, για να μπορεί να μετρηθεί")
-        symbol, cg, at, pair = a.symbol, coingecko_id, now, a.candle_pair
+        symbol, cg, at, pair = found[1], coingecko_id, now, found[0]
         if db.scalar(select(DecisionEntry.id).where(
             DecisionEntry.user_id == user.id, DecisionEntry.source == "idea", DecisionEntry.action == action,
             DecisionEntry.coingecko_id == cg, DecisionEntry.created_at > now - SAME_IDEA,
@@ -220,6 +218,12 @@ def relink(db: Session, user: User, added: list[PortfolioTransaction]) -> None:
             r = min(near, key=lambda r: abs(r.decided_at - t.executed_at))
             r.tx_id = t.id
             lost.remove(r)
+            pair = _pair(db, t.coingecko_id)
+            if (r.decided_at, r.coingecko_id, r.pair) != (t.executed_at, t.coingecko_id, pair):
+                # The correction moved the decision: what was measured belongs to the wrong day or coin.
+                r.decided_at, r.coingecko_id, r.pair = t.executed_at, t.coingecko_id, pair
+                r.next_check_at = t.executed_at + timedelta(days=HORIZONS[0]) + outcomes.SETTLE
+                r.data = {**r.data, "system": _system(db, t.coingecko_id, t.executed_at), "results": {}}
 
 
 def delete(db: Session, user: User, entry_id: int) -> None:

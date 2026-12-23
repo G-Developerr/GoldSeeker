@@ -110,10 +110,10 @@ export default function MarketPage() {
               {rows.map((a) => (
                 <tr key={a.coingecko_id} className="border-t border-ink-800">
                   <td className="py-1.5 text-xs text-ink-400 tabular-nums">{a.rank ?? "—"}</td>
-                  <td>
-                    <Link href={`/asset?id=${a.coingecko_id}`} className="group">
-                      <span className="font-medium group-hover:text-gold-300">{a.symbol}</span>{" "}
-                      <span className="text-xs text-ink-400">{a.name}</span>
+                  <td className="max-w-[9rem]">
+                    <Link href={`/asset?id=${a.coingecko_id}`} title={a.name} className="group block py-0.5 leading-tight">
+                      <span className="font-medium group-hover:text-gold-300">{a.symbol}</span>
+                      <span className="block truncate text-xs text-ink-400">{a.name}</span>
                     </Link>
                   </td>
                   <td className="whitespace-nowrap text-right tabular-nums">{price(a.price_eur)}</td>
@@ -126,7 +126,7 @@ export default function MarketPage() {
                   <td className="whitespace-nowrap pl-4 text-right tabular-nums">{compactMoney(a.volume_24h_eur)}</td>
                   <td className="max-w-[16rem] pl-4 text-xs">
                     {a.stage === "filtered" ? (
-                      <span className="block truncate text-ink-400" title={a.reasons_el.join(" · ")}>
+                      <span className="line-clamp-2 min-w-[8rem] leading-tight text-ink-400" title={a.reasons_el.join(" · ")}>
                         {a.reasons_el[0] ?? "Φιλτραρίστηκε"}
                       </span>
                     ) : (

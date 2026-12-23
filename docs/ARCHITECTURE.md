@@ -183,8 +183,16 @@ Phase 7 (ERP completion): `services/jobs.py` records every background job's resu
 (`job_status`, `job_failures`) and `services/health.py` turns that, the cycles,
 provider status, backups and disk space into the System Health page. Each tick,
 `services/backups.py` writes the daily encrypted backup when due and runs the weekly
-restore drill (full restore into an in-memory SQLite database). `services/reports.py`
+restore drill (full restore into a temporary SQLite file). `services/reports.py`
 computes the monthly reports on request from immutable records.
+
+0.24: `services/live_prices.py` asks Binance every 5 minutes (one free request) for the coins the
+owner holds or follows and keeps the answers in memory: alerts, invalidation levels and the
+portfolio use them when they are newer than the last cycle. A move over 30% must show twice in a
+row, and the pair of another coin behind the same ticker is never used. Prices older than 6 hours
+raise no alert. Scores and signals still come only from a full cycle, which fails (and is tried
+again) when the computer slept in the middle of it. Backups are one JSON document laid out in
+lines, written and read a few hundred rows at a time; files of earlier versions still open.
 
 0.11: `services/benchmark.py` answers "is this better than buying a fixed amount of BTC and ETH
 every month?" for the paper account (same starting money) and for the real portfolio (same euros

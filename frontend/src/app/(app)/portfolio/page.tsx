@@ -343,7 +343,7 @@ export default function PortfolioPage() {
         }
       />
       <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Τρέχουσα αξία" value={money(s.totals.value_eur)} hint={s.totals.value_eur === null ? "Λείπει τιμή για κάποιο νόμισμα" : "Από τις τιμές της τελευταίας σάρωσης"} />
+        <Stat label="Τρέχουσα αξία" value={money(s.totals.value_eur)} hint={s.totals.value_eur === null ? "Λείπει τιμή για κάποιο νόμισμα" : "Οι τιμές ανανεώνονται κάθε 5 λεπτά"} />
         <Stat label="Κόστος ανοιχτών θέσεων" value={money(s.totals.cost_eur)} hint="Με τις χρεώσεις αγοράς" />
         <Stat label="Μη πραγματοποιημένο" value={money(s.totals.unrealized_eur)} tone={tone(s.totals.unrealized_eur)} hint="Μετά την εκτιμώμενη χρέωση πώλησης" />
         <Stat
@@ -403,7 +403,7 @@ export default function PortfolioPage() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 text-xs text-ink-400">⚠ = τιμή παλαιότερη από 6 ώρες. Οι τιμές έρχονται από τις σαρώσεις, δεν είναι ζωντανές.</p>
+            <p className="mt-2 text-xs text-ink-400">⚠ = τιμή παλαιότερη από 6 ώρες. Όσο η εφαρμογή δουλεύει, οι τιμές ελέγχονται κάθε 5 λεπτά. Όσα νομίσματα δεν έχει το Binance ανανεώνονται σε κάθε σάρωση.</p>
           </>
         )}
       </Card>

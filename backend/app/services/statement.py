@@ -115,7 +115,7 @@ def build(db: Session, user: User, year: int, now: datetime | None = None) -> di
             continue
         cash = _c(t.cash)
         row: dict[str, Any] = {
-            "id": t.id, "at": t.executed_at, "kind": t.kind, "symbol": t.symbol, "quantity": port._fmt_qty(t.quantity), "price_eur": str(t.price_eur),  # noqa: SLF001
+            "id": t.id, "at": t.executed_at, "kind": t.kind, "symbol": t.symbol, "quantity": port._fmt_qty(t.quantity), "price_eur": port._fmt_qty(t.price_eur),  # noqa: SLF001
             "fee_eur": str(_c(t.fee_eur)), "total_eur": str(cash), "venue": names.get(t.venue_key or "", t.venue_key),
             "cost_average_eur": None, "result_average_eur": None, "cost_fifo_eur": None, "result_fifo_eur": None,
         }

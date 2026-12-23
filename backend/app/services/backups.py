@@ -11,7 +11,7 @@ the recovery key somewhere safe (Security page).
 File: MAGIC | key id (8 hex) | "\\n" | nonce (12) | ciphertext+tag. Name:
 goldseeker-backup-YYYYMMDD-HHMMSS.gsbk. Written to a temp file and renamed (atomic).
 
-The restore drill decrypts the newest backup, loads it into a throw-away in-memory
+The restore drill decrypts the newest backup, loads it into a throw-away temporary
 database built from the current models, checks every table's row count against the
 manifest, that no row points to a missing one (a real restore would refuse it) and that
 encrypted values still decrypt. Nothing in the real database changes.
@@ -29,15 +29,19 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
+import io
 import json
 import logging
 import os
 import re
 import tempfile
 import threading
+import zlib
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from itertools import batched
 from pathlib import Path
 from typing import Any
 
@@ -73,6 +77,8 @@ from app.services.app_settings import get_setting, set_setting
 log = logging.getLogger("goldseeker.backups")
 
 FORMAT = 1
+HEAD_END = ',"tables":{\n'  # how the lines of a backup file are told apart (see `pack`)
+TABLE_END = "]}"
 MAGIC = b"GSBK1\n"
 SUFFIX = ".gsbk"
 NAME_RE = re.compile(r"^goldseeker-backup-\d{8}-\d{6}(-\d+)?\.gsbk$")
@@ -252,7 +258,30 @@ def _alembic_rev(conn: Connection) -> str | None:
 # ------------------------------------------------------------------ dump / load
 
 
-def dump(db: Session) -> dict[str, Any]:
+class Rows:
+    """One table's rows, kept compressed and unpacked a piece at a time: a year of scans is a few
+    hundred thousand rows, which must not all become Python objects at once."""
+
+    def __init__(self, pieces: list[bytes]) -> None:
+        self._pieces = pieces
+
+    def __iter__(self) -> Iterator[list[Any]]:
+        for p in self._pieces:
+            yield from json.loads(b"[" + zlib.decompress(p) + b"]")
+
+    def __bool__(self) -> bool:
+        return bool(self._pieces)
+
+
+def _json(v: Any) -> str:
+    return json.dumps(v, separators=(",", ":"), default=str)
+
+
+def pack(db: Session) -> tuple[bytes, dict[str, Any]]:
+    """All tables as gzip-compressed JSON, and what it holds (without the rows).
+
+    One JSON document, as in every earlier version, but laid out in lines (a table's heading, its
+    rows CHUNK at a time) so that it is written, and read back by `_read`, piece by piece."""
     from app.api.system import APP_VERSION
 
     md = MetaData()
@@ -263,28 +292,63 @@ def dump(db: Session) -> dict[str, Any]:
     conn = db.connection(execution_options=opts)
     if conn.dialect.name == "sqlite" and not conn.connection.driver_connection.in_transaction:  # type: ignore[union-attr]
         conn.exec_driver_sql("BEGIN")  # Python's sqlite3 opens one only before a write
-    out: dict[str, Any] = {
+    head: dict[str, Any] = {
         "format": FORMAT, "app_version": APP_VERSION, "created_at": utcnow().isoformat(),
-        "alembic": _alembic_rev(conn), "dialect": conn.dialect.name, "tables": {}, "counts": {},
+        "alembic": _alembic_rev(conn), "dialect": conn.dialect.name,
     }
-    for t in tables():
-        raw = _raw_table(t, md)
-        cols = [c.name for c in t.columns]
-        kinds = [_kind(c) for c in t.columns]
-        pk = [raw.c[c.name] for c in t.primary_key.columns] or [raw.c[cols[0]]]
-        rows = [[_enc(v, k) for v, k in zip(r, kinds, strict=True)]
-                for r in conn.execute(select(*[raw.c[c] for c in cols]).order_by(*pk))]
-        out["tables"][t.name] = {"columns": cols, "rows": rows}
-        out["counts"][t.name] = len(rows)
-    return out
+    counts: dict[str, int] = {}
+    buf = io.BytesIO()
+    with gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=6) as out:
+        out.write((_json(head)[:-1] + HEAD_END).encode())
+        for n, t in enumerate(tables()):
+            raw = _raw_table(t, md)
+            cols = [c.name for c in t.columns]
+            kinds = [_kind(c) for c in t.columns]
+            pk = [raw.c[c.name] for c in t.primary_key.columns] or [raw.c[cols[0]]]
+            out.write((("," if n else "") + _json({t.name: {"columns": cols, "rows": []}})[1:-3] + "\n").encode())
+            counts[t.name] = 0
+            found = conn.execute(select(*[raw.c[c] for c in cols]).order_by(*pk).execution_options(yield_per=CHUNK))
+            for part in found.partitions(CHUNK):
+                rows = ",".join(_json([_enc(v, k) for v, k in zip(r, kinds, strict=True)]) for r in part)
+                out.write((("," if counts[t.name] else "") + rows + "\n").encode())
+                counts[t.name] += len(part)
+            out.write((TABLE_END + "\n").encode())
+        out.write(("}," + _json({"counts": counts})[1:] + "\n").encode())
+    return buf.getvalue(), {**head, "counts": counts}
+
+
+def _read(packed: bytes) -> Any:
+    """What `pack` wrote, with each table's rows as `Rows`. A file of an earlier version is one line."""
+    with gzip.GzipFile(fileobj=io.BytesIO(packed)) as f:
+        first = f.readline().decode()
+        if not first.endswith(HEAD_END):
+            return json.loads(first + f.read().decode())
+        data = {**json.loads(first.removesuffix(HEAD_END) + "}"), "tables": {}}
+        for line in f:
+            if line.startswith(b"}"):  # the end of the tables: the counts follow
+                return {**data, **json.loads(b"{" + line[2:])}
+            (name, block), = json.loads(b"{" + line.strip().removeprefix(b",") + b"]}}").items()
+            pieces = []
+            for rows in f:
+                rows = rows.rstrip(b"\n")
+                if rows == TABLE_END.encode():
+                    break
+                pieces.append(zlib.compress(rows.removeprefix(b","), 1))
+            data["tables"][name] = {"columns": block["columns"], "rows": Rows(pieces)}
+    raise BackupError("Το backup είναι κομμένο.")
+
+
+def dump(db: Session) -> dict[str, Any]:
+    """The whole backup as plain data (small databases and tests)."""
+    return json.loads(gzip.decompress(pack(db)[0]))
 
 
 def _parse(blob: bytes) -> dict[str, Any]:
     try:
-        data = json.loads(gzip.decompress(decrypt_blob(blob)))
+        data = _read(decrypt_blob(blob))
     except BackupError:
         raise
-    except (OSError, ValueError) as e:
+    except (OSError, EOFError, ValueError, KeyError, zlib.error) as e:
         raise BackupError("Το περιεχόμενο του backup δεν διαβάζεται.") from e
     if not isinstance(data, dict) or data.get("format") != FORMAT or not isinstance(data.get("tables"), dict):
         raise BackupError("Άγνωστη μορφή backup.")
@@ -308,10 +372,9 @@ def _load(conn: Connection, data: dict[str, Any]) -> int:
         kinds = {c: _kind(by_name[c]) for c in cols}
         idx = [block["columns"].index(c) for c in cols]
         raw = _raw_table(t, md, cols)
-        rows = [{c: _dec(r[i], kinds[c]) for c, i in zip(cols, idx, strict=True)} for r in block["rows"]]
-        for i in range(0, len(rows), CHUNK):
-            conn.execute(raw.insert(), rows[i: i + CHUNK])
-        total += len(rows)
+        for part in batched(block["rows"], CHUNK):
+            conn.execute(raw.insert(), [{c: _dec(r[i], kinds[c]) for c, i in zip(cols, idx, strict=True)} for r in part])
+            total += len(part)
     return total
 
 
@@ -340,7 +403,7 @@ def _brought_up_to_date(data: dict[str, Any]) -> dict[str, Any]:
                 _load(conn, data)
             command.upgrade(cfg, "head")
             with Session(engine) as old:
-                new = dump(old)
+                new = _read(pack(old)[0])
                 old.rollback()
         finally:
             engine.dispose()  # Windows cannot delete a file that is still open
@@ -424,9 +487,9 @@ def create(db: Session, trigger: str = "manual", now: datetime | None = None) ->
     with _lock:
         try:
             folder = _check_dir(cfg["dir"])
-            data = dump(db)
+            packed, data = pack(db)
             db.rollback()  # end the read transaction
-            blob = encrypt_blob(gzip.compress(json.dumps(data, separators=(",", ":"), default=str).encode(), 6))
+            blob = encrypt_blob(packed)
             path = _now_name(folder, now)
             tmp = path.with_suffix(".tmp")
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -464,7 +527,7 @@ class DrillResult:
 
 
 def verify(blob: bytes) -> tuple[dict[str, Any], DrillResult]:
-    """Full restore into a throw-away in-memory database. Raises BackupError on any problem."""
+    """Full restore into a throw-away database in a temporary file. Raises BackupError on any problem."""
     data = _parse(blob)
     try:
         data = _brought_up_to_date(data)
@@ -473,7 +536,8 @@ def verify(blob: bytes) -> tuple[dict[str, Any], DrillResult]:
     except Exception as e:  # noqa: BLE001
         log.exception("Upgrading an older backup failed")
         raise BackupError(f"Το backup είναι από παλιότερη έκδοση και η αναβάθμισή του απέτυχε ({type(e).__name__}).") from e
-    engine = create_engine("sqlite://")
+    folder = tempfile.TemporaryDirectory(prefix="gs-drill-")  # on disk: a year of scans is too much for memory
+    engine = create_engine(sqlite_url(Path(folder.name) / "drill.db"))
     try:
         Base.metadata.create_all(engine, tables=tables())
         with engine.begin() as conn:
@@ -507,6 +571,7 @@ def verify(blob: bytes) -> tuple[dict[str, Any], DrillResult]:
         raise BackupError(f"Η επαναφορά στη δοκιμαστική βάση απέτυχε ({type(e).__name__}).") from e
     finally:
         engine.dispose()
+        folder.cleanup()
     return data, DrillResult(rows=rows, tables=len(data["tables"]), encrypted_checked=checked)
 
 

@@ -188,7 +188,7 @@ def test_database_error_during_backup_is_recorded(db: Session, monkeypatch: pyte
         session.execute(text("SELECT * FROM no_such_table"))  # leaves a PostgreSQL transaction aborted
         return {}
 
-    monkeypatch.setattr(backups, "dump", broken)
+    monkeypatch.setattr(backups, "pack", broken)
     with pytest.raises(backups.BackupError):
         backups.create(db)
     run = db.scalars(select(BackupRun)).one()
@@ -379,9 +379,9 @@ def test_near_invalidation_is_one_notification_not_one_per_cycle(db: Session) ->
     u = _user(db)
     db.add(WatchlistItem(user_id=u.id, coingecko_id="ethereum", symbol="ETH", name="Ethereum"))
     db.commit()
-    start = utcnow() - timedelta(hours=18)
+    start = utcnow() - timedelta(hours=4)
     for i in range(5):  # the level moves by a few cents every cycle
-        _level_cycles(db, [(100.0 + i / 100, 98.0 + i / 100)], start + timedelta(hours=3 * i))
+        _level_cycles(db, [(100.0 + i / 100, 98.0 + i / 100)], start + timedelta(minutes=45 * i))
         automation.check_watchlist(db, u, Fakes())
     assert len([n for n in notifications.items(db, u) if n.kind == "watchlist"]) == 1
 

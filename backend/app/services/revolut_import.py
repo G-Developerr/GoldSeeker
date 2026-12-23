@@ -466,6 +466,8 @@ def _commit_locked(db: Session, user: User, raw: bytes, lines: set[int]) -> int:
     top = max((t.id for t in existing), default=0)
     after = [*existing, *(r.tx(top + i) for i, r in enumerate(chosen, 1))]
     port.replay(after)  # every sell is covered
+    for sym in {r.symbol for r in chosen}:
+        port.check_same_coin(after, sym)
     venue = db.scalar(select(Venue.key).where(Venue.key == VENUE_KEY))
     port.before_change(db, user, min(r.executed_at for r in chosen if r.executed_at), existing, after)
     added = []

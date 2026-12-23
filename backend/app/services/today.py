@@ -323,7 +323,7 @@ def _btc_card(db: Session, cycle: ResearchCycle | None) -> dict[str, Any] | None
 
 def overview(db: Session, user: User, now: datetime | None = None) -> dict[str, Any]:
     now = now or utcnow()
-    cycle, rows, watched = latest_cycle(db), journal.entries(db, user), watchlist.items(db, user)
+    cycle, rows, watched = latest_cycle(db), journal.entries(db, user), watchlist.items(db, user, now)
     return {
         "generated_at": now, "steps": steps(db, user, now, rows, watched, cycle), "goals": goals(db, user, now, rows),
         "streak": streak(db, user, now, rows), "coins": coins(db, user, now, cycle, watched), "ranking": ranking(db, cycle),

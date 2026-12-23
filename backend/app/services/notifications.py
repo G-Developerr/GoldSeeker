@@ -32,6 +32,8 @@ log = logging.getLogger("goldseeker.notifications")
 on_new: list[Callable[[str], None]] = []
 
 # kind -> (Greek label, default for the phone, Telegram and email)
+CLOCK_SLACK = timedelta(minutes=5)
+
 KINDS: dict[str, tuple[str, bool]] = {
     "opportunity": ("Νέες ευκαιρίες (πέρασαν όλα τα φίλτρα)", True),
     "watchlist": ("Λίστα παρακολούθησης: όρια τιμής και ακύρωση", True),
@@ -179,7 +181,8 @@ def notify(
     seen = db.scalar(
         select(Notification.id)
         .where(Notification.user_id == user.id, Notification.dedup_key == dedup_key,
-               Notification.created_at >= now - window)
+               Notification.created_at >= now - window,
+               Notification.created_at <= now + CLOCK_SLACK)  # written while the clock was ahead: does not count
         .limit(1)
     )
     if seen is not None:

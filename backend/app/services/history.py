@@ -46,7 +46,8 @@ def binance_source(binance: Binance) -> CandleSource:
                 break
             out.extend(page)
             cur = page[-1].open_time + step
-            if len(page) < PAGE:
+            # A short page is not the end of the history: unusable candles are dropped from it.
+            if cur > datetime.now(UTC):
                 break
         cache[key] = out
         return out

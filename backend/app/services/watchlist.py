@@ -10,12 +10,15 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.db import utcnow
 from app.core.format import eur
 from app.models import AssetAssessment, ResearchCycle, SignalLedgerEntry, User, WatchlistItem
-from app.services import audit, scoring
+from app.services import audit, live_prices, scoring
 
 MAX_ITEMS = 100
+PRICE_STALE_AFTER = timedelta(hours=6)  # as in the portfolio
 NEAR_INVALIDATION = 1.03
+REARM = 0.01  # a price must leave a level by this much before crossing it again is news
 SIGNAL_LEVEL_FOR = timedelta(days=30)
 
 
@@ -52,6 +55,30 @@ def fixed_invalidation(db: Session, coingecko_id: str, cycle_id: int, at: dateti
             break
     known = [v for v in (signal, previous) if v]
     return max(known) if known else None
+
+
+def reference(db: Session, coingecko_id: str, cycle_id: int, started_at: datetime, fresh: bool) -> float | None:
+    """The level to compare the newest price with. A price read after the cycle (`fresh`) may be
+    compared with that cycle's own level too: it was set before the price."""
+    if fresh:
+        return fixed_invalidation(db, coingecko_id, cycle_id + 1, utcnow())
+    return fixed_invalidation(db, coingecko_id, cycle_id, started_at)
+
+
+def alert_key(it: dict[str, Any], code: str) -> str:
+    """The owner's own thresholds are part of the key (a new one is a new event). The invalidation
+    level moves a little every cycle, so it is not."""
+    level = {"below": f":{it['alert_below_eur']}", "above": f":{it['alert_above_eur']}"}.get(code, "")
+    return f"watch:{code}:{it['coingecko_id']}{level}"
+
+
+def left_level(it: dict[str, Any], code: str) -> bool:
+    """True when the price is clearly back on the other side, so that crossing again is a new event."""
+    price, inv = it["price_eur"], it["invalidation_reference_eur"]
+    if code == "above":
+        return price is not None and it["alert_above_eur"] is not None and price < it["alert_above_eur"] * (1 - REARM)
+    level = {"below": it["alert_below_eur"], "invalidated": inv, "near_invalidation": inv and inv * NEAR_INVALIDATION}[code]
+    return price is not None and bool(level) and price > level * (1 + REARM)
 
 
 def add(db: Session, user: User, coingecko_id: str) -> WatchlistItem:
@@ -115,7 +142,8 @@ def remove(db: Session, user: User, item_id: int) -> None:
     db.commit()
 
 
-def items(db: Session, user: User) -> list[dict[str, Any]]:
+def items(db: Session, user: User, now: datetime | None = None) -> list[dict[str, Any]]:
+    now = now or utcnow()
     rows = db.scalars(
         select(WatchlistItem).where(WatchlistItem.user_id == user.id).order_by(WatchlistItem.created_at)
     ).all()
@@ -131,9 +159,14 @@ def items(db: Session, user: User) -> list[dict[str, Any]]:
         latest = hist[0][0] if hist else None
         t = (latest.technical or {}) if latest else {}
         price = latest.price_eur if latest else None
-        inv = fixed_invalidation(db, it.coingecko_id, latest.cycle_id, hist[0][1]) if latest else None
+        price_at = latest.price_retrieved_at if latest else None
+        live = live_prices.newest(it.coingecko_id, price_at) if latest else None
+        if live is not None:
+            price, price_at = live.price_eur, live.at
+        inv = reference(db, it.coingecko_id, latest.cycle_id, hist[0][1], live is not None) if latest else None
         alerts = []
-        if price is not None:
+        stale = price_at is None or now - price_at > PRICE_STALE_AFTER
+        if price is not None and not stale:  # an old price says nothing about now
             if it.alert_below_eur is not None and price <= it.alert_below_eur:
                 alerts.append({"code": "below", "label": f"Η τιμή έπεσε σε ή κάτω από {eur(it.alert_below_eur)} που όρισες"})
             if it.alert_above_eur is not None and price >= it.alert_above_eur:
@@ -154,7 +187,8 @@ def items(db: Session, user: User) -> list[dict[str, Any]]:
                 "alert_above_eur": it.alert_above_eur,
                 "created_at": it.created_at,
                 "price_eur": price,
-                "price_retrieved_at": latest.price_retrieved_at if latest else None,
+                "price_retrieved_at": price_at,
+                "price_stale": stale if price is not None else None,
                 "change_24h_pct": latest.change_24h_pct if latest else None,
                 "status": latest.status if latest else None,
                 "stage": latest.stage if latest else None,

@@ -125,7 +125,11 @@ def enrich_after_cycle(
 
 def next_run_at(db: Session) -> datetime:
     """Every `research_interval_hours` after the last start; sooner after a failure."""
-    last = db.scalars(select(ResearchCycle).order_by(ResearchCycle.started_at.desc()).limit(1)).first()
+    # A cycle dated in the future was recorded while the computer's clock was wrong: it does not count.
+    last = db.scalars(
+        select(ResearchCycle).where(ResearchCycle.started_at <= utcnow() + timedelta(minutes=5))
+        .order_by(ResearchCycle.started_at.desc()).limit(1)
+    ).first()
     if last is None:
         return utcnow()
     if last.status == "failed":

@@ -32,6 +32,7 @@ class GitHub(HttpProvider):
     base_url = "https://api.github.com"
     requests_per_second = 1.0
     max_retries = 1
+    follow_moves = True
 
     def extra_headers(self) -> dict[str, str]:
         return {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}

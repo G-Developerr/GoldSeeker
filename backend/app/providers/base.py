@@ -103,6 +103,8 @@ class HttpProvider:
     # Wait after a rate-limit answer without Retry-After: base * 2**attempt seconds (max 60).
     rate_limit_backoff_s: float = 2.0
     timeout_s: float = 15.0
+    # Follow a "moved" answer, only within the same host (GitHub, when a repository is renamed).
+    follow_moves: bool = False
     user_agent = "GoldSeeker/0.10 (self-hosted research tool)"
 
     def __init__(
@@ -173,11 +175,18 @@ class HttpProvider:
             raise ProviderUnavailable(f"{self.key}: did not answer a moment ago")
         retries = min(self.max_retries, 1) if waiting else self.max_retries
         timeout = HURRY_TIMEOUT if waiting else httpx.Timeout(self.timeout_s)
+        moves = 3 if self.follow_moves else 0
         for attempt in range(retries + 1):
             rate_limited = False
             self._throttle.wait()
             try:
                 resp = self._client.get(path, params=params, timeout=timeout)
+                while moves and (to := resp.next_request) is not None:
+                    here = resp.request.url
+                    if (to.url.scheme, to.url.host, to.url.port) != (here.scheme, here.host, here.port):
+                        break
+                    moves -= 1
+                    resp = self._client.get(to.url, timeout=timeout)
             except httpx.HTTPError as exc:
                 last_error = f"network error: {type(exc).__name__}"
             else:

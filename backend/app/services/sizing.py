@@ -141,7 +141,7 @@ def choose_venue(db: Session, ctx: Context, symbol: str, amount: Decimal = USUAL
 def crypto_capital(ctx: Context) -> Decimal:
     raw = ctx.portfolio["_raw"]
     held = raw["value"] if raw["value"] is not None else sum((p.cost for p in raw["positions"]), ZERO)
-    if not raw["positions"] and ctx.profile is not None:
+    if not raw["recorded"] and ctx.profile is not None:  # the profile's figure only until the first record
         held = ctx.profile.crypto_holdings_value
     return held + budget_left(ctx)
 
@@ -150,6 +150,13 @@ def budget_left(ctx: Context) -> Decimal:
     if ctx.summary is None:
         return ZERO
     return max(ZERO, ctx.summary.crypto_monthly_cap - ctx.portfolio["_raw"]["regular_month"])
+
+
+def fund_most(ctx: Context) -> Decimal:
+    """One use of the Opportunity Fund: never more than it holds now, nor than one month's cap now."""
+    if ctx.summary is None or ctx.fund is None:
+        return ZERO
+    return max(ZERO, min(Decimal(ctx.fund["balance_eur"]), ctx.summary.crypto_monthly_cap))
 
 
 def monthly_loss_left(ctx: Context) -> Decimal:
@@ -241,7 +248,7 @@ def size(
     out["capital_eur"] = str(_m(capital))
     left = budget_left(ctx)
     approval = fund_svc.active_approval(db, ctx.user, symbol)
-    extra = Decimal(approval.data["amount_eur"]) if approval else ZERO
+    extra = min(Decimal(approval.data["amount_eur"]), fund_most(ctx)) if approval else ZERO
     out["fund_extra_eur"] = str(extra) if approval else None
     if left + extra <= 0:
         blockers.append("budget_used")

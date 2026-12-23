@@ -165,6 +165,10 @@ def _research(db: Session, start: datetime, end: datetime, cycles: list[Research
     lines = [f"Έκανα {_n(len(cycles), 'σάρωση', 'σαρώσεις')}" + (f", {_n(failed, 'απέτυχε', 'απέτυχαν')}." if failed else ".")]
     if new:
         lines.append(f"{_n(len(new), 'νέο σήμα', 'νέα σήματα')}: " + ", ".join(f"{s.symbol} ({STATUS_EL.get(s.status, s.status).lower()})" for s in new[:6]) + ("…" if len(new) > 6 else "."))
+    elif failed == len(cycles):
+        lines.append("Καμία σάρωση δεν ολοκληρώθηκε, άρα δεν ξέρω αν υπήρχαν σήματα.")
+    elif again := sorted({s.symbol for s in signals if s.created_at >= start}):
+        lines.append("Κανένα νέο νόμισμα στα σήματα. Συνεχίζουν: " + ", ".join(again[:6]) + ("…" if len(again) > 6 else "."))
     else:
         lines.append("Κανένα νέο σήμα: τίποτα δεν πέρασε όλα τα φίλτρα.")
     return {"cycles": len(cycles), "failed": failed, "new_signals": len(new)}, lines

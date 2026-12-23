@@ -195,7 +195,7 @@ function Tiles({ t }: { t: TodayOverview }) {
         value={portfolio ? money(portfolio.value_eur) : "Κενό"}
         hint={portfolio ? <><Pct v={portfolio.unrealized_pct} /> στις ανοιχτές θέσεις{portfolio.stale && " · παλιές τιμές"}</> : "Οι αληθινές σου κινήσεις"}
       >
-        {portfolio && <Area points={portfolio.series} tone={tone(portfolio.unrealized_pct)} />}
+        {portfolio && <Area points={portfolio.series} tone={tone(portfolio.series.length > 1 ? (portfolio.series[portfolio.series.length - 1] / portfolio.series[0] - 1) * 100 : null)} />}
       </Tile>
     </div>
   );
