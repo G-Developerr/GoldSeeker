@@ -4,13 +4,14 @@ import Link from "next/link";
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { AGENT_RENAMED, AgentAvatar, BRAIN_LABEL } from "@/components/agent";
 import { Trouble } from "@/components/data-state";
+import { RequestCard } from "@/components/improvement";
 import { Alert, Badge, Button, Card, cx, Field, Input, Select, Spinner } from "@/components/ui";
-import { del, post, put } from "@/lib/api";
+import { del, get, post, put } from "@/lib/api";
 import { ASK_EVENT, takeOver } from "@/lib/ask";
 import { athens, money, spent } from "@/lib/format";
 import { scrollStyle } from "@/lib/device";
 import { useAction, useApi } from "@/lib/hooks";
-import type { AgentBrain, AgentMessage, AgentStatus, OllamaModels } from "@/lib/types";
+import type { AgentBrain, AgentMessage, AgentStatus, Improvement, Improvements, OllamaModels } from "@/lib/types";
 
 const SUGGESTIONS = [
   "Τι βρήκες στην τελευταία σάρωση;",
@@ -50,6 +51,47 @@ function Chips({ items, onPick, disabled }: { items: string[]; onPick: (q: strin
   );
 }
 
+/** An answer that did not help, or something broken: the request is written here and leaves only when sent. */
+function AskForIt({ m }: { m: AgentMessage }) {
+  const [made, setMade] = useState<{ item: Improvement; connected: boolean } | null>(null);
+  const action = useAction();
+  const card = useRef<HTMLDivElement>(null);
+  const id = made?.item.id;
+  useEffect(() => {
+    if (id) card.current?.scrollIntoView({ block: "nearest", behavior: scrollStyle() }); // the send button too
+  }, [id]);
+
+  async function write() {
+    const r = await action.run(async () => {
+      const item = await post<Improvement>("/api/improvements", { kind: m.offer ?? "missing", message_id: m.id });
+      return { item, connected: (await get<Improvements>("/api/improvements")).connected };
+    });
+    if (r) setMade(r);
+  }
+
+  if (made) {
+    return (
+      <div ref={card} className="mt-2 animate-rise">
+        <RequestCard item={made.item} connected={made.connected} open onChange={(item) => setMade({ ...made, item })} onRemoved={() => setMade(null)} />
+      </div>
+    );
+  }
+  return (
+    <div className="mt-2 px-1">
+      {m.offer ? (
+        <Button variant="ghost" onClick={() => void write()} disabled={action.busy}>
+          {action.busy ? "Το γράφω…" : "Γράψε αίτημα στο Claude"}
+        </Button>
+      ) : (
+        <button type="button" onClick={() => void write()} disabled={action.busy} className="py-1 text-[11px] text-ink-400 underline-offset-2 hover:text-gold-300 hover:underline">
+          {action.busy ? "Το γράφω…" : "Δεν με κάλυψε"}
+        </button>
+      )}
+      {action.error && <div className="mt-2"><Alert tone="critical">{action.error}</Alert></div>}
+    </div>
+  );
+}
+
 function Bubble({ m, name, isNew, onAsk }: { m: AgentMessage; name: string; isNew: boolean; onAsk?: (q: string) => void }) {
   if (m.role === "user") {
     return (
@@ -85,6 +127,7 @@ function Bubble({ m, name, isNew, onAsk }: { m: AgentMessage; name: string; isNe
         </div>
         {m.sources.length > 0 && <div className="mt-1 px-1 text-[11px] text-ink-400">Πηγές: {m.sources.join(" · ")}</div>}
         {m.note && <div className="mt-1 px-1 text-[11px] text-warn">{m.note}</div>}
+        {(m.offer || onAsk) && <AskForIt m={m} />}
         {onAsk && m.ask.length > 0 && (
           <div className="mt-2 px-1">
             <Chips items={m.ask} onPick={onAsk} />

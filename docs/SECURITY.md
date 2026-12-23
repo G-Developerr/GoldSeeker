@@ -145,6 +145,22 @@ tracking will use public addresses or read-only API keys only.
 * The personal data export contains everything the owner entered, decrypted: portfolio, paper trades,
   journal and assistant messages included. It is served only to the signed-in owner; keep the file private.
 
+### Requests to the developer (0.18.0)
+
+- Nothing is sent by itself. A draft stays in the encrypted `improvement_requests.data` until the owner presses send,
+  and what leaves is exactly the text on the screen. The only destination is `api.github.com` (or GitHub's own form in
+  the browser), for the repository in `improvements_repo`. Redirects are not followed.
+- `services/improvements.py` takes amounts, coin quantities, long numbers, emails, IBANs, keys, wallet addresses, home
+  folders and the user name out of the owner's words. An edited text that holds one of these is not sent. Patterns
+  cannot catch everything (a small number, a name in a sentence): that is why the owner sees the text first.
+- Never in a draft: the assistant's answer, the financial profile, the portfolio, an exception's message. An unexpected
+  error is its type and the line of code. A page error's message is cleaned like the owner's words.
+- While the repository is public, so are the requests. The page says so next to the button.
+- The GitHub key is optional, fine-grained (`github_pat_` only: classic keys reach every repository), stored encrypted,
+  never shown or exported, and deleted from the same page.
+- Replies are shown only from the account that owns the repository, as plain text. A closed issue changes a status
+  and nothing else: no reply can install, change or run anything.
+
 ## Operational guidance
 
 * Keep a copy of `GOLDSEEKER_ENCRYPTION_KEYS` **offline** (password manager,
