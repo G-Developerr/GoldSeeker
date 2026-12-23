@@ -19,6 +19,7 @@ News titles are third-party text: they are passed as data and the prompt says so
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -42,10 +43,12 @@ from app.models import (
 from app.providers.rss import FEED_LABEL
 from app.services import agent_nlu as nlu
 from app.services import agent_skills as skills
-from app.services import audit, news, scoring
+from app.services import audit, improvements, news, scoring
 from app.services import spend_guard as sg
 from app.services.app_settings import get_setting, set_setting
 from app.services.filters import REASON_EL
+
+log = logging.getLogger("goldseeker.agent")
 
 DEFAULT_NAME = "Τζίνι"
 OLD_DEFAULT_NAMES = {"Άργος"}  # earlier default: installs that never renamed it follow the new one
@@ -397,6 +400,13 @@ def chat(
     ctx = skills.Ctx(db, user, plan, name, live_factory, cycle)
     try:
         found = skills.run(ctx)
+    except Exception as exc:  # noqa: BLE001 - an answer that says so, and a request for the fix
+        log.exception("The assistant could not answer")
+        row = improvements.crashed(db, f"Απάντηση βοηθού ({', '.join(plan.intents)})", exc, user=user, words=question)
+        found = skills.Answer(
+            "Κάτι χάλασε μέσα μου και δεν μπορώ να απαντήσω σε αυτό τώρα." + (" Έγραψα ήδη τι πρέπει να διορθωθεί: δες το και στείλ' το με ένα πάτημα." if row else ""),
+            [{"label": "Αιτήματα βελτίωσης", "href": "/improvements"}], [], [], True,
+        )  # fmt: skip
     finally:
         ctx.close()
     private = found.private or plan.private
@@ -443,7 +453,7 @@ def chat(
 
     a_row = _add(
         db, "agent", reply.text, private, brain=reply.brain, model=reply.model, cost_eur=reply.cost_eur, note=reply.note,
-        meta={"links": found.links, "ask": found.ask, "sources": found.sources},
+        meta={"links": found.links, "ask": found.ask, "sources": found.sources, "offer": found.offer},
     )  # fmt: skip
     db.commit()
     return q_row, a_row

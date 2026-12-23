@@ -22,6 +22,7 @@ from app.services import (
     backups,
     channels,
     daily_report,
+    improvements,
     jobs,
     journal,
     notifications,
@@ -398,6 +399,7 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "weekly", run_weekly, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "backup", run_backups, now, factory, sensitive=True)
         jobs.run(db, "drill", run_drill, now, factory, sensitive=True)
+        jobs.run(db, "improvements", improvements.tick, now, factory)
 
 
 def run_after_cycle(cycle_id: int) -> None:

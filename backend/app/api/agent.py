@@ -56,6 +56,7 @@ def _msg(m: AgentMessage) -> dict[str, Any]:
         "links": (m.meta or {}).get("links", []),
         "ask": (m.meta or {}).get("ask", []),
         "sources": (m.meta or {}).get("sources", []),
+        "offer": (m.meta or {}).get("offer"),
         "brain": m.brain,
         "model": m.model,
         "cost_eur": m.cost_eur,

@@ -176,6 +176,9 @@ export default function HealthPage() {
             ))}
           </ul>
         )}
+        <p className="mt-3 text-sm text-ink-300">
+          Κάτι δεν δουλεύει ή λείπει; Γράψ&apos; το στα <Link href="/improvements" className="text-gold-300 underline">Αιτήματα βελτίωσης</Link> για να φτιαχτεί.
+        </p>
       </Card>
     </>
   );

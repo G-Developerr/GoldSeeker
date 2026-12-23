@@ -32,6 +32,7 @@ from app.models import (
     AssetFundamentals,
     BacktestRun,
     DecisionEntry,
+    ImprovementRequest,
     NewsItem,
     ResearchCycle,
     User,
@@ -207,6 +208,7 @@ class Section:
     ask: list[str] = field(default_factory=list)  # follow-up questions
     sources: list[str] = field(default_factory=list)
     private: bool = False
+    offer: str | None = None  # a request to the developers fits here: missing | broken | idea
 
 
 @dataclass
@@ -1598,6 +1600,39 @@ def other_devices(ctx: Ctx) -> Section:
     return Section(text, [phone], ["Πώς βάζω ειδοποιήσεις στο κινητό;"], ["Οδηγίες της εφαρμογής"])
 
 
+def app_request(ctx: Ctx) -> Section:
+    """Something broke, a wish, or what became of the earlier ones."""
+    kind = nlu.report_kind(ctx.plan.tokens, bool(ctx.plan.coins))
+    page = ("Αιτήματα βελτίωσης", "/improvements")
+    rows = ctx.db.scalars(select(ImprovementRequest).where(ImprovementRequest.user_id == ctx.user.id).order_by(ImprovementRequest.last_at.desc())).all()
+    if kind == "status":
+        if not rows:
+            return Section("Δεν έχεις στείλει κανένα αίτημα ακόμα. Αν κάτι λείπει ή χάλασε, πες μου τι και το γράφω εγώ.", [page], [], ["Τα αιτήματά σου"])
+        n = {s: sum(r.status == s for r in rows) for s in ("draft", "sent", "fixed", "declined")}
+        parts = [f"{n[s]} {label}" for s, label in (("draft", "περιμένουν να τα στείλεις"), ("sent", "στάλθηκαν"), ("fixed", "έγιναν"), ("declined", "δεν θα γίνουν")) if n[s]]
+        lines = ["Αιτήματα: " + ", ".join(parts) + "."]
+        for r in [r for r in rows if r.data.get("reply")][:2]:
+            lines.append(f"• {r.data['title']}\n  " + (f"Έγινε στην έκδοση {r.fixed_in}." if r.status == "fixed" and r.fixed_in else " ".join(r.data["reply"].split())[:200]))
+        return Section("\n".join(lines), [page], ["Πώς βάζω νέα έκδοση;"], ["Τα αιτήματά σου"])
+    if kind == "idea":
+        return Section("Το σημείωσα. Δεν αλλάζω μόνος μου τον κώδικα, αλλά γράφω καθαρά τι θέλεις και το στέλνεις με ένα πάτημα στο Claude, που το φτιάχνει. Πριν φύγει, βλέπεις ακριβώς τι γράφει.",
+                       [page], ["Τι έγινε με τα αιτήματά μου;"], ["Οδηγίες της εφαρμογής"], offer="idea")  # fmt: skip
+    lines = []
+    fresh = next((r for r in rows if r.auto and r.status == "draft" and r.last_at >= utcnow() - timedelta(days=1)), None)
+    if fresh:
+        lines.append(f"Το είδα κι εγώ {ago(fresh.last_at)} και έχω έτοιμο αίτημα: {fresh.data['title']}. Το βρίσκεις στα Αιτήματα βελτίωσης.")
+    try:
+        bad = [c for c in health.report(ctx.db)["checks"] if c["status"] in ("warning", "critical")]
+    except Exception:  # noqa: BLE001 - the app is broken somewhere, that is why we are here
+        bad = []
+    if bad:
+        lines.append("Αυτό βλέπω να θέλει προσοχή:\n" + "\n".join(f"⚠ {c['title']}: {c['detail']}" for c in bad[:4]))
+    if not lines:
+        lines.append("Οι έλεγχοί μου δεν βρίσκουν κάτι χαλασμένο, οπότε το πρόβλημα είναι σε κάτι που δεν βλέπω.")
+    lines.append("Δοκίμασε πρώτα να κλείσεις εντελώς την εφαρμογή και να την ξανανοίξεις. Αν συνεχίζει, γράφω εγώ τι πρέπει να διορθωθεί και το στέλνεις με ένα πάτημα στο Claude.")
+    return Section("\n\n".join(lines), [page, ("Υγεία Συστήματος", "/health")], ["Τι έγινε με τα αιτήματά μου;"], ["Έλεγχοι συστήματος"], offer="broken")
+
+
 def upgrade_info(ctx: Ctx) -> Section:
     """Which version runs and how a newer one goes over it. Nothing looks for a newer one."""
     from app.api.system import APP_VERSION
@@ -1748,7 +1783,8 @@ def other(ctx: Ctx) -> Section:
         return Section("Δεν αγοράζω και δεν πουλάω ποτέ εγώ: αυτό το κάνεις μόνο εσύ, στην πλατφόρμα σου. Μπορώ να σου δείξω τα δεδομένα για να αποφασίσεις, ή να το δοκιμάσεις με εικονικά χρήματα.", [("Paper Trading", "/paper")], ["Τι βρήκες σήμερα;"])
     known = nlu.has(ctx.plan.tokens, *(c for c, _ in nlu.CUES["other"]))
     lead = "Αυτό είναι έξω από όσα ξέρω: ασχολούμαι μόνο με crypto και με την εφαρμογή." if known else "Δεν κατάλαβα τι ακριβώς θέλεις. Πες το μου αλλιώς ή διάλεξε κάτι από κάτω."
-    return Section(lead, ask=["Τι μπορείς να κάνεις;", "Πώς πάει η αγορά;", "Τι βρήκες σήμερα;"])
+    lead += "\nΑν θα ήθελες να το ξέρω, το γράφω εγώ καθαρά και το στέλνεις με ένα πάτημα για να φτιαχτεί."
+    return Section(lead, ask=["Τι μπορείς να κάνεις;", "Πώς πάει η αγορά;", "Τι βρήκες σήμερα;"], offer="missing")
 
 
 def buy_check(ctx: Ctx) -> Section:
@@ -1799,7 +1835,7 @@ SKILLS: dict[str, Callable[[Ctx], Section]] = {
     "asset": asset, "price": price, "levels": levels, "why": why, "risk": risk, "fundamentals": fundamentals, "compare": compare, "screen": screen,
     "candidates": candidates, "market": market, "btc_trend": btc_trend, "changes": changes, "news": news_search, "limits": limits, "portfolio": portfolio,
     "paper": paper_account, "dca": monthly_buy, "weekly": week, "journal": decisions, "statement": for_accountant, "today": my_day, "check": buy_check, "watchlist": watch, "accuracy": accuracy, "rule": rule_info, "scenario": scenario, "fees": fees, "concept": concept,
-    "schedule": schedule, "health": health_info, "devices": other_devices, "upgrade": upgrade_info, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
+    "schedule": schedule, "health": health_info, "devices": other_devices, "upgrade": upgrade_info, "report": app_request, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
 }  # fmt: skip
 # One clear question per topic, offered when the assistant is not sure what was meant.
 EXAMPLE = {
@@ -1811,7 +1847,7 @@ EXAMPLE = {
     "journal": "Ποιες αποφάσεις μου βγήκαν σωστές;", "statement": "Βγάλε κατάσταση για τον λογιστή", "today": "Τι να κάνω σήμερα;",
     "watchlist": "Δείξε τη λίστα παρακολούθησης", "accuracy": "Πόσο ακριβή είναι τα σήματα;", "rule": "Πώς δουλεύει ο κανόνας;",
     "scenario": "Αν βάλω 100€ και ανέβει 10%;", "fees": "Τι χρεώσεις έχει η πλατφόρμα μου;", "concept": "Τι είναι το RSI;", "schedule": "Πότε είναι η επόμενη σάρωση;",
-    "health": "Δουλεύουν όλα κανονικά;", "devices": "Πώς το ανοίγω στο κινητό;", "upgrade": "Πώς βάζω νέα έκδοση;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
+    "health": "Δουλεύουν όλα κανονικά;", "devices": "Πώς το ανοίγω στο κινητό;", "upgrade": "Πώς βάζω νέα έκδοση;", "report": "Τι έγινε με τα αιτήματά μου;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
 }  # fmt: skip
 ABOUT_COIN = nlu.COIN_FRIENDLY - {"news", "scenario", "watchlist", "journal"}
 
@@ -1823,6 +1859,7 @@ class Answer:
     ask: list[str]
     sources: list[str]
     private: bool
+    offer: str | None = None
 
 
 def run(ctx: Ctx) -> Answer:
@@ -1859,5 +1896,5 @@ def _join(sections: list[Section]) -> Answer:
         texts = [t.replace("\n\n" + NO_ADVICE, "").replace("\n" + NO_ADVICE, "") if NO_ADVICE in "".join(texts[i + 1 :]) else t for i, t in enumerate(texts)]
     return Answer(
         "\n\n".join(texts), [{"label": v, "href": k} for k, v in links.items()][:4], unique(a for s in sections for a in s.ask)[:3],
-        unique(x for s in sections for x in s.sources)[:5], any(s.private for s in sections),
+        unique(x for s in sections for x in s.sources)[:5], any(s.private for s in sections), next((s.offer for s in sections if s.offer), None),
     )  # fmt: skip
