@@ -1199,6 +1199,16 @@ export interface DesktopState {
   system: "windows" | "mac" | "linux";
 }
 
+/** «Δοκίμασέ τα όλα»: what the app found when it tried itself just now. */
+export interface SelfTest {
+  status: HealthStatus;
+  at: string;
+  seconds: number;
+  ok: number;
+  total: number;
+  groups: { title: string; items: { key: string; title: string; status: HealthStatus; detail: string; ms: number | null; link: string | null }[] }[];
+}
+
 export interface HealthReport {
   status: HealthStatus;
   checked_at: string;

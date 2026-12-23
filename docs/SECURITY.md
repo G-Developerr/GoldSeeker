@@ -111,6 +111,9 @@ tracking will use public addresses or read-only API keys only.
   the owner's amounts. The server calls only those carriers' hosts, whatever address a browser gives. Device keys
   are encrypted and never returned by the API. A device that is signed out, removed or no longer known to
   its carrier gets nothing more (covered by `tests/test_push.py`).
+* The self-test (`services/selftest.py`, 0.20.0) runs only when the owner asks. It stores nothing, sends no message, and asks
+  each source one fixed public question (the price of Bitcoin, the time) that says nothing about the owner. A
+  failure is logged by its type only, never with its text (covered by `tests/test_selftest.py`).
 * The daily report holds market facts only; the owner's reminders on that page are computed when
   it is opened and are not stored.
 * Paper trading (Phase 6) amounts are virtual but mirror the owner's plan, so they are encrypted

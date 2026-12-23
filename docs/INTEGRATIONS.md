@@ -39,7 +39,9 @@ throttles requests client-side (CoinGecko 0.4/s, Binance 8/s, Kraken 1/s);
 retries timeouts, 429/418 and 5xx with exponential backoff and honours
 `Retry-After`; never retries other 4xx; validates payload shape and raises
 `ProviderDataError` instead of returning junk; stamps data with the retrieval
-time; and reports every call to `provider_status`. Paid adapters must also call
+time; and reports every call to `provider_status`. While a person waits for a page (`providers/base.py`, `hurry`) it
+tries once more at most, with short timeouts, and does not ask a source again for 15 seconds after it stayed silent;
+the background cycles are not affected. Paid adapters must also call
 `spend_guard.authorize_spend` before any billable request.
 
 Network hosts used: `api.coingecko.com`, `data-api.binance.vision`,

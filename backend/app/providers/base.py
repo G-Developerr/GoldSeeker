@@ -16,7 +16,9 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -49,6 +51,31 @@ class Fetched:
 
 
 StatusCallback = Callable[[str, bool, str | None, float], None]
+
+
+# ---- somebody is waiting -----------------------------------------------------------------------
+# The research cycle can afford to wait for a source and try four times. A person looking at a page cannot:
+# there, one more try comes at once, and a source that did not answer a moment ago is not asked again.
+
+OUTAGE_SECONDS = 15.0
+HURRY_TIMEOUT = httpx.Timeout(8.0, connect=4.0)
+HURRY_WAIT_MAX = 3.0
+_hurry: ContextVar[bool] = ContextVar("somebody_is_waiting", default=False)
+_silent_until: dict[tuple[str, str], float] = {}
+
+
+def hurry(on: bool = True) -> None:
+    """For the rest of this request (or of this thread's work)."""
+    _hurry.set(on)
+
+
+@contextmanager
+def in_a_hurry() -> Iterator[None]:
+    before = _hurry.set(True)
+    try:
+        yield
+    finally:
+        _hurry.reset(before)
 
 
 class Throttle:
@@ -99,6 +126,7 @@ class HttpProvider:
         self._throttle = Throttle(self.requests_per_second)
         self._on_status = on_status
         self._sleep = sleep
+        self.heeds_outages = transport is None  # a stand-in used by a test has no outages of its own
 
     def extra_headers(self) -> dict[str, str]:
         return {}
@@ -140,21 +168,29 @@ class HttpProvider:
     def _get_ok(self, path: str, params: dict[str, Any] | None, started: float) -> httpx.Response:
         """GET with throttling and retries; returns only a 200 response, otherwise raises."""
         last_error = "unknown error"
-        for attempt in range(self.max_retries + 1):
+        waiting, me = _hurry.get(), (self.key, self.base_url)
+        if waiting and self.heeds_outages and time.monotonic() < _silent_until.get(me, 0.0):
+            raise ProviderUnavailable(f"{self.key}: did not answer a moment ago")
+        retries = min(self.max_retries, 1) if waiting else self.max_retries
+        timeout = HURRY_TIMEOUT if waiting else httpx.Timeout(self.timeout_s)
+        for attempt in range(retries + 1):
             rate_limited = False
             self._throttle.wait()
             try:
-                resp = self._client.get(path, params=params)
+                resp = self._client.get(path, params=params, timeout=timeout)
             except httpx.HTTPError as exc:
                 last_error = f"network error: {type(exc).__name__}"
             else:
                 if resp.status_code == 200:
+                    _silent_until.pop(me, None)
                     return resp
                 if resp.status_code in (429, 418) or resp.status_code >= 500:
                     last_error = f"HTTP {resp.status_code}"
                     rate_limited = resp.status_code in (429, 418)
                     retry_after = resp.headers.get("Retry-After")
-                    if retry_after and retry_after.isdigit() and attempt < self.max_retries:
+                    if retry_after and retry_after.isdigit() and attempt < retries:
+                        if waiting and float(retry_after) > HURRY_WAIT_MAX:
+                            break
                         self._sleep(min(float(retry_after), 60.0))
                         continue
                 else:
@@ -162,12 +198,16 @@ class HttpProvider:
                     msg = f"{self.key}: HTTP {resp.status_code}"
                     self._report(False, msg, started)
                     raise ProviderUnavailable(msg)
-            if attempt < self.max_retries:
-                if rate_limited:
+            if attempt < retries:
+                if waiting:
+                    self._sleep(1.0 if rate_limited else 0.3)
+                elif rate_limited:
                     self._sleep(min(self.rate_limit_backoff_s * 2**attempt, 60.0))
                 else:
                     self._sleep(min(2**attempt, 10))
-        msg = f"{self.key}: {last_error} after {self.max_retries + 1} attempts"
+        if self.heeds_outages:
+            _silent_until[me] = time.monotonic() + OUTAGE_SECONDS
+        msg = f"{self.key}: {last_error} after {attempt + 1} attempts"
         self._report(False, msg, started)
         raise ProviderUnavailable(msg)
 

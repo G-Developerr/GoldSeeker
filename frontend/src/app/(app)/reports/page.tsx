@@ -5,7 +5,7 @@ import { BarChart, Pct, signTone } from "@/components/learning";
 import { LoadFailed, Stale } from "@/components/data-state";
 import { SaveLink } from "@/components/save-link";
 import { Button, Card, cx, PageHeader, Select, Spinner, Stat } from "@/components/ui";
-import { athens, change, money, number, percent, spent } from "@/lib/format";
+import { athens, change, count, money, number, percent, spent } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { MonthlyReport, MonthRow, OutcomeBlock } from "@/lib/types";
 
@@ -26,7 +26,7 @@ function OutcomeCells({ o }: { o: OutcomeBlock | undefined }) {
     );
   return (
     <>
-      <td className="pl-3 text-right" title={`${o.n} μετρήσεις, διάμεσος ${percent(o.median_return_eur_pct)}`}>
+      <td className="pl-3 text-right" title={`${count(o.n, "μέτρηση", "μετρήσεις")}, διάμεσος ${percent(o.median_return_eur_pct)}`}>
         <Pct v={o.avg_return_eur_pct} />
         <span className="text-xs text-ink-400"> ({o.n})</span>
       </td>
@@ -86,14 +86,14 @@ export default function ReportsPage() {
           label="30 ημέρες μετά (μέσος όρος)"
           value={<Pct v={o30?.avg_return_eur_pct} />}
           tone="gold"
-          hint={o30?.n ? `${o30.n} μετρήσεις · κερδοφόρα ${percent(o30.win_rate_pct)} · vs BTC ${percent(o30.avg_vs_btc_pct)}` : "Δεν υπάρχουν ακόμα μετρήσεις"}
+          hint={o30?.n ? `${count(o30.n, "μέτρηση", "μετρήσεις")} · κερδοφόρα ${percent(o30.win_rate_pct)} · vs BTC ${percent(o30.avg_vs_btc_pct)}` : "Δεν υπάρχουν ακόμα μετρήσεις"}
         />
         <Stat
           label="Brier 30 ημερών"
           value={number(o30?.brier, 3, 3)}
           hint={o30?.brier_skill === null || o30?.brier_skill === undefined ? "0 = τέλειο" : `δεξιότητα ${change(o30.brier_skill * 100)} (πάνω από 0 = βοηθά)`}
         />
-        <Stat label="7 ημέρες μετά (μέσος όρος)" value={<Pct v={o7?.avg_return_eur_pct} />} hint={o7?.n ? `${o7.n} μετρήσεις · κερδοφόρα ${percent(o7.win_rate_pct)}` : "—"} />
+        <Stat label="7 ημέρες μετά (μέσος όρος)" value={<Pct v={o7?.avg_return_eur_pct} />} hint={o7?.n ? `${count(o7.n, "μέτρηση", "μετρήσεις")} · κερδοφόρα ${percent(o7.win_rate_pct)}` : "—"} />
         <Stat label="Πραγματοποιημένο (χαρτοφυλάκιο)" value={<Money v={t.portfolio_realized_eur} />} hint={t.portfolio_invested_eur ? `επενδύθηκαν ${money(t.portfolio_invested_eur)}` : "Καμία κίνηση"} />
         <Stat label="Πραγματοποιημένο (paper)" value={<Money v={t.paper_realized_eur} />} hint="Εικονικά χρήματα" />
         <Stat label="Έξοδα Κανόνα #1" value={spent(t.spend_eur)} tone={Number(t.spend_eur) > 0 ? "warn" : "gain"} hint="Μόνο με δική σου έγκριση" />

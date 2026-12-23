@@ -56,6 +56,7 @@ from app.services import (
     scenarios,
     scheduler,
     scoring,
+    selftest,
     sizing,
     statement,
     today,
@@ -95,6 +96,7 @@ class Live:
     coingecko: CoinGecko
     feeds: news.FeedsFactory = news.default_feeds
     phase3: fundamentals_svc.Phase3Factory = fundamentals_svc.default_phase3
+    try_all: Callable[[Session, User], dict[str, Any]] = selftest.run
 
     def price_eur(self, pair: str | None) -> float | None:
         if not pair:
@@ -1649,9 +1651,25 @@ def upgrade_info(ctx: Ctx) -> Section:
     return Section(text, [("Οδηγός αναβάθμισης", "/health#upgrade"), ("Backups", "/security#backups")], ["Δουλεύουν όλα κανονικά;"], ["Οδηγίες της εφαρμογής"])
 
 
+def tried_everything(ctx: Ctx) -> Section:
+    page = ("Υγεία Συστήματος", "/health")
+    try:
+        r = ctx.live.try_all(ctx.db, ctx.user)
+    except selftest.AlreadyRunning:
+        return Section("Μια δοκιμή τρέχει ήδη. Ρώτα με ξανά σε λίγα δευτερόλεπτα.", [page], [], ["Δοκιμή της εφαρμογής"])
+    rows = [i for g in r["groups"] for i in g["items"]]
+    bad = [i for i in rows if i["status"] in ("warning", "critical")]
+    lines = [f"Τα δοκίμασα όλα τώρα, σε {num(r['seconds'], 1)} δευτερόλεπτα: " + (f"δουλεύουν και τα {r['total']}." if not bad else f"δουλεύουν {r['ok']} από {r['total']}.")]
+    lines += [f"⚠ {i['title']}: {i['detail']}" for i in bad]
+    lines += [f"• {i['title']}: {i['detail']}" for i in rows if i["status"] == "ok" and i["key"] in ("rules", "encryption", "prices", "clock")]
+    return Section("\n".join(lines), [page, *dict.fromkeys((i["title"], i["link"]) for i in bad if i["link"] and i["link"] != "/health")][:3], ["Κάτι χάλασε", "Τι έγινε με τα αιτήματά μου;"], ["Δοκιμή της εφαρμογής"], private=True)
+
+
 def health_info(ctx: Ctx) -> Section:
     if nlu.has(ctx.plan.tokens, *WINDOW_CLOSED):
         return window_closed(ctx)
+    if nlu.wants_test(ctx.plan.tokens):
+        return tried_everything(ctx)
     r = health.report(ctx.db)
     bad = [c for c in r["checks"] if c["status"] != "ok"]
     lines = [f"GoldSeeker {r['version']}: " + ("όλα δουλεύουν κανονικά." if not bad else f"{count(len(bad), 'σημείο θέλει', 'σημεία θέλουν')} προσοχή.")]

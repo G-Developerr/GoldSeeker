@@ -5,7 +5,7 @@ import { useState } from "react";
 import { LoadFailed, Stale, Trouble } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner } from "@/components/ui";
 import { get, patch, post, put } from "@/lib/api";
-import { athens, money, percent } from "@/lib/format";
+import { athens, count, money, percent } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { normaliseAmount, toAmountText } from "@/lib/numbers";
 import { MICA_LABEL } from "@/lib/labels";
@@ -242,7 +242,7 @@ function ListingsCard({ venues }: { venues: Venue[] }) {
     if (!editing) return;
     const r = await act.run(() => put<{ count: number }>(`/api/venues/${editing}/listings`, { symbols: text }));
     if (r) {
-      setSaved(`Αποθηκεύτηκαν ${r.count} νομίσματα.`);
+      setSaved(`${r.count === 1 ? "Αποθηκεύτηκε 1 νόμισμα" : `Αποθηκεύτηκαν ${r.count} νομίσματα`}.`);
       setEditing(null);
       await summary.reload();
     }
@@ -276,7 +276,7 @@ function ListingsCard({ venues }: { venues: Venue[] }) {
                   <span className="font-medium">{v.name}</span>{" "}
                   {info ? (
                     <span className="text-xs text-ink-400">
-                      · {info.count} νομίσματα · {info.source === "api" ? "από δημόσιο API" : "από εσένα"} · {athens(info.updated_at)}
+                      · {count(info.count, "νόμισμα", "νομίσματα")} · {info.source === "api" ? "από δημόσιο API" : "από εσένα"} · {athens(info.updated_at)}
                     </span>
                   ) : summary.data ? (
                     <Badge tone="warn">Άγνωστη λίστα</Badge>

@@ -271,6 +271,14 @@ How a request is worked on: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 - [x] Launch picture for every iPhone since 2014, unread count on the icon
 - [ ] Try it on a real iPhone (needs the owner's device)
 
+## Between phases — Tested three times over (0.20.0) ✅
+
+- [x] The app tries itself on the owner's press: storage, encryption, money rules against known results, assistant, records,
+      clock, every free source, and whether two sources agree on a price (`services/selftest.py`, System Health, assistant)
+- [x] A page never waits long for a source that does not answer; background cycles keep their full patience
+- [x] Row numbers in addresses are checked; System Health explains a "partial" scan that only needs the platform's coin list
+- [x] The packaged app from an empty folder, killed in the middle of a scan, without internet, and over data of 0.9, 0.12 and 0.18
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

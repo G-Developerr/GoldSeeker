@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict, deque
+from typing import Annotated
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Path, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.models import User
 from app.services import auth
+
+# The number of a row in an address. Beyond this the database itself refuses it with an error.
+RowId = Annotated[int, Path(ge=1, le=2_147_483_647)]
 
 
 def remote_ip(request: Request) -> str | None:

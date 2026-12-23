@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { BackgroundCard } from "@/components/background-card";
 import { LoadFailed, Stale } from "@/components/data-state";
+import { SelfTestCard } from "@/components/self-test";
 import { UpgradeGuide } from "@/components/upgrade-guide";
 import { Badge, Card, cx, PageHeader, Spinner, Stat } from "@/components/ui";
 import { athens, spent } from "@/lib/format";
@@ -75,6 +76,8 @@ export default function HealthPage() {
           σε λειτουργία {uptime(data.uptime_seconds)}
         </div>
       </div>
+
+      <SelfTestCard onDone={reload} />
 
       <BackgroundCard />
 
@@ -148,7 +151,7 @@ export default function HealthPage() {
                     {j.total_runs === 0 ? (
                       <Badge>Δεν έτρεξε ακόμα</Badge>
                     ) : j.consecutive_failures ? (
-                      <Badge tone="loss">{j.consecutive_failures} αποτυχίες στη σειρά</Badge>
+                      <Badge tone="loss">{j.consecutive_failures === 1 ? "Απέτυχε την τελευταία φορά" : `${j.consecutive_failures} αποτυχίες στη σειρά`}</Badge>
                     ) : (
                       <Badge tone="gain">Εντάξει</Badge>
                     )}

@@ -6,7 +6,7 @@ import { CalibrationView, LineChart, Pct } from "@/components/learning";
 import { LoadFailed, Stale } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
 import { post } from "@/lib/api";
-import { athens, change, number, percent, shortDay } from "@/lib/format";
+import { athens, change, count, number, percent, shortDay } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { ASSET_STATUS } from "@/lib/labels";
 import { readAmount, toAmountText } from "@/lib/numbers";
@@ -180,8 +180,8 @@ function Result({ run }: { run: BacktestRun }) {
       {r.missing_symbols.length > 0 && <Alert tone="warning">Χωρίς αρκετό ιστορικό στη Binance (εκτός δοκιμής): {r.missing_symbols.join(", ")}</Alert>}
       {r.fx_note && <Alert tone="warning">{r.fx_note}</Alert>}
       <div className="grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Walk-forward (εκτός δείγματος)" value={<Pct v={wf.return_pct} />} tone="gold" hint={`${wf.trades} κινήσεις · μέγ. πτώση ${percent(wf.max_drawdown_pct)}`} />
-        <Stat label="Κανόνας της εφαρμογής" value={<Pct v={lr.return_pct} />} hint={`${paramsText(lr.params)} · ${lr.trades} κινήσεις · πτώση ${percent(lr.max_drawdown_pct)}${r.previous_rule ? ` · ο παλιός: ${change(r.previous_rule.return_pct)}` : ""}`} />
+        <Stat label="Walk-forward (εκτός δείγματος)" value={<Pct v={wf.return_pct} />} tone="gold" hint={`${count(wf.trades, "κίνηση", "κινήσεις")} · μέγ. πτώση ${percent(wf.max_drawdown_pct)}`} />
+        <Stat label="Κανόνας της εφαρμογής" value={<Pct v={lr.return_pct} />} hint={`${paramsText(lr.params)} · ${count(lr.trades, "κίνηση", "κινήσεις")} · πτώση ${percent(lr.max_drawdown_pct)}${r.previous_rule ? ` · ο παλιός: ${change(r.previous_rule.return_pct)}` : ""}`} />
         <Stat label="BTC αγορά & κράτηση" value={<Pct v={b.btc?.return_pct} />} hint={b.btc ? `μέγ. πτώση ${percent(b.btc.max_drawdown_pct)}` : "Το BTC δεν ήταν στη δοκιμή"} />
         <Stat label="Ίσα μερίδια / μετρητά" value={<><Pct v={b.equal_weight.return_pct} /> / 0%</>} hint={`μέγ. πτώση ${percent(b.equal_weight.max_drawdown_pct)}`} />
       </div>

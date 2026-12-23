@@ -40,6 +40,7 @@ from app.api import (
 from app.core.config import get_settings
 from app.core.crypto import get_cipher
 from app.core.db import session_factory
+from app.providers.base import hurry
 from app.services import backups
 from app.services import improvements as improvements_svc
 from app.services import research as research_svc
@@ -147,6 +148,7 @@ def create_app() -> FastAPI:
         if request.method not in SAFE_METHODS and request.url.path.startswith("/api/"):
             if request.headers.get(CSRF_HEADER) != "1":
                 return JSONResponse({"detail": "Λείπει η κεφαλίδα ασφαλείας (CSRF)"}, status_code=403)
+        hurry()  # a person waits for this answer
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"

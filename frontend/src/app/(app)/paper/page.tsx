@@ -10,7 +10,7 @@ import { JournalNudge } from "@/components/journal";
 import { LineChart, Pct, signTone } from "@/components/learning";
 import { Alert, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
 import { post, put } from "@/lib/api";
-import { athens, money, percent, price, quantity, shortDay } from "@/lib/format";
+import { athens, count, money, percent, price, quantity, shortDay } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { readAmount, toAmountText, twoReadings } from "@/lib/numbers";
 import type { AssetRow, CycleDetail, PaperPosition, PaperState } from "@/lib/types";
@@ -255,7 +255,7 @@ function PaperPage() {
       ) : (
         <>
           <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Αξία λογαριασμού" value={money(s.equity_eur)} tone="gold" hint={`Ξεκίνησες με ${money(s.start_eur)} πριν από ${s.account.days} ημέρες`} />
+            <Stat label="Αξία λογαριασμού" value={money(s.equity_eur)} tone="gold" hint={`Ξεκίνησες με ${money(s.start_eur)} ${s.account.days ? `πριν από ${count(s.account.days, "ημέρα", "ημέρες")}` : "σήμερα"}`} />
             <Stat label="Απόδοση" value={<Pct v={s.return_pct} />} hint={<>BTC στο ίδιο διάστημα: <Pct v={s.btc_return_pct} /> · μετρητά 0%</>} />
             <Stat label="Μετρητά" value={money(s.cash_eur)} hint={`Χρεώσεις που πλήρωσες: ${money(s.fees_paid_eur)}`} />
             <Stat
