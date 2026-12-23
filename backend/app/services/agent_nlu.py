@@ -762,6 +762,7 @@ def _decision(words: Sequence[Token], coins: int) -> list[str] | None:
 
 PHONE = "κινητο|κινητα|κινητου|τηλεφωνο|ταμπλετ|ταμπλετα|smartphone|phone|iphone|αιφον|ipad|android|αντροιντ|tablet"
 MACHINE = "mac|macbook|linux|laptop|λαπτοπ"
+ABOUT_APP = frozenset(("goldseeker", "update", "upgrade", "version", "claude", "developer", "bug", "crash", "error", "telegram", "email", "csv", "app", "chart", "backup", "backtest"))
 GADGETS = set(f"{PHONE}|{MACHINE}".split("|"))  # never an unknown coin
 ASLEEP = "κλειστ*|κλεινω|κλεισω|κλεισει|αναστολη*|υπνο|παρασκηνι*"
 # The owner's own records and the research: such a question is about them, whatever device it was typed on.
@@ -788,6 +789,43 @@ def _devices(words: Sequence[Token], coins: int) -> bool:
     if says(words, ASLEEP):
         return False
     return says(words, MACHINE) and has(words, "δουλευ*|παιζ*|τρεχ*|εγκατ*|κατεβα*|βαλω|βαζω|ανοιγω|ανοιξω|μπω|μπαινω|υπαρχει|εχει")
+
+
+THING = ("εφαρμογη*|σελιδα*|κουμπι*|γραφημα*|οθονη*|παραθυρο*|λιστα*|μενου|αναζητηση*|βοηθο*|τζινι|goldseeker|προγραμμα*|χαρτοφυλακι*|ημερολογι*|"
+         "προφιλ|paper|backup*|μπακαπ|backtest*|ειδοποιησ*|telegram|email|συνδεση|εξαγωγη|csv|αρχειο|κατι|τιποτα|σαρωση|ερευνα|app|chart|εικονιδιο|απαντησ*")
+CRASHED = ("κολλησε|κολλαει|κολλημεν*|κρασαρ*|crash*|bug*|μπαγκ", "δεν φορτωνει|φορτωσε|ανταποκριν*")
+WRONG = "βγαζει|δειχνει|γραφει|λεει|υπολογιζει|ειναι λαθοσ|λαθη|λανθασμεν*"
+NOT_WORKING = ("χαλασε|χαλασει|χαλασμεν*|χαλαει|κολλησε|κολλαει|κολλημεν*|κρασαρ*|crash*|bug*|μπαγκ|σφαλμα*|error",
+               "δεν δουλευει|δουλευουν|δουλεψε|λειτουργει|λειτουργησε|ανοιγει|ανοιξε|φορτωνει|φορτωσε|εμφανιζ*|φαινεται|αποθηκευ*|κατεβαινει|ανταποκριν*|στελνει|ερχονται|κανει",
+               "βγαζει|δειχνει|γραφει|λεει λαθοσ|λαθη|σφαλμα")
+
+
+def report_kind(words: Sequence[Token], coin: bool = False) -> str | None:
+    """Is it about the app itself? "broken", "idea", or "status" of what was asked before."""
+    if says(words, "αιτημα|αιτηματα|αιτηματων") and says(words, "τι|που|πωσ|εγινε|εγιναν|διορθωθηκε|διορθωθηκαν|απαντησ*|δειξε|κατασταση"):
+        return "status"
+    if says(words, "διορθωθηκε|διορθωθηκαν|φτιαχτηκε|φτιαχτηκαν") and not says(words, "δεν"):
+        return "status"
+    to_dev = says(words, "claude|κλοντ|κλωντ|προγραμματιστη*|developer*|κλοουντ") and says(words, "στειλε|στειλ|στελνεισ|στειλουμε|πεσ|γραψε|ζητα|ζητησε|ενημερωσε|διορθωσει|φτιαξει")
+    if says(words, "στειλε|στειλ|στειλτο διορθωση|φτιαξιμο"):
+        return "broken"
+    if says(words, "κανε|στειλε|στειλ|γραψε|φτιαξε|ανοιξε|νεο|καινουριο|θελω αιτημα"):
+        return "idea"
+    # «κόλλησε το SOL στα 150», «δεν κάνει τίποτα η αγορά»: the market, not the app.
+    market = says(words, "αγορα|αγορασ|αγορεσ|νομισμα*|κρυπτο*|crypto*") and not says(words, "εφαρμογη*|σελιδα*|κουμπι*|οθονη*|γραφημα*|app|πατα*")
+    if not market and says(words, *NOT_WORKING) and (to_dev or says(words, THING)):
+        return "broken"
+    if not market and not coin and says(words, *CRASHED):
+        return "broken"
+    if says(words, WRONG) and says(words, THING, "τιμη|τιμεσ|κερδοσ|κερδη|ζημια|υπολοιπο|ποσο|ποσα|συνολο|αριθμο*|νουμερ*|ειπεσ|απαντησεσ|απαντησ*"):
+        return "broken"
+    if says(words, "εκδοση|εκδοσησ"):
+        return None  # what a version has, or how to install one
+    wish = says(words, "να προσθεσεισ|προσθεσετε|προσθεσει|προστεθει|μπει", "προσθεσε|βαλε|φτιαξε λειτουργια|δυνατοτητα|κουμπι|σελιδα", "νεα|καινουρια λειτουργια|δυνατοτητα",
+                "θελω|ηθελα|μακαρι να εχει|κανει|μπορει|δειχνει|υπαρχει", "λειπει", "εχω μια ιδεα|προταση", "να βελτιωσ*|διορθωσ*|αλλαξ*", "διορθωσε|φτιαξ το|τα|την")  # fmt: skip
+    if to_dev or (wish and says(words, "εφαρμογη*|goldseeker|προγραμμα*|λειτουργια*|δυνατοτητα*|κουμπι*|σελιδα*|οθονη*|app|μενου|τζινι")):
+        return "idea"
+    return None
 
 
 def _upgrade(words: Sequence[Token], coins: int) -> bool:
@@ -861,7 +899,11 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         decided = ["health"]  # «τρέχεις με κλειστό laptop;»
     if decided is None and amount is None and _devices(tokens, len(symbols) + len(unknown)):
         return Plan(intents=["devices"], topic=words, tokens=tokens)
-    if decided is None and amount is None and _upgrade(tokens, len(symbols) + len([u for u in unknown if fold(u) not in ("goldseeker", "update", "upgrade", "version")])):
+    coins_said = len(symbols) + len([u for u in unknown if fold(u) not in ABOUT_APP])
+    about = report_kind(tokens, coins_said > 0) if amount is None else None
+    if about and (about == "broken" or (decided is None and coins_said == 0)):
+        return Plan(intents=["report"], coins=symbols, topic=words, tokens=tokens)
+    if decided is None and amount is None and _upgrade(tokens, coins_said):
         return Plan(intents=["upgrade"], topic=words, tokens=tokens)
     if decided:
         return Plan(intents=decided, coins=symbols, unknown=unknown, amount_eur=amount, number=plain, quantity=quantity, topic=words, tokens=tokens)

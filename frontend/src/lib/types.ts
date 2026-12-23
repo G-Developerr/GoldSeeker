@@ -446,7 +446,36 @@ export interface AgentMessage {
   links: { label: string; href: string }[];
   ask: string[];
   sources: string[];
+  /** A request to the developers fits this answer. */
+  offer: Improvement["kind"] | null;
   created_at: string;
+}
+
+export interface Improvement {
+  id: number;
+  kind: "missing" | "broken" | "idea";
+  kind_el: string;
+  status: "draft" | "sent" | "fixed" | "declined";
+  auto: boolean;
+  count: number;
+  title: string;
+  text: string;
+  findings: string[];
+  url: string | null;
+  compose_url: string | null;
+  reply: string | null;
+  reply_at: string | null;
+  fixed_in: string | null;
+  installed: boolean | null;
+  created_at: string;
+  last_at: string;
+  sent_at: string | null;
+}
+
+export interface Improvements {
+  connected: boolean;
+  repo: string;
+  items: Improvement[];
 }
 
 export interface OllamaModels {
