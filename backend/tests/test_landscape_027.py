@@ -273,6 +273,14 @@ def _news(i: int, source: str, title: str, hours: int = 0) -> NewsItem:
     return NewsItem(id=i, source=source, title=title, url=f"https://x/{i}", published_at=NOW - timedelta(hours=hours), fetched_at=NOW)
 
 
+def test_a_coin_that_fell_is_never_a_rise() -> None:
+    fell = [_row(i, -5.0 - i) for i in range(8)]
+    s = landscape.sector("layer-1", fell)
+    assert s is not None and s["best"] == []
+    s = landscape.sector("layer-1", [*fell, _row(9, 3.0)])
+    assert s is not None and [b["id"] for b in s["best"]] == ["c9"]
+
+
 def test_how_much_a_headline_weighs() -> None:
     items = [
         _news(1, "coindesk", "BitGo wins $100 million in lawsuit against Galaxy Digital"),
@@ -440,6 +448,11 @@ def test_coin_paid_with_unknown_usdt_counts_as_new_money(owner_client: TestClien
     ("τι είναι το wallet;", "concept"), ("τι έχω στο πορτοφόλι μου", "portfolio"),
     ("ποια δίκτυα μεγαλώνουν;", "ecosystems"), ("ποιοι κλάδοι ανεβαίνουν;", "ecosystems"), ("πώς πάει το οικοσύστημα του solana;", "ecosystems"),
     ("πώς πάει το ETH/BTC;", "ecosystems"), ("σύγκρινε BTC με ETH", "compare"), ("τι χρεώσεις έχει το δίκτυο", "fees"),
+    ("είναι ακριβό το funding στο ETH;", "funding"), ("τι funding έχει το SOL;", "funding"), ("πόσα είναι τα open interest;", "funding"),
+    ("τι είναι το funding;", "concept"), ("τι σημαίνει open interest;", "concept"), ("πού είναι τα fibonacci του SOL;", "concept"), ("δείξε volume profile στο BTC", "concept"),
+    ("πώς βάζω τις συναλλαγές μου από το Binance;", "import"), ("πώς περνάω το csv της Kraken;", "import"), ("μπορώ να εισάγω αρχείο με τις αγορές μου;", "import"),
+    ("να βάλω 50€ στο SOL;", "check"), ("πώς βάζω νέα έκδοση;", "upgrade"), ("τι χρεώσεις έχει το binance;", "fees"), ("θέλω το csv για τον λογιστή", "statement"),
+    ("πώς πάει το χαρτοφυλάκιό μου;", "portfolio"), ("ποιο δίκτυο έχει ανέβει πιο πολύ;", "ecosystems"), ("ποιος τομέας ανεβαίνει;", "ecosystems"), ("πώς πάει το δίκτυο Base;", "ecosystems"), ("έρχεται altseason;", "ecosystems"),
 ])  # fmt: skip
 def test_new_questions(q: str, intent: str) -> None:
     assert agent_nlu.understand(q, [], COINS).intents[0] == intent
@@ -454,11 +467,15 @@ def test_answers_about_networks_and_wallets(owner_client: TestClient, db: Sessio
     assert "Δεν έχω ακόμα στοιχεία" in ask("ποια δίκτυα μεγαλώνουν;")
     assert "Δεν παρακολουθείς ακόμα" in ask("τι έχουν τα πορτοφόλια μου;")
     now = utcnow()
-    net = {"name": "Solana", "coin_id": "solana", "trend": "growing", "tvl_30d_pct": 12.0, "volume_30d_pct": 8.0, "fees_30d_pct": 7.0}
+    net = {"name": "Solana", "coin_id": "solana", "trend": "growing", "tvl_usd": 5e9, "tvl_7d_pct": 1.0, "tvl_30d_pct": 12.0, "volume_30d_pct": 8.0, "fees_30d_pct": 7.0}
     db.add(MarketPicture(key="networks", data=[net], retrieved_at=now, attempted_at=now))
     db.commit()
     a = ask("ποια δίκτυα μεγαλώνουν;")
     assert "Solana: μεγαλώνει" in a and "+12,0%" in a
+    one = ask("πώς πάει το οικοσύστημα της Solana;")
+    assert one.startswith("Solana: μεγαλώνει") and "Κλάδοι" not in one
+    assert "Trade History" in ask("πώς βάζω τις συναλλαγές μου από το Binance;")
+    assert "στην ίδια πλευρά" in ask("τι είναι το funding;") and "γράφημα κάθε νομίσματος" in ask("τι είναι τα fibonacci;")
 
 
 @pytest.mark.parametrize("secret", [WORDS, "το κλειδί μου είναι " + "ab" * 32, "x" * 3990 + " " + "cd" * 32])

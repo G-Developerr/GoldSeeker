@@ -31,7 +31,7 @@ LABEL_EL = {
 SPONSORED = re.compile(r"\b(sponsored|press release|partner content|paid post|promoted)\b", re.I)
 UNCONFIRMED = re.compile(
     r"\b(reportedly|rumou?rs?|rumou?red|unconfirmed|allegedly|alleged|sources? (say|said|close|familiar)|people familiar|"
-    r"in talks|considering|weighs?|mulls?|said to)\b", re.I)  # fmt: skip
+    r"in talks|said to)\b", re.I)  # fmt: skip
 OPINION = re.compile(
     r"\b(price prediction|price analysis|predicts?|predictions?(?! markets?)|forecasts?|analysts?|strategists?|opinion|op-ed|could|might|here'?s (why|what|how)|"
     r"what('s| is) next|will .* (hit|reach|rally|crash|surge)|price target|bull case|bear case|on track to|poised to|set to (rally|surge|soar|crash)|"

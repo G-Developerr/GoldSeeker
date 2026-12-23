@@ -821,11 +821,28 @@ def wants_wallets(tokens: Sequence[Token]) -> bool:
 
 def wants_ecosystems(tokens: Sequence[Token]) -> bool:
     """«ποια δίκτυα μεγαλώνουν;», «ποιοι κλάδοι ανεβαίνουν;», «πώς πάει το ETH/BTC;»."""
-    if says(tokens, "eth btc", "ethbtc", "altseason|altcoin season") and not says(tokens, "συγκρινε|συγκριση|η|vs|καλυτερο|αγορασω|βαλω"):
+    if says(tokens, "eth btc", "ethbtc", "altseason", "altcoin|alt season") and not says(tokens, "συγκρινε|συγκριση|η|vs|καλυτερο|αγορασω|βαλω"):
         return True
     if says(tokens, "χρεωσ*|αναληψη*|μεταφ*|ασφαλ*|σημαινει"):
         return False
-    return says(tokens, "οικοσυστημα|οικοσυστηματα|οικοσυστηματων|κλαδοσ|κλαδοι|κλαδουσ|κλαδων|τομεισ|sector|sectors|ecosystem|ecosystems|narrative|narratives") or says(tokens, "δικτυα|δικτυο|blockchains|chains μεγαλωνει|μεγαλωνουν|αναπτυσσεται|αναπτυσσονται|ανεβαινει|ανεβαινουν|κερδιζει|κερδιζουν|μεγαλυτερα|πρωτα")
+    return says(tokens, "οικοσυστημα|οικοσυστηματα|οικοσυστηματων|κλαδοσ|κλαδο|κλαδοι|κλαδουσ|κλαδων|τομεασ|τομεα|τομεισ|sector|sectors|ecosystem|ecosystems|narrative|narratives") or says(tokens, "δικτυα|δικτυο|blockchains|chains μεγαλωνει|μεγαλωνουν|αναπτυσσεται|αναπτυσσονται|ανεβαινει|ανεβαινουν|ανεβει|ανεβηκε|ανεβηκαν|μεγαλωσε|μεγαλωσαν|μικραινει|μικραινουν|πεφτει|πεφτουν|κερδιζει|κερδιζουν|μεγαλυτερα|πρωτα") or says(tokens, "παει|πανε το|τα δικτυο|δικτυα")
+
+
+FUTURES = "funding|φαντινγκ|futures|φιουτσερσ|perpetual|perpetuals|perps", "open interest", "ανοιχτεσ|ανοιχτων θεσεισ|θεσεων", "ποντα*|στοιχηματ* ανοδο|πτωση"
+READING_AIDS = "fibonacci|fibo|fib|φιμπονατσι|φιμπο", "volume profile", "ογκοσ|ογκο|προφιλ ανα τιμη|τιμεσ", "προφιλ ογκου"
+EXCHANGES = "binance|μπαινανσ|kraken|κρακεν|revolut|ρεβολουτ"
+
+
+def wants_import(tokens: Sequence[Token]) -> bool:
+    """«πώς βάζω τις συναλλαγές μου από το Binance;», «εισαγωγή csv από Kraken»: the file of an exchange, not its fees or a buy."""
+    if not says(tokens, "εισαγωγη|εισαγω|εισαγεισ|import|περναω|περασω|περνανε|φορτωσω|φορτωνω|ανεβασω|ανεβαζω|βαλω|βαζω|μεταφερω|τραβηξω|διαβαζεισ|δεχεσαι|παιρνεισ"):
+        return False
+    what = says(tokens, "συναλλαγεσ|συναλλαγων|κινησεισ|κινησεων|αγορεσ|trades|ιστορικο|αρχειο|αρχεια|csv|statement|αντιγραφο|εξαγωγη")
+    return what and says(tokens, EXCHANGES, "αρχειο|csv") and not says(tokens, "backup*|εφεδρικ*|λογιστη")
+
+
+def explains(tokens: Sequence[Token]) -> bool:
+    return says(tokens, "τι ειναι|σημαινει|σημαινουν|εννοεισ", "τι θα πει", "εξηγησ*", "πωσ διαβαζω|διαβαζεται|διαβαζονται|δουλευει|δουλευουν|υπολογιζεται")
 
 
 def wants_flows(words: Sequence[Token]) -> bool:
@@ -953,6 +970,12 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         return Plan(intents=["spending"], topic=words, tokens=tokens)
     if decided is None and amount is None and wants_wallets(tokens):
         return Plan(intents=["wallets"], topic=words, tokens=tokens)
+    if decided is None and amount is None and wants_import(tokens):
+        return Plan(intents=["import"], topic=words, tokens=tokens)
+    if decided is None and amount is None and pct is None and says(tokens, *READING_AIDS):
+        return Plan(intents=["concept"], coins=symbols, topic=words, tokens=tokens)
+    if decided is None and amount is None and pct is None and says(tokens, *FUTURES):
+        return Plan(intents=["concept" if explains(tokens) else "funding"], coins=symbols, topic=words, tokens=tokens)
     if decided is None and amount is None and pct is None and wants_ecosystems(tokens):
         return Plan(intents=["ecosystems"], coins=symbols, topic=words, tokens=tokens)
     if decided is None and len(symbols) == 1 and says(tokens, "πιθανοτητα|πιθανοτητεσ|πιθανοτητων|chance|chances|probability"):
@@ -1027,7 +1050,7 @@ CONCEPTS: dict[str, tuple[str, ...]] = {
     "drawdown": ("drawdown", "ντροντα*", "μεγιστη πτωση"),
     "mcap": ("κεφαλαιοποιησ*", "market cap*", "marketcap", "mcap"),
     "fdv": ("fdv", "fully diluted"),
-    "tvl": ("tvl",),
+    "tvl": ("tvl", "κλειδωμενη αξια", "κλειδωμενα χρηματα", "κλειδωμενα"),
     "volume": ("ογκο*", "volume"),
     "slippage": ("slippage", "σλιπατζ", "ολισθησ*"),
     "spread": ("spread*", "σπρεντ"),
@@ -1062,6 +1085,11 @@ CONCEPTS: dict[str, tuple[str, ...]] = {
     "tokenomics": ("tokenomics",),
     "brier": ("brier",),
     "crypto": ("κρυπτονομισμα*", "crypto", "κρυπτο"),
+    "funding": ("funding", "φαντινγκ"),
+    "futures": ("futures", "φιουτσερσ", "perpetual*", "perps", "μοχλευση"),
+    "open_interest": ("open interest", "ανοιχτεσ θεσεισ"),
+    "fibonacci": ("fibonacci", "fibo", "fib", "φιμπονατσι", "φιμπο"),
+    "volume_profile": ("volume profile", "ογκοσ ανα τιμη", "ογκο ανα τιμη", "προφιλ ογκου"),
 }
 
 

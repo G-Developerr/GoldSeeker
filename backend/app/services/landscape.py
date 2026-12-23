@@ -164,7 +164,7 @@ def sector(key: str, rows: list[MarketRow]) -> dict[str, Any] | None:
     week = [r.change_7d_pct for r in rows if r.change_7d_pct is not None]
     if len(week) < MIN_COINS:
         return None
-    best = sorted((r for r in rows[:30] if r.change_30d_pct is not None), key=lambda r: -(r.change_30d_pct or 0))[:3]
+    best = sorted((r for r in rows[:30] if (r.change_30d_pct or 0) > 0), key=lambda r: -(r.change_30d_pct or 0))[:3]
     return {
         "key": key, "coins": len(rows), "cap_eur": sum(r.market_cap_eur or 0 for r in rows),
         "change_24h_pct": _weighted(rows, lambda r: r.change_24h_pct), "change_7d_pct": _weighted(rows, lambda r: r.change_7d_pct),

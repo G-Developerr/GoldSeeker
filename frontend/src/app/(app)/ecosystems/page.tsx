@@ -80,12 +80,12 @@ function SectorRow({ s, name, span, scale, coins }: { s: Sector; name: string; s
       <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-ink-400">
         <span>Ανέβηκαν {s.rising_7d} από {s.counted_7d} σε 7 ημέρες</span>
         <span>Αξία {compactMoney(s.cap_eur)}</span>
-        <span>
+        {s.best.length > 0 && <span>
           Μεγαλύτερη άνοδος μήνα:{" "}
           {s.best.map((b, i) => (
             <span key={b.id}>{i > 0 && ", "}{coins[b.id] ? <Link href={`/asset?id=${b.id}`} className="text-gold-400 hover:underline">{b.symbol}</Link> : b.symbol} {change(b.change_30d_pct)}</span>
           ))}
-        </span>
+        </span>}
       </div>
     </li>
   );
@@ -153,7 +153,11 @@ export default function EcosystemsPage() {
               <>
                 <Stat label="Τα πήγαν καλύτερα" value={`${data.breadth.beat_btc} από ${data.breadth.coins}`} hint={`Bitcoin ${change(data.breadth.btc_30d_pct)}`} />
                 <p className="mt-3 text-sm text-ink-300">
-                  {data.breadth.beat_btc * 2 >= data.breadth.coins ? "Η κίνηση είναι πλατιά: τα περισσότερα ξεπερνούν το Bitcoin." : "Η κίνηση είναι στενή: τα περισσότερα μένουν πίσω από το Bitcoin."}
+                  {data.breadth.beat_btc * 2 >= data.breadth.coins
+                    ? data.breadth.btc_30d_pct < 0
+                      ? "Τα περισσότερα τα πήγαν καλύτερα από το Bitcoin. Εκείνο όμως έπεσε: μπορεί κι αυτά να έπεσαν, απλώς λιγότερο."
+                      : "Η κίνηση είναι πλατιά: τα περισσότερα ξεπερνούν το Bitcoin."
+                    : "Τα περισσότερα μένουν πίσω από το Bitcoin."}
                 </p>
                 <p className="mt-3 text-xs text-ink-400">Σάρωση {athens(data.breadth.scanned_at)}</p>
               </>
