@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, get, post } from "@/lib/api";
 import { NOTIFICATIONS_CHANGED, REFRESH } from "@/lib/hooks";
+import { badge, renew } from "@/lib/push";
 import type { AgentStatus, Me } from "@/lib/types";
 import { AGENT_RENAMED, AgentAvatar } from "./agent";
 import { BrandMark } from "./brand";
@@ -230,6 +231,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [me]);
 
+  // A notification of the phone was tapped while the app was open behind it.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const go = (e: MessageEvent<{ open?: unknown }>) => {
+      if (typeof e.data?.open === "string" && /^\/(?![/\\])/.test(e.data.open)) router.push(e.data.open);
+    };
+    navigator.serviceWorker.addEventListener("message", go);
+    return () => navigator.serviceWorker.removeEventListener("message", go);
+  }, [router]);
+
   useEffect(() => {
     if (!open) return;
     const onEscape = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -262,6 +273,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         .then((r) => {
           if (!alive) return;
           setUnread(r.unread);
+          badge(r.unread);
           if (!wasAway.current) return;
           wasAway.current = false;
           setAway(false);
@@ -294,6 +306,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       .then((m) => {
         setMe(m);
         setAway(false);
+        renew().catch(() => undefined);
         // The name is cosmetic: if it cannot load, keep the default.
         get<AgentStatus>("/api/agent")
           .then((a) => setAgentName(a.name))
@@ -325,6 +338,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       }
     }
     setMe(null);
+    badge(0);
     router.replace("/login");
   }
 

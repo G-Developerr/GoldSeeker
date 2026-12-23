@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { signTone } from "@/components/learning";
 import { LoadFailed, Stale } from "@/components/data-state";
+import { SaveLink } from "@/components/save-link";
 import { Alert, Button, Card, cx, PageHeader, Select, Spinner, Stat } from "@/components/ui";
 import { athens, money, price, quantity } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -62,7 +63,7 @@ export default function StatementPage() {
             <Select className="w-28" value={s.year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Έτος">
               {s.years.map((y) => <option key={y} value={y}>{y}</option>)}
             </Select>
-            <a href={`/api/reports/statement.csv?year=${s.year}`} className="rounded-lg border border-ink-600 px-3.5 py-2 text-sm hover:border-gold-500 hover:text-gold-300">Λήψη CSV (Excel)</a>
+            <SaveLink href={`/api/reports/statement.csv?year=${s.year}`} className="rounded-lg border border-ink-600 px-3.5 py-2 text-sm hover:border-gold-500 hover:text-gold-300">Λήψη CSV (Excel)</SaveLink>
             <Button variant="ghost" onClick={() => window.print()}>Εκτύπωση / PDF</Button>
           </div>
         }

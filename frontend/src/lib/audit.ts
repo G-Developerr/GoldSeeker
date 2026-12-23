@@ -31,6 +31,8 @@ const LABEL: Record<string, string> = {
   "journal.created": "Νέα σκέψη στο ημερολόγιο",
   "journal.deleted": "Διαγράφηκε σκέψη",
   "notifications.channel_deleted": "Αφαιρέθηκε κανάλι ειδοποιήσεων",
+  "notifications.device_added": "Άνοιξαν οι ειδοποιήσεις σε κινητό ή τάμπλετ",
+  "notifications.device_removed": "Έκλεισαν οι ειδοποιήσεις σε μια συσκευή",
   "notifications.channel_saved": "Αποθηκεύτηκε κανάλι ειδοποιήσεων",
   "notifications.settings_changed": "Άλλαξαν οι ειδοποιήσεις",
   "notifications.test_sent": "Στάλθηκε δοκιμαστικό μήνυμα",

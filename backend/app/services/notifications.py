@@ -31,7 +31,7 @@ log = logging.getLogger("goldseeker.notifications")
 # app shows it next to the clock; titles never contain amounts.
 on_new: list[Callable[[str], None]] = []
 
-# kind -> (Greek label, default for Telegram/email)
+# kind -> (Greek label, default for the phone, Telegram and email)
 KINDS: dict[str, tuple[str, bool]] = {
     "opportunity": ("Νέες ευκαιρίες (πέρασαν όλα τα φίλτρα)", True),
     "watchlist": ("Λίστα παρακολούθησης: όρια τιμής και ακύρωση", True),
@@ -143,6 +143,8 @@ def _deliver(
             result[c] = "held"
             continue
         try:
+            if c == "push":
+                sender.link = n.link  # type: ignore[attr-defined]  # a tap opens the right page
             sender.send(n.title, n.body)
             result[c] = "sent"
         except channels.ChannelError as e:

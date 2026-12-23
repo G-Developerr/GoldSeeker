@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Trouble } from "@/components/data-state";
+import { PushCard } from "@/components/push-card";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, cx } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { athens } from "@/lib/format";
@@ -23,7 +24,7 @@ const DELIVERY: Record<Delivery, { label: string; tone: "default" | "gain" | "wa
   sent: { label: "στάλθηκε", tone: "gain" },
   failed: { label: "απέτυχε", tone: "loss" },
 };
-const CHANNEL_EL: Record<string, string> = { telegram: "Telegram", email: "Email" };
+const CHANNEL_EL: Record<string, string> = { push: "Οθόνη κινητού", telegram: "Telegram", email: "Email" };
 
 function Item({ n, onRead }: { n: NotificationItem; onRead: (id: number) => void }) {
   const sev = SEVERITY[n.severity];
@@ -86,7 +87,7 @@ function Inbox() {
   return (
     <Card
       title={`Ειδοποιήσεις${data ? ` · ${data.unread} αδιάβαστες` : ""}`}
-      subtitle="Όλες μένουν εδώ. Ό,τι επιλέξεις στέλνεται και στο Telegram ή στο email σου."
+      subtitle="Όλες μένουν εδώ. Ό,τι επιλέξεις έρχεται και στην οθόνη του κινητού, στο Telegram ή στο email σου."
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Select className="w-36" value={unreadOnly ? "unread" : "all"} onChange={(e) => setUnreadOnly(e.target.value === "unread")} aria-label="Φίλτρο">
@@ -300,17 +301,15 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
     }
   }
 
-  const check = "h-4 w-4 accent-amber-500";
   return (
     <Card title="Τι, πού και πότε" subtitle="Μέσα στην εφαρμογή βλέπεις πάντα όλες τις ειδοποιήσεις. Εδώ διαλέγεις τι στέλνεται έξω από αυτήν.">
       <div className="grid gap-6 lg:grid-cols-2">
         <div>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Κανάλια</h3>
-          {(["telegram", "email"] as const).map((c) => (
+          {(["push", "telegram", "email"] as const).map((c) => (
             <label key={c} className="flex items-center gap-2 py-1 text-sm">
               <input
                 type="checkbox"
-                className={check}
                 checked={draft.channels[c]}
                 disabled={!s.channel_state[c].configured}
                 onChange={(e) => change({ ...draft, channels: { ...draft.channels, [c]: e.target.checked } })}
@@ -323,7 +322,7 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
           <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-ink-400">Τι να σου στέλνω</h3>
           {Object.entries(s.kind_labels).map(([k, label]) => (
             <label key={k} className="flex items-center gap-2 py-1 text-sm text-ink-200">
-              <input type="checkbox" className={check} checked={draft.kinds[k] ?? false} onChange={(e) => change({ ...draft, kinds: { ...draft.kinds, [k]: e.target.checked } })} />
+              <input type="checkbox" checked={draft.kinds[k] ?? false} onChange={(e) => change({ ...draft, kinds: { ...draft.kinds, [k]: e.target.checked } })} />
               {label}
             </label>
           ))}
@@ -331,7 +330,7 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
         <div>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Ώρες ησυχίας (ώρα Ελλάδας)</h3>
           <label className="flex items-center gap-2 py-1 text-sm text-ink-200">
-            <input type="checkbox" className={check} checked={draft.quiet.enabled} onChange={(e) => change({ ...draft, quiet: { ...draft.quiet, enabled: e.target.checked } })} />
+            <input type="checkbox" checked={draft.quiet.enabled} onChange={(e) => change({ ...draft, quiet: { ...draft.quiet, enabled: e.target.checked } })} />
             Χωρίς μηνύματα αυτές τις ώρες
           </label>
           <div className="mt-2 flex items-end gap-3">
@@ -346,7 +345,7 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
             Ό,τι προκύψει τότε περιμένει και έρχεται μετά σε ένα συγκεντρωτικό μήνυμα.{s.in_quiet_hours && " Τώρα είναι ώρες ησυχίας."}
           </p>
           <label className="mt-3 flex items-center gap-2 py-1 text-sm text-ink-200">
-            <input type="checkbox" className={check} checked={draft.critical_during_quiet} onChange={(e) => change({ ...draft, critical_during_quiet: e.target.checked })} />
+            <input type="checkbox" checked={draft.critical_during_quiet} onChange={(e) => change({ ...draft, critical_during_quiet: e.target.checked })} />
             Τα κρίσιμα (π.χ. hack σε νόμισμα που έχεις) να έρχονται αμέσως, ακόμα και τη νύχτα
           </label>
           <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-ink-400">Ημερήσια σύνοψη</h3>
@@ -403,6 +402,7 @@ export default function NotificationsPage() {
           <>
             <Preferences s={data} onSaved={setData} />
             <div className="grid gap-6 lg:grid-cols-2">
+              <PushCard onChanged={() => void page.reload()} />
               <TelegramCard s={data} onSaved={setData} />
               <EmailCard s={data} onSaved={setData} />
             </div>

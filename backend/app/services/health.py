@@ -196,7 +196,7 @@ def check_notifications(db: Session, now: datetime) -> dict[str, Any]:
     # Held with an error: quiet hours are over but the channel does not answer (still retried).
     failed = sum(1 for d, err in rows if isinstance(d, dict) and ("failed" in d.values() or (err and "held" in d.values())))
     if failed:
-        return _check("notifications", "Αποστολή ειδοποιήσεων", "warning", f"{failed} ειδοποιήσεις δεν έφτασαν σε κανάλι (Telegram/email) τις 7 ημέρες.", link="/notifications")
+        return _check("notifications", "Αποστολή ειδοποιήσεων", "warning", f"{failed} ειδοποιήσεις δεν έφτασαν σε κανάλι (κινητό, Telegram, email) τις 7 ημέρες.", link="/notifications")
     return _check("notifications", "Αποστολή ειδοποιήσεων", "ok", f"{len(rows)} ειδοποιήσεις τις 7 ημέρες, καμία αποτυχία αποστολής.", link="/notifications")
 
 
