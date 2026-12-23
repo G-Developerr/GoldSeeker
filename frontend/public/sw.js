@@ -64,3 +64,37 @@ self.addEventListener("fetch", (event) => {
   else if (url.pathname.startsWith("/icons/")) event.respondWith(icon(request));
   else if (request.mode === "navigate") event.respondWith(page(request));
 });
+
+// A message from the owner's computer. It is opened here, on the device: whoever carried it cannot read it.
+self.addEventListener("push", (event) => {
+  let m = {};
+  try {
+    m = event.data.json();
+  } catch {
+    // shown without details: a phone turns notifications off for an app that receives one and shows nothing
+  }
+  if ("setAppBadge" in self.navigator && Number.isInteger(m.unread)) event.waitUntil(self.navigator.setAppBadge(m.unread).catch(() => undefined));
+  event.waitUntil(
+    self.registration.showNotification(m.title || "GoldSeeker", {
+      body: m.body || "Άνοιξε την εφαρμογή για λεπτομέρειες.",
+      icon: "/icons/icon-192.png",
+      lang: "el",
+      data: { link: m.link },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const link = event.notification.data?.link;
+  // Only a page of this app.
+  const url = typeof link === "string" && /^\/(?![/\\])/.test(link) ? link : "/notifications";
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      if (open.length === 0) return self.clients.openWindow(url);
+      open[0].postMessage({ open: url });
+      await open[0].focus();
+    })(),
+  );
+});

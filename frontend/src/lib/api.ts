@@ -45,8 +45,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       "network",
     );
   }
-  // Tailscale answers by itself when the computer is on but GoldSeeker is closed.
-  if (res.status === 502 && window.location.protocol === "https:")
+  // Tailscale answers by itself when the computer is on but GoldSeeker is closed (GoldSeeker answers in JSON).
+  if (res.status === 502 && window.location.protocol === "https:" && !res.headers.get("content-type")?.includes("json"))
     throw new ApiError(0, "Ο υπολογιστής σου απαντά, αλλά το GoldSeeker εκεί είναι κλειστό.", "network");
   if (!res.ok) {
     let detail: unknown = `Το GoldSeeker δεν μπόρεσε να απαντήσει (σφάλμα ${res.status}). Δοκίμασε ξανά σε λίγο.`;

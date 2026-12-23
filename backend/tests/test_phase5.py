@@ -106,7 +106,7 @@ def test_dedup_within_window(db: Session) -> None:
     u = _user(db)
     f = Fakes()
     a = notifications.notify(db, u, "watchlist", "k1", "T", "B", factory=f, now=NOON)
-    assert a is not None and a.deliveries == {"telegram": "off", "email": "off"}  # channels off by default
+    assert a is not None and a.deliveries == {"push": "off", "telegram": "off", "email": "off"}  # channels off by default
     assert notifications.notify(db, u, "watchlist", "k1", "T", "B", factory=f, now=NOON + timedelta(hours=5)) is None
     assert notifications.notify(db, u, "watchlist", "k1", "T", "B", factory=f, now=NOON + timedelta(hours=25)) is not None
     assert notifications.unread_count(db, u) == 2
@@ -118,13 +118,13 @@ def test_delivery_respects_channels_kinds_and_failures(db: Session) -> None:
     _enable(db, u, system=False)
     f = Fakes()
     n = notifications.notify(db, u, "opportunity", "o1", "Πιθανή ευκαιρία: SOL", "κείμενο", factory=f, now=NOON)
-    assert n is not None and n.deliveries == {"telegram": "sent", "email": "sent"}
+    assert n is not None and n.deliveries == {"push": "off", "telegram": "sent", "email": "sent"}
     assert f.ch["telegram"].sent == [("Πιθανή ευκαιρία: SOL", "κείμενο")]
     off = notifications.notify(db, u, "system", "s1", "T", "B", factory=f, now=NOON)
     assert off is not None and off.deliveries["telegram"] == "off"  # kind not sent outside the app
     bad = Fakes(fail=True)
     n2 = notifications.notify(db, u, "news", "n1", "T", "B", factory=bad, now=NOON)
-    assert n2 is not None and n2.deliveries == {"telegram": "held", "email": "sent"}  # tried again later
+    assert n2 is not None and n2.deliveries == {"push": "off", "telegram": "held", "email": "sent"}  # tried again later
     assert n2.delivery_error and "Telegram" in n2.delivery_error
     assert db.get(Notification, n2.id) is not None  # in-app kept even when a channel fails
 
@@ -307,7 +307,7 @@ def test_channel_validation_and_masking(db: Session) -> None:
     channels.save_email(db, em)
     db.commit()
     st = channels.public_state(db)
-    assert st == {"telegram": {"configured": True, "chat": "…321"},
+    assert st == {"push": {"configured": False, "devices": 0}, "telegram": {"configured": True, "chat": "…321"},
                   "email": {"configured": True, "to": "ow…@example.com", "host": "smtp.example.com"}}
     raw = db.get(ProviderSecret, channels.TELEGRAM_KEY)
     assert raw is not None and "AAAA" in raw.secret  # decrypted by the ORM, encrypted in the database

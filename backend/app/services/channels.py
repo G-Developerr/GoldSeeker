@@ -1,5 +1,5 @@
 # ruff: noqa: E501
-"""External notification channels: Telegram and email. Both are free and use the owner's own bot
+"""External notification channels: the phone itself (services/push.py), Telegram and email. All are free and use the owner's own bot
 or mailbox, so they are not paid providers (Rule #1 does not apply: nothing is ever billed).
 
 Credentials are stored encrypted (`ProviderSecret`) and are never returned by the API.
@@ -28,7 +28,7 @@ USER_AGENT = HttpProvider.user_agent
 
 TELEGRAM_KEY = "notify_telegram"
 EMAIL_KEY = "notify_email"
-CHANNELS = ("telegram", "email")
+CHANNELS = ("push", "telegram", "email")
 TIMEOUT = 15.0
 FOOTER = "— GoldSeeker · άνοιξε την εφαρμογή για λεπτομέρειες"
 
@@ -139,7 +139,7 @@ def save_email(db: Session, cfg: EmailConfig) -> None:
 
 
 def delete(db: Session, channel: str) -> None:
-    _delete(db, TELEGRAM_KEY if channel == "telegram" else EMAIL_KEY)
+    _delete(db, {"telegram": TELEGRAM_KEY, "email": EMAIL_KEY, "push": "notify_push"}[channel])
 
 
 def mask_email(addr: str) -> str:
@@ -149,8 +149,11 @@ def mask_email(addr: str) -> str:
 
 def public_state(db: Session) -> dict[str, Any]:
     """What the UI may show: whether each channel is set up, never a credential."""
-    tg, em = telegram_config(db), email_config(db)
+    from app.services import push
+
+    tg, em, phones = telegram_config(db), email_config(db), len(push.devices(db))
     return {
+        "push": {"configured": phones > 0, "devices": phones},
         "telegram": {"configured": tg is not None, "chat": ("…" + tg.chat_id[-3:]) if tg else None},
         "email": {
             "configured": em is not None,
@@ -234,4 +237,8 @@ def default_factory(db: Session, channel: str) -> Channel | None:
     if channel == "email":
         em = email_config(db)
         return EmailChannel(em) if em else None
+    if channel == "push":
+        from app.services import push
+
+        return push.PushChannel(db) if push.devices(db) else None
     return None

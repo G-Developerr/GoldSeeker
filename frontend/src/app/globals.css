@@ -91,6 +91,37 @@ input, select, textarea {
   color-scheme: dark;
 }
 
+/* Safari draws these its own way: grey lists, and dates wider than their box with the text in the middle. */
+select {
+  appearance: none;
+  padding-right: 2.25rem !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23a3abbd' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8l4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.6rem center;
+  background-repeat: no-repeat;
+  background-size: 1.25rem;
+}
+input[type="checkbox"], input[type="radio"] {
+  accent-color: var(--color-gold-500);
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+@media (pointer: coarse) {
+  input[type="checkbox"], input[type="radio"] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+input:is([type="date"], [type="datetime-local"], [type="time"], [type="month"]) {
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+}
+input::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.5em;
+}
+
 /* Fingers: iOS zooms into any field with letters smaller than 16px and stays zoomed. */
 @media (pointer: coarse) {
   input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea {

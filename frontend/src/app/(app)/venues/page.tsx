@@ -160,11 +160,11 @@ export default function VenuesPage() {
                     </Select>
                   </Field>
                   <label className="flex items-center gap-2 self-end pb-2 text-sm text-ink-300">
-                    <input type="checkbox" checked={form.supports_limit_orders} onChange={(e) => setForm({ ...form, supports_limit_orders: e.target.checked })} className="accent-amber-500" />
+                    <input type="checkbox" checked={form.supports_limit_orders} onChange={(e) => setForm({ ...form, supports_limit_orders: e.target.checked })} />
                     Limit orders
                   </label>
                   <label className="flex items-center gap-2 self-end pb-2 text-sm text-ink-300 sm:col-span-2">
-                    <input type="checkbox" checked={form.fees_confirmed} onChange={(e) => setForm({ ...form, fees_confirmed: e.target.checked })} className="accent-amber-500" />
+                    <input type="checkbox" checked={form.fees_confirmed} onChange={(e) => setForm({ ...form, fees_confirmed: e.target.checked })} />
                     Επιβεβαίωσα τις χρεώσεις στον λογαριασμό μου
                   </label>
                   {edit.error && <div className="sm:col-span-2 lg:col-span-4"><Alert tone="critical">{edit.error}</Alert></div>}
