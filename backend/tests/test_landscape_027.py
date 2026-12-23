@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -19,10 +20,10 @@ from app.api.portfolio import get_binance
 from app.api.wallets import get_explorer, get_gecko
 from app.core.db import utcnow
 from app.models import AssetAssessment, MarketPicture, NewsItem, Notification, ResearchCycle, User, Wallet
-from app.providers.base import ProviderUnavailable
+from app.providers.base import ProviderError, ProviderUnavailable
 from app.providers.binance import Binance, Candle
 from app.providers.coingecko import CoinGecko, MarketRow
-from app.providers.defillama import DefiLlama
+from app.providers.defillama import ChainSize, DefiLlama
 from app.providers.explorers import EXPLORERS
 from app.providers.futures import BinanceFutures, KrakenFutures
 from app.services import (
@@ -522,3 +523,18 @@ def test_a_staked_coin_that_grows_by_itself_is_not_a_movement() -> None:
     assert not wallets._moved({"steth": "10"}, {"steth": "10.0008"})
     assert wallets._moved({"steth": "10"}, {"steth": "9.9999"})  # anything that left
     assert wallets._moved({"steth": "10"}, {"steth": "10.5"}) and wallets._moved({}, {"usd-coin": "1"}) and wallets._moved({"btc": "1"}, {})
+
+
+def test_networks_without_any_figure_do_not_replace_the_last_picture() -> None:
+    class Llama:
+        def chains(self) -> list[ChainSize]:
+            return [ChainSize("Ethereum", 5e10, "ethereum")]
+
+        def chain_history(self, _: str) -> list:
+            raise ProviderUnavailable("busy")
+
+        def chain_activity(self, *_: str) -> None:
+            raise ProviderUnavailable("busy")
+
+    with pytest.raises(ProviderError):
+        landscape.networks(SimpleNamespace(llama=Llama()), utcnow())  # type: ignore[arg-type]

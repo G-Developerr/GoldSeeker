@@ -116,7 +116,10 @@ def _trend(*changes: float | None) -> str | None:
 def networks(src: Sources, now: datetime) -> list[dict[str, Any]]:
     every = src.llama.chains()
     chosen = every[:CHAINS] + [c for c in every[CHAINS:] if c.name in ALWAYS]
-    return [_network(src, c, now) for c in chosen]
+    out = [_network(src, c, now) for c in chosen]
+    if all(n["tvl_30d_pct"] is None and n["volume_30d_pct"] is None for n in out):
+        raise ProviderError("only the list of networks answered")  # the last full picture stays, and it is asked again soon
+    return out
 
 
 def _network(src: Sources, c: ChainSize, now: datetime) -> dict[str, Any]:
