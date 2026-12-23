@@ -69,3 +69,25 @@ The rule in `backend/app/services/rule.py` was compared with the study's own sim
 3 differences, all in positions still open on the last day of the data, which the two close differently.
 
 Any later change needs a new pre-registered plan and data after 2026-12-20.
+
+## Taker flow and trade size (0.22.0)
+
+Question: does an unusual week of buyers (or sellers) in a hurry, or of bigger trades, say anything about the next one?
+
+* Data: Binance daily USDT candles of 40 coins with at least five years of history, with the taker-buy volume and the
+  number of trades. Readings from April 2019 to November 2026; only 10 coins had enough history at the start. Coins that disappeared are missing, so absolute returns are flattering;
+  the comparison is with the average coin of the same week.
+* Reading, once a week: the taker-buy share and the average trade of the last 7 days, as a percentile of the same coin's
+  previous half year. "Unusual" is the lowest or highest tenth. 13,529 readings.
+* Result: return of the next 7 days minus the average coin, averaged per week. t compares the weeks with zero.
+
+| Reading | 2019–2023 | 2024–2026 |
+|---|---|---|
+| Unusually many buyers in a hurry | +0.63% (t 1.4) | −0.27% (t −0.8) |
+| Unusually many sellers in a hurry | −0.52% (t −1.0) | −0.53% (t −1.7) |
+| Unusually big trades | +1.00% (t 1.3) | +0.28% (t 0.4) |
+
+Nothing reaches the usual limit of 2 in either period, and the 30-day results are no better. Five combinations (with each
+other or with the direction of the price) were also tried; one passed the limit in the second period only (sellers together with big trades, −2.9%), with
+67 readings and the opposite sign in the first. With that many tries one such result is expected by chance. So the
+numbers are shown as a picture of the market and enter no score, signal or limit.

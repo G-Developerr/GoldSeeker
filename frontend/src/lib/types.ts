@@ -248,6 +248,38 @@ export interface Technical {
   support_eur?: number | null;
   resistance_eur?: number | null;
   invalidation_eur?: number | null;
+  /** Missing in scans of older versions. */
+  flow?: (Flow & { as_of: string; days: (number | null)[] }) | null;
+}
+
+/** One week of a coin against its own past half year. Amounts are null without an exchange rate. */
+export interface Flow {
+  buyers_pct: number;
+  usual_pct: number;
+  pressure_rank: number;
+  pressure: "buyers" | "sellers" | "usual";
+  volume_7d_eur: number | null;
+  net_7d_eur: number | null;
+  trade_eur: number | null;
+  trade_ratio: number;
+  trade_rank: number;
+  trades: "bigger" | "smaller" | "usual";
+}
+
+export interface FlowCoin extends Flow {
+  symbol: string;
+  name: string;
+  coingecko_id: string;
+  price_eur: number | null;
+  change_7d_pct: number | null;
+}
+
+export interface FlowsOverview {
+  scanned_at: string | null;
+  analysed: number;
+  market: { coins: number; buyers_pct: number; net_7d_eur: number; volume_7d_eur: number; buyers: number; sellers: number; bigger: number } | null;
+  coins: FlowCoin[];
+  study: { coins: number; readings: number; rows: { key: "buyers" | "sellers" | "bigger"; before: number; after: number }[] };
 }
 
 export interface AssetRow {

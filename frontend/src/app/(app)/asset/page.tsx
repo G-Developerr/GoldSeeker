@@ -4,6 +4,7 @@ import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { FlowDays, flowText } from "@/components/flows";
 import { FundamentalsView, NewsList, RedFlags } from "@/components/fundamentals";
 import { changeTone, StatusBadge } from "@/components/market";
 import { EMA_LEGEND, PriceChart, Sparkline } from "@/components/price-chart";
@@ -11,7 +12,7 @@ import { WatchButton } from "@/components/phase4";
 import { DataState, LoadFailed, Stale, Trouble } from "@/components/data-state";
 import { Alert, Badge, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
 import { Glance } from "@/components/glance";
-import { athens, change, compactMoney, number1, price } from "@/lib/format";
+import { athens, change, compactMoney, number1, percent, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { COMPONENT_LABEL } from "@/lib/labels";
 import type { AssetChart, AssetDetail, Fundamentals, NewsResponse } from "@/lib/types";
@@ -158,6 +159,18 @@ function AssetView() {
             </dl>
           </Card>
         </div>
+      )}
+
+      {t?.flow && (
+        <Card className="mt-6" title="Ποιος πιέζει την τιμή" subtitle="Κάθε ημέρα του μήνα: ποιος βιάστηκε περισσότερο στο Binance, αγοραστές ή πωλητές.">
+          <FlowDays days={t.flow.days} until={t.flow.as_of} />
+          <p className="mt-3 text-sm text-ink-200">
+            {flowText(t.flow)} Αυτή την εβδομάδα οι αγοραστές ήταν το {percent(t.flow.buyers_pct)} του όγκου, με συνηθισμένο το {percent(t.flow.usual_pct)}.
+          </p>
+          <p className="mt-1 text-xs text-ink-400">
+            Δεν προβλέπει τι θα γίνει μετά. <Link href="/smart-money" className="text-gold-400 hover:underline">Γιατί, και όλα τα νομίσματα →</Link>
+          </p>
+        </Card>
       )}
 
       <FundamentalsSection key={`f:${a.coingecko_id}`} id={a.coingecko_id} />

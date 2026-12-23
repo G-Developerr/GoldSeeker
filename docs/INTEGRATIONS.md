@@ -10,7 +10,7 @@ Health is shown on the Data Sources page.
 | Provider | Category | Cost | Key needed | Phase | Notes |
 |---|---|---|---|---|---|
 | CoinGecko Demo API | market data | free | free key | 2 | Rate-limited; good for the asset universe and metadata |
-| Binance public REST | market data | free | no | 2 | Prices, 24h tickers, order-book depth, klines |
+| Binance public REST | market data | free | no | 2 | Prices, 24h tickers, order-book depth, klines (also taker buys and number of trades, for Smart Money) |
 | Binance data archive (data.binance.vision) | history | free | no | 6 | Bulk candles for backtesting |
 | Kraken public REST | market data | free | no | 2 | Listings (EUR/USD/USDT pairs) |
 | Crypto.com Exchange public REST | market data | free | no | 2 | Listings |

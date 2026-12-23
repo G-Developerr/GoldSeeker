@@ -66,15 +66,13 @@ function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges
                         href={it.href}
                         onClick={onNavigate}
                         aria-current={active ? "page" : undefined}
-                        title={it.phase ? "Δεν είναι έτοιμο ακόμα: πάτα για να δεις τι θα κάνει" : undefined}
                         className={cx(
                           "flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm pointer-coarse:py-2.5",
-                          active ? "bg-gold-500/10 text-gold-300" : it.phase ? "text-ink-300 hover:bg-ink-800 hover:text-ink-100" : "text-ink-200 hover:bg-ink-800",
+                          active ? "bg-gold-500/10 text-gold-300" : "text-ink-200 hover:bg-ink-800",
                         )}
                       >
                         <NavIcon d={it.icon} />
                         <span className="min-w-0 flex-1 truncate">{it.label}</span>
-                        {it.phase && <span className="shrink-0 rounded border border-ink-700 px-1.5 py-px text-[10px] text-ink-400">Σύντομα</span>}
                         {!!badges[it.href] && (
                           <span className="shrink-0 rounded-full bg-gold-500 px-1.5 text-[10px] font-semibold text-ink-950" aria-label={`${badges[it.href]} αδιάβαστες`}>
                             {badges[it.href] > 99 ? "99+" : badges[it.href]}

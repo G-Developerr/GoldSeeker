@@ -283,6 +283,12 @@ How a request is worked on: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 - [x] The live line: while a scan, a backtest or the self-test runs, its real stage and percentage, with motion that costs nothing at rest
 - [x] CI refuses personal details in files and in the authors of new commits (`tools/check_private.py`)
 
+## Between phases — Smart Money (0.22.0) ✅
+- [x] Taker buys against sells and average trade size per coin, compared with its own past half year (`services/flows.py`)
+- [x] Page, card on every coin, answers of the assistant; nothing new is downloaded
+- [x] Measured before it was built: no reliable effect on the next week, so it stays out of scores, signals and limits
+- [ ] Wallets and exchange flows: only with a reliable free list of who owns which address
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)
