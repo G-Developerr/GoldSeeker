@@ -20,7 +20,7 @@ from app.core.db import get_db, utcnow
 from app.core.security import verify_password
 from app.core.timeutil import month_key
 from app.models import User
-from app.services import audit, backups, health, reports, statement
+from app.services import audit, backups, health, reports, selftest, statement
 from app.services.portfolio import PortfolioError
 
 router = APIRouter(prefix="/api", tags=["ops"])
@@ -40,6 +40,15 @@ def _bad(e: Exception) -> HTTPException:
 @router.get("/system/health-report")
 def health_report(_: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     return health.report(db)
+
+
+@router.post("/system/selftest")
+def run_selftest(user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    """Try everything now. A POST: it asks the free sources, so only the owner's press starts it."""
+    try:
+        return selftest.run(db, user)
+    except selftest.AlreadyRunning as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Μια δοκιμή τρέχει ήδη. Περίμενε λίγα δευτερόλεπτα.") from e
 
 
 # ------------------------------------------------------------------ backups

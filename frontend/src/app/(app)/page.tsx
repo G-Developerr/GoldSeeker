@@ -9,7 +9,7 @@ import { Pct } from "@/components/learning";
 import { Alert, Badge, Button, Card, cx, Spinner } from "@/components/ui";
 import { Area, Ring, Segments } from "@/components/visual";
 import { handOver } from "@/lib/ask";
-import { athens, athensLocal, change, money, percent, price, spent } from "@/lib/format";
+import { athens, athensLocal, change, count, money, percent, price, spent } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { ASSET_STATUS, CAP_REASON, PHASE_LABEL } from "@/lib/labels";
 import type { FinanceSummary, HealthReport, ResearchSchedule, SpendOverview, TodayCoin, TodayGoal, TodayOverview, TodayStep, Venue } from "@/lib/types";
@@ -205,7 +205,7 @@ function Moved({ moved, isNew }: { moved: number | null; isNew: boolean }) {
   if (moved === null) return null;
   if (moved === 0) return <span className="text-xs text-ink-400" aria-label="ίδια θέση">=</span>;
   return (
-    <span className={cx("text-xs tabular-nums", moved > 0 ? "text-gain" : "text-loss")} aria-label={moved > 0 ? `ανέβηκε ${moved} θέσεις` : `έπεσε ${-moved} θέσεις`}>
+    <span className={cx("text-xs tabular-nums", moved > 0 ? "text-gain" : "text-loss")} aria-label={moved > 0 ? `ανέβηκε ${count(moved, "θέση", "θέσεις")}` : `έπεσε ${count(-moved, "θέση", "θέσεις")}`}>
       {moved > 0 ? "▲" : "▼"} {Math.abs(moved)}
     </span>
   );

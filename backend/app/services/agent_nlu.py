@@ -800,6 +800,16 @@ NOT_WORKING = ("χαλασε|χαλασει|χαλασμεν*|χαλαει|κο�
                "βγαζει|δειχνει|γραφει|λεει λαθοσ|λαθη|σφαλμα")
 
 
+def wants_test(words: Sequence[Token]) -> bool:
+    """«δοκίμασέ τα όλα», «κάνε έλεγχο στην εφαρμογή»: try the app now, not the market or the money."""
+    if says(words, "διαγνωστικ*|αυτοελεγχο*|selftest"):
+        return True
+    if says(words, "νομισμα*|κρυπτο*|crypto*|αγορα|αγορασ|αγορεσ|χαρτοφυλακι*|ευκαιρι*|ορια|οριο|θεσεισ|κινησεισ|στρατηγικη*|backtest*|ειδησ*"):
+        return False
+    test = says(words, "δοκιμασε|δοκιμασετα|δοκιμαζεισ|τεσταρε|τεσταρεισ|ελεγξε|ελεγξετα|τσεκαρε|τεστ|test|δοκιμη|ελεγχο")
+    return test and says(words, "ολα|ολεσ|εφαρμογη|συστημα|λειτουργιεσ|πηγεσ|internet|ιντερνετ|εαυτο|app|goldseeker")
+
+
 def report_kind(words: Sequence[Token], coin: bool = False) -> str | None:
     """Is it about the app itself? "broken", "idea", or "status" of what was asked before."""
     if says(words, "αιτημα|αιτηματα|αιτηματων") and says(words, "τι|που|πωσ|εγινε|εγιναν|διορθωθηκε|διορθωθηκαν|απαντησ*|δειξε|κατασταση"):
@@ -897,6 +907,8 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
     decided = None if pct is not None or target is not None else _decision(tokens, len(symbols) + len(unknown))
     if decided is None and not coinish and says(tokens, MACHINE) and says(tokens, ASLEEP):
         decided = ["health"]  # «τρέχεις με κλειστό laptop;»
+    if decided is None and not coinish and wants_test(tokens):
+        decided = ["health"]
     if decided is None and amount is None and _devices(tokens, len(symbols) + len(unknown)):
         return Plan(intents=["devices"], topic=words, tokens=tokens)
     coins_said = len(symbols) + len([u for u in unknown if fold(u) not in ABOUT_APP])
