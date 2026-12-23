@@ -298,23 +298,23 @@ CUES: dict[str, list[tuple[str, float]]] = {
         ("ταση bitcoin|μπιτκοιν|btc", 3.4), ("μονο μετρητα", 2), ("γιατι μετρητα", 4),
     ],
     "levels": [
-        ("μεχρι που", 3), ("ακυρων*", 3), ("χαλασ* εικονα|σεναριο", 3.2), ("χαλα* εικονα|σεναριο", 3.2), ("που κοβω|κοψω|βγαινω", 3), ("που πουλ*", 2.6), ("καλη τιμη", 2.4), ("ποια τιμη", 2.4), ("ζωνη*", 2), ("οριο ζημιασ", 2.6), ("να σπασ*", 1.6), ("που κραταει", 2.6), ("που φρεναρ*|σταματ*", 2.6),
+        ("δυσκολ*|ζοριζ*|κολλα*|τοιχο* πανω|ανεβ*|περασ*", 3), ("εμποδιο", 2.6), ("μεχρι που", 3), ("ακυρων*", 3), ("χαλασ* εικονα|σεναριο", 3.2), ("χαλα* εικονα|σεναριο", 3.2), ("που κοβω|κοψω|βγαινω", 3), ("που πουλ*", 2.6), ("καλη τιμη", 2.4), ("ποια τιμη", 2.4), ("ζωνη*", 2), ("οριο ζημιασ", 2.6), ("να σπασ*", 1.6), ("που κραταει", 2.6), ("που φρεναρ*|σταματ*", 2.6),
         ("στηριξ*", 3), ("αντιστασ*", 3), ("support*", 3), ("resistance*", 3), ("ακυρωσ*", 2.6), ("επιπεδ*", 2.2), ("που stop|στοπ", 3.2), ("stop|στοπ να βαλ*|βαζ*", 3.2),
         ("που να βαλ* stop|στοπ", 4), ("stop loss|λοσ", 1.6), ("stop|στοπ", 1.4), ("που να μπω|μπαιν*|αγορασ*", 3), ("που να βγω|πουλησ*", 3), ("σημειο εισοδ*|εξοδ*", 3), ("στοχο*", 1.8), ("τιμη εισοδ*|εξοδ*", 3), ("εισοδο*", 1.7),
         ("σε ποια τιμη", 3), ("σε τι τιμη", 3), ("πατωμα", 2.4), ("ταβανι", 2.4), ("entry", 2.2), ("target*", 1.8), ("invalidation", 3),
     ],
     "price": [
-        ("ποσο το εχει*", 2.4), ("δινει τωρα", 2), ("στα ποσα", 2.4), ("ποσα δολαρια|λεφτα", 1.8), ("ποσο τοισ εκατο", 2), ("τρεχουσα", 2.2),
+        ("σε τι λεφτα", 3), ("ποσο το εχει*", 2.4), ("δινει τωρα", 2), ("στα ποσα", 2.4), ("ποσα δολαρια|λεφτα", 1.8), ("ποσο τοισ εκατο", 2), ("τρεχουσα", 2.2),
         ("ποσο εχει|κανει|παει|κοστιζ*|στοιχιζ*|αξιζ*|ειναι|πηγε|εφτασε|βρισκ*|κανουν|εχουν", 2.4), ("τιμη", 2.2), ("τιμεσ", 2.2), ("price*", 2.2), ("που ειναι|βρισκ*|εφτασε|παει|κυμαιν*|παιζει|στεκ*|πηγε", 1.7),
         (f"ποσο {MOVE}", 2.6), (f"{MOVE}", 1.1), ("ποσα ευρω", 1.8), ("ισοτιμια", 2.4), ("τωρα", 0.4), ("live", 1.2), ("ποσο πια", 2),
     ],
     "risk": [
-        ("λαδι*", 3), ("κρυβ*", 2.6), ("κοκκιν* σημαδι*", 4), ("μπλεξ*", 2.2), ("βρωμα*", 2.6), ("σκουπιδ*", 1.6), ("μουφα*", 2.8), ("παγιδα*", 2.6), ("κλεφτ*", 2.4), ("παιζει να με φαν*", 3), ("καθαρο project|νομισμα|ειναι", 2), ("χασω τα λεφτα", 2.4), ("τι κινδυν*", 3), ("προσεχω|προσεξω", 1.8),
+        ("φοβασαι", 2.6), ("ανησυχ*|προβληματιζ*", 2.4), ("να την πατησω|παθω", 2.6), ("παει|πανε στραβα", 2.6), ("λαδι*", 3), ("κρυβ*", 2.6), ("κοκκιν* σημαδι*", 4), ("μπλεξ*", 2.2), ("βρωμα*", 2.6), ("σκουπιδ*", 1.6), ("μουφα*", 2.8), ("παγιδα*", 2.6), ("κλεφτ*", 2.4), ("παιζει να με φαν*", 3), ("καθαρο project|νομισμα|ειναι", 2), ("χασω τα λεφτα", 2.4), ("τι κινδυν*", 3), ("προσεχω|προσεξω", 1.8),
         ("ασφαλ*", 2.6), ("επικινδυν*", 2.6), ("απατ*", 2.8), ("scam*", 2.8), ("σκαμ*", 2.8), ("rug*", 2.8), ("κοκκιν* σημαι*", 4), ("red flag*", 4), ("hack*", 2.4), ("χακ*", 2.4), ("ρισκο", 1.5), ("ρισκαρ*", 1.8), ("εμπιστευ*", 2.4), ("εμπιστοσυν*", 2.4),
         ("κινδυν*", 2.2), ("σοβαρο", 1.8), ("νομιμ*", 1.8), ("κλοπ*", 2.2), ("κλεψ*", 2.2), ("φουσκα", 2.2), ("αξιοπιστ*", 1.7), ("safe", 2.4), ("risky", 2.4), ("legit", 2.4), ("φοβαμαι", 1.4), ("υποπτ*", 2.4), ("ponzi", 2.8),
     ],
     "fundamentals": [
-        ("κερμα*|νομισμα* κυκλοφορ*|υπαρχ*", 3.2), ("αξια συνολικ*|αγορασ", 2), ("κλειδωμεν*", 2.4), ("ποιοι ειναι πισω", 3), ("ποιοσ ειναι πισω|το εφτιαξε", 3), ("απο πισω", 1.8), ("ποσο μεγαλο", 2), ("εσοδα", 2),
+        ("κερμα*|νομισμα* κυκλοφορ*|υπαρχ*", 3.2), ("αξια συνολικ*|αγορασ", 2), ("κλειδωμεν*", 2.4), ("ποιοι ειναι πισω", 3), ("ποιοσ ειναι πισω|το εφτιαξε", 3), ("ποιοι|ποσοι φτιαχν*|εφτιαξαν", 3), ("απο πισω", 1.8), ("ποσο μεγαλο", 2), ("εσοδα", 2),
         ("θεμελιωδ*", 3), ("fundamental*", 3), ("κεφαλαιοποιησ*", 2.4), ("market cap*", 2.6), ("marketcap", 2.6), ("mcap", 2.6), ("προσφορα", 2.2), ("supply", 2.6), ("κυκλοφορ*", 2.2), ("tvl", 2.6), ("tokenomics", 3), ("developer*", 2.6), ("προγραμματιστ*", 2.6),
         ("github", 2.6), ("fdv", 2.6), ("ομαδα", 1.8), ("τι κανει project|προτζεκτ|ακριβωσ", 2.6), ("χρησιμοτητα", 2.2), ("ποσα νομισματα|κομματια|token*|coin*|κοιν* υπαρχ*|κυκλοφορ*", 3.2), ("ξεκλειδωμ*", 2), ("unlock*", 2), ("κατηγορια", 1.6), ("σε τι χρησιμ*", 2.6), ("devs", 2.6), ("πληθωρ*", 2),
         ("project|προτζεκτ", 1.4), ("commit*", 2.6), ("max supply", 3), ("νουμερα", 1.2),
@@ -351,14 +351,14 @@ CUES: dict[str, list[tuple[str, float]]] = {
         ("ειδησ*", 3), ("νεα", 2.2), ("νεο για", 1.6), ("news", 3), ("τι λενε", 1.9), ("τι γραφουν", 2.8), ("τι γραφει", 2.4), ("αρθρ*", 2.8), ("ανακοινωσ*", 2.6), ("τιτλο*", 2.2), ("ακουσ*", 1.6), ("τι λεγεται", 2.4), ("δημοσιευ*", 2.4), ("επικαιροτητα", 3), ("headline*", 3), ("τι κυκλοφορει", 1.8), ("νεοτερα", 2), ("εγινε κατι με", 1.8), ("ετφ|etf", 1.9), ("sec", 1.6), ("τι ακουγεται|παιχτηκε", 2.2), ("fed", 1.6),
     ],
     "limits": [
-        ("προυπολογισμ*", 2.8), ("με ποσα", 2.8), ("ποσα το πολυ", 3), ("το πολυ", 1.7), ("μην ξεφυγω", 2.6), ("ποσα λεφτα", 2), ("ποσα πρεπει", 2.8), ("επιτρεπεισ", 2.6), ("μεχρι ποσα|ποσο", 2.8), ("ποσα αντεχ*", 2.8), ("αληθινα|πραγματικα|κανονικα", 1.8), ("ποσα ευρω να", 2.8), ("ποσα μου λεσ", 2.6), ("ποσο ρισκο", 2.8), ("να χασω το πολυ", 3),
+        ("αντεχει|σηκωνει τσεπη", 3), ("πλαφον*", 3), ("ταβανι μου|εχω", 2.8), ("περιθωριο", 2.4), ("προυπολογισμ*", 2.8), ("με ποσα", 2.8), ("ποσα το πολυ", 3), ("το πολυ", 1.7), ("μην ξεφυγω", 2.6), ("ποσα λεφτα", 2), ("ποσα πρεπει", 2.8), ("επιτρεπεισ", 2.6), ("μεχρι ποσα|ποσο", 2.8), ("ποσα αντεχ*", 2.8), ("αληθινα|πραγματικα|κανονικα", 1.8), ("ποσα ευρω να", 2.8), ("ποσα μου λεσ", 2.6), ("ποσο ρισκο", 2.8), ("να χασω το πολυ", 3),
         ("ποσα μπορω|επιτρεπεται|δικαιουμαι|πρεπει|λεσ", 3), ("ποσο μπορω|επιτρεπεται|δικαιουμαι|πρεπει", 3), ("ορια", 2.6), ("οριο", 2.4), ("ποσα|ποσο να βαλω|επενδυσω|ριξω|δωσω", 3), ("ποσα|ποσο βαζω|επενδυω", 2.8), ("αποθεματικ*", 2.6), ("budget", 2.2), ("αληθινα|πραγματικα λεφτα|χρηματα", 3.2), ("κανονικα λεφτα|χρηματα", 3), ("μεγιστη απωλεια|ζημια", 3.4), ("ποσα να χασω", 3), ("ποσα χανω max*|το πολυ", 3), ("προστασ*", 2.4),
         ("μπορω να αγορασω|επενδυσω|βαλω", 2.4), ("ποτε μπορω|επιτρεπ* να αγορασ*|επενδυσ*|βαλω", 3.6), ("επιτρεπ*", 1.8), ("max", 1.2), ("παγωμα", 2), ("ποσα τον|αυτον τον|το μηνα", 2.8), ("ποσο τον μηνα", 2.8), ("διαθεσιμα", 1.6), ("limit*", 2), ("παγων*", 2), ("ανοιχτεσ θεσεισ εωσ|μεχρι", 2.4), ("ρισκο ανα", 3), ("μηνιαι*", 1.8), ("οικονομικ* προφιλ", 2.6), ("ποσο αντεχ*", 2.8), ("ποσα σηκων*", 2.6), ("κοφτη*", 2),
     ],
     "portfolio": [
-        ("ειχα παρει|αγορασει|βαλει", 3), ("τι τιμη ειχα|εχω παρει|αγορασει", 4), ("ποσο βγαζω|χανω|κερδιζω", 2.6), ("εχω μεσα", 2.6), ("ειμαι κερδισμενοσ|χαμενοσ", 3), ("αξιζουν τα", 2.6), ("ολα οσα εχω", 3), ("εχω συνολικα", 3), ("στην τσεπη", 2), ("αγορασα", 1.9),
+        ("ποια|τι νομισματα κραταω|εχω", 3.2), ("με τραβαει|ριχνει κατω", 3), ("πωσ παω", 2.6), ("ειχα παρει|αγορασει|βαλει", 3), ("τι τιμη ειχα|εχω παρει|αγορασει", 4), ("ποσο βγαζω|χανω|κερδιζω", 2.6), ("εχω μεσα", 2.6), ("ειμαι κερδισμενοσ|χαμενοσ", 3), ("αξιζουν τα", 2.6), ("ολα οσα εχω", 3), ("εχω συνολικα", 3), ("στην τσεπη", 2), ("αγορασα", 1.9),
         ("χαρτοφυλ*", 3.4), ("portfolio*", 3.4), ("πορτοφολι*", 2.6), ("πορτφολι*", 3.4), ("τι εχω", 2.6), ("τι κρατ*", 2.8), ("κερδη μου", 3), ("ζημια μου|ζημιεσ", 2.8), ("κερδιζω|χανω|κερδισα|εχασα|εχω χασει|κερδισει", 2.4), ("ειμαι μεσα|μειον|συν|κατω|πανω", 2.6), ("νομισματα μου", 3), ("coin* μου", 3), ("οι αγορεσ μου", 3), ("τα λεφτα μου", 2.6), ("οι θεσεισ μου", 2.8), ("θεσεισ μου", 2.8), ("συναλλαγ*", 2.2), ("p l", 2.2), ("pnl", 3), ("αξια μου", 2.4), ("holdings", 3), ("κινησεισ μου", 2.6),
-        ("ποσα εχω", 2.8), ("ποσο εχω", 2.6), ("πωσ πανε τα δικα μου", 3.4), ("δικα μου", 2.2), ("πωσ τα παω", 2.6), ("πωσ παω", 2.6), ("εχω αγορασει|παρει|βαλει|επενδυσει", 2.6), ("μεση τιμη", 2.8), ("επενδυσεισ μου", 3.2), ("κερδοσ μου", 3), ("εχω βγαλει", 2.6), ("στα κερδη|στισ ζημιεσ", 2.2), ("κερδοσ η ζημια", 2.6), ("κερδη", 1.5),
+        ("ποσα εχω", 2.8), ("ποσο εχω", 2.6), ("πωσ πανε τα δικα μου", 3.4), ("δικα μου", 2.2), ("πωσ τα παω", 2.6), ("εχω αγορασει|παρει|βαλει|επενδυσει", 2.6), ("μεση τιμη", 2.8), ("επενδυσεισ μου", 3.2), ("κερδοσ μου", 3), ("εχω βγαλει", 2.6), ("στα κερδη|στισ ζημιεσ", 2.2), ("κερδοσ η ζημια", 2.6), ("κερδη", 1.5),
     ],
     "paper": [
         ("εικονικα λεφτα", 4), ("λεφτα monopoly|μονοπολι", 3), ("στα χαρτια", 2.6), ("προπονησ*", 2.4), ("πειραματικ*", 2.6),
@@ -417,7 +417,7 @@ CUES: dict[str, list[tuple[str, float]]] = {
     ],
     "health": [
         ("παρασκηνι*", 4), ("κλειστ* εφαρμογη|παραθυρο|υπολογιστη*|pc", 4), ("κλεινω|κλεισω|κλεισει|ελαχιστοποι* εφαρμογη|παραθυρο|υπολογιστη*|pc", 4), ("ελαχιστοποι*", 3.6), ("πεφτεισ συνεχεια|κολλασ|αργεισ", 2.6), ("αργει|αργη", 2), ("δεν ανοιγει|φορτωνει|δουλευει", 3), ("ζεισ", 2), ("χαλασμεν*", 2.6), ("αν χαλασει ο υπολογιστησ|δισκοσ", 3.4), ("χασω τα δεδομενα", 3.4),
-        ("ολα καλα|εντα*|ενταξει|οκ|κομπλε", 2.4), ("δουλευει|λειτουργει|τρεχει σωστα|κανονικα|καλα|η εφαρμογη|συστημα|ολα", 2.8), ("υγεια", 2.8), ("backup*", 3.4), ("μπακαπ*", 3.4), ("αντιγραφ*", 3), ("σφαλμα*", 2.8), ("error*", 2.8), ("προβλημα*", 2.2), ("κολλησ*", 2.6), ("χαλασ*", 2.4), ("κρασαρ*", 2.8), ("χωρο δισκο|στον δισκο", 2.8), ("δισκο*", 2.2), ("πηγεσ δεδομενων", 2.8), ("εκδοση", 2.6), ("version", 2.6), ("η εφαρμογη δουλευει|ειναι|τρεχει|εχει", 2.8), ("χαθουν|χασω δεδομενα", 3), ("δεδομενα ασφαλη", 3.2), ("συστημα", 1.4), ("bug*", 2.6), ("επεσε καποια|η πηγη", 2.6), ("λαθη", 1.8), ("εχει θεμα", 2.2), ("αποθηκευ*", 1.8),
+        ("ολα καλα|εντα*|ενταξει|οκ|κομπλε", 2.4), ("δουλευει|λειτουργει|τρεχει σωστα|κανονικα|καλα|η εφαρμογη|συστημα|ολα", 2.8), ("υγεια", 2.8), ("backup*", 3.4), ("μπακαπ*", 3.4), ("αντιγραφ*", 3), ("σφαλμα*", 2.8), ("error*", 2.8), ("προβλημα*", 2.2), ("κολλησ*", 2.6), ("χαλασ*", 2.4), ("κρασαρ*", 2.8), ("χωρο δισκο|στον δισκο", 2.8), ("δισκο*", 2.2), ("πηγεσ δεδομενων|σου", 2.8), ("λειτουργουν|δουλευουν ολα|πηγεσ", 2.8), ("εκδοση", 2.6), ("version", 2.6), ("η εφαρμογη δουλευει|ειναι|τρεχει|εχει", 2.8), ("χαθουν|χασω δεδομενα", 3), ("δεδομενα ασφαλη", 3.2), ("συστημα", 1.4), ("bug*", 2.6), ("επεσε καποια|η πηγη", 2.6), ("λαθη", 1.8), ("εχει θεμα", 2.2), ("αποθηκευ*", 1.8),
     ],
     "forecast": [
         ("λεσ να παει|ανεβει|πεσει|πιασει|φτασει|σπασει|κανει", 3.4), ("θα φυγει|σπασει|κρατησει|αντεξει|σκασει|απογειωθει", 3), ("να τη|την|το σπασει", 2.6), ("επομενο bitcoin|μεγαλο", 1.6), ("που θα ειναι", 2.8), ("ποτε θα ανεβει|πεσει|παει|φτασει", 3.4), ("τι θα κανει", 2.6), ("θα βγαλω λεφτα|κερδοσ", 3), ("στανταρ", 2.2),
@@ -429,7 +429,7 @@ CUES: dict[str, list[tuple[str, float]]] = {
     ],
     "intro": [
         ("γεια|γειασου|ελα φιλε", 1.5), ("καλημερουδια", 2), ("πωσ εισαι", 2), ("τι νεα απο σενα", 1.6), ("τι δουλεια κανεισ", 3.4), ("ποια ειναι η δουλεια σου", 3.4),
-        ("ποιοσ εισαι", 3.6), ("τι εισαι", 3), ("πωσ σε λενε", 4), ("ονομα σου", 3.4), ("τι μπορεισ", 3), ("τι κανεισ", 2), ("τι ξερεισ", 2.6), ("βοηθεια", 2.2), ("help", 2.4), ("συστησου", 3.4), ("who are you", 4), ("σε τι βοηθ*", 3.2), ("πωσ με βοηθ*", 3), ("πωσ μπορεισ να", 2.4), ("τι να σε ρωτησω", 3.6), ("τι μπορω να ρωτησω|σε ρωταω", 3.6), ("γεια", 1.2), ("γεια σου", 1.3), ("γεια σασ", 1.3), ("καλημερα", 1.2), ("καλησπερα", 1.2), ("καληνυχτα", 1.2), ("hello", 1.2), ("hi", 1.2), ("hey", 1.2), ("τι λεει", 1), ("ευχαριστω", 1.2), ("μπραβο", 1.2), ("εισαι εδω", 2), ("εισαι ρομποτ|bot|ανθρωποσ", 3.2), ("χαιρετε", 1.2), ("γεια χαρα", 1.3), ("καλωσ", 1),
+        ("ποιοσ εισαι", 3.6), ("τι εισαι", 3), ("πωσ σε λενε", 4), ("ονομα σου", 3.4), ("τι μπορεισ", 3), ("τι κανεισ", 2), ("τι ξερεισ", 2.6), ("βοηθεια", 2.2), ("help", 2.4), ("συστησου", 3.4), ("who are you", 4), ("σε τι βοηθ*", 3.2), ("πωσ με βοηθ*", 3), ("πωσ μπορεισ να", 2.4), ("τι να|μπορω ρωτησω", 3.4), ("βοηθησε με", 1.8), ("τι να σε ρωτησω", 3.6), ("τι μπορω να ρωτησω|σε ρωταω", 3.6), ("γεια", 1.2), ("γεια σου", 1.3), ("γεια σασ", 1.3), ("καλημερα", 1.2), ("καλησπερα", 1.2), ("καληνυχτα", 1.2), ("hello", 1.2), ("hi", 1.2), ("hey", 1.2), ("τι λεει", 1), ("ευχαριστω", 1.2), ("μπραβο", 1.2), ("εισαι εδω", 2), ("εισαι ρομποτ|bot|ανθρωποσ", 3.2), ("χαιρετε", 1.2), ("γεια χαρα", 1.3), ("καλωσ", 1),
     ],
     "other": [
         ("καιροσ|καιρο", 3.2), ("βροχ*|βρεξ*|χιον*|λιακαδα", 3.4), ("μπαλα|ποδοσφαιρ*|ματσ|γκολ|ολυμπιακ*|παναθηναικ*|παοκ|αεκ|μπασκετ", 3.6), ("συνταγ*|μαγειρ*|φαγητο|μακαρονι*|πιτσα|παστιτσιο", 3.6), ("μετοχ*", 3.4), ("ταινι*|σειρα στο netflix|τραγουδ*|μουσικη", 3.4), ("ανεκδοτο", 4), ("ακινητ*|σπιτι|αυτοκινητο", 2.6), ("λοττο|τζοκερ|στοιχημ*", 3.6), ("εφορια|φορολογ*|φορο*", 3), ("μεταφρασ*", 3), ("ποιημα", 4), ("χρυσοσ|χρυσο|πετρελαιο|forex", 2.6),
@@ -449,6 +449,7 @@ COIN_FRIENDLY = NEEDS_COIN | {"why", "risk", "news", "scenario", "forecast", "wa
 
 # Words that sound like coins but are ordinary words or terms in these questions.
 NOT_COINS = frozenset(
+    "kathena kathenas take profit".split()) | frozenset(
     "rsi ema macd atr stop loss trailing score top api claude ollama gpt ai bot app pc etf sec fed usd eur euro news paper trading "
     "backtest portfolio watchlist budget max min live ok okay market cap tvl fdv supply risk buy sell hold long short crypto coin coins token "
     "tokens altcoin altcoins alts meme defi nft web wallet revolut binance kraken coinbase exchange fee fees spread slippage staking dca "
@@ -487,7 +488,7 @@ GREEK_NAMES: dict[str, tuple[str, ...]] = {
     "BTC": ("μπιτκοιν*", "βιτκοιν*", "bitcoin*", "μπτσ"),
     "ETH": ("ιθεριουμ*", "εθεριουμ*", "αιθεριουμ*", "ιθιριουμ*", "ethereum*", "etherium*", "εθερ", "ετη"),
     "SOL": ("σολανα*", "solana*"),
-    "XRP": ("ριπλ*", "ripple*", "ριπλε"),
+    "XRP": ("ξαρπι", "ριπλ*", "ripple*", "ριπλε"),
     "DOGE": ("ντοτζ*", "ντογκ*", "dogecoin*", "ντοουτζ*", "δογε"),
     "ADA": ("καρντανο*", "cardano*", "αντα"),
     "SHIB": ("σιμπα", "σιμπα ινου", "shiba", "shiba inu"),
@@ -536,6 +537,7 @@ class Plan:
     followup: bool = False
     context: list[Token] = field(default_factory=list, repr=False)  # words of the question a follow-up continues
     confident: bool = True
+    sure: float = 1.0  # probability of the main topic
     maybe: list[str] = field(default_factory=list)  # other likely topics, to offer as follow-ups
     tokens: list[Token] = field(default_factory=list, repr=False)
 
@@ -734,6 +736,8 @@ PEAK = ("ath", "ιστορικ* υψηλ*|κορυφ*|μεγιστ*", "all time 
 GUESS = 0.25  # below this no topic fits
 SURE = 0.45  # below this the assistant says what it understood and offers the alternatives
 SECOND = 2.0
+LIKELY = 0.4  # the same, when it also has a question word
+CLEAR = 0.55  # part of a sentence that is a question of its own
 SECOND_PROB = 0.06
 
 
@@ -747,7 +751,7 @@ def _decision(words: Sequence[Token], coins: int) -> list[str] | None:
     Without a coin only «να το αγοράσω;» counts: the coin is the one being discussed."""
     if coins > 1 or (coins == 0 and not says(words, "να το|τα|τον " + BUY + "|πουλησω|δωσω")):
         return None
-    if says(words, "αν|ποσα|ποσο|ειχα|ειχαμε|αγορασε|αγοραζα|αγοραζαμε|στοπ|stop|στοχο|εικονικ*|paper|πειπερ|λιστα|ειδοποιηση|αντι", "που να", "καθε μηνα"):
+    if says(words, "αν|ποσα|ποσο|ειχα|ειχαμε|αγορασε|αγοραζα|αγοραζαμε|στοπ|stop|στοχο|εικονικ*|paper|πειπερ|λιστα|ειδοποιηση|αντι", "που να", "καθε μηνα", "ποια|τι τιμη"):
         return None
     if has(words, "να|το πουλησω|δωσω|ξεφορτωθω"):
         return ["portfolio", "levels"]
@@ -755,7 +759,7 @@ def _decision(words: Sequence[Token], coins: int) -> list[str] | None:
         return ["btc_trend", "levels"]
     if has(words, f"γιατι να {BUY}"):
         return ["asset"]
-    if has(words, f"να|θα {BUY}", "λεσ για αγορα", "αξιζει αγορα", "should i buy|get", "καλη ιδεα|στιγμη αγορα"):
+    if has(words, f"να|θα {BUY}", "λεσ για αγορα", "αξιζει αγορα", "should i buy|get", "καλη ιδεα|στιγμη αγορα") or says(words, "καλη|σωστη ωρα|στιγμη|ευκαιρια να", f"λεω|σκεφτομαι να {BUY}", "παιρνω|αγοραζω|μπαινω η οχι", "παιρνω|αγοραζω|μπαινω λεσ|αξιζει"):
         return ["check"]
     return None
 
@@ -793,10 +797,10 @@ def _devices(words: Sequence[Token], coins: int) -> bool:
 
 THING = ("εφαρμογη*|σελιδα*|κουμπι*|γραφημα*|οθονη*|παραθυρο*|λιστα*|μενου|αναζητηση*|βοηθο*|τζινι|goldseeker|προγραμμα*|χαρτοφυλακι*|ημερολογι*|"
          "προφιλ|paper|backup*|μπακαπ|backtest*|ειδοποιησ*|telegram|email|συνδεση|εξαγωγη|csv|αρχειο|κατι|τιποτα|σαρωση|ερευνα|app|chart|εικονιδιο|απαντησ*")
-CRASHED = ("κολλησε|κολλαει|κολλημεν*|κρασαρ*|crash*|bug*|μπαγκ", "δεν φορτωνει|φορτωσε|ανταποκριν*")
+CRASHED = ("ασπρη|μαυρη|λευκη|αδεια οθονη|σελιδα", "κολλησε|κολλαει|κολλημεν*|κρασαρ*|crash*|bug*|μπαγκ", "δεν φορτωνει|φορτωσε|ανταποκριν*")
 WRONG = "βγαζει|δειχνει|γραφει|λεει|υπολογιζει|ειναι λαθοσ|λαθη|λανθασμεν*"
 NOT_WORKING = ("χαλασε|χαλασει|χαλασμεν*|χαλαει|κολλησε|κολλαει|κολλημεν*|κρασαρ*|crash*|bug*|μπαγκ|σφαλμα*|error",
-               "δεν δουλευει|δουλευουν|δουλεψε|λειτουργει|λειτουργησε|ανοιγει|ανοιξε|φορτωνει|φορτωσε|εμφανιζ*|φαινεται|αποθηκευ*|κατεβαινει|ανταποκριν*|στελνει|ερχονται|κανει",
+               "δεν πατιεται|πατιουνται|δουλευει|δουλευουν|δουλεψε|λειτουργει|λειτουργησε|ανοιγει|ανοιξε|φορτωνει|φορτωσε|εμφανιζ*|φαινεται|αποθηκευ*|κατεβαινει|ανταποκριν*|στελνει|ερχονται|κανει",
                "βγαζει|δειχνει|γραφει|λεει λαθοσ|λαθη|σφαλμα")
 
 
@@ -807,7 +811,7 @@ def wants_flows(words: Sequence[Token]) -> bool:
     if says(words, "να|θα|πρεπει|εγω|μου|αγορασα|πουλησα|χρεωση*|προμηθει*|φθην*|φτην*|πλατφορμα*|ανταλλακτηρι*|ελλαδα"):
         return False
     return says(words, "ποιοσ|ποιοι αγοραζει|αγοραζουν|πουλαει|πουλανε|πουλουν|πιεζει|πιεζουν|σπρωχνει|σπρωχνουν|μαζευει|μαζευουν",
-                "μεγαλοι|μεγαλα αγοραζουν|πουλανε|πουλουν|μαζευουν|κεφαλαια|παικτεσ|παιχτεσ|πορτοφολια", "μεγαλεσ συναλλαγεσ")  # fmt: skip
+                "οι μεγαλοι τι|κανουν", "μεγαλοι|μεγαλα αγοραζουν|πουλανε|πουλουν|μαζευουν|κεφαλαια|παικτεσ|παιχτεσ|πορτοφολια", "μεγαλεσ συναλλαγεσ|μεταφορεσ|κινησεισ")  # fmt: skip
 
 
 def wants_test(words: Sequence[Token]) -> bool:
@@ -824,7 +828,7 @@ def report_kind(words: Sequence[Token], coin: bool = False) -> str | None:
     """Is it about the app itself? "broken", "idea", or "status" of what was asked before."""
     if says(words, "αιτημα|αιτηματα|αιτηματων") and says(words, "τι|που|πωσ|εγινε|εγιναν|διορθωθηκε|διορθωθηκαν|απαντησ*|δειξε|κατασταση"):
         return "status"
-    if says(words, "διορθωθηκε|διορθωθηκαν|φτιαχτηκε|φτιαχτηκαν") and not says(words, "δεν"):
+    if says(words, "διορθωθηκε|διορθωθηκαν|φτιαχτηκε|φτιαχτηκαν") and not says(words, "ποιον|ποιουσ") and not says(words, "δεν"):
         return "status"
     to_dev = says(words, "claude|κλοντ|κλωντ|προγραμματιστη*|developer*|κλοουντ") and says(words, "στειλε|στειλ|στελνεισ|στειλουμε|πεσ|γραψε|ζητα|ζητησε|ενημερωσε|διορθωσει|φτιαξει")
     if says(words, "στειλε|στειλ|στειλτο διορθωση|φτιαξιμο"):
@@ -841,9 +845,9 @@ def report_kind(words: Sequence[Token], coin: bool = False) -> str | None:
         return "broken"
     if says(words, "εκδοση|εκδοσησ"):
         return None  # what a version has, or how to install one
-    wish = says(words, "να προσθεσεισ|προσθεσετε|προσθεσει|προστεθει|μπει", "προσθεσε|βαλε|φτιαξε λειτουργια|δυνατοτητα|κουμπι|σελιδα", "νεα|καινουρια λειτουργια|δυνατοτητα",
+    wish = says(words, "να|θελω προσθεσεισ|βαλεισ γραφημα*|κουμπι*|σελιδα*|πινακα*|στηλη*|επιλογη*|χρωμα*", "να|θα ηθελα|θελω προσθεσετε|προσθεσεισ", "να προσθεσεισ|προσθεσετε|προσθεσει|προστεθει|μπει", "προσθεσε|βαλε|φτιαξε λειτουργια|δυνατοτητα|κουμπι|σελιδα", "νεα|καινουρια λειτουργια|δυνατοτητα",
                 "θελω|ηθελα|μακαρι να εχει|κανει|μπορει|δειχνει|υπαρχει", "λειπει", "εχω μια ιδεα|προταση", "να βελτιωσ*|διορθωσ*|αλλαξ*", "διορθωσε|φτιαξ το|τα|την")  # fmt: skip
-    if to_dev or (wish and says(words, "εφαρμογη*|goldseeker|προγραμμα*|λειτουργια*|δυνατοτητα*|κουμπι*|σελιδα*|οθονη*|app|μενου|τζινι")):
+    if to_dev or (wish and says(words, "θεμα|χρωματα|γλωσσα|γραφημα*|πινακα*|στηλη*|επιλογη*|εφαρμογη*|goldseeker|προγραμμα*|λειτουργια*|δυνατοτητα*|κουμπι*|σελιδα*|οθονη*|app|μενου|τζινι")):
         return "idea"
     return None
 
@@ -895,6 +899,8 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         main = "compare"
     elif symbols and has(tokens, *PEAK):
         main, prob["price"] = "price", 1.0
+    elif not coinish and says(tokens, "ποια|ποιο|τι|ποσα κραταω|κρατω|κατεχω") and not says(tokens, "εικονικ*|paper|demo"):
+        main, prob["portfolio"] = "portfolio", 1.0
     elif not coinish and prob[main] < GUESS:
         main = "other"  # «πόσο ζυγίζει ένας ελέφαντας»: say so instead of answering something else
     elif coinish and main == "other" and prob["other"] < 0.5:
@@ -921,6 +927,8 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         decided = ["health"]
     if amount is None and target is None and wants_flows(tokens):
         return Plan(intents=["flows"], coins=symbols, unknown=unknown, topic=words, tokens=tokens)
+    if len(symbols) == 1 and pct is None and says(tokens, "ειδοποιησε|ειδοποιησεισ|ειδοποιηση|ενημερωσε|ενημερωσεισ|μηνυμα|συναγερμο*|χτυπα") and says(tokens, "αν|οταν|μολισ|φτασει|πεσει|ανεβει|περασει"):
+        return Plan(intents=["watchlist"], coins=symbols, amount_eur=amount, number=plain, topic=words, tokens=tokens)
     if decided is None and amount is None and _devices(tokens, len(symbols) + len(unknown)):
         return Plan(intents=["devices"], topic=words, tokens=tokens)
     coins_said = len(symbols) + len([u for u in unknown if fold(u) not in ABOUT_APP])
@@ -933,7 +941,7 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         return Plan(intents=decided, coins=symbols, unknown=unknown, amount_eur=amount, number=plain, quantity=quantity, topic=words, tokens=tokens)
     return Plan(
         intents=picked, coins=symbols, unknown=unknown, amount_eur=amount, percent=pct, number=plain, target_eur=target, quantity=quantity,
-        topic=words, confident=prob[main] >= SURE and main != "other",
+        topic=words, sure=prob[main], confident=prob[main] >= SURE and main != "other",
         maybe=[k for k, p in ranked[:4] if k not in picked and p >= 0.12 and k != "other"][:2], tokens=tokens,
     )  # fmt: skip
 
@@ -1046,20 +1054,73 @@ def find_concepts(tokens: Sequence[Token]) -> list[str]:
 # ---------------------------------------------------------------- follow-ups
 
 _CONTINUES = re.compile(r"^\W*(και|κι|kai|ke|ki|k|κ|ενω|αλλα|alla)\b")
-_POINTS_BACK = ("αυτο", "αυτου", "αυτουνου", "εκεινο", "το ιδιο", "του", "τουτο", "αυτα", "γι αυτο", "αυτων")
+_POINTS_BACK = ("σχετικο", "αυτο", "αυτου", "αυτουνου", "εκεινο", "το ιδιο", "του", "τουτο", "αυτα", "γι αυτο", "αυτων")
 
 
-_VERSUS = ("απεναντι", "σε σχεση με", "συγκριτικα", "συγκρινε*", "vs", "καλυτερο απο", "χειροτερο απο")
+_VERB = re.compile(r"(?:ει|εισ|ουν|ουνε|αει|ανε|αμε|ουμε|[ησιωα]σε|ησαν|ωσαν)$")
+
+
+def _points_back(tokens: Sequence[Token]) -> bool:
+    """«ποιοι το φτιάχνουν;», «τι το έριξε;», «αυτές»: about something said before."""
+    if says(tokens, "αυτα που|οπου"):
+        return False  # «αυτά που έπεσαν»: says itself what it means
+    if has(tokens, *_POINTS_BACK) or says(tokens, "αυτεσ|αυτοι|αυτοσ|αυτη"):
+        return True
+    words = [t.folded for t in tokens]
+    return any(a in ("το", "τα", "τον", "την", "τισ", "to", "ta") and _VERB.search(b) for a, b in zip(words, words[1:], strict=False))
+
+
+_VERSUS = ("διπλα", "απεναντι", "σε σχεση με", "συγκριτικα", "συγκρινε*", "vs", "καλυτερο απο", "χειροτερο απο")
+
+
+_BREAKS = re.compile(r"[;?!,.\n]+(?:\s|$)|(?<!\w)(?:και|κι|κ|kai|ke|ki|k|επισης|episis)(?!\w)", re.IGNORECASE)
+# What a question or a wish starts with. «Στηρίξεις και αντιστάσεις» has none: it is one question.
+ASKS = ("τι|πωσ|ποσο|ποσα|ποσεσ|ποιοσ|ποιο|ποια|ποιοι|που|ποτε|γιατι|αν|να|θα|ειναι|υπαρχει|υπαρχουν|εχω|εχεισ|εχουμε|δωσε|δειξε|πεσ|βρηκεσ|"
+        "εγινε|βγηκε|εχει|αξιζει|λεω|θελω|βαλε|κοστιζεισ|χρεωνεισ|χρωσταω|αλλαξε|υπολογισε|πληρωσα|πληρωνω|κοστιζει|δουλευει|δουλευεισ|τρεχει|τρεχεισ|συγκρινε|βγαλε|μπορω|μπορεισ")
+
+
+def _several(question: str, plan: Plan, coins: Sequence[Coin]) -> Plan:
+    """«Πώς πάω εγώ και πώς πάει η αγορά;»: two questions in one breath, each with its own clear topic."""
+    if len(plan.tokens) < 5 or len(plan.coins) > 1:
+        return plan
+    figures = any(t.number is not None for t in plan.tokens)  # «αν βάλω 100 και πάει στα 3000» is one calculation
+    texts = [t for t in _BREAKS.split(question) if len(tokenize(t)) >= 2]
+    if len(texts) < 2:
+        return plan
+    coin = plan.coins[0] if plan.coins else ""
+    topics: list[str] = []
+    for i, t in enumerate(texts):
+        p = _single(t, coins)
+        if not p.coins and p.intents[0] == "asset":
+            continue  # «…, τι λες;» asks nothing of its own
+        if coin and not p.coins and (p.sure < CLEAR or p.intents[0] in COIN_FRIENDLY | {"concept", "report"}):
+            p = _single(f"{t} {coin}", coins)  # «είναι ασφαλές το LINK και ποιος το έφτιαξε»
+        k = p.intents[0]
+        if k == "asset" and coin and coin not in _single(t, coins).coins:
+            continue
+        asked = says(p.tokens, ASKS) and (i == 0 or says(tokenize(texts[i - 1]), ASKS))
+        if k == "other" or k in topics or p.sure < (LIKELY if asked else CLEAR):
+            continue
+        if k == "intro" and not says(p.tokens, "ποιοσ|τι εισαι|κανεισ|μπορεισ|ξερεισ"):
+            continue  # «καλημέρα και …»
+        if not asked and (k == "asset" or figures or _overlap(topics, k)):
+            continue
+        topics.append(k)
+    if len(topics) > 1:
+        plan.intents, plan.confident, plan.maybe = topics[:3], True, []
+    return plan
 
 
 def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin] = ()) -> Plan:
     """`previous`: the owner's earlier questions, oldest first."""
-    plan = _single(question, coins)
-    if not previous:
+    single = _single(question, coins)
+    before = list(single.intents)
+    plan = _several(question, single, coins)
+    if not previous or plan.intents != before:
         return plan
     words = len(plan.tokens)
     f = fold(question)
-    continues = bool(_CONTINUES.match(f))
+    continues = bool(_CONTINUES.match(f)) or says(plan.tokens, "δειξε|πεσ μου και") or (len(plan.tokens) <= 5 and says(plan.tokens, "πεσ|δεσ και|κι"))
     has_coin = bool(plan.coins or plan.unknown)
     main = plan.intents[0]
 
@@ -1092,6 +1153,16 @@ def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin
         elif topic is not None and topic.intents[0] in COIN_FRIENDLY and (topic.intents[0] in NEEDS_COIN or continues):
             plan.intents, plan.followup = list(topic.intents), True  # the answer to «για ποιο νόμισμα;»
         return plan
+    if main == "scenario" and continues and not has_coin:
+        topic, coin = back()  # «κι αν είχα βάλει 200€;»
+        if topic is not None and topic.intents[0] not in ("scenario", "check") and topic is coin and len(topic.coins) == 1:
+            plan.coins, plan.followup = list(topic.coins), True
+            return plan
+    if main == "flows" and not has_coin and says(plan.tokens, "το|του|αυτο"):
+        _, coin = back()  # «ποιοι το σπρώχνουν;»
+        if coin is not None:
+            plan.coins, plan.followup = coin.coins[:1], True
+        return plan
     if has_coin:
         # «απέναντι στο NEAR;» after a question about AVAX
         if len(plan.coins) + len(plan.unknown) == 1 and (main == "compare" or has(plan.tokens, *_VERSUS)):
@@ -1101,6 +1172,26 @@ def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin
                 plan.coins = list(dict.fromkeys([*coin.coins, *plan.coins]))[:4]
                 plan.followup = True
         return plan
+    # «ποιο από τα δύο;» -> the last two coins
+    if says(plan.tokens, "απο|τα δυο|2", "απτα δυο|2") and says(plan.tokens, "ποιο|ποιον|καποιο"):
+        recent: list[str] = []
+        for q in list(previous)[-4:][::-1]:
+            recent += [s for s in _single(q, coins).coins if s not in recent]
+        if len(recent) >= 2:
+            plan.intents, plan.coins, plan.followup = ["compare"], recent[:2][::-1], True
+            return plan
+    # «να αγοράσω λοιπόν;», «να μπω;» -> the check of the coin being discussed
+    if main in ("candidates", "other", "asset", "limits", "check", "schedule", "levels", "today") and words <= 6 and plan.percent is None and says(plan.tokens, f"να {BUY}") and not says(plan.tokens, "τι|ποιο|ποια|που|ποτε|ποσο|ποσα|γιατι|αλλο|αλλα|κατι|τιποτα|βρηκεσ"):
+        topic, _ = back()
+        if topic is not None and len(topic.coins) == 1 and topic.intents[0] in COIN_FRIENDLY:
+            plan.intents, plan.coins, plan.followup = ["check"], list(topic.coins), True
+            plan.amount_eur = plan.amount_eur or topic.amount_eur
+            return plan
+    # «και αν βάλω 200;» after an amount in euro: the bare number is euro too
+    if continues and plan.amount_eur is None and plan.percent is None and plan.number and says(plan.tokens, BUY):
+        topic, _ = back()
+        if topic is not None and topic.amount_eur is not None:
+            plan.amount_eur = plan.number
     # «και αν πέσει 20%;» -> the same calculation with another number
     if (plan.percent is not None or plan.amount_eur is not None) and (main in ("scenario", "other", "price", "forecast", "screen", "limits")):
         topic, coin = back()
@@ -1110,16 +1201,23 @@ def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin
             plan.percent = plan.percent if plan.percent is not None else topic.percent
             plan.coins, plan.unknown, plan.followup, plan.context = topic.coins, topic.unknown, True, topic.tokens
             return plan
+    if main in ("concept", "rule", "other") and words <= 5 and says(plan.tokens, "στοπ|stop που", "που στοπ|stop"):
+        main, plan.intents = "levels", ["levels"]
+    friendly = [i for i in plan.intents if i in COIN_FRIENDLY]
+    if friendly and main not in COIN_FRIENDLY and words <= 5 and back()[1] is not None:
+        main, plan.intents = friendly[0], friendly  # «έχει γίνει ποτέ χακ;»
+    lost = (main == "other" and (plan.sure < CLEAR or continues or words == 1)) or (plan.sure < SURE and main not in COIN_FRIENDLY and (continues or _points_back(plan.tokens)))
     needs = main in NEEDS_COIN
-    whole_market = has(plan.tokens, "αγορα", "ολα", "market") or (main == "news" and (bool(plan.topic) or (_greek_chat(plan.tokens) and any(t.latin for t in plan.tokens))))
-    may = main in COIN_FRIENDLY and not whole_market and (words <= 5 or has(plan.tokens, *_POINTS_BACK))
-    if needs or may or (main == "other" and words <= 4) or (main == "screen" and words <= 3):
+    own_list = main in ("watchlist", "journal", "forecast") and says(plan.tokens, "ποια|ποιεσ|αυτα|κατι|αγαπημενα|αποφασεισ|παρακολουθω|σιγουρο|εγραψα")
+    whole_market = own_list or has(plan.tokens, "αγορα", "ολα", "market") or (main == "news" and not says(plan.tokens, "σχετικο|αυτο") and (bool(plan.topic) or (_greek_chat(plan.tokens) and any(t.latin for t in plan.tokens))))
+    may = main in COIN_FRIENDLY and not whole_market and (words <= 5 or continues or _points_back(plan.tokens))
+    if needs or may or (lost and words <= 7 and (words <= 4 or continues or _points_back(plan.tokens))) or (main == "screen" and words <= 3):
         topic, coin = back()
         # The coin must belong to the topic being discussed, not to something said long before.
         fresh = coin is not None and (coin is topic or topic is None or topic.intents[0] in COIN_FRIENDLY)
         if fresh and coin is not None and (needs or may):
             plan.coins, plan.unknown, plan.followup = list(coin.coins), list(coin.unknown), True
-        elif main == "other" and topic is not None and (continues or words <= 3):
+        elif lost and topic is not None and (continues or words <= 3 or _points_back(plan.tokens)):
             plan.intents, plan.coins, plan.unknown = list(topic.intents), list(topic.coins), list(topic.unknown)
             plan.number = plan.number if plan.number is not None else topic.number
             plan.followup = True

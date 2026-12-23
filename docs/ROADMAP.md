@@ -289,6 +289,11 @@ How a request is worked on: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 - [x] Measured before it was built: no reliable effect on the next week, so it stays out of scores, signals and limits
 - [ ] Wallets and exchange flows: only with a reliable free list of who owns which address
 
+## Between phases — The assistant follows the conversation (0.23.0) ✅
+- [x] Two questions in one sentence get two answers
+- [x] Short follow-ups keep the coin and the amount
+- [x] About 440 new training examples. On questions written without seeing the code, right topic at first sight: 82% → 86% (mixed set), 50% → 66% (hard set: half of it double questions and follow-ups)
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)
