@@ -242,6 +242,19 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
       the device asks for less motion
 - [x] 2FA key shown at enrolment, to write down: without it a lost phone locked the owner out for good
 
+## Between phases — Sturdier (0.17.0) ✅
+
+- [x] A failed refresh keeps the page and what is being typed, says so, and offers to try again (every page)
+- [x] Figures reload by themselves on a window left open for hours, without losing scroll or text
+- [x] Upgrade guide in System Health (Windows, macOS, Linux); the assistant answers "how do I update?"
+- [x] The desktop app copies its database before a new version changes it, puts it back if that fails, and
+      leaves a database of a newer version alone
+- [x] Bug hunt over all screens: stale time in the transaction form, an answer for the previous coin in
+      "Before you buy", lost questions to the assistant, "1.234" in price alerts, sign-out that did not happen,
+      data left on a signed-out device, chart jumping back, zero shown as gain or loss
+
 ## Phase 8 — Distribution
 
-Upgrade guide, code signing (paid: only with the owner's OK), auto-update (on hold).
+- [x] Upgrade guide (0.17.0)
+
+Open: code signing (paid: only with the owner's OK), auto-update (on hold).

@@ -3,6 +3,7 @@
 import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
+import { LoadFailed, Stale } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Input, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
 import { put } from "@/lib/api";
 import { money, number1, percent } from "@/lib/format";
@@ -96,14 +97,16 @@ function WeightsEditor({ r, onSaved }: { r: RiskOverview; onSaved: () => void })
 }
 
 export default function RiskPage() {
-  const { data, loading, error, reload } = useApi<RiskOverview>("/api/risk");
+  const page = useApi<RiskOverview>("/api/risk");
+  const { data, loading, reload } = page;
   if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (error || !data) return <Alert tone="critical">{error}</Alert>;
+  if (!data) return <LoadFailed of={page} />;
   const r = data;
   const phase = r.phase ? PHASE_LABEL[r.phase] : null;
 
   return (
     <>
+      <Stale of={page} />
       <PageHeader
         title="Διαχείριση Ρίσκου"
         subtitle="Όλα τα όρια προστασίας σε μία οθόνη. Υπολογίζονται σε κώδικα από το εγκεκριμένο προφίλ σου· κανένα AI και κανένα «σίγουρο» σήμα δεν τα ανεβάζει."

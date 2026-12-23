@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { LoadFailed, Stale } from "@/components/data-state";
 import { Alert, Badge, Card, PageHeader, Spinner } from "@/components/ui";
 import { athens, money } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -15,7 +16,8 @@ function health(p: ProviderHealth): { label: string; tone: "gain" | "warn" | "lo
 }
 
 export default function DataSourcesPage() {
-  const { data, loading, error } = useApi<ProviderHealth[]>("/api/providers/status");
+  const page = useApi<ProviderHealth[]>("/api/providers/status");
+  const { data, loading } = page;
   const spend = useApi<SpendOverview>("/api/spend/overview");
   if (loading && !data) {
     return (
@@ -24,7 +26,7 @@ export default function DataSourcesPage() {
       </div>
     );
   }
-  if (error || !data) return <Alert tone="critical">{error}</Alert>;
+  if (!data) return <LoadFailed of={page} />;
 
   const free = data.filter((p) => !p.paid);
   const paid = data.filter((p) => p.paid);
@@ -32,6 +34,7 @@ export default function DataSourcesPage() {
 
   return (
     <>
+      <Stale of={page} />
       <PageHeader title="Πηγές Δεδομένων" subtitle="Από πού έρχονται τα στοιχεία, αν λειτουργούν και πόσο κοστίζουν." />
       <div className="mb-6">
         <Alert tone="success">

@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useEffect } from "react";
 import { BackgroundCard } from "@/components/background-card";
-import { Alert, Badge, Card, cx, PageHeader, Spinner, Stat } from "@/components/ui";
-import { athens, money } from "@/lib/format";
+import { LoadFailed, Stale } from "@/components/data-state";
+import { UpgradeGuide } from "@/components/upgrade-guide";
+import { Badge, Card, cx, PageHeader, Spinner, Stat } from "@/components/ui";
+import { athens, spent } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { HealthReport, HealthStatus } from "@/lib/types";
 
@@ -37,24 +39,25 @@ function every(min: number | null): string {
 }
 
 export default function HealthPage() {
-  const { data, error, loading, reload } = useApi<HealthReport>("/api/system/health-report");
+  const page = useApi<HealthReport>("/api/system/health-report");
+  const { data, loading, reload } = page;
 
   useEffect(() => {
     const t = setInterval(() => void reload(), 30_000);
     return () => clearInterval(t);
   }, [reload]);
 
-  if (error) return <Alert tone="critical">{error}</Alert>;
   if (loading && !data)
     return (
       <div className="flex items-center gap-3 text-sm text-ink-400">
         <Spinner /> Έλεγχος συστήματος…
       </div>
     );
-  if (!data) return null;
+  if (!data) return <LoadFailed of={page} />;
   const st = STATUS[data.status];
   return (
     <>
+      <Stale of={page} />
       <PageHeader
         title="Υγεία Συστήματος"
         subtitle="Αν όλα δουλεύουν: κύκλοι έρευνας, πηγές δεδομένων, εργασίες στο παρασκήνιο, backups, δίσκος. Ανανεώνεται κάθε 30 δευτερόλεπτα."
@@ -102,7 +105,7 @@ export default function HealthPage() {
       </div>
 
       <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Έξοδα αυτόν τον μήνα" value={money(data.spend.spent_this_month_eur)} tone={Number(data.spend.spent_this_month_eur) > 0 ? "warn" : "gain"} hint="Κανόνας #1: μόνο με δική σου έγκριση" />
+        <Stat label="Έξοδα αυτόν τον μήνα" value={spent(data.spend.spent_this_month_eur)} tone={Number(data.spend.spent_this_month_eur) > 0 ? "warn" : "gain"} hint="Κανόνας #1: μόνο με δική σου έγκριση" />
         <Stat label="Εγκεκριμένοι προϋπολογισμοί" value={data.spend.active_budgets} hint={data.spend.active_budgets ? "Δες τον Κανόνα #1" : "Καμία πληρωμένη υπηρεσία"} />
         <Stat label="Αιτήματα σε αναμονή" value={data.spend.pending_requests} tone={data.spend.pending_requests ? "warn" : "default"} />
         <Stat label="Τοπικό AI" value={<span className="text-base">{data.spend.local_ai}</span>} />
@@ -156,6 +159,8 @@ export default function HealthPage() {
           </table>
         </div>
       </Card>
+
+      <UpgradeGuide version={data.version} />
 
       <Card title="Σφάλματα των τελευταίων 7 ημερών" subtitle="Χωρίς ποσά ή προσωπικά στοιχεία: στις εργασίες με χρήματα κρατιέται μόνο το είδος του σφάλματος.">
         {data.failures.length === 0 ? (

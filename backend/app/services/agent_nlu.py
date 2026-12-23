@@ -790,6 +790,18 @@ def _devices(words: Sequence[Token], coins: int) -> bool:
     return says(words, MACHINE) and has(words, "δουλευ*|παιζ*|τρεχ*|εγκατ*|κατεβα*|βαλω|βαζω|ανοιγω|ανοιξω|μπω|μπαινω|υπαρχει|εχει")
 
 
+def _upgrade(words: Sequence[Token], coins: int) -> bool:
+    """«Πώς βάζω τη νέα έκδοση;», «τι έκδοση έχω;»: the program itself, not news, a coin or its network."""
+    if coins or says(words, "δικτυ*|blockchain|νομισμα*|ειδησ*|αγορα|αγορασ|bitcoin|protocol"):
+        return False
+    if says(words, "αναβαθμ*|upgrade|αναβαθμισ*"):
+        return True
+    program = "εφαρμογη*|goldseeker|προγραμμα*|app|εσενα"
+    if says(words, "εκδοση|εκδοσεισ|εκδοσησ|version"):
+        return has(words, f"εχω|εχεισ|τρεχ*|ειμαι|εισαι|ποια|ποιο|τι|βαζω|βαλω|κατεβα*|εγκατ*|νεα|νεοτερη|καινουρια|καινουργια|παλια|{program}")
+    return says(words, "update|ενημερωση|ενημερωνω|ενημερωσω") and says(words, program)
+
+
 def _single(text: str, coins: Sequence[Coin]) -> Plan:
     tokens = tokenize(text)
     symbols, unknown, coin_idx = find_coins(tokens, coins)
@@ -849,6 +861,8 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         decided = ["health"]  # «τρέχεις με κλειστό laptop;»
     if decided is None and amount is None and _devices(tokens, len(symbols) + len(unknown)):
         return Plan(intents=["devices"], topic=words, tokens=tokens)
+    if decided is None and amount is None and _upgrade(tokens, len(symbols) + len([u for u in unknown if fold(u) not in ("goldseeker", "update", "upgrade", "version")])):
+        return Plan(intents=["upgrade"], topic=words, tokens=tokens)
     if decided:
         return Plan(intents=decided, coins=symbols, unknown=unknown, amount_eur=amount, number=plain, quantity=quantity, topic=words, tokens=tokens)
     return Plan(

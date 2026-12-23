@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app import background
+from app.upgrade import StartError
 
 if TYPE_CHECKING:
     from alembic.config import Config
@@ -75,8 +76,8 @@ def default_data_dir() -> Path:
     return Path(os.environ.get("XDG_DATA_HOME") or home / ".local" / "share") / "goldseeker"
 
 
-class KeyFileError(RuntimeError):
-    """Shown to the owner as it is (Greek)."""
+class KeyFileError(StartError):
+    """The encryption key is missing or empty."""
 
 
 KEY_HELP = ("Βάλε εκεί το κλειδί ανάκτησης που φύλαξες (ή το ίδιο το αρχείο από αντίγραφο) και ξανάνοιξε την "
@@ -132,9 +133,13 @@ def alembic_config(db_url: str) -> Config:
 
 
 def migrate(db_url: str) -> None:
-    from alembic import command
+    """Bring the database to this version's layout, keeping a copy of it first (see app/upgrade.py)."""
+    from app import upgrade
+    from app.core.db import sqlite_file
 
-    command.upgrade(alembic_config(db_url), "head")
+    db_file = sqlite_file(db_url)
+    assert db_file is not None  # noqa: S101 - the desktop app always uses its own file
+    upgrade.upgrade(db_file, alembic_config(db_url))
 
 
 def port_in_use(port: int) -> bool:
@@ -342,7 +347,7 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001 - never vanish silently
         log.exception("GoldSeeker stopped because of an error")
         reason = f"Το GoldSeeker σταμάτησε λόγω σφάλματος ({type(e).__name__})."
-        if isinstance(e, KeyFileError):
+        if isinstance(e, StartError):
             reason = str(e)
         show_message(
             f"{reason}\n\n"

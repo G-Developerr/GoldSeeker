@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { DataState } from "@/components/data-state";
 import { NewsList } from "@/components/fundamentals";
-import { Alert, Badge, Button, Card, Input, PageHeader, Spinner, cx } from "@/components/ui";
+import { Alert, Badge, Button, Card, Input, PageHeader, cx } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -18,7 +19,8 @@ export default function NewsPage() {
   const clean = named?.symbol ?? typed.toUpperCase();
   const valid = /^[A-Z0-9._-]{1,30}$/.test(clean);
   const path = `/api/news?limit=100${flagged ? "&flagged=true" : ""}${valid ? `&symbol=${encodeURIComponent(clean)}` : ""}`;
-  const { data, error, loading, reload } = useApi<NewsResponse>(path);
+  const page = useApi<NewsResponse>(path);
+  const { data, reload } = page;
   const action = useAction();
 
   async function refresh() {
@@ -59,18 +61,10 @@ export default function NewsPage() {
         {data?.refreshed_at && <span className="text-xs text-ink-400">Τελευταία λήψη {athens(data.refreshed_at)}</span>}
       </div>
       {typed && !valid && <div className="mb-4"><Alert tone="warning">Γράψε το σύμβολο ή το όνομα με λατινικά γράμματα, π.χ. BTC ή Bitcoin. Προς το παρόν βλέπεις όλες τις ειδήσεις.</Alert></div>}
-      {action.error && <Alert tone="critical">{action.error}</Alert>}
+      {action.error && <div className="mb-4"><Alert tone="critical">{action.error}</Alert></div>}
       <div className="grid gap-4 lg:grid-cols-4">
         <Card className="lg:col-span-3">
-          {error ? (
-            <Alert tone="warning">{error}</Alert>
-          ) : loading && !data ? (
-            <div className="flex justify-center py-10">
-              <Spinner />
-            </div>
-          ) : data ? (
-            <NewsList items={data.items} />
-          ) : null}
+          <DataState of={page}>{(d) => <NewsList items={d.items} />}</DataState>
         </Card>
         <div className="space-y-4">
           <Card title="Πηγές">

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { BenchmarkCard } from "@/components/benchmark";
-import { DataState } from "@/components/data-state";
+import { DataState, LoadFailed, Stale } from "@/components/data-state";
 import { JournalNudge } from "@/components/journal";
 import { LineChart, Pct, signTone } from "@/components/learning";
 import { Alert, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
@@ -229,15 +229,17 @@ function PositionRow({ p, onDone }: { p: PaperPosition; onDone: (s: PaperState) 
 
 function PaperPage() {
   const coin = useSearchParams().get("coin") ?? "";
-  const { data, loading, error, setData } = useApi<PaperState>("/api/learning/paper");
+  const page = useApi<PaperState>("/api/learning/paper");
+  const { data, loading, setData } = page;
   const latest = useApi<CycleDetail | null>("/api/research/cycles/latest");
 
   if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (error || !data) return <Alert tone="critical">{error}</Alert>;
+  if (!data) return <LoadFailed of={page} />;
   const s = data.summary;
 
   return (
     <>
+      <Stale of={page} />
       <PageHeader
         title="Paper Trading"
         subtitle="Εικονικές αγορές με αληθινές τιμές (Binance) και τις αληθινές χρεώσεις της πλατφόρμας σου. Οι πρώτοι 2 μήνες του πλάνου σου είναι μόνο εδώ."

@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Input, Spinner, cx } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
 import { money, percent } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
+import { signTone } from "./learning";
 import { VERDICT_TONE } from "@/lib/labels";
 import { normaliseAmount } from "@/lib/numbers";
 import type { Evaluation, ScenariosResponse, Sizing, Validation } from "@/lib/types";
@@ -216,7 +217,7 @@ export function ScenarioPanel({ coingeckoId }: { coingeckoId?: string }) {
                       </td>
                       <td className="py-1 pr-3 text-right tabular-nums">{money(r.exit_value_eur)}</td>
                       <td className="py-1 pr-3 text-right tabular-nums text-ink-400">{money(r.fees_eur)}</td>
-                      <td className={cx("py-1 text-right tabular-nums", Number(r.net_eur) >= 0 ? "text-gain" : "text-loss")}>
+                      <td className={cx("py-1 text-right tabular-nums", signTone(r.net_eur))}>
                         {money(r.net_eur)} ({r.net_pct > 0 ? "+" : ""}
                         {percent(r.net_pct)})
                       </td>

@@ -4,12 +4,14 @@ import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { StatusBadge, changeTone } from "@/components/market";
+import { NumberChoice } from "@/components/number-choice";
 import { scoreTone } from "@/components/phase4";
+import { LoadFailed, Stale } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, cx } from "@/components/ui";
 import { del, patch, post } from "@/lib/api";
 import { athens, change, price } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { readAmount, toAmountText } from "@/lib/numbers";
+import { readAmount, toAmountText, twoReadings } from "@/lib/numbers";
 import type { AssetRow, WatchItem } from "@/lib/types";
 
 function Sparkline({ values }: { values: (number | null)[] }) {
@@ -33,7 +35,17 @@ function Row({ it, onChanged }: { it: WatchItem; onChanged: () => void }) {
   const [below, setBelow] = useState(toAmountText(it.alert_below_eur));
   const [above, setAbove] = useState(toAmountText(it.alert_above_eur));
 
+  // The boxes always open with what is saved now, not with what was left from last time.
+  function edit() {
+    setNote(it.note ?? "");
+    setBelow(toAmountText(it.alert_below_eur));
+    setAbove(toAmountText(it.alert_above_eur));
+    act.setError(null);
+    setEditing(true);
+  }
+
   async function save() {
+    if (twoReadings(below) || twoReadings(above)) return act.setError("Διάλεξε ποιον αριθμό εννοείς (κάτω από το κουτί)");
     const b = readAmount(below);
     const a = readAmount(above);
     if (b === undefined || a === undefined) {
@@ -113,7 +125,7 @@ function Row({ it, onChanged }: { it: WatchItem; onChanged: () => void }) {
           <span className="text-ink-400">
             Ειδοποίηση: κάτω από {price(it.alert_below_eur)} · πάνω από {price(it.alert_above_eur)}
           </span>
-          <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => setEditing(true)}>
+          <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={edit}>
             Επεξεργασία
           </Button>
           <Button variant="danger" className="px-2.5 py-1 text-xs" onClick={remove} disabled={act.busy}>
@@ -126,17 +138,29 @@ function Row({ it, onChanged }: { it: WatchItem; onChanged: () => void }) {
           <Field label="Σημείωση (κρυπτογραφημένη)">
             <Input value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
           </Field>
-          <Field label="Ειδοποίηση αν πέσει κάτω από (€)">
-            <Input inputMode="decimal" value={below} onChange={(e) => setBelow(e.target.value)} />
-          </Field>
-          <Field label="Ειδοποίηση αν ανέβει πάνω από (€)">
-            <Input inputMode="decimal" value={above} onChange={(e) => setAbove(e.target.value)} />
-          </Field>
+          <div>
+            <Field label="Ειδοποίηση αν πέσει κάτω από (€)">
+              <Input inputMode="decimal" value={below} onChange={(e) => setBelow(e.target.value)} />
+            </Field>
+            <NumberChoice value={below} onPick={setBelow} />
+          </div>
+          <div>
+            <Field label="Ειδοποίηση αν ανέβει πάνω από (€)">
+              <Input inputMode="decimal" value={above} onChange={(e) => setAbove(e.target.value)} />
+            </Field>
+            <NumberChoice value={above} onPick={setAbove} />
+          </div>
           <div className="flex gap-2 sm:col-span-3">
             <Button onClick={save} disabled={act.busy}>
               Αποθήκευση
             </Button>
-            <Button variant="ghost" onClick={() => setEditing(false)}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                act.setError(null);
+                setEditing(false);
+              }}
+            >
               Ακύρωση
             </Button>
           </div>
@@ -152,7 +176,8 @@ function Row({ it, onChanged }: { it: WatchItem; onChanged: () => void }) {
 }
 
 export default function WatchlistPage() {
-  const { data, loading, error, reload } = useApi<WatchItem[]>("/api/watchlist");
+  const page = useApi<WatchItem[]>("/api/watchlist");
+  const { data, loading, reload } = page;
   const market = useApi<{ assets: AssetRow[] }>("/api/market/overview");
   const act = useAction();
   const [pick, setPick] = useState("");
@@ -167,7 +192,7 @@ export default function WatchlistPage() {
   }, [market.data, data, query]);
 
   if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (error || !data) return <Alert tone="critical">{error}</Alert>;
+  if (!data) return <LoadFailed of={page} />;
 
   async function add() {
     const id = pick || options[0]?.coingecko_id;
@@ -183,6 +208,7 @@ export default function WatchlistPage() {
   const alerts = data.reduce((n, it) => n + it.alerts.length, 0);
   return (
     <>
+      <Stale of={page} />
       <PageHeader
         title="Λίστα Παρακολούθησης"
         subtitle="Τα νομίσματα που σε ενδιαφέρουν, με τα σκορ κάθε σάρωσης, τις σημειώσεις σου και ειδοποιήσεις τιμής. Ενημερώνεται σε κάθε κύκλο έρευνας (κάθε 3 ώρες)."
@@ -207,6 +233,11 @@ export default function WatchlistPage() {
           </Button>
         </div>
         <p className="mt-2 text-xs text-ink-400">Μπορείς να προσθέσεις και από τη σελίδα κάθε νομίσματος ή από τις Κορυφαίες Ευκαιρίες (☆).</p>
+        {market.error && !market.data && (
+          <div className="mt-2">
+            <Alert tone="warning">Δεν φορτώθηκε η λίστα νομισμάτων: {market.error}</Alert>
+          </div>
+        )}
         {act.error && (
           <div className="mt-2">
             <Alert tone="critical">{act.error}</Alert>
