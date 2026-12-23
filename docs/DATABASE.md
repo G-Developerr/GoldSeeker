@@ -83,8 +83,8 @@ Scoring weights are the `app_settings` row `scoring.weights`; each cycle records
 | `daily_reports` | One per Europe/Athens day: market facts from the latest finished cycle (candidates, scores, prices, invalidation levels, red-flag headlines, cycles of the last 24 h) and the diff against the previous report. No personal data; written once |
 | `notifications` | Per user: kind, severity, `dedup_key` (same event not repeated within its window), encrypted `title`/`body`, link, read time and per-channel delivery state (`off`, `held` during quiet hours or until a channel answers again, `sent`, `failed`) |
 
-Telegram and email credentials are encrypted rows in `provider_secrets` (`notify_telegram`,
-`notify_email`); notification preferences are the `app_settings` row `notifications:<user id>`,
+Telegram and email credentials and the phones that get notifications are encrypted rows in
+`provider_secrets` (`notify_telegram`, `notify_email`, `notify_push`); notification preferences are the `app_settings` row `notifications:<user id>`,
 the report hour `daily_report_hour`.
 
 ## Phase 6 tables (migration 0008)

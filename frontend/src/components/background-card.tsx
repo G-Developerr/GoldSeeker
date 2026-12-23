@@ -30,7 +30,7 @@ export function BackgroundCard() {
       </Alert>
     );
   const row = "flex items-start gap-3 py-1.5 text-sm text-ink-200";
-  const check = "mt-0.5 h-4 w-4 shrink-0 accent-gold-500";
+  const check = "mt-0.5";
   return (
     <Card title="Δουλεύει και με κλειστό παράθυρο" subtitle="Έρευνα, ειδοποιήσεις, stop του paper trading, συνόψεις και backups συνεχίζουν στο παρασκήνιο." className="mb-6">
       {/* On Linux the app is a browser page: no window of its own whose closing could mean anything. */}

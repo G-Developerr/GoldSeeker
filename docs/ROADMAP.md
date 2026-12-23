@@ -263,6 +263,14 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
 
 How a request is worked on: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 
+## Between phases — Every phone, iPhone first (0.19.0) ✅
+
+- [x] All pages checked in WebKit, the engine of Safari, at iPhone sizes; lists, dates and tick boxes look and fit the same
+- [x] Notifications on the lock screen of a phone or tablet (Web Push): free, turned on by the owner on the device itself
+- [x] Files are saved through the system's own menu in the installed iPhone app, which has no downloads
+- [x] Launch picture for every iPhone since 2014, unread count on the icon
+- [ ] Try it on a real iPhone (needs the owner's device)
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

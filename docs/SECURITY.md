@@ -105,6 +105,12 @@ tracking will use public addresses or read-only API keys only.
   returned by the API and never written to the audit log. Telegram and email use the owner's own
   bot or mailbox and cost nothing, so they are not Rule #1 providers. Headlines quoted in a message
   are sent as plain text (no markup is interpreted).
+* Notifications on a phone (`services/push.py`, 0.19.0) are off until the owner turns them on, on that device.
+  The device's maker (Apple, Google, Mozilla, Microsoft) carries them, encrypted for that one device
+  (RFC 8291): it sees that something was sent and when, not what. The text is the same as for Telegram, without
+  the owner's amounts. The server calls only those carriers' hosts, whatever address a browser gives. Device keys
+  are encrypted and never returned by the API. A device that is signed out, removed or no longer known to
+  its carrier gets nothing more (covered by `tests/test_push.py`).
 * The daily report holds market facts only; the owner's reminders on that page are computed when
   it is opened and are not stored.
 * Paper trading (Phase 6) amounts are virtual but mirror the owner's plan, so they are encrypted

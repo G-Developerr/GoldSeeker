@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { BarChart, Pct, signTone } from "@/components/learning";
 import { LoadFailed, Stale } from "@/components/data-state";
+import { SaveLink } from "@/components/save-link";
 import { Button, Card, cx, PageHeader, Select, Spinner, Stat } from "@/components/ui";
 import { athens, change, money, number, percent, spent } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -66,12 +67,12 @@ export default function ReportsPage() {
                 <option key={y} value={y}>{y}</option>
               ))}
             </Select>
-            <a
+            <SaveLink
               href={`/api/reports/monthly.csv?year=${data.year}`}
               className="rounded-lg border border-ink-600 px-3.5 py-2 text-sm hover:border-gold-500 hover:text-gold-300"
             >
               Λήψη CSV (Excel)
-            </a>
+            </SaveLink>
             <Button variant="ghost" onClick={() => window.print()}>Εκτύπωση / PDF</Button>
           </div>
         }

@@ -483,13 +483,13 @@ def test_held_messages_wait_for_the_connection(db: Session) -> None:
     offline = Fakes(fail=True)  # Telegram fails, email works
     assert notifications.flush_held(db, u, offline, now=MORNING) == 1
     n = notifications.items(db, u)[0]
-    assert n.deliveries == {"telegram": "held", "email": "sent"} and n.delivery_error
+    assert n.deliveries == {"push": "off", "telegram": "held", "email": "sent"} and n.delivery_error
     assert health.check_notifications(db, MORNING)["status"] == "warning"
     online = Fakes()
     assert notifications.flush_held(db, u, online, now=MORNING + timedelta(minutes=1)) == 0  # no storm of attempts
     assert notifications.flush_held(db, u, online, now=MORNING + timedelta(minutes=6)) == 1
     db.refresh(n)
-    assert n.deliveries == {"telegram": "sent", "email": "sent"} and n.delivery_error is None
+    assert n.deliveries == {"push": "off", "telegram": "sent", "email": "sent"} and n.delivery_error is None
     assert len(online.ch["telegram"].sent) == 1 and online.ch["email"].sent == []
 
 

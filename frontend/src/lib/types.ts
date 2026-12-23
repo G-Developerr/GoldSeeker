@@ -847,11 +847,12 @@ export interface NotificationItem {
 
 export interface NotificationSettings {
   kinds: Record<string, boolean>;
-  channels: Record<"telegram" | "email", boolean>;
+  channels: Record<"push" | "telegram" | "email", boolean>;
   quiet: { enabled: boolean; start: string; end: string };
   critical_during_quiet: boolean;
   kind_labels: Record<string, string>;
   channel_state: {
+    push: { configured: boolean; devices: number };
     telegram: { configured: boolean; chat: string | null };
     email: { configured: boolean; to: string | null; host: string | null };
   };

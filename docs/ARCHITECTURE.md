@@ -153,7 +153,7 @@ new upgraded candidates, watchlist alerts, held assets below the invalidation
 level an earlier cycle or signal had set (never the one computed from today's price), critical headlines for held/watched/candidate assets, risk limits (warn
 at 75 %, blocked at 100 %) and pending Rule #1 requests, and stores a
 notification for each (`services/notifications.py`). A `dedup_key` and a window
-per kind stop repeats. Telegram/email delivery (`services/channels.py`) follows
+per kind stop repeats. Delivery to the phone (`services/push.py`), Telegram and email (`services/channels.py`) follows
 the owner's choices; during quiet hours messages are held and sent afterwards as
 one digest; a channel that does not answer keeps them held and is retried. Every scheduler tick also builds the daily report
 (`services/daily_report.py`) once per Athens day after the chosen hour, from the

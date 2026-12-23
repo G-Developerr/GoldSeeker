@@ -7,6 +7,7 @@ import { DataState, LoadFailed, Stale } from "@/components/data-state";
 import { JournalNudge } from "@/components/journal";
 import { NumberChoice } from "@/components/number-choice";
 import { RevolutImport } from "@/components/revolut-import";
+import { SaveLink } from "@/components/save-link";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
 import { del, post } from "@/lib/api";
 import { athens, athensLocal, athensToIso, money, percent, price, quantity, sign } from "@/lib/format";
@@ -444,7 +445,7 @@ export default function PortfolioPage() {
         actions={
           <div className="flex flex-wrap justify-end gap-x-4 gap-y-1 text-xs text-gold-300">
             <Link href="/statement" className="hover:underline">Ετήσια κατάσταση</Link>
-            <a href="/api/portfolio/export.csv" className="hover:underline">Εξαγωγή CSV</a>
+            <SaveLink href="/api/portfolio/export.csv" className="hover:underline">Εξαγωγή CSV</SaveLink>
           </div>
         }
       >
