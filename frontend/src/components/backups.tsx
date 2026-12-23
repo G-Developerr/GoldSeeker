@@ -5,8 +5,10 @@ import { useState } from "react";
 import { api, post, put } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
+import { saveByMenu, savesByMenu } from "@/lib/save";
 import type { BackupRunRow, BackupsOverview } from "@/lib/types";
 import { LoadFailed } from "./data-state";
+import { SaveLink } from "@/components/save-link";
 import { Alert, Badge, Button, Card, Field, Input, Select } from "./ui";
 
 const SCHEDULE_LABEL: Record<string, string> = { daily: "Κάθε μέρα", weekly: "Κάθε εβδομάδα", off: "Κλειστά (μόνο χειροκίνητα)" };
@@ -106,9 +108,11 @@ export function BackupsCard() {
   function downloadKey() {
     if (!key) return;
     const text = `GoldSeeker κλειδί ανάκτησης (κλειδί ${key.key_id})\n\n${key.key}\n\nΦύλαξέ το εκτός υπολογιστή (χαρτί, USB, password manager). Χωρίς αυτό κανένα backup δεν ανοίγει.\n${key.keys > 1 ? `Περιέχει ${key.keys} κλειδιά με κόμμα ανάμεσα: χρειάζονται όλα, μαζί.\n` : ""}Σε νέα εγκατάσταση: βάλε το στο αρχείο encryption.key του φακέλου δεδομένων πριν ξεκινήσεις την εφαρμογή.\n`;
+    const name = `goldseeker-recovery-key-${key.key_id}.txt`;
+    if (savesByMenu()) return void saveByMenu(new File([text], name, { type: "text/plain" })).catch(() => undefined);
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
-    a.download = `goldseeker-recovery-key-${key.key_id}.txt`;
+    a.download = name;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000); // Safari reads it after the click
   }
@@ -169,7 +173,7 @@ export function BackupsCard() {
                 <li key={f.name} className="flex flex-wrap items-center justify-between gap-2 rounded bg-ink-850 px-2 py-1">
                   <span className="font-mono text-xs">{f.name} <span className="text-ink-400">· {size(f.size_bytes)}</span></span>
                   <span className="flex gap-3 text-xs">
-                    <a className="text-gold-300 hover:underline" href={`/api/system/backups/files/${encodeURIComponent(f.name)}`}>Λήψη</a>
+                    <SaveLink className="text-gold-300 hover:underline" href={`/api/system/backups/files/${encodeURIComponent(f.name)}`}>Λήψη</SaveLink>
                     <button className="text-ink-300 hover:text-gold-300" onClick={() => drillNow(f.name)} disabled={act.busy}>Δοκιμή</button>
                     <button className="text-loss hover:underline" onClick={() => setTarget({ kind: "file", name: f.name })}>Επαναφορά…</button>
                   </span>

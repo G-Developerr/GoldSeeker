@@ -127,7 +127,7 @@ export default function LoginPage() {
             <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink-200">
               <input
                 type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-gold-500"
+                className="mt-0.5"
                 checked={remember}
                 onChange={(e) => setRemember(e.target.checked)}
               />

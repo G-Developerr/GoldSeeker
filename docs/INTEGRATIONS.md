@@ -28,6 +28,7 @@ Health is shown on the Data Sources page.
 | Messari, Token Terminal, Artemis | fundamentals | paid | yes | 2–4 | Locked by Rule #1 |
 | CoinGlass | derivatives | paid | yes | 3 | Funding, OI, liquidations |
 | Telegram Bot API | notifications | free | bot token | 5 | Create via @BotFather |
+| Web Push (Apple, Google, Mozilla, Microsoft) | notifications | free | made by the app itself | 0.19.0 | On the phone; iOS 16.4+ and only from the Home Screen icon |
 | SMTP | notifications | depends | credentials | 5 | |
 | X / Reddit APIs | social | paid or restricted | yes | 2+ | Only where terms allow; no scraping of restricted services |
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { BackupsCard } from "@/components/backups";
 import { DataState } from "@/components/data-state";
 import { SessionsCard } from "@/components/sessions";
+import { SaveLink } from "@/components/save-link";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens } from "@/lib/format";
@@ -142,7 +143,7 @@ export default function SecurityPage() {
             <div className="space-y-2">
               <h3 className="text-sm font-medium">Εξαγωγή</h3>
               <p className="text-sm text-ink-300">Κατέβασε όλα όσα έχουν αποθηκευτεί για σένα, αποκρυπτογραφημένα, σε JSON. Φύλαξε το αρχείο με προσοχή.</p>
-              <a href="/api/privacy/export" className="inline-block rounded-lg border border-ink-600 px-3.5 py-2 text-sm hover:border-gold-500 hover:text-gold-300">Λήψη εξαγωγής</a>
+              <SaveLink href="/api/privacy/export" className="inline-block rounded-lg border border-ink-600 px-3.5 py-2 text-sm hover:border-gold-500 hover:text-gold-300">Λήψη εξαγωγής</SaveLink>
             </div>
             <div className="space-y-2">
               <h3 className="text-sm font-medium text-loss">Οριστική διαγραφή οικονομικών στοιχείων</h3>

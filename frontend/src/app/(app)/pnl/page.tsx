@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BenchmarkCard } from "@/components/benchmark";
 import { LoadFailed, Stale } from "@/components/data-state";
 import { signTone } from "@/components/learning";
+import { SaveLink } from "@/components/save-link";
 import { Card, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
 import { athens, money, percent, quantity, sign } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -33,9 +34,9 @@ export default function PnlPage() {
         title="Κέρδη / Ζημιές"
         subtitle="Πάντα μετά τις χρεώσεις, με τη μέθοδο του μέσου κόστους. Από τις κινήσεις που καταχωρίζεις στο Χαρτοφυλάκιο."
         actions={
-          <a href="/api/portfolio/export.csv" className="text-sm text-gold-300 hover:underline">
+          <SaveLink href="/api/portfolio/export.csv" className="text-sm text-gold-300 hover:underline">
             Εξαγωγή CSV (για φορολογικά)
-          </a>
+          </SaveLink>
         }
       />
       <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">

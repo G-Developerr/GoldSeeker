@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { DeviceApp } from "@/components/device-app";
+import { SPLASH } from "@/lib/splash";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   // Phone and tablet: the installed app looks and opens like any other (own icon, no address bar).
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "GoldSeeker", statusBarStyle: "black" },
+  appleWebApp: { capable: true, title: "GoldSeeker", statusBarStyle: "black", startupImage: SPLASH },
   // Amounts and dates must not turn into phone links.
   formatDetection: { telephone: false, date: false, address: false, email: false },
 };

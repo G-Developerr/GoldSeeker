@@ -239,6 +239,7 @@ def test_channel(
     try:
         notifications.test_send(db, channel, factory)
     except channels.ChannelError as e:
+        db.commit()  # a phone that is gone was forgotten on the way
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
     audit.record(db, "notifications.test_sent", user_id=user.id, channel=channel)
     db.commit()

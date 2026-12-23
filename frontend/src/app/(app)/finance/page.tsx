@@ -339,7 +339,7 @@ export default function FinancePage() {
                 </Cell>
                 <Cell label="Ποσό / μήνα (€)" span="sm:col-span-2"><MoneyInput value={it.monthly_amount} onChange={(v) => upd({ monthly_amount: v })} /></Cell>
                 <label className="flex items-center gap-2 text-xs text-ink-300 sm:col-span-2">
-                  <input type="checkbox" checked={it.essential} onChange={(e) => upd({ essential: e.target.checked })} className="accent-amber-500" />
+                  <input type="checkbox" checked={it.essential} onChange={(e) => upd({ essential: e.target.checked })} />
                   Βασικό
                 </label>
               </>
