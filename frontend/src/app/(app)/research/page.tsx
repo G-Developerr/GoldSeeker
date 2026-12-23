@@ -3,7 +3,7 @@
 import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { DataState } from "@/components/data-state";
+import { DataState, Trouble } from "@/components/data-state";
 import { changeTone, StatusBadge } from "@/components/market";
 import {
   Alert,
@@ -143,11 +143,7 @@ export default function ResearchPage() {
         </div>
       )}
 
-      {latest.error && (
-        <div className="mb-4">
-          <Alert tone="critical">{latest.error}</Alert>
-        </div>
-      )}
+      <Trouble of={latest} />
       {!c && latest.error ? null : !c ? (
         <Card title="Δεν υπάρχει ακόμη σάρωση">
           <p className="text-sm text-ink-300">

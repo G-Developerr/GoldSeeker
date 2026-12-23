@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { StatusBadge, changeTone } from "@/components/market";
 import { scoreTone } from "@/components/phase4";
+import { Trouble } from "@/components/data-state";
 import { Alert, Badge, Button, Card, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens, change, price } from "@/lib/format";
@@ -217,7 +218,8 @@ function Report({ r }: { r: DailyReport }) {
 
 export default function IntelligencePage() {
   const [day, setDay] = useState<string>("");
-  const { data, error, loading, reload } = useApi<DailyResponse>(day ? `/api/intelligence/daily?day=${day}` : "/api/intelligence/daily");
+  const page = useApi<DailyResponse>(day ? `/api/intelligence/daily?day=${day}` : "/api/intelligence/daily");
+  const { data, loading, reload } = page;
   const act = useAction();
 
   async function makeNow() {
@@ -260,8 +262,7 @@ export default function IntelligencePage() {
           <Alert tone="warning">{act.error}</Alert>
         </div>
       )}
-      {error && <Alert tone="critical">{error}</Alert>}
-      {loading && !data && <Spinner />}
+      {loading && !data ? <Spinner /> : <Trouble of={page} />}
       {data && (
         <div className="space-y-6">
           {data.personal && data.personal.lines.length > 0 && (

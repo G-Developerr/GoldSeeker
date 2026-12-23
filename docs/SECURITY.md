@@ -124,6 +124,9 @@ tracking will use public addresses or read-only API keys only.
   names matching the backup pattern are served (no path traversal). A backup made by an older
   version is upgraded with the app's own migrations in a temporary folder that is deleted right
   after (encrypted columns stay ciphertext there); one from a newer version is refused.
+* Before a new version changes the database layout, the desktop app (0.17) copies the file to `before-update` in the
+  data folder: owner-only permissions, financial columns still ciphertext, the last two kept. "Delete financial
+  data" deletes these copies too (`app/upgrade.py`, `tests/test_desktop.py`).
 * The weekly review (0.11) is built by code from local records and public prices, stored encrypted
   and never sent to an AI model. Its notification carries market facts only, and limits from the
   profile appear in it only as "near" or "reached" (covered by `tests/test_weekly.py`).

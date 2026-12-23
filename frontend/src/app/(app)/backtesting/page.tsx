@@ -3,6 +3,7 @@
 import { Glossary } from "@/components/glossary";
 import { useEffect, useRef, useState } from "react";
 import { CalibrationView, LineChart, Pct } from "@/components/learning";
+import { LoadFailed, Stale } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens, change, number, percent, shortDay } from "@/lib/format";
@@ -307,7 +308,8 @@ function Result({ run }: { run: BacktestRun }) {
 }
 
 function RunView({ id, onFinished }: { id: number; onFinished: () => void }) {
-  const { data, error, reload } = useApi<BacktestRun>(`/api/learning/backtests/${id}`);
+  const page = useApi<BacktestRun>(`/api/learning/backtests/${id}`);
+  const { data, reload } = page;
   const running = data?.status === "running";
   useEffect(() => {
     if (!running) return;
@@ -323,10 +325,11 @@ function RunView({ id, onFinished }: { id: number; onFinished: () => void }) {
       onFinished(); // refresh the list once, when this run finishes
     }
   }, [data, onFinished]);
-  if (!data) return error ? <Alert tone="critical">{error}</Alert> : <Spinner />;
+  if (!data) return page.error ? <LoadFailed of={page} /> : <Spinner />;
   if (data.status === "running")
     return (
       <Card title="Τρέχει…">
+        <Stale of={page} />
         <ProgressBar value={data.progress} max={100} label="Πρόοδος δοκιμής" />
         <p className="mt-2 text-sm text-ink-400">{STAGE_EL(data.stage)}</p>
       </Card>
@@ -336,15 +339,17 @@ function RunView({ id, onFinished }: { id: number; onFinished: () => void }) {
 }
 
 export default function BacktestingPage() {
-  const { data, loading, error, reload } = useApi<BacktestList>("/api/learning/backtests");
+  const page = useApi<BacktestList>("/api/learning/backtests");
+  const { data, loading, reload } = page;
   const [selected, setSelected] = useState<number | null>(null);
 
   if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (error || !data) return <Alert tone="critical">{error}</Alert>;
+  if (!data) return <LoadFailed of={page} />;
   const current = selected ?? data.runs[0]?.id ?? null;
 
   return (
     <>
+      <Stale of={page} />
       <PageHeader
         title="Backtesting Lab"
         subtitle="Η πραγματική τεχνική μηχανή της εφαρμογής τρέχει μέρα-μέρα στο παρελθόν, μόνο με ό,τι ήξερε εκείνη τη μέρα, με χρεώσεις και slippage. Walk-forward: οι ρυθμίσεις διαλέγονται σε ένα κομμάτι και κρίνονται στο επόμενο."

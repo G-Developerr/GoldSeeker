@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { changeTone, StatusBadge } from "@/components/market";
 import { Sparkline } from "@/components/price-chart";
-import { Alert, Badge, Card, Input, PageHeader, Spinner, Stat, cx } from "@/components/ui";
+import { LoadFailed, Stale } from "@/components/data-state";
+import { Badge, Card, Input, PageHeader, Spinner, Stat, cx } from "@/components/ui";
 import { athens, change, compactMoney, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { REGIME_LABEL } from "@/lib/labels";
@@ -14,7 +15,8 @@ import type { AssetRow, ResearchCycle } from "@/lib/types";
 type SortKey = "rank" | "change_24h_pct" | "change_7d_pct" | "volume_24h_eur";
 
 export default function MarketPage() {
-  const { data, loading, error } = useApi<{ cycle: ResearchCycle | null; assets: AssetRow[]; sparklines?: Record<string, number[]> }>("/api/market/overview");
+  const page = useApi<{ cycle: ResearchCycle | null; assets: AssetRow[]; sparklines?: Record<string, number[]> }>("/api/market/overview");
+  const { data, loading } = page;
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortKey>("rank");
 
@@ -33,9 +35,9 @@ export default function MarketPage() {
       </div>
     );
   }
-  if (error) return <Alert tone="critical">{error}</Alert>;
+  if (!data) return <LoadFailed of={page} />;
 
-  const c = data?.cycle;
+  const c = data.cycle;
   if (!c) {
     return (
       <>
@@ -63,6 +65,7 @@ export default function MarketPage() {
 
   return (
     <>
+      <Stale of={page} />
       <PageHeader
         title="Αγορά"
         subtitle={`Στοιχεία της σάρωσης ${athens(c.started_at)} · ανανεώνονται με κάθε κύκλο έρευνας (κάθε 3 ώρες ή χειροκίνητα).`}

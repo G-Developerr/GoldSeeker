@@ -4,6 +4,7 @@ import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
 import { signTone } from "@/components/learning";
+import { LoadFailed, Stale } from "@/components/data-state";
 import { Alert, Button, Card, cx, PageHeader, Select, Spinner, Stat } from "@/components/ui";
 import { athens, money, price, quantity } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -46,9 +47,10 @@ function Signed({ v }: { v: string | null }) {
 
 export default function StatementPage() {
   const [year, setYear] = useState<number | null>(null);
-  const { data: s, error, loading } = useApi<YearStatement>(`/api/reports/statement${year ? `?year=${year}` : ""}`);
+  const page = useApi<YearStatement>(`/api/reports/statement${year ? `?year=${year}` : ""}`);
+  const { data: s, loading } = page;
   if (loading && !s) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (!s) return <Alert tone="critical">{error}</Alert>;
+  if (!s) return <LoadFailed of={page} />;
   const t = s.totals;
   return (
     <>
@@ -66,7 +68,7 @@ export default function StatementPage() {
         }
       />
       <p className="mb-4 hidden text-sm print:block">GoldSeeker · Κινήσεις κρυπτονομισμάτων {s.year} · {athens(s.generated_at)}</p>
-      {error && <div className="mb-4"><Alert tone="critical">{error}</Alert></div>}
+      <Stale of={page} />
       {s.warnings.length > 0 && <div className="mb-6"><Alert tone="warning">{s.warnings.join("\n")}</Alert></div>}
 
       {s.rows.length === 0 ? (

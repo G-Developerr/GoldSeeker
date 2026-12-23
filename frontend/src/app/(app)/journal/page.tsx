@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { EMPTY, TextBox, type Thought, ThoughtForm } from "@/components/journal";
 import { Pct } from "@/components/learning";
+import { LoadFailed, Stale } from "@/components/data-state";
 import { Alert, Badge, Button, Card, cx, Field, PageHeader, Select, Spinner, Stat } from "@/components/ui";
 import { del, patch, post } from "@/lib/api";
 import { athens, change, percent } from "@/lib/format";
@@ -47,10 +48,12 @@ function IdeaForm({ options, start, onSave, onCancel }: { options: JournalData["
   const assets = [...(latest.data?.candidates_list ?? []), ...(latest.data?.analysed_list ?? [])].filter((a) => a.candle_pair).sort((a, b) => a.symbol.localeCompare(b.symbol));
   const [action, setAction] = useState("skip");
   const [coin, setCoin] = useState(start);
+  // Opened from a coin the latest research did not analyse: it cannot be measured, so it is not picked in silence.
+  const missing = latest.data !== null && coin !== "" && !assets.some((a) => a.coingecko_id === coin);
   return (
     <ThoughtForm
       options={options}
-      ready={coin !== ""}
+      ready={coin !== "" && latest.data !== null && !missing}
       submitLabel="Αποθήκευση"
       onCancel={onCancel}
       onSubmit={(t) => onSave({ ...t, source: "idea", action, coingecko_id: coin })}
@@ -65,6 +68,7 @@ function IdeaForm({ options, start, onSave, onCancel }: { options: JournalData["
           <Field label="Νόμισμα" hint={latest.error ?? (latest.data !== null || latest.loading ? "Όσα ανέλυσε η τελευταία έρευνα, για να μπορούν να μετρηθούν." : "Τρέξε πρώτα μια έρευνα.")}>
             <Select value={coin} onChange={(e) => setCoin(e.target.value)}>
               <option value="">Διάλεξε νόμισμα</option>
+              {coin && !assets.some((a) => a.coingecko_id === coin) && <option value={coin}>{coin}{missing && " (δεν το ανέλυσε η τελευταία έρευνα)"}</option>}
               {assets.map((a) => (
                 <option key={a.coingecko_id} value={a.coingecko_id}>{a.symbol} · {a.name}</option>
               ))}
@@ -202,14 +206,15 @@ function Groups({ rows, names }: { rows: JournalGroup[]; names: Record<string, s
 
 function JournalPage() {
   const params = useSearchParams();
-  const { data, error, loading, reload } = useApi<JournalData>("/api/journal");
+  const page = useApi<JournalData>("/api/journal");
+  const { data, loading, reload } = page;
   const [draft, setDraft] = useState<Draft | undefined>(undefined);
   const [show, setShow] = useState("all");
   const [limit, setLimit] = useState(PAGE);
   const [saved, setSaved] = useState(false);
 
   if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (!data) return <Alert tone="critical">{error}</Alert>;
+  if (!data) return <LoadFailed of={page} />;
   const { options, stats: s, pending } = data;
   // Opened from a trade page: that trade is already picked, until the owner picks something else.
   const linked = pending.find((p) => String(p.trade_id) === params.get(p.source));
@@ -235,7 +240,7 @@ function JournalPage() {
         subtitle="Γράφεις γιατί αγόρασες, πούλησες ή έμεινες έξω. Μετά από 7, 30 και 90 ημέρες βλέπεις ποιες σκέψεις σου βγήκαν σωστές."
         actions={<Button variant="ghost" onClick={() => pick("idea")}>Αποφάσισα να μην κάνω κίνηση</Button>}
       />
-      {error && <div className="mb-4"><Alert tone="warning">Δεν ανανεώθηκε: {error}</Alert></div>}
+      <Stale of={page} />
       {saved && <div className="mb-4"><Alert tone="success">Αποθηκεύτηκε. Μπορείς να το διορθώσεις για 24 ώρες, μετά κλειδώνει.</Alert></div>}
 
       {open !== null && (

@@ -132,6 +132,15 @@ scripts/restore.sh backups/<file>.enc   # asks for the passphrase and confirmati
 A restore needs the backup, its passphrase **and** the same
 `GOLDSEEKER_ENCRYPTION_KEYS`. Store copies of all three separately.
 
+## Upgrading
+
+Desktop: the steps per system are in the app (System Health, "Οδηγός αναβάθμισης"). When a new version changes
+the database layout, the app first copies the database to `before-update` in the data folder (last two kept, the
+financial data in it still encrypted), and puts it back if the change fails. A database from a newer version is not
+touched: install that version again. "Delete financial data" also deletes these copies.
+
+Docker: `git pull && docker compose up -d --build`; run `scripts/backup.sh` first.
+
 ## Running 24/7 (needed for the 3-hour research cycle)
 
 The cycle only runs while the stack (or the desktop app) is running. Options: an

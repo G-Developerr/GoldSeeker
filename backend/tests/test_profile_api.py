@@ -57,7 +57,13 @@ def test_validation_rejects_negative_and_unknown_fields(owner_client):
     )
 
 
-def test_export_and_delete(owner_client):
+def test_export_and_delete(owner_client, monkeypatch, tmp_path):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "desktop_data_dir", str(tmp_path))
+    copy = tmp_path / "before-update" / "goldseeker-0011-20260101-000000.db"
+    copy.parent.mkdir()
+    copy.write_text("the database before an update")
     owner_client.put("/api/finance/profile/draft", json=PROFILE)
     _approve(owner_client, 1)
     r = owner_client.get("/api/privacy/export")
@@ -66,13 +72,13 @@ def test_export_and_delete(owner_client):
     bad = owner_client.post(
         "/api/privacy/delete-financial-data", json={"password": "wrong", "confirm": "DELETE"}
     )
-    assert bad.status_code == 400
+    assert bad.status_code == 400 and copy.exists()
     from tests.conftest import OWNER
 
     ok = owner_client.post(
         "/api/privacy/delete-financial-data", json={"password": OWNER["password"], "confirm": "DELETE"}
     )
-    assert ok.json() == {"deleted_versions": 1}
+    assert ok.json() == {"deleted_versions": 1} and not copy.exists()
     assert owner_client.get("/api/finance/summary").json() is None
 
 

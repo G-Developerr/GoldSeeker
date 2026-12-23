@@ -87,6 +87,16 @@ function TurnOn({ onDone, reload }: { onDone: (s: RemoteState) => void; reload: 
 
 const NOT_SAVED = "Η πρόσβαση έκλεισε, αλλά ο δίσκος δεν δέχτηκε την αλλαγή. Αν ξανανοίξεις το GoldSeeker, έλεγξε ότι έμεινε κλειστή.";
 
+const NOT_TOLD =
+  "Η πρόσβαση έκλεισε και κανείς δεν μπαίνει. Το Tailscale όμως δεν απάντησε, οπότε η διεύθυνση μπορεί να φαίνεται ακόμα εκεί. Δεν χρειάζεται να κάνεις κάτι.";
+
+type Closed = { saved: boolean; tailscale_told: boolean };
+
+function afterClosing(r: Closed) {
+  if (!r.saved) window.alert(NOT_SAVED);
+  else if (!r.tailscale_told) window.alert(NOT_TOLD);
+}
+
 function Setup({ s, setData, reload }: { s: RemoteState; setData: (s: RemoteState) => void; reload: () => Promise<void> }) {
   const act = useAction();
   const at = !s.totp_enabled ? 1 : !s.installed ? 2 : !s.ready ? 3 : !s.enabled ? 4 : 5;
@@ -94,8 +104,8 @@ function Setup({ s, setData, reload }: { s: RemoteState; setData: (s: RemoteStat
 
   async function off() {
     if (!window.confirm("Το κινητό και το τάμπλετ θα αποσυνδεθούν αμέσως. Να κλείσει η πρόσβαση;")) return;
-    const r = await act.run(() => post<{ saved: boolean }>("/api/remote/off"));
-    if (r && !r.saved) window.alert(NOT_SAVED);
+    const r = await act.run(() => post<Closed>("/api/remote/off"));
+    if (r) afterClosing(r);
     await reload();
   }
 
@@ -223,8 +233,8 @@ function Connected({ reload }: { reload: () => Promise<void> }) {
   const act = useAction();
   async function off() {
     if (!window.confirm("Θα αποσυνδεθεί και αυτή η συσκευή. Η πρόσβαση ανοίγει ξανά μόνο από τον υπολογιστή. Να κλείσει;")) return;
-    const r = await act.run(() => post<{ saved: boolean }>("/api/remote/off"));
-    if (r && !r.saved) window.alert(NOT_SAVED);
+    const r = await act.run(() => post<Closed>("/api/remote/off"));
+    if (r) afterClosing(r);
     await reload();
   }
   return (

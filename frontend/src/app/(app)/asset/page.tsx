@@ -8,6 +8,7 @@ import { FundamentalsView, NewsList, RedFlags } from "@/components/fundamentals"
 import { changeTone, StatusBadge } from "@/components/market";
 import { EMA_LEGEND, PriceChart, Sparkline } from "@/components/price-chart";
 import { WatchButton } from "@/components/phase4";
+import { DataState, LoadFailed, Stale, Trouble } from "@/components/data-state";
 import { Alert, Badge, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
 import { Glance } from "@/components/glance";
 import { athens, change, compactMoney, number1, price } from "@/lib/format";
@@ -40,7 +41,8 @@ function AssetView() {
   const valid = /^[a-z0-9][a-z0-9-]{0,119}$/.test(id);
   const list = useApi<{ coingecko_id: string }[]>("/api/watchlist");
   const watched = !!list.data?.some((w) => w.coingecko_id === id);
-  const { data: a, error, loading } = useApi<AssetDetail>(valid ? `/api/research/assets/${id}` : null);
+  const page = useApi<AssetDetail>(valid ? `/api/research/assets/${id}` : null);
+  const { data: a, error, loading } = page;
 
   if (!valid) return <Alert tone="warning">Δεν επιλέχθηκε νόμισμα. Διάλεξε ένα από την Αγορά ή το Κέντρο Έρευνας.</Alert>;
   if (loading && !a) {
@@ -50,11 +52,11 @@ function AssetView() {
       </div>
     );
   }
-  if (error || !a) {
+  if (!a) {
     return (
       <>
         <PageHeader title="Νόμισμα" />
-        <Alert tone="warning">{error ?? "Δεν βρέθηκε."}</Alert>
+        {error ? <LoadFailed of={page} /> : <Alert tone="warning">Δεν βρέθηκε.</Alert>}
         <p className="mt-4 text-sm">
           <Link href="/market" className="text-gold-400 hover:underline">
             ← Πίσω στην Αγορά
@@ -69,6 +71,7 @@ function AssetView() {
   const scores = a.history.map((h) => h.technical_score).filter((v): v is number => v != null);
   return (
     <>
+      <Stale of={page} />
       <div className="mb-2 text-xs">
         <Link href="/market" className="text-ink-400 hover:text-gold-300">
           ← Αγορά
@@ -109,7 +112,7 @@ function AssetView() {
       </div>
 
       <Glance lines={a.glance} />
-      <ChartCard id={a.coingecko_id} />
+      <ChartCard key={a.coingecko_id} id={a.coingecko_id} />
 
       {t && (
         <div className="mt-6 grid gap-4 lg:grid-cols-3">
@@ -157,8 +160,8 @@ function AssetView() {
         </div>
       )}
 
-      <FundamentalsSection id={a.coingecko_id} />
-      <AssetNews symbol={a.symbol} />
+      <FundamentalsSection key={`f:${a.coingecko_id}`} id={a.coingecko_id} />
+      <AssetNews key={`n:${a.symbol}`} symbol={a.symbol} />
       <Glossary terms={["ema200", "rsi", "support", "invalidation", "spread", "drawdown"]} />
     </>
   );
@@ -166,7 +169,8 @@ function AssetView() {
 
 function ChartCard({ id }: { id: string }) {
   const [interval, setTf] = useState<(typeof INTERVALS)[number]["key"]>("1d");
-  const { data, error, loading } = useApi<AssetChart>(`/api/research/assets/${id}/chart?interval=${interval}`);
+  const chart = useApi<AssetChart>(`/api/research/assets/${id}/chart?interval=${interval}`);
+  const { data, loading } = chart;
   return (
     <Card
       className="mt-6"
@@ -191,13 +195,14 @@ function ChartCard({ id }: { id: string }) {
         </div>
       }
     >
-      {error ? (
-        <Alert tone="warning">{error}</Alert>
-      ) : loading && !data ? (
+      {data && <Stale of={chart} />}
+      {loading && !data ? (
         <div className="grid h-[420px] place-items-center">
           <Spinner />
         </div>
-      ) : data && data.available ? (
+      ) : !data ? (
+        <LoadFailed of={chart} />
+      ) : data.available ? (
         <>
           <PriceChart candles={data.candles} levels={data.levels} />
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-400">
@@ -223,38 +228,40 @@ function ChartCard({ id }: { id: string }) {
           </div>
         </>
       ) : (
-        <p className="text-sm text-ink-400">{data?.reason ?? "Δεν υπάρχει γράφημα."}</p>
+        <p className="text-sm text-ink-400">{data.reason ?? "Δεν υπάρχει γράφημα."}</p>
       )}
     </Card>
   );
 }
 
 function FundamentalsSection({ id }: { id: string }) {
-  const { data, error, loading } = useApi<Fundamentals>(`/api/research/assets/${id}/fundamentals`);
+  const page = useApi<Fundamentals>(`/api/research/assets/${id}/fundamentals`);
+  const { data, loading } = page;
   return (
     <section className="mt-8">
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-semibold">Θεμελιώδη</h2>
         {data && <RedFlags flags={data.red_flags.filter((f) => f.severity === "critical")} />}
       </div>
-      {error ? (
-        <Alert tone="warning">{error}</Alert>
-      ) : loading && !data ? (
+      {loading && !data ? (
         <div className="flex items-center gap-3 text-sm text-ink-400">
           <Spinner /> Συλλογή στοιχείων από CoinGecko, DeFiLlama και GitHub… (την πρώτη φορά παίρνει λίγα δευτερόλεπτα)
         </div>
-      ) : data ? (
-        <FundamentalsView f={data} />
-      ) : null}
+      ) : (
+        <>
+          <Trouble of={page} />
+          {data && <FundamentalsView f={data} />}
+        </>
+      )}
     </section>
   );
 }
 
 function AssetNews({ symbol }: { symbol: string }) {
-  const { data, error } = useApi<NewsResponse>(`/api/news?symbol=${encodeURIComponent(symbol)}&limit=10`);
+  const news = useApi<NewsResponse>(`/api/news?symbol=${encodeURIComponent(symbol)}&limit=10`);
   return (
     <Card className="mt-6" title={`Ειδήσεις για ${symbol}`} subtitle="Από επίσημα RSS ειδησεογραφικών sites. Οι τίτλοι είναι στα αγγλικά.">
-      {error ? <Alert tone="warning">{error}</Alert> : data ? <NewsList items={data.items} /> : <Spinner />}
+      <DataState of={news}>{(d) => <NewsList items={d.items} />}</DataState>
       <p className="mt-3 text-xs">
         <Link href="/news" className="text-gold-400 hover:underline">
           Όλες οι ειδήσεις →

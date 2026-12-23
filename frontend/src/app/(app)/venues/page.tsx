@@ -2,6 +2,7 @@
 
 import { Glossary } from "@/components/glossary";
 import { useState } from "react";
+import { LoadFailed, Stale, Trouble } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner } from "@/components/ui";
 import { get, patch, post, put } from "@/lib/api";
 import { athens, money, percent } from "@/lib/format";
@@ -15,7 +16,8 @@ type VenueForm = Pick<Venue, "fee_model" | "maker_fee_pct" | "taker_fee_pct" | "
 const num = (v: string | null) => (v === null || v.trim() === "" ? null : normaliseAmount(v));
 
 export default function VenuesPage() {
-  const { data, loading, error, reload } = useApi<{ mode: string; venues: Venue[] }>("/api/venues");
+  const page = useApi<{ mode: string; venues: Venue[] }>("/api/venues");
+  const { data, loading, reload } = page;
   const act = useAction();
   const edit = useAction();
   const [editing, setEditing] = useState<string | null>(null);
@@ -25,7 +27,7 @@ export default function VenuesPage() {
   const [fees, setFees] = useState<FeeEstimate[] | null>(null);
 
   if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (error || !data) return <Alert tone="critical">{error}</Alert>;
+  if (!data) return <LoadFailed of={page} />;
 
   const name = (key: string) => data.venues.find((v) => v.key === key)?.name ?? key;
 
@@ -72,6 +74,7 @@ export default function VenuesPage() {
 
   return (
     <>
+      <Stale of={page} />
       <PageHeader title="Πλατφόρμες Αγοράς" subtitle="Από πού αγοράζεις. Οι προτάσεις, οι τιμές και οι χρεώσεις προσαρμόζονται στην ενεργή πλατφόρμα." />
       {act.error && <div className="mb-4"><Alert tone="critical">{act.error}</Alert></div>}
 
@@ -261,7 +264,7 @@ function ListingsCard({ venues }: { venues: Venue[] }) {
       className="mt-6"
     >
       {act.error && <div className="mb-3"><Alert tone="critical">{act.error}</Alert></div>}
-      {summary.error && <div className="mb-3"><Alert tone="critical">{summary.error}</Alert></div>}
+      <Trouble of={summary} />
       {saved && <div className="mb-3"><Alert tone="success">{saved}</Alert></div>}
       <div className="space-y-2">
         {venues.filter((v) => v.enabled || v.is_active).map((v) => {

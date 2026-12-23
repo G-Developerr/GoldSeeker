@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import { BarChart, Pct, signTone } from "@/components/learning";
-import { Alert, Button, Card, cx, PageHeader, Select, Spinner, Stat } from "@/components/ui";
-import { athens, money, number, percent, spent } from "@/lib/format";
+import { LoadFailed, Stale } from "@/components/data-state";
+import { Button, Card, cx, PageHeader, Select, Spinner, Stat } from "@/components/ui";
+import { athens, change, money, number, percent, spent } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { MonthlyReport, MonthRow, OutcomeBlock } from "@/lib/types";
 
@@ -35,16 +36,16 @@ function OutcomeCells({ o }: { o: OutcomeBlock | undefined }) {
 
 export default function ReportsPage() {
   const [year, setYear] = useState<number | null>(null);
-  const { data, error, loading } = useApi<MonthlyReport>(`/api/reports/monthly${year ? `?year=${year}` : ""}`);
+  const page = useApi<MonthlyReport>(`/api/reports/monthly${year ? `?year=${year}` : ""}`);
+  const { data, loading } = page;
 
-  if (error) return <Alert tone="critical">{error}</Alert>;
   if (loading && !data)
     return (
       <div className="flex items-center gap-3 text-sm text-ink-400">
         <Spinner /> Υπολογισμός αναφοράς…
       </div>
     );
-  if (!data) return null;
+  if (!data) return <LoadFailed of={page} />;
   const t = data.totals;
   const o30 = t.outcomes["30"];
   const o7 = t.outcomes["7"];
@@ -54,6 +55,7 @@ export default function ReportsPage() {
 
   return (
     <>
+      <Stale of={page} />
       <PageHeader
         title="Ιστορικές Αναφορές"
         subtitle="Μήνα-μήνα: τι έκανε το σύστημα, πόσο αξιόπιστα βγήκαν τα σήματα, τι έγινε στο paper trading και στο χαρτοφυλάκιό σου. Ημερολόγιο Ελλάδας."
@@ -88,7 +90,7 @@ export default function ReportsPage() {
         <Stat
           label="Brier 30 ημερών"
           value={number(o30?.brier, 3, 3)}
-          hint={o30?.brier_skill === null || o30?.brier_skill === undefined ? "0 = τέλειο" : `δεξιότητα ${(o30.brier_skill * 100).toFixed(0)}% (πάνω από 0 = βοηθά)`}
+          hint={o30?.brier_skill === null || o30?.brier_skill === undefined ? "0 = τέλειο" : `δεξιότητα ${change(o30.brier_skill * 100)} (πάνω από 0 = βοηθά)`}
         />
         <Stat label="7 ημέρες μετά (μέσος όρος)" value={<Pct v={o7?.avg_return_eur_pct} />} hint={o7?.n ? `${o7.n} μετρήσεις · κερδοφόρα ${percent(o7.win_rate_pct)}` : "—"} />
         <Stat label="Πραγματοποιημένο (χαρτοφυλάκιο)" value={<Money v={t.portfolio_realized_eur} />} hint={t.portfolio_invested_eur ? `επενδύθηκαν ${money(t.portfolio_invested_eur)}` : "Καμία κίνηση"} />

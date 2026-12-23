@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { BenchmarkCard } from "@/components/benchmark";
-import { Alert, Card, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
-import { athens, money, percent, quantity } from "@/lib/format";
+import { LoadFailed, Stale } from "@/components/data-state";
+import { signTone } from "@/components/learning";
+import { Card, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
+import { athens, money, percent, quantity, sign } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { PortfolioSummary, RiskOverview } from "@/lib/types";
 
@@ -12,19 +14,21 @@ const monthLabel = (k: string) => {
   const [y, m] = k.split("-");
   return `${MONTHS[Number(m) - 1]} ${y}`;
 };
-const signTone = (v: string | null) => (v === null ? "" : Number(v) > 0 ? "text-gain" : Number(v) < 0 ? "text-loss" : "");
+const tone = (v: string | null) => ({ "1": "gain", "0": "default", "-1": "loss" } as const)[sign(v)];
 
 export default function PnlPage() {
-  const { data, loading, error } = useApi<PortfolioSummary>("/api/portfolio");
+  const page = useApi<PortfolioSummary>("/api/portfolio");
+  const { data, loading } = page;
   const risk = useApi<RiskOverview>("/api/risk");
 
   if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (error || !data) return <Alert tone="critical">{error}</Alert>;
+  if (!data) return <LoadFailed of={page} />;
 
   const lossCheck = risk.data?.checks.find((c) => c.code === "monthly_loss");
   const maxAbs = Math.max(1, ...data.realized_by_month.map((m) => Math.abs(Number(m.pnl_eur))));
   return (
     <>
+      <Stale of={page} />
       <PageHeader
         title="Κέρδη / Ζημιές"
         subtitle="Πάντα μετά τις χρεώσεις, με τη μέθοδο του μέσου κόστους. Από τις κινήσεις που καταχωρίζεις στο Χαρτοφυλάκιο."
@@ -35,9 +39,9 @@ export default function PnlPage() {
         }
       />
       <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Πραγματοποιημένα (σύνολο)" value={money(data.totals.realized_eur)} tone={Number(data.totals.realized_eur) >= 0 ? "gain" : "loss"} />
+        <Stat label="Πραγματοποιημένα (σύνολο)" value={money(data.totals.realized_eur)} tone={tone(data.totals.realized_eur)} />
         <Stat label="Μη πραγματοποιημένα" value={money(data.totals.unrealized_eur)} hint={data.totals.unrealized_eur === null ? "Λείπει τιμή ή χρέωση πώλησης" : "Αν πουλούσες τώρα, μετά τη χρέωση"} />
-        <Stat label="Αυτόν τον μήνα" value={money(data.month.realized_eur)} tone={Number(data.month.realized_eur) >= 0 ? "default" : "loss"} hint={monthLabel(data.month.key)} />
+        <Stat label="Αυτόν τον μήνα" value={money(data.month.realized_eur)} tone={tone(data.month.realized_eur)} hint={monthLabel(data.month.key)} />
         <Stat label="Συνολικά έβαλες / πήρες" value={`${money(data.totals.invested_eur)}`} hint={`Πήρες πίσω ${money(data.totals.received_eur)}`} />
       </div>
 
