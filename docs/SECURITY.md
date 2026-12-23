@@ -111,6 +111,10 @@ tracking will use public addresses or read-only API keys only.
   the owner's amounts. The server calls only those carriers' hosts, whatever address a browser gives. Device keys
   are encrypted and never returned by the API. A device that is signed out, removed or no longer known to
   its carrier gets nothing more (covered by `tests/test_push.py`).
+* While the repository is public, CI refuses a personal mailbox, phone number or home folder in any file, and a new commit
+  whose author is not a no-reply address (`tools/check_private.py`). It prints the place, not the value. A merge on
+  github.com carries the name and email of the account unless its email is private, so merges are made with git, with a
+  no-reply author, after all checks have passed (`git merge --no-ff` of the exact commit, then push).
 * The self-test (`services/selftest.py`, 0.20.0) runs only when the owner asks. It stores nothing, sends no message, and asks
   each source one fixed public question (the price of Bitcoin, the time) that says nothing about the owner. A
   failure is logged by its type only, never with its text (covered by `tests/test_selftest.py`).

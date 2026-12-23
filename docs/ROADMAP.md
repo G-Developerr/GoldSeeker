@@ -279,6 +279,10 @@ How a request is worked on: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 - [x] Row numbers in addresses are checked; System Health explains a "partial" scan that only needs the platform's coin list
 - [x] The packaged app from an empty folder, killed in the middle of a scan, without internet, and over data of 0.9, 0.12 and 0.18
 
+## Between phases — You see it work (0.21.0) ✅
+- [x] The live line: while a scan, a backtest or the self-test runs, its real stage and percentage, with motion that costs nothing at rest
+- [x] CI refuses personal details in files and in the authors of new commits (`tools/check_private.py`)
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

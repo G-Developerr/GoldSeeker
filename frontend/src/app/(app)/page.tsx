@@ -6,6 +6,7 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { AgentAvatar } from "@/components/agent";
 import { DataState } from "@/components/data-state";
 import { Pct } from "@/components/learning";
+import { ScanLive } from "@/components/scan-live";
 import { Alert, Badge, Button, Card, cx, Spinner } from "@/components/ui";
 import { Area, Ring, Segments } from "@/components/visual";
 import { handOver } from "@/lib/ask";
@@ -310,6 +311,7 @@ export default function OverviewPage() {
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold text-ink-100">{t ? greeting(t.generated_at) : "Επισκόπηση"}</h1>
       <AskBox />
+      <ScanLive onFinished={today.reload} />
       <DataState of={today}>
         {(d) => (
           <>

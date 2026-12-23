@@ -4,8 +4,10 @@ import { Glossary } from "@/components/glossary";
 import { useEffect, useRef, useState } from "react";
 import { CalibrationView, LineChart, Pct } from "@/components/learning";
 import { LoadFailed, Stale } from "@/components/data-state";
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
+import { LivePulse } from "@/components/live-pulse";
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, Spinner, Stat, cx } from "@/components/ui";
 import { post } from "@/lib/api";
+import { scrollStyle } from "@/lib/device";
 import { athens, change, count, number, percent, shortDay } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { ASSET_STATUS } from "@/lib/labels";
@@ -246,6 +248,7 @@ function Result({ run }: { run: BacktestRun }) {
           <CalibrationView c={r.calibration} event={`το νόμισμα θα είναι πιο ψηλά σε ${r.calibration.forward_days} ημέρες`} />
         </Card>
         <Card title={`Τι έγινε ${r.calibration.forward_days} ημέρες μετά, ανά ετικέτα`} subtitle="Αν οι ετικέτες έχουν νόημα, η «Αναμονή επιβεβαίωσης» πρέπει να πηγαίνει καλύτερα από την «Αποφυγή».">
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-xs text-ink-400">
               <tr className="text-left">
@@ -266,6 +269,7 @@ function Result({ run }: { run: BacktestRun }) {
               ))}
             </tbody>
           </table>
+          </div>
         </Card>
       </div>
       <Card title={`Κινήσεις (${r.trades_total})`} subtitle={r.trades_total > r.trades.length ? `Οι πιο πρόσφατες ${r.trades.length}.` : undefined}>
@@ -330,8 +334,7 @@ function RunView({ id, onFinished }: { id: number; onFinished: () => void }) {
     return (
       <Card title="Τρέχει…">
         <Stale of={page} />
-        <ProgressBar value={data.progress} max={100} label="Πρόοδος δοκιμής" />
-        <p className="mt-2 text-sm text-ink-400">{STAGE_EL(data.stage)}</p>
+        <LivePulse stage={STAGE_EL(data.stage)} pct={data.progress} label="Πρόοδος δοκιμής" />
       </Card>
     );
   if (data.status === "failed") return <Alert tone="critical">{data.error ?? "Η δοκιμή απέτυχε"}</Alert>;
@@ -346,6 +349,11 @@ export default function BacktestingPage() {
   if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
   if (!data) return <LoadFailed of={page} />;
   const current = selected ?? data.runs[0]?.id ?? null;
+  const show = (id: number) => {
+    setSelected(id);
+    // On a phone the run is far below the button that chose it.
+    window.setTimeout(() => document.getElementById("run")?.scrollIntoView({ block: "start", behavior: scrollStyle() }), 60);
+  };
 
   return (
     <>
@@ -356,7 +364,7 @@ export default function BacktestingPage() {
       />
       <StudyCard />
       <Card title="Νέα δοκιμή" className="mb-6">
-        <NewRun meta={data} onStarted={(r) => { setSelected(r.id); void reload(); }} />
+        <NewRun meta={data} onStarted={(r) => { show(r.id); void reload(); }} />
       </Card>
       {data.runs.length > 0 && (
         <Card title="Δοκιμές" className="mb-6">
@@ -381,7 +389,7 @@ export default function BacktestingPage() {
                     <td className="py-1 pr-3 text-right">{r.status === "done" ? <Pct v={r.headline?.live_rule_pct} /> : "—"}</td>
                     <td className="py-1 pr-3 text-right">{r.status === "done" ? <Pct v={r.headline?.btc_pct} /> : "—"}</td>
                     <td className="py-1 text-right">
-                      <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => setSelected(r.id)}>Δες</Button>
+                      <Button variant="ghost" className="px-2 py-1 text-xs" onClick={() => show(r.id)}>Δες</Button>
                     </td>
                   </tr>
                 ))}
@@ -390,7 +398,7 @@ export default function BacktestingPage() {
           </div>
         </Card>
       )}
-      {current !== null && <RunView key={current} id={current} onFinished={() => void reload()} />}
+      <div id="run" className="scroll-mt-20">{current !== null && <RunView key={current} id={current} onFinished={() => void reload()} />}</div>
       <Glossary terms={["walk", "slippage", "maker", "drawdown"]} />
     </>
   );

@@ -113,6 +113,7 @@ export default function LearningPage() {
               </ul>
             </Card>
             <Card title="Ανά ετικέτα σήματος">
+              <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="text-xs text-ink-400">
                   <tr className="text-left">
@@ -135,6 +136,7 @@ export default function LearningPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </Card>
           </div>
           <Card title={`Βαθμονόμηση · ${HORIZON_LABEL[h.days]}`} className="mb-6">

@@ -35,6 +35,10 @@
   --animate-blink: blink 0.34s ease-in-out 0.7s backwards;
   --animate-look: look 2.4s ease-in-out infinite;
   --animate-dot: dot 1.1s ease-in-out infinite;
+  --animate-pulse-run: pulse-run 4.2s linear infinite;
+  --animate-pulse-window: pulse-window 4.2s linear infinite;
+  --animate-pulse-line: pulse-line 4.2s linear infinite;
+  --animate-pulse-candle: pulse-candle 4.2s ease-out infinite backwards;
 }
 
 @keyframes rise {
@@ -67,6 +71,73 @@
 @keyframes dot {
   0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
   30% { opacity: 1; transform: translateY(-3px); }
+}
+/* The live line (components/live-pulse.tsx). A window slides over the bright copy of the line while the copy slides
+ * back by as much, so it stays still and only its uncovered part grows. The light passes through the same points. */
+@keyframes pulse-window {
+  0% { transform: translateX(-100%); opacity: 1; }
+  94% { opacity: 1; }
+  100% { transform: translateX(0); opacity: 0; }
+}
+@keyframes pulse-line {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+@keyframes pulse-candle {
+  0%, 100% { opacity: 0.16; }
+  4% { opacity: 0.9; }
+  45% { opacity: 0.16; }
+}
+@keyframes pulse-run {
+  0% { transform: translate(0%, 50%); }
+  2.08% { transform: translate(2.08%, 44.1%); }
+  4.17% { transform: translate(4.17%, 40.9%); }
+  6.25% { transform: translate(6.25%, 41.7%); }
+  8.33% { transform: translate(8.33%, 43.5%); }
+  10.42% { transform: translate(10.42%, 42.8%); }
+  12.5% { transform: translate(12.5%, 40.1%); }
+  14.58% { transform: translate(14.58%, 39.4%); }
+  16.67% { transform: translate(16.67%, 41.9%); }
+  18.75% { transform: translate(18.75%, 43.3%); }
+  20.83% { transform: translate(20.83%, 39.1%); }
+  22.92% { transform: translate(22.92%, 30.9%); }
+  25% { transform: translate(25%, 26.2%); }
+  27.08% { transform: translate(27.08%, 30.3%); }
+  29.17% { transform: translate(29.17%, 40.5%); }
+  31.25% { transform: translate(31.25%, 49.2%); }
+  33.33% { transform: translate(33.33%, 53.7%); }
+  35.42% { transform: translate(35.42%, 58.3%); }
+  37.5% { transform: translate(37.5%, 67.9%); }
+  39.58% { transform: translate(39.58%, 79.7%); }
+  41.67% { transform: translate(41.67%, 85.2%); }
+  43.75% { transform: translate(43.75%, 79.7%); }
+  45.83% { transform: translate(45.83%, 68.8%); }
+  47.92% { transform: translate(47.92%, 61.9%); }
+  50% { transform: translate(50%, 62.4%); }
+  52.08% { transform: translate(52.08%, 64.8%); }
+  54.17% { transform: translate(54.17%, 62.6%); }
+  56.25% { transform: translate(56.25%, 57.3%); }
+  58.33% { transform: translate(58.33%, 56%); }
+  60.42% { transform: translate(60.42%, 61.6%); }
+  62.5% { transform: translate(62.5%, 67.9%); }
+  64.58% { transform: translate(64.58%, 66.4%); }
+  66.67% { transform: translate(66.67%, 55.6%); }
+  68.75% { transform: translate(68.75%, 42.8%); }
+  70.83% { transform: translate(70.83%, 35.5%); }
+  72.92% { transform: translate(72.92%, 33.3%); }
+  75% { transform: translate(75%, 30.8%); }
+  77.08% { transform: translate(77.08%, 25.4%); }
+  79.17% { transform: translate(79.17%, 21.5%); }
+  81.25% { transform: translate(81.25%, 24.6%); }
+  83.33% { transform: translate(83.33%, 34.2%); }
+  85.42% { transform: translate(85.42%, 43.5%); }
+  87.5% { transform: translate(87.5%, 47.2%); }
+  89.58% { transform: translate(89.58%, 46.5%); }
+  91.67% { transform: translate(91.67%, 46.2%); }
+  93.75% { transform: translate(93.75%, 48.2%); }
+  95.83% { transform: translate(95.83%, 50.1%); }
+  97.92% { transform: translate(97.92%, 50%); }
+  100% { transform: translate(100%, 50%); }
 }
 @keyframes spin {
   to { transform: rotate(360deg); }
@@ -138,6 +209,13 @@ input::-webkit-date-and-time-value {
   }
 }
 
+/* Columns of a table never touch. Cells with their own pr-* or pl-* keep theirs. */
+@layer base {
+  main :is(td, th):not([class*="pr-"]) + :is(td, th) {
+    padding-left: 0.75rem;
+  }
+}
+
 /* The cards of a page arrive one just after the other. */
 .enter {
   animation: var(--animate-rise);
@@ -158,6 +236,25 @@ details[open] > :not(summary) {
 
 a:hover > .agent-face > svg {
   animation: blink 0.34s ease-in-out;
+}
+
+/* The live line: a quiet grid, a tail that fades behind the light, and the light itself. */
+.live-pulse {
+  background:
+    linear-gradient(color-mix(in srgb, var(--color-ink-600) 28%, transparent) 1px, transparent 1px) 0 -1px / 100% 25%,
+    linear-gradient(90deg, color-mix(in srgb, var(--color-ink-600) 28%, transparent) 1px, transparent 1px) -1px 0 / 6.25% 100%,
+    radial-gradient(120% 140% at 50% 120%, color-mix(in srgb, var(--color-gold-600) 16%, transparent), transparent 70%),
+    var(--color-ink-950);
+}
+.live-pulse-tail {
+  -webkit-mask-image: linear-gradient(90deg, transparent 35%, #000 92%);
+  mask-image: linear-gradient(90deg, transparent 35%, #000 92%);
+}
+.live-pulse-light {
+  transform: translate(100%, 50%);
+}
+.live-pulse-halo {
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-gold-300) 55%, transparent), transparent 68%);
 }
 
 /* Whoever turned animations off in the settings of the device gets none; only the spinner turns, slowly. */

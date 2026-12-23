@@ -199,6 +199,7 @@ export function ScenarioPanel({ coingeckoId }: { coingeckoId?: string }) {
                 {money(res.round_trip_cost_eur)} · χρειάζεται άνοδος {percent(res.breakeven_move_pct)} για να βγεις στα ίσα
                 {!res.spread_included && " · χωρίς εκτίμηση spread (δεν την έχεις ορίσει)"}
               </p>
+              <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="text-ink-400">
                   <tr className="text-left">
@@ -225,6 +226,7 @@ export function ScenarioPanel({ coingeckoId }: { coingeckoId?: string }) {
                   ))}
                 </tbody>
               </table>
+              </div>
               <p className="mt-2 text-xs text-ink-500">{res.note}</p>
             </div>
           )}

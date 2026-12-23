@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Alert, Button, Card, cx, Spinner } from "@/components/ui";
+import { LivePulse } from "@/components/live-pulse";
+import { Alert, Button, Card, cx } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
@@ -31,7 +32,6 @@ export function SelfTestCard({ onDone }: { onDone: () => unknown }) {
         <Button onClick={start} disabled={act.busy}>
           {act.busy ? "Δοκιμάζω…" : result ? "Δοκίμασε ξανά" : "Δοκίμασε τώρα"}
         </Button>
-        {act.busy && <Spinner />}
         {result && !act.busy && (
           <p role="status" className="text-sm text-ink-200">
             <span className={cx("font-semibold", MARK[result.status].tone)}>
@@ -42,6 +42,7 @@ export function SelfTestCard({ onDone }: { onDone: () => unknown }) {
         )}
       </div>
       {act.error && <div className="mt-3"><Alert tone="critical">{act.error}</Alert></div>}
+      {act.busy && <div className="mt-4"><LivePulse stage="Δοκιμάζω κάθε λειτουργία και κάθε πηγή…" compact /></div>}
       {result && (
         <div className={cx("mt-4 gap-8 lg:columns-2", act.busy && "opacity-50")}>
           {result.groups.filter((g) => g.items.length > 0).map((g) => (
