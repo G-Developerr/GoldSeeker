@@ -12,6 +12,7 @@ import { WatchButton } from "@/components/phase4";
 import { DataState, LoadFailed, Settling, Stale, Trouble } from "@/components/data-state";
 import { Alert, Badge, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
 import { EvidenceCard } from "@/components/evidence";
+import { FuturesCard } from "@/components/futures";
 import { Glance } from "@/components/glance";
 import { athens, change, compactMoney, number1, percent, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -175,9 +176,10 @@ function AssetView() {
       )}
 
       <EvidenceCard e={a.evidence} className="mt-6" />
+      <FuturesCard f={a.futures} className="mt-6" />
       <FundamentalsSection key={`f:${a.coingecko_id}`} id={a.coingecko_id} />
       <AssetNews key={`n:${a.symbol}`} symbol={a.symbol} />
-      <Glossary terms={["ema200", "rsi", "support", "invalidation", "spread", "drawdown"]} />
+      <Glossary terms={["ema200", "rsi", "support", "invalidation", "spread", "drawdown", "fibonacci", "profile", "funding"]} />
     </>
   );
 }
@@ -186,6 +188,8 @@ function ChartCard({ id }: { id: string }) {
   const [interval, setTf] = useState<(typeof INTERVALS)[number]["key"]>("1d");
   const chart = useApi<AssetChart>(`/api/research/assets/${id}/chart?interval=${interval}`);
   const { data, loading } = chart;
+  const [fib, setFib] = useState(false);
+  const [byPrice, setByPrice] = useState(false);
   return (
     <Card
       className="mt-6"
@@ -219,7 +223,25 @@ function ChartCard({ id }: { id: string }) {
         <LoadFailed of={chart} />
       ) : data.available ? (
         <Settling of={chart}>
-          <PriceChart candles={data.candles} levels={data.levels} />
+          <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Επιπλέον στο γράφημα">
+            {([["Fibonacci", fib, setFib, data.fibonacci], ["Όγκος ανά τιμή", byPrice, setByPrice, data.volume_profile]] as const).map(([label, on, set, found]) => (
+              <button key={label} type="button" aria-pressed={on} disabled={!found} title={found ? undefined : "Δεν φτάνουν τα στοιχεία"} onClick={() => set(!on)} className={cx("rounded-full border px-3 py-1 text-xs disabled:opacity-40", on ? "border-gold-500 bg-gold-500/10 text-gold-300" : "border-ink-700 text-ink-300 hover:border-ink-500")}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <PriceChart candles={data.candles} levels={data.levels} fibonacci={fib ? data.fibonacci : null} profile={byPrice ? data.volume_profile : null} />
+          {fib && data.fibonacci && (
+            <p className="mt-3 text-sm text-ink-300">
+              Fibonacci: η μεγαλύτερη {data.fibonacci.direction === "up" ? "άνοδος" : "πτώση"} στα τελευταία 120 κεριά, από {price(data.fibonacci.direction === "up" ? data.fibonacci.low : data.fibonacci.high)} σε {price(data.fibonacci.direction === "up" ? data.fibonacci.high : data.fibonacci.low)}. Οι γραμμές δείχνουν πόσο μέρος της δόθηκε πίσω.
+            </p>
+          )}
+          {byPrice && data.volume_profile && (
+            <p className="mt-3 text-sm text-ink-300">
+              Οι περισσότερες συναλλαγές έγιναν γύρω στα {price(data.volume_profile.busiest)}, και το 70% τους από {price(data.volume_profile.area_low)} έως {price(data.volume_profile.area_high)}. Εκτίμηση από τα τελευταία {data.volume_profile.candles} κεριά.
+            </p>
+          )}
+          {(fib || byPrice) && <p className="mt-1 text-xs text-ink-400">Βοηθούν στην ανάγνωση του γραφήματος. Δεν έχει αποδειχθεί ότι προβλέπουν την τιμή, γι᾽ αυτό δεν μπαίνουν σε σκορ ή σήμα.</p>}
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-400">
             {EMA_LEGEND.map((e) => (
               <span key={e.key} className="flex items-center gap-1.5">

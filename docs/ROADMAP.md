@@ -318,6 +318,16 @@ How a request is worked on: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 - [x] Real income and expenses per month next to the plan, encrypted; never moves a limit (`services/actuals.py`)
 - [x] Screen tests of the real app on every pull request: computer, Android, Safari's engine (`frontend/e2e`)
 
+## Between phases — Ecosystems, wallets, other venues (0.27.0) ✅
+- [x] Networks (value locked, DEX volume, fees over 30 days), 14 sectors, ETH/BTC, coins ahead of Bitcoin (`services/landscape.py`)
+- [x] Wallets watched by public address: Bitcoin, Ethereum, Solana; a private key or recovery phrase is refused and not kept (`services/wallets.py`)
+- [x] Funding and open positions per coin, description only: no score, signal or limit reads them (`providers/futures.py`)
+- [x] Fibonacci and volume by price on the chart, description only (`services/chart_studies.py`)
+- [x] Reliability labels on news (`services/news_trust.py`)
+- [x] Import of trades from Binance and Kraken files (`services/exchange_import.py`, docs/REVOLUT_IMPORT.md)
+
+Not built, no free and reliable source: token unlocks, labelled wallets, X and Reddit.
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

@@ -105,7 +105,8 @@ class CoinGecko(HttpProvider):
         return rows[0] if rows else None
 
     def markets(
-        self, pages: int = 1, per_page: int = 250, ids: list[str] | None = None
+        self, pages: int = 1, per_page: int = 250, ids: list[str] | None = None,
+        sector: str | None = None,
     ) -> tuple[list[MarketRow], datetime]:
         rows: list[MarketRow] = []
         retrieved = None
@@ -120,6 +121,7 @@ class CoinGecko(HttpProvider):
                     "price_change_percentage": "24h,7d,30d",
                     "sparkline": "true",
                     **({"ids": ",".join(ids)} if ids else {}),
+                    **({"category": sector} if sector else {}),
                 },
             )
             retrieved = f.retrieved_at
@@ -155,6 +157,19 @@ class CoinGecko(HttpProvider):
                 break
         assert retrieved is not None
         return rows, retrieved
+
+    def contracts(self) -> dict[str, dict[str, str]]:
+        """Network -> contract address -> coin id: which token is the real one, whatever its name says."""
+        f = self.get_json("/coins/list", {"include_platform": "true"})
+        require(isinstance(f.data, list) and len(f.data) > 0, self.key, "coins list")
+        out: dict[str, dict[str, str]] = {}
+        for c in f.data:
+            if not isinstance(c, dict) or not c.get("id") or not isinstance(c.get("platforms"), dict):
+                continue
+            for network, address in c["platforms"].items():
+                if network and isinstance(address, str) and address:
+                    out.setdefault(str(network), {})[address] = str(c["id"])
+        return out
 
     def coin_detail(self, coingecko_id: str) -> CoinDetail:
         f = self.get_json(

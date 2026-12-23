@@ -131,6 +131,18 @@ class AssessmentArchive(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
+class MarketPicture(Base):
+    """The last good reading of one part of the larger picture (services/landscape.py): a cache."""
+
+    __tablename__ = "market_pictures"
+
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    data: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    retrieved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    attempted_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    error: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+
 class SignalLedgerEntry(Base):
     """Immutable record of every published research candidate (Phase 6 adds outcomes).
 

@@ -144,3 +144,10 @@ The yearly statement is computed from `portfolio_transactions` when asked and is
 Only rows of coins that never went past the filters are packed. Candidates, analysed coins, rows with a trading
 pair and the last row of every coin stay where they are. The packed copy is read back and compared with the
 original before the originals are removed, in the same transaction; the scan's page shows both.
+
+## 0.27.0 tables (migration 0015)
+
+| Table | Purpose |
+|---|---|
+| `market_pictures` | The latest networks, sectors, ETH/BTC, futures and token contracts, one row per kind, replaced at each refresh. Market data only. `retrieved_at` stays when a refresh fails, so old figures keep their own time |
+| `wallets` | Watched addresses, one row each; the address, its name and what it held are encrypted (`EncryptedJSON`). Never a private key |

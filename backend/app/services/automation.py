@@ -14,10 +14,11 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
 from app.core.format import coin_price, eur
 from app.core.timeutil import athens_local, month_key
-from app.models import AssetAssessment, Notification, ResearchCycle, SpendRequest, User
+from app.models import AssetAssessment, Notification, ResearchCycle, SpendRequest, User, Wallet
 from app.services import (
     archive,
     backups,
@@ -26,11 +27,13 @@ from app.services import (
     improvements,
     jobs,
     journal,
+    landscape,
     live_prices,
     notifications,
     outcomes,
     paper,
     push,
+    wallets,
     watchlist,
     weekly,
 )
@@ -461,6 +464,35 @@ def run_compaction(db: Session, now: datetime | None = None) -> object:
     return archive.run(db, now) or jobs.SKIPPED
 
 
+def run_landscape(db: Session) -> object:
+    """Networks and sectors, when the last reading is old. On its own thread: it takes a few minutes."""
+    if not get_settings().research_enrich_after_cycle or not landscape.due(db):
+        return jobs.SKIPPED
+    landscape.refresh_in_background()
+    return jobs.SKIPPED  # the thread records how it went
+
+
+def run_wallets(
+    db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory,
+    explorer: wallets.ExplorerFactory = wallets.default_explorer, gecko: wallets.GeckoFactory = wallets.default_gecko,
+) -> object:
+    """Watched addresses, every few hours. The message says which one moved, never how much."""
+    now = now or utcnow()
+    done = 0
+    for user in _owners(db):
+        for w in db.scalars(select(Wallet).where(Wallet.user_id == user.id).order_by(Wallet.id)).all():
+            if not wallets.due(w, now):
+                continue
+            done += 1
+            if wallets.check(db, w, explorer, gecko):
+                notifications.notify(
+                    db, user, "wallet", f"wallet:{w.id}:{now.isoformat()}", f"Κίνηση στο πορτοφόλι «{w.data['label']}»",
+                    "Άλλαξε το υπόλοιπό του από την τελευταία φορά. Αν δεν το περίμενες, δες το αμέσως.",
+                    severity="warning", link="/wallets", window=timedelta(hours=1), factory=factory, now=now,
+                )
+    return done or jobs.SKIPPED
+
+
 def _flush_all(db: Session, factory: channels.ChannelFactory, now: datetime | None) -> None:
     _safe(push.last_words, db)
     for user in _owners(db):
@@ -483,6 +515,8 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "drill", run_drill, now, factory, sensitive=True)
         jobs.run(db, "improvements", improvements.tick, now, factory)
         jobs.run(db, "compact", run_compaction, now)
+        jobs.run(db, "wallets", run_wallets, now, factory, sensitive=True)
+        jobs.run(db, "landscape", run_landscape)
 
 
 def run_after_cycle(cycle_id: int) -> None:

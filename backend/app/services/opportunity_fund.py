@@ -98,7 +98,11 @@ def state(db: Session, user: User, txs: list[Tx], current_cap: Decimal, real_mon
 
     def bought(key: str, from_fund: bool) -> Decimal:
         return sum(
-            (t.cash for t in txs if t.kind == "buy" and t.from_fund is from_fund and month_key(t.executed_at) == key), ZERO
+            (
+                t.cash for t in txs
+                if t.kind == "buy" and t.from_fund is from_fund and not t.exchanged and month_key(t.executed_at) == key
+            ),
+            ZERO,
         )
 
     if first is not None:

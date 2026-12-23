@@ -229,6 +229,12 @@ that the cases are too few. `services/actuals.py` puts what the owner really ear
 its finding is a sentence, and only a new approved profile can move a limit. `services/archive.py` packs old scans.
 `backend/tests/ui_server.py` runs the real app with a made-up market and no network for the screen tests in `frontend/e2e`.
 
+0.27: `services/landscape.py` keeps the market pictures (networks, sectors, ETH/BTC every 12 hours, futures every 3) and
+`services/wallets.py` the watched addresses (every 6 hours); both run from the minute's tick when the app is idle and never
+hold up a scan. A network is "growing" only when value, volume and fees all rose over 5 %, and unknown when one is missing.
+`services/chart_studies.py`, `services/news_trust.py` and the futures card describe: nothing in scoring, sizing or
+protection reads them. `services/exchange_import.py` turns Binance and Kraken files into the rows of the Revolut X import.
+
 ## Time
 
 All timestamps are stored in UTC (`UTCDateTime` rejects naive datetimes) and

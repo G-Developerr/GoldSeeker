@@ -73,3 +73,56 @@ test("the menu finds a page by an everyday word", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/expenses/);
 });
+
+test("networks and sectors show what grows, and what is unknown", async ({ page }) => {
+  await page.goto("/ecosystems");
+  const solana = page.locator("main li").filter({ hasText: "Solana" }).first();
+  await expect(solana).toContainText("Μικραίνει");
+  await expect(page.locator("main li").filter({ hasText: "Tron" })).toContainText("Λείπουν στοιχεία"); // never a trend from half the figures
+  const first = page.locator("main li").filter({ hasText: "Ανέβηκαν" }).first();
+  await expect(first).toContainText("Βασικά δίκτυα");
+  await page.getByRole("button", { name: "30 ημέρες" }).click();
+  await expect(first).toContainText("Oracles");
+});
+
+test("a wallet is watched by its public address, a key is refused", async ({ page }) => {
+  await page.goto("/wallets");
+  const address = page.getByLabel("Δημόσια διεύθυνση");
+  const agree = page.getByRole("checkbox");
+  const watch = page.getByRole("button", { name: "Παρακολούθηση", exact: true });
+  await address.fill("ab".repeat(32));
+  await expect(watch).toBeDisabled(); // not before the owner agrees
+  await agree.check();
+  await watch.click();
+  await expect(page.getByRole("alert").filter({ hasText: "ιδιωτικό κλειδί" })).toBeVisible();
+  await expect(address).toHaveValue("");
+
+  await address.fill("0x" + "cd".repeat(20));
+  await page.getByLabel("Όνομα (προαιρετικό)").fill("Κρύο");
+  await watch.click();
+  await expect(page.getByRole("heading", { name: "Κρύο" })).toBeVisible();
+  await expect(page.locator("main")).toContainText("C01");
+  await expect(page.locator("main")).toContainText("1 άγνωστο token που δεν μετρήθηκε");
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Σβήσιμο: Κρύο" }).click();
+  await expect(page.getByRole("heading", { name: "Κρύο" })).toHaveCount(0);
+});
+
+test("trades of Binance: both sides of a coin trade are shown and chosen together", async ({ page }) => {
+  await page.goto("/portfolio");
+  const csv = "Date(UTC),Pair,Side,Price,Executed,Amount,Fee\n2026-10-01 10:15:30,C05EUR,BUY,10,2C05,20EUR,0.02EUR\n2026-10-02 10:15:30,C05EUR,SELL,11,9C05,99EUR,0EUR\n";
+  await page.locator("input[type=file]").setInputFiles({ name: "trades.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(page.getByText("Νέα: 1")).toBeVisible();
+  await expect(page.getByText("Θέλει προσοχή: 1")).toBeVisible(); // sells more than there is
+  await expect(page.getByText("Binance", { exact: true }).last()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Εισαγωγή (1)" })).toBeEnabled();
+});
+
+test("the chart draws its reading aids when asked", async ({ page }) => {
+  await page.goto("/asset?id=sol");
+  await page.getByRole("button", { name: "Fibonacci" }).click();
+  await expect(page.getByText(/Fibonacci: η μεγαλύτερη/)).toBeVisible();
+  await page.getByRole("button", { name: "Όγκος ανά τιμή" }).click();
+  await expect(page.getByText(/Οι περισσότερες συναλλαγές έγιναν γύρω/)).toBeVisible();
+  await expect(page.locator("main")).toContainText("Funding ανά 8 ώρες: +0,041%");
+});

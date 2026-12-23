@@ -153,6 +153,8 @@ export function FundamentalsView({ f }: { f: Fundamentals }) {
   );
 }
 
+const TRUST_TONE = { official: "gain", several: "gain", single: "default", unconfirmed: "warn", opinion: "default", sponsored: "warn" } as const;
+
 export function NewsList({ items, compact }: { items: NewsItem[]; compact?: boolean }) {
   if (items.length === 0) return <p className="text-sm text-ink-400">Καμία είδηση.</p>;
   return (
@@ -162,6 +164,13 @@ export function NewsList({ items, compact }: { items: NewsItem[]; compact?: bool
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-400">
             <span className="font-medium text-ink-300">{n.source_label}</span>
             <span>{athens(n.published_at)}</span>
+            {n.trust.code !== "single" && (
+              <span title={n.trust.also.length ? `Το ίδιο θέμα: ${n.trust.also.join(", ")}` : undefined}>
+                <Badge tone={TRUST_TONE[n.trust.code]}>
+                  {n.trust.code === "several" ? `Το γράφει και ${n.trust.also.join(", ")}` : n.trust.label}
+                </Badge>
+              </span>
+            )}
             {n.symbols.map((s) => (
               <span key={s} className="rounded bg-ink-800 px-1.5 py-px text-ink-200">
                 {s}

@@ -443,7 +443,7 @@ CUES: dict[str, list[tuple[str, float]]] = {
 }  # fmt: skip
 
 ALL_INTENTS = tuple(CUES)
-PRIVATE_INTENTS = frozenset({"portfolio", "paper", "dca", "weekly", "journal", "statement", "today", "check", "spending"})
+PRIVATE_INTENTS = frozenset({"portfolio", "paper", "dca", "weekly", "journal", "statement", "today", "check", "spending", "wallets"})
 # These mean nothing without a coin: a follow-up borrows the coin of the previous question.
 NEEDS_COIN = frozenset({"asset", "price", "levels", "fundamentals", "compare", "check"})
 COIN_FRIENDLY = NEEDS_COIN | {"why", "risk", "news", "scenario", "forecast", "watchlist", "journal"}
@@ -812,6 +812,22 @@ def wants_spending(tokens: Sequence[Token]) -> bool:
     return says(tokens, "ξοδεψα|ξοδεψαμε|ξοδευω|ξοδευουμε") or says(tokens, "εξοδα μου|μηνα|μηνοσ|σπιτιου") or says(tokens, "πραγματικα|μηνιαια εξοδα")
 
 
+def wants_wallets(tokens: Sequence[Token]) -> bool:
+    """«τι έχουν τα wallets μου;», «κουνήθηκε το ledger μου;»: the addresses the owner watches, not the portfolio."""
+    if says(tokens, "ειναι|σημαινει|στειλε|φτιαξω|διαλεξω|ασφαλεσ|κρυο|ζεστο|καλυτερο|εικονικ*|δοκιμαστικ*|paper|demo"):
+        return False
+    return says(tokens, "wallet|wallets|ledger|trezor|metamask|phantom μου|υπολοιπο|υπολοιπα|εχει|εχουν|κουνηθηκε|αλλαξε", "πορτοφολια μου|εχουν|κουνηθηκαν", "διευθυνση|διευθυνσεισ|διευθυνσεων μου|παρακολουθω|υπολοιπο|εχουν")
+
+
+def wants_ecosystems(tokens: Sequence[Token]) -> bool:
+    """«ποια δίκτυα μεγαλώνουν;», «ποιοι κλάδοι ανεβαίνουν;», «πώς πάει το ETH/BTC;»."""
+    if says(tokens, "eth btc", "ethbtc", "altseason|altcoin season") and not says(tokens, "συγκρινε|συγκριση|η|vs|καλυτερο|αγορασω|βαλω"):
+        return True
+    if says(tokens, "χρεωσ*|αναληψη*|μεταφ*|ασφαλ*|σημαινει"):
+        return False
+    return says(tokens, "οικοσυστημα|οικοσυστηματα|οικοσυστηματων|κλαδοσ|κλαδοι|κλαδουσ|κλαδων|τομεισ|sector|sectors|ecosystem|ecosystems|narrative|narratives") or says(tokens, "δικτυα|δικτυο|blockchains|chains μεγαλωνει|μεγαλωνουν|αναπτυσσεται|αναπτυσσονται|ανεβαινει|ανεβαινουν|κερδιζει|κερδιζουν|μεγαλυτερα|πρωτα")
+
+
 def wants_flows(words: Sequence[Token]) -> bool:
     """«τι κάνουν οι φάλαινες;», «ποιοι σπρώχνουν το SOL;»: who pushes the price, not whether to buy."""
     if says(words, "φαλαινα|φαλαινεσ|φαλαινων|φαλαινασ|whale|whales", "smart money", "πιεση αγορασ|πωλησησ|αγοραστων|πωλητων|αγορων|πωλησεων", "αγοραστεσ|αγοραστων|πωλητεσ|πωλητων"):
@@ -935,6 +951,10 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         decided = ["health"]
     if decided is None and not coinish and wants_spending(tokens):
         return Plan(intents=["spending"], topic=words, tokens=tokens)
+    if decided is None and amount is None and wants_wallets(tokens):
+        return Plan(intents=["wallets"], topic=words, tokens=tokens)
+    if decided is None and amount is None and pct is None and wants_ecosystems(tokens):
+        return Plan(intents=["ecosystems"], coins=symbols, topic=words, tokens=tokens)
     if decided is None and len(symbols) == 1 and says(tokens, "πιθανοτητα|πιθανοτητεσ|πιθανοτητων|chance|chances|probability"):
         decided = ["forecast"]
     if amount is None and target is None and wants_flows(tokens):

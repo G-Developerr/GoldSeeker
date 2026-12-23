@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import quote
 
 from app.providers.base import HttpProvider, require, to_float
 
@@ -38,6 +39,20 @@ class Hack:
     kind: str | None
     target: str | None
     ids: tuple[str, ...] = ()
+
+
+@dataclass
+class ChainSize:
+    name: str
+    coin_id: str | None  # CoinGecko id of the coin its fees are paid in
+    tvl: float
+
+
+@dataclass
+class Activity:
+    week: float | None
+    month: float | None
+    month_before: float | None
 
 
 def _add(a: float | None, b: float | None) -> float | None:
@@ -129,6 +144,33 @@ class DefiLlama(HttpProvider):
                 setattr(target, attr, _add(getattr(target, attr), total))
         return by_gecko
 
+    def chains(self) -> list[ChainSize]:
+        """Networks by the money locked in them, largest first."""
+        data = self.get_json("/v2/chains").data
+        require(isinstance(data, list) and len(data) > 0, self.key, "chains")
+        out = []
+        for c in data:
+            tvl = to_float(c.get("tvl")) if isinstance(c, dict) else None
+            if tvl and c.get("name"):
+                coin = _text(c.get("gasTokenGeckoId") or c.get("gecko_id"))
+                out.append(ChainSize(str(c["name"])[:60], coin, tvl))
+        return sorted(out, key=lambda c: -c.tvl)
+
+    def chain_history(self, chain: str) -> list[tuple[datetime, float]]:
+        """Money locked per day (USD), oldest first."""
+        data = self.get_json(f"/v2/historicalChainTvl/{quote(chain, safe='')}").data
+        require(isinstance(data, list), self.key, "chain history")
+        rows = [(to_float(d.get("date")), to_float(d.get("tvl"))) for d in data if isinstance(d, dict)]
+        return sorted((datetime.fromtimestamp(at, UTC), tvl) for at, tvl in rows if at and tvl is not None)
+
+    def chain_activity(self, chain: str, what: str) -> Activity:
+        """`what`: "dexs" (exchange volume) or "fees". 30 days, and the 30 days before them (USD)."""
+        data = self.get_json(
+            f"/overview/{what}/{quote(chain, safe='')}",
+            {"excludeTotalDataChart": "true", "excludeTotalDataChartBreakdown": "true"},
+        ).data
+        require(isinstance(data, dict), self.key, f"{what} of a chain")
+        return Activity(*(to_float(data.get(k)) for k in ("total7d", "total30d", "total60dto30d")))
 
     def hacks(self) -> list[Hack]:
         """Every breach on record, newest first."""

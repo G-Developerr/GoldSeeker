@@ -82,6 +82,11 @@ export function compactMoney(v: number | null | undefined): string {
 }
 
 /** Signed change: +3,2% */
+/** The same for figures a source gives in dollars. */
+export function compactDollars(v: number | null | undefined): string {
+  return compactMoney(v).replace("€", "$");
+}
+
 export function change(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
   const r = Math.round(v * 10) / 10 || 0; // never "-0%" or "+0%" for a change that rounds to nothing

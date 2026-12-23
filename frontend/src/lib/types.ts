@@ -417,6 +417,7 @@ export interface AssetDetail extends AssetRow {
   cycle_started_at: string | null;
   glance: { tone: "good" | "mid" | "bad"; text: string }[];
   evidence: Evidence | null;
+  futures: Futures | null;
   history: { cycle_id: number; at: string; stage: string; status: string | null; technical_score: number | null; price_eur: number | null }[];
 }
 
@@ -429,6 +430,8 @@ export interface AssetChart {
   reason: string | null;
   candles: import("@/components/price-chart").ChartCandle[];
   levels?: import("@/components/price-chart").ChartLevels;
+  fibonacci?: Fibonacci | null;
+  volume_profile?: VolumeProfile | null;
 }
 
 export interface RedFlag {
@@ -490,6 +493,7 @@ export interface NewsItem {
   published_at: string | null;
   symbols: string[];
   flags: { code: string; label: string }[];
+  trust: { code: "official" | "several" | "single" | "unconfirmed" | "opinion" | "sponsored"; label: string; also: string[] };
 }
 
 export interface NewsResponse {
@@ -1396,6 +1400,8 @@ export interface MonthlyReport {
 
 export type ImportRow = {
   line: number;
+  group: number | null; // movements of one trade go in together
+  exchanged: boolean;
   type: string;
   symbol: string;
   name: string | null;
@@ -1409,7 +1415,7 @@ export type ImportRow = {
   total_eur: string | null;
 };
 
-export type ImportPreview = { counts: Partial<Record<ImportRow["status"], number>>; rows: ImportRow[] };
+export type ImportPreview = { source: string | null; counts: Partial<Record<ImportRow["status"], number>>; rows: ImportRow[] };
 
 export type JournalSource = "real" | "paper" | "idea";
 export type JournalAction = "buy" | "sell" | "skip" | "hold";
@@ -1621,4 +1627,112 @@ export interface Precheck {
       };
   can_journal: boolean;
   evidence: Evidence | null;
+}
+
+export interface Fibonacci {
+  direction: "up" | "down";
+  high: number;
+  low: number;
+  high_at: number;
+  low_at: number;
+  levels: { ratio: number; price: number }[];
+}
+
+export interface VolumeProfile {
+  bins: { from: number; to: number; share_pct: number; in_value_area: boolean }[];
+  busiest: number;
+  area_low: number;
+  area_high: number;
+  candles: number;
+}
+
+/** Funding and open positions of perpetual futures, as two exchanges publish them. */
+export interface Futures {
+  exchanges: { name: string; funding_8h_pct: number | null; open_usd: number | null }[];
+  crowded: "buyers" | "sellers" | "even";
+  retrieved_at: string;
+}
+
+export type Picture<T> = { data: T | null; retrieved_at: string | null; failed: boolean; old: boolean };
+
+export interface Network {
+  name: string;
+  coin_id: string | null;
+  tvl_usd: number;
+  tvl_7d_pct: number | null;
+  tvl_30d_pct: number | null;
+  volume_30d_usd: number | null;
+  volume_30d_pct: number | null;
+  fees_30d_usd: number | null;
+  fees_30d_pct: number | null;
+  trend: "growing" | "shrinking" | "steady" | "mixed" | null;
+  history: number[];
+}
+
+export interface Sector {
+  key: string;
+  coins: number;
+  cap_eur: number;
+  change_24h_pct: number | null;
+  change_7d_pct: number | null;
+  change_30d_pct: number | null;
+  median_7d_pct: number;
+  rising_7d: number;
+  counted_7d: number;
+  best: { id: string; symbol: string; change_30d_pct: number }[];
+}
+
+export interface EthBtc {
+  ratio: number;
+  above_ema200: boolean | null;
+  change_7d_pct: number | null;
+  change_30d_pct: number | null;
+  change_90d_pct: number | null;
+  low_1y: number;
+  high_1y: number;
+  history: number[];
+}
+
+export interface Landscape {
+  refreshing: boolean;
+  networks: Picture<Network[]>;
+  sectors: Picture<Sector[]>;
+  eth_btc: Picture<EthBtc>;
+  breadth: { beat_btc: number; coins: number; btc_30d_pct: number; scanned_at: string } | null;
+  sector_names: Record<string, string>;
+  coins: Record<string, { symbol: string; change_7d_pct: number | null }>;
+}
+
+export interface WalletCoin {
+  coingecko_id: string;
+  symbol: string;
+  name: string;
+  quantity: string;
+  price_eur: number | null;
+  value_eur: string | null;
+  has_page: boolean;
+}
+
+export interface WatchedWallet {
+  id: number;
+  network: "bitcoin" | "ethereum" | "solana";
+  network_name: string;
+  service: string;
+  label: string;
+  address: string;
+  short: string;
+  coins: WalletCoin[];
+  unknown_tokens: number;
+  unlisted: boolean;
+  checked_at: string | null;
+  changed_at: string | null;
+  failed: boolean;
+}
+
+export interface WalletsView {
+  wallets: WatchedWallet[];
+  total_eur: string | null;
+  partial: boolean;
+  more_than_written: { symbol: string; in_wallets: string; in_portfolio: string }[];
+  max: number;
 }

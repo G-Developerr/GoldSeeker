@@ -1,5 +1,6 @@
 # ruff: noqa: E501
-"""Import buys and sells from the Revolut X account statement (CSV) into the portfolio.
+"""Import buys and sells from a CSV into the portfolio: the Revolut X account statement (read here), or the
+trades of Binance and Kraken (services/exchange_import.py). The file itself shows which one it is.
 
 Revolut publishes no specification: the format below comes from public samples and open-source
 parsers (docs/REVOLUT_IMPORT.md). Header: Symbol, Type, Quantity, Price, Value, Fees, Date. The file
@@ -23,6 +24,7 @@ import csv
 import io
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -35,10 +37,12 @@ from app.core.db import utcnow
 from app.core.locks import money_lock
 from app.core.timeutil import athens_to_utc
 from app.models import AssetAssessment, PortfolioTransaction, User, Venue
+from app.providers.binance import Binance
 from app.services import audit, journal
 from app.services import portfolio as port
 
 VENUE_KEY = "revolut_x"
+VENUE_EL = {"revolut_x": "Revolut X", "binance": "Binance", "kraken": "Kraken"}
 MAX_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 5000
 HEADER_SCAN = 40  # lines: the statement may start with the holder's details
@@ -82,6 +86,8 @@ REASON_EL = {
     "missing_fee": "Λείπει η χρέωση: γράψε την κίνηση με το χέρι",
     "foreign_currency": "Τα ποσά δεν είναι σε ευρώ: γράψε την κίνηση με το χέρι, με το ποσό σε ευρώ",
     "unknown_currency": "Δεν φαίνεται το νόμισμα των ποσών",
+    "no_rate": "Δεν βρέθηκε ισοτιμία σε ευρώ για εκείνη την ώρα: γράψε την κίνηση με το χέρι",
+    "margin": "Συναλλαγή με μόχλευση (margin): δεν μπαίνει στο χαρτοφυλάκιο",
     "inconsistent": "Ποσότητα × τιμή δεν συμφωνεί με την αξία",
     "oversell": "Πουλάς περισσότερα από όσα ξέρει η εφαρμογή (ίσως ήρθαν από μεταφορά ή staking): καταχώρισε πρώτα πώς τα απέκτησες",
 }
@@ -105,6 +111,9 @@ class Row:
     executed_at: datetime | None = None
     coingecko_id: str | None = None
     name: str | None = None
+    venue: str = VENUE_KEY
+    group: int | None = None  # movements of one trade: they go in together
+    exchanged: bool = False  # paid with a coin, not with euro
 
     def fail(self, reason: str, status: str = "error") -> Row:
         self.status, self.reason = status, reason
@@ -113,7 +122,7 @@ class Row:
     def tx(self, tx_id: int) -> port.Tx:
         assert self.kind and self.quantity is not None and self.price_eur is not None
         assert self.fee_eur is not None and self.executed_at is not None
-        return port.Tx(tx_id, self.kind, self.symbol, self.coingecko_id, VENUE_KEY, self.executed_at, self.quantity, self.price_eur, self.fee_eur, None, False)
+        return port.Tx(tx_id, self.kind, self.symbol, self.coingecko_id, self.venue, self.executed_at, self.quantity, self.price_eur, self.fee_eur, None, False)
 
 
 # ---------------------------------------------------------------- text, numbers, dates
@@ -271,7 +280,7 @@ def _table(text: str) -> tuple[dict[str, int], list[tuple[int, list[str]]]]:
     if "started date" in text[:2000].lower():
         raise ImportFileError("Αυτό είναι το αντίγραφο της εφαρμογής Revolut (τράπεζα). Χρειάζεται το αντίγραφο από το Revolut X.")
     raise ImportFileError(
-        "Δεν βρέθηκαν οι στήλες του Revolut X (Symbol, Type, Quantity, Price, Value, Fees, Date). "
+        "Δεν βρέθηκαν οι στήλες του Revolut X (Symbol, Type, Quantity, Price, Value, Fees, Date), ούτε των Binance και Kraken. "
         "Αν η εφαρμογή Revolut X είναι σε άλλη γλώσσα, βάλε τη στα αγγλικά και κάνε ξανά εξαγωγή."
     )
 
@@ -296,7 +305,11 @@ def _price(qty: Decimal, price: Decimal | None, value: Decimal | None, fee: Deci
 
 
 def parse(raw: bytes) -> list[Row]:
-    cols, data = _table(_decode(raw))
+    return _parse_text(_decode(raw))
+
+
+def _parse_text(text: str) -> list[Row]:
+    cols, data = _table(text)
     width = max(cols.values())
     cells = [(line, {k: (c[i].strip() if i < len(c) else "") for k, i in cols.items()}) for line, c in data if len(c) > width // 2]
     seps = {own_separator(split_amount(c[k])[0]) for _, c in cells for k in ("quantity", "price", "value", "fees")} - {None}
@@ -419,8 +432,20 @@ def _link_assets(db: Session, rows: list[Row], existing: list[port.Tx]) -> None:
                 r.coingecko_id, r.name = known.get(sym) or (a.coingecko_id if a else None), a.name if a else None
 
 
-def analyse(db: Session, user: User, raw: bytes) -> list[Row]:
-    rows = parse(raw)
+def read(raw: bytes, binance: Callable[[], Binance] = Binance) -> list[Row]:
+    from app.services import exchange_import
+
+    text = _decode(raw)
+    source = binance()  # asked only when a trade was not against the euro
+    try:
+        rows = exchange_import.parse(text, exchange_import.market_rates(source))
+    finally:
+        source.close()
+    return rows if rows is not None else _parse_text(text)
+
+
+def analyse(db: Session, user: User, raw: bytes, binance: Callable[[], Binance] = Binance) -> list[Row]:
+    rows = read(raw, binance)
     existing = port.transactions(db, user)
     _duplicates(rows, existing)
     _oversells(rows, existing)
@@ -434,9 +459,10 @@ def out(rows: list[Row]) -> dict[str, Any]:
         counts[r.status] = counts.get(r.status, 0) + 1
     return {
         "counts": counts,
+        "source": VENUE_EL[rows[0].venue] if rows else None,
         "rows": [
             {
-                "line": r.line, "type": r.type_text, "symbol": r.symbol, "name": r.name, "kind": r.kind, "status": r.status,
+                "line": r.line, "group": r.group, "exchanged": r.exchanged, "type": r.type_text, "symbol": r.symbol, "name": r.name, "kind": r.kind, "status": r.status,
                 "reason": REASON_EL.get(r.reason or ""), "executed_at": r.executed_at,
                 "quantity": port._fmt_qty(r.quantity) if r.quantity is not None else None,
                 "price_eur": f"{r.price_eur:f}" if r.price_eur is not None else None,
@@ -448,19 +474,21 @@ def out(rows: list[Row]) -> dict[str, Any]:
     }
 
 
-def commit(db: Session, user: User, raw: bytes, lines: set[int]) -> int:
-    """Import the chosen lines, all or nothing. Returns how many were added."""
+def commit(db: Session, user: User, raw: bytes, lines: set[int], binance: Callable[[], Binance] = Binance) -> int:
+    """Import the chosen lines, all or nothing, each with the other movements of its trade. Returns how many were added."""
     if not lines:
         raise ImportFileError("Διάλεξε τουλάχιστον μία κίνηση")
     with money_lock:  # a double click must not import the same rows twice
-        return _commit_locked(db, user, raw, lines)
+        return _commit_locked(db, user, raw, lines, binance)
 
 
-def _commit_locked(db: Session, user: User, raw: bytes, lines: set[int]) -> int:
-    rows = analyse(db, user, raw)
+def _commit_locked(db: Session, user: User, raw: bytes, lines: set[int], binance: Callable[[], Binance]) -> int:
+    rows = analyse(db, user, raw, binance)
     chosen = [r for r in rows if r.line in lines and r.status in ("new", "possible_duplicate")]
     if len(chosen) != len(lines):
         raise ImportFileError("Κάποιες κινήσεις δεν εισάγονται πια (άλλαξε το αρχείο ή το χαρτοφυλάκιο). Διάλεξε ξανά το αρχείο.")
+    groups = {r.group for r in chosen if r.group is not None}
+    chosen += [r for r in rows if r.group in groups and r.status == "new" and r.line not in lines]
     chosen.sort(key=_order)
     existing = port.transactions(db, user)
     top = max((t.id for t in existing), default=0)
@@ -468,17 +496,20 @@ def _commit_locked(db: Session, user: User, raw: bytes, lines: set[int]) -> int:
     port.replay(after)  # every sell is covered
     for sym in {r.symbol for r in chosen}:
         port.check_same_coin(after, sym)
-    venue = db.scalar(select(Venue.key).where(Venue.key == VENUE_KEY))
+    source = chosen[0].venue
+    venue = db.scalar(select(Venue.key).where(Venue.key == source))
+    sold = {r.group for r in chosen if r.kind == "sell"}  # paid with coins the portfolio really had
     port.before_change(db, user, min(r.executed_at for r in chosen if r.executed_at), existing, after)
     added = []
     for r in chosen:
         added.append(PortfolioTransaction(
             user_id=user.id, kind=r.kind or "", symbol=r.symbol, coingecko_id=r.coingecko_id, venue_key=venue, executed_at=r.executed_at,
-            data={"quantity": str(r.quantity), "price_eur": str(r.price_eur), "fee_eur": str(r.fee_eur), "note": "Εισαγωγή από Revolut X", "from_fund": False},
+            data={"quantity": str(r.quantity), "price_eur": str(r.price_eur), "fee_eur": str(r.fee_eur), "note": f"Εισαγωγή από {VENUE_EL[source]}", "from_fund": False,
+                  **({"exchanged": True} if r.kind == "buy" and r.exchanged and r.group in sold else {})},
         ))
         db.add(added[-1])
         db.flush()  # ids follow the time order
     journal.relink(db, user, added)
-    audit.record(db, "portfolio.imported", user_id=user.id, source=VENUE_KEY, rows=len(chosen))
+    audit.record(db, "portfolio.imported", user_id=user.id, source=source, rows=len(chosen))
     db.commit()
     return len(chosen)

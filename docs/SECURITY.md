@@ -89,6 +89,12 @@ tracking will use public addresses or read-only API keys only.
 * Without "remember me" the session cookie has no `Max-Age` (ends with the window); the server
   ends the session after 12 hours either way. With it, 30 days.
 
+* Watched wallets (`wallets`, owner only) hold public addresses. A private key or a recovery phrase is refused before
+  anything is stored, wherever it is typed, the assistant's chat included, and is never logged or sent. The address itself
+  goes to one public service of its network, after the owner agreed: that service can link it to the computer's
+  internet address. Addresses and balances are encrypted, never sent to AI, and a notification never says how much moved.
+  Tokens whose contract is not the known one are counted but not named or priced (fake tokens carry links).
+* Binance and Kraken files are treated like the Revolut X statement: read in memory, never stored or logged.
 * Real monthly income and expenses (`monthly_actuals`) are encrypted like the profile. The assistant reads them
   back on this computer only (`private`), and they are part of the owner's data export.
 * Portfolio amounts (quantities, prices paid, fees, notes, fund approvals, daily portfolio value)

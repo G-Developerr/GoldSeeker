@@ -23,6 +23,7 @@ from app.api import (
     finance,
     improvements,
     journal,
+    landscape,
     learning,
     news,
     opportunities,
@@ -35,6 +36,7 @@ from app.api import (
     system,
     today,
     venues,
+    wallets,
     watchlist,
 )
 from app.core.config import get_settings
@@ -183,6 +185,8 @@ def create_app() -> FastAPI:
         venues.router,
         spend.router,
         research.router,
+        landscape.router,
+        wallets.router,
         news.router,
         system.router,
     )

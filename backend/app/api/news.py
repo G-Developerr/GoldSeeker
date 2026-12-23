@@ -10,7 +10,7 @@ from app.api.deps import current_user, owner_user
 from app.core.db import get_db
 from app.models import NewsItem, User
 from app.providers.rss import FEED_LABEL, FEEDS
-from app.services import news
+from app.services import news, news_trust
 
 router = APIRouter(prefix="/api", tags=["news"])
 
@@ -20,9 +20,10 @@ def get_feeds() -> news.FeedsFactory:
     return news.default_feeds
 
 
-def _item(n: NewsItem) -> dict[str, Any]:
+def _item(n: NewsItem, trust: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": n.id,
+        "trust": trust,
         "source": n.source,
         "source_label": FEED_LABEL.get(n.source, n.source),
         "title": n.title,
@@ -36,14 +37,17 @@ def _item(n: NewsItem) -> dict[str, Any]:
 
 def _response(db: Session, symbol: str | None, flagged: bool, limit: int) -> dict[str, Any]:
     q = select(NewsItem).order_by(NewsItem.published_at.desc().nulls_last(), NewsItem.id.desc())
-    rows = db.scalars(q.limit(1000 if symbol or flagged else limit)).all()
+    every = db.scalars(q.limit(1000)).all()  # also those not shown: another outlet may have the same story
+    rows = list(every)
     if symbol:
         rows = [n for n in rows if symbol in (n.symbols or [])]
     if flagged:
         rows = [n for n in rows if n.flags]
+    rows = rows[:limit]
+    trust = news_trust.rate(rows, every)
     state = news.feed_state()
     return {
-        "items": [_item(n) for n in rows[:limit]],
+        "items": [_item(n, trust[n.id]) for n in rows],
         "refreshed_at": news.last_fetch(db),
         "sources": [
             {

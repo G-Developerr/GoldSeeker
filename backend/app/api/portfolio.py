@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
@@ -13,6 +14,7 @@ from app.api.deps import RowId, current_user, owner_user
 from app.core.db import get_db
 from app.core.locks import money_lock
 from app.models import User
+from app.providers.binance import Binance
 from app.services import opportunity_fund as fund_svc
 from app.services import portfolio as svc
 from app.services import profile as profile_svc
@@ -72,6 +74,13 @@ def delete_transaction(tx_id: RowId, user: User = Depends(owner_user), db: Sessi
     return {"ok": True}
 
 
+def get_binance() -> Callable[[], Binance]:
+    """Overridable in tests."""
+    from app.providers.registry import record_status
+
+    return lambda: Binance(on_status=record_status)
+
+
 async def _statement(request: Request) -> bytes:
     data = bytearray()
     async for chunk in request.stream():
@@ -83,13 +92,15 @@ async def _statement(request: Request) -> bytes:
     return bytes(data)
 
 
+# The path keeps the name of the first source; the file itself shows whether it is of Binance or Kraken.
 @router.post("/import/revolut-x/preview")
 def import_preview(
-    user: User = Depends(owner_user), raw: bytes = Depends(_statement), db: Session = Depends(get_db)
-) -> dict:
+    user: User = Depends(owner_user), raw: bytes = Depends(_statement), db: Session = Depends(get_db),
+    binance: Callable[[], Binance] = Depends(get_binance),
+) -> dict:  # fmt: skip
     """What the statement holds and what would be imported. Saves nothing."""
     try:
-        return revolut_import.out(revolut_import.analyse(db, user, raw))
+        return revolut_import.out(revolut_import.analyse(db, user, raw, binance))
     except revolut_import.ImportFileError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
 
@@ -100,10 +111,12 @@ def import_commit(
     user: User = Depends(owner_user),
     raw: bytes = Depends(_statement),
     db: Session = Depends(get_db),
+    binance: Callable[[], Binance] = Depends(get_binance),
 ) -> dict:
     """The same file again, with the line numbers the owner chose."""
     try:
-        return {"imported": revolut_import.commit(db, user, raw, {int(x) for x in lines.split(",")})}
+        chosen = {int(x) for x in lines.split(",")}
+        return {"imported": revolut_import.commit(db, user, raw, chosen, binance)}
     except (revolut_import.ImportFileError, svc.PortfolioError) as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
 

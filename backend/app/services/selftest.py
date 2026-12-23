@@ -32,6 +32,7 @@ from app.providers.base import HttpProvider, ProviderError
 from app.providers.binance import Binance
 from app.providers.coingecko import CoinGecko
 from app.providers.defillama import DefiLlama
+from app.providers.futures import BinanceFutures, KrakenFutures, closed_here
 from app.providers.github import GitHub
 from app.providers.listings import CryptoCom, Kraken
 from app.providers.registry import record_status
@@ -190,6 +191,8 @@ SOURCES: tuple[Source, ...] = (
     Source("cryptocom", "Crypto.com", "πού κυκλοφορεί ένα νόμισμα", CryptoCom, "/exchange/v1/public/get-tickers", {"instrument_name": "BTC_USD"}),
     Source("defillama", "DefiLlama", "θεμελιώδη", DefiLlama, "/v2/chains"),
     Source("github", "GitHub", "δραστηριότητα κώδικα", GitHub, "/rate_limit"),
+    Source("kraken_futures", "Kraken Futures", "funding και ανοιχτές θέσεις", KrakenFutures, "/derivatives/api/v3/tickers"),
+    Source("binance_futures", "Binance Futures", "funding", BinanceFutures, "/fapi/v1/time"),
     *(Source(f"news_{f.key}", f.label, "ειδήσεις", lambda f=f, **k: RssFeed(f, **k), f.path) for f in FEEDS),
 )
 
@@ -234,8 +237,10 @@ def _outside(transport: httpx.BaseTransport | None) -> tuple[list[Result], list[
         except Exception:  # noqa: BLE001 - as in HttpProvider: bookkeeping never breaks the answer
             log.warning("Could not record the status of %s", call[0])
     shown = [s for s in SOURCES if s.title]
+    closed = {key for key, ok, error, _ in calls if not ok and closed_here(key, error)}
     sources = [
         Result(s.key, s.title, "ok", f"Απαντά ({s.use}).", got[s.key][1], "/data-sources") if got[s.key][0] is not None
+        else Result(s.key, s.title, "ok", f"Δεν δίνει στοιχεία σε αυτή τη χώρα ({s.use}). Αρκεί το Kraken.", link="/data-sources") if s.key in closed
         else Result(s.key, s.title, "warning", f"Δεν απαντά τώρα ({s.use}). Η εφαρμογή δείχνει τα τελευταία στοιχεία που έχει.", link="/data-sources")
         for s in shown
     ]  # fmt: skip

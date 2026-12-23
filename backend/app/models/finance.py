@@ -39,3 +39,16 @@ class MonthlyActual(Base):
     month: Mapped[str] = mapped_column(String(7))  # "2026-12", Athens
     data: Mapped[dict[str, Any]] = mapped_column(EncryptedJSON)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
+
+
+class Wallet(Base):
+    """A wallet the owner watches by its public address. `data` holds address, label and
+    the last balances, encrypted."""
+
+    __tablename__ = "wallets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    network: Mapped[str] = mapped_column(String(16))  # bitcoin | ethereum | solana
+    data: Mapped[dict[str, Any]] = mapped_column(EncryptedJSON)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
