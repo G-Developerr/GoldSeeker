@@ -253,6 +253,16 @@ Glassnode, CryptoQuant, Santiment) as locked adapters.
       "Before you buy", lost questions to the assistant, "1.234" in price alerts, sign-out that did not happen,
       data left on a signed-out device, chart jumping back, zero shown as gain or loss
 
+## Between phases — Requests to the developer (0.18.0) ✅
+
+- [x] The assistant recognises "it is broken", "I want ..." and what it cannot answer, and drafts a request:
+      what was asked, what happened, what has to be done, technical facts
+- [x] Unexpected errors (an API call, an answer, a page, a job failing three times in a row) draft one by themselves
+- [x] The owner reads, edits and sends it: GitHub's own form, or one press with a key limited to this repository's issues
+- [x] The reply and the version that fixes it come back to the page and as a notification
+
+How a request is worked on: [IMPROVEMENTS.md](IMPROVEMENTS.md).
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

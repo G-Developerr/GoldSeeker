@@ -38,6 +38,7 @@ JOBS: dict[str, tuple[str, timedelta | None]] = {
     "journal": ("Ημερολόγιο: μέτρηση αποφάσεων", None),
     "weekly": ("Εβδομαδιαία ανασκόπηση", timedelta(days=7)),
     "backup": ("Κρυπτογραφημένο backup", timedelta(days=1)),
+    "improvements": ("Αιτήματα βελτίωσης: απαντήσεις και σφάλματα", None),
     "drill": ("Δοκιμή επαναφοράς backup", timedelta(days=7)),
 }
 

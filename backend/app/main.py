@@ -21,6 +21,7 @@ from app.api import (
     automation,
     desktop,
     finance,
+    improvements,
     journal,
     learning,
     news,
@@ -39,6 +40,7 @@ from app.core.config import get_settings
 from app.core.crypto import get_cipher
 from app.core.db import session_factory
 from app.services import backups
+from app.services import improvements as improvements_svc
 from app.services import research as research_svc
 from app.services.portfolio import PortfolioError
 from app.services.remote import Refused, Remote
@@ -121,6 +123,16 @@ def create_app() -> FastAPI:
         detail = f"Οι κινήσεις του χαρτοφυλακίου δεν βγάζουν νόημα: {e}"
         return JSONResponse({"detail": detail}, status_code=409)
 
+    @app.exception_handler(Exception)
+    def unexpected(request: Request, e: Exception) -> JSONResponse:
+        # Logged by the server as before. A request for the fix is written, for the owner to send.
+        route = getattr(request.scope.get("route"), "path", "άγνωστη διαδρομή")
+        with session_factory()() as db:
+            row = improvements_svc.crashed(db, f"{request.method} {route}", e)
+        tail = " Έγραψα τι πρέπει να διορθωθεί στα Αιτήματα βελτίωσης." if row else " Δοκίμασε ξανά σε λίγο."
+        detail = f"Κάτι χάλασε στο GoldSeeker.{tail}"
+        return JSONResponse({"detail": detail}, status_code=500, headers={"Cache-Control": "no-store"})
+
     @app.middleware("http")
     async def csrf_and_headers(request: Request, call_next):  # type: ignore[no-untyped-def]
         if app.state.remote is not None:
@@ -159,6 +171,7 @@ def create_app() -> FastAPI:
         automation.router,
         learning.router,
         journal.router,
+        improvements.router,
         ops.router,
         desktop.router,
         remote.router,
