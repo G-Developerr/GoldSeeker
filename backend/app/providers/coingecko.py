@@ -5,7 +5,7 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, date, datetime
 
 from app.providers.base import HttpProvider, require, to_float
 
@@ -202,6 +202,26 @@ class CoinGecko(HttpProvider):
             market_cap_eur=eur("market_cap"),
             fdv_eur=eur("fully_diluted_valuation"),
         )
+
+    def supply_history(self, coingecko_id: str) -> list[tuple[date, float]]:
+        """Coins in circulation on each day of the last year: market value / price. Days for which the
+        source gives no market value are left out; empty = it does not know this coin's supply."""
+        f = self.get_json(
+            f"/coins/{coingecko_id}/market_chart",
+            {"vs_currency": "usd", "days": "365", "interval": "daily"},
+        )
+        d = f.data
+        ok = isinstance(d, dict) and all(isinstance(d.get(k), list) for k in ("prices", "market_caps"))
+        require(ok, self.key, "market chart")
+        prices = {p[0]: to_float(p[1]) for p in d["prices"] if isinstance(p, list) and len(p) == 2}
+        out = []
+        for m in d["market_caps"]:
+            if not isinstance(m, list) or len(m) != 2 or not isinstance(m[0], (int, float)):
+                continue
+            price, value = prices.get(m[0]), to_float(m[1])
+            if price and value and price > 0 and value > 0:
+                out.append((datetime.fromtimestamp(m[0] / 1000, UTC).date(), value / price))
+        return out
 
     def global_market(self) -> GlobalMarket:
         f = self.get_json("/global")

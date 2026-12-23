@@ -24,7 +24,8 @@ enforced by code and covered by tests; an agent cannot override them.
 4. Max monthly loss = surplus × profile % (2 / 3 / 5 %), or the owner's lower value.
 5. Max risk per position: 1 / 1.5 / 2 % of crypto capital. Position size is
    derived from the stop distance **including fees** and what the same coin, already held,
-   would lose at that stop.
+   would lose at that stop. A coin that moves N times as sharply as Bitcoin (90 days) gets the smallest of the
+   limits divided by N; an unknown one counts as twice as sharp. A calmer coin gets nothing extra.
 6. Drawdown freeze: no new positions after an 8 / 10 / 15 % portfolio drop. The drop is measured per
    unit (like a fund's share price), so adding money never hides it. A missing price, or one older
    than 24 hours, makes it unknown, and unknown means no new position.

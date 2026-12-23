@@ -15,7 +15,7 @@ from typing import Protocol
 from app.providers.base import ProviderError
 from app.providers.binance import Binance, Candle
 
-INTERVALS = {"1h": timedelta(hours=1), "4h": timedelta(hours=4), "1d": timedelta(days=1)}
+INTERVALS = {"15m": timedelta(minutes=15), "1h": timedelta(hours=1), "4h": timedelta(hours=4), "1d": timedelta(days=1)}
 PAGE = 1000
 MAX_PAGES = 6
 EURUSDT = "EURUSDT"

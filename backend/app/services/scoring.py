@@ -41,7 +41,7 @@ VOLUME_FULL_EUR = 1e8
 SPREAD_FULL_PCT = 0.05
 SPREAD_ZERO_PCT = 0.5
 
-FUNDAMENTAL_DEDUCTIONS = {"dilution": 25, "inflation": 20, "tvl_drop": 25, "code_stale": 15, "past_hack": 20}
+FUNDAMENTAL_DEDUCTIONS = {"dilution": 25, "inflation": 20, "unlock_soon": 10, "tvl_drop": 25, "code_stale": 15, "past_hack": 20}
 FUNDAMENTAL_VETOES = {"tvl_collapse", "code_archived", "recent_hack"}
 NEWS_WARNING_DEDUCTION = 30
 REGIME_POINTS = {"risk_on": 100, "neutral": 60, "risk_off": 25}
@@ -273,6 +273,7 @@ def veto_label(code: str) -> str:
 WARNING_EL = {
     "dilution": "Μεγάλο μέρος της προσφοράς δεν κυκλοφορεί ακόμα (μελλοντική αραίωση)",
     "inflation": "Γρήγορη αύξηση κυκλοφορούσας προσφοράς",
+    "unlock_soon": "Σε λίγες ημέρες συνήθως μπαίνουν νέα νομίσματα στην κυκλοφορία",
     "tvl_drop": "Πτώση κλειδωμένης αξίας (TVL)",
     "code_stale": "Ο κώδικας δεν έχει αλλάξει για μήνες",
     "past_hack": "Παραβίαση ασφάλειας τον τελευταίο χρόνο",

@@ -28,6 +28,7 @@ from app import desktop  # noqa: E402
 desktop.configure_environment(DATA, PORT, desktop.web_dir())
 
 import httpx  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
 
 from tests.market_fakes import Coin, FakeMarket, default_coins  # noqa: E402
 
@@ -106,6 +107,46 @@ def _seed(send: Callable[..., httpx.Response]) -> None:
         })  # fmt: skip
 
 
+def _race() -> dict[str, object]:
+    from datetime import date
+
+    from app.services import race
+
+    days = [date.today() - timedelta(days=130 - i) for i in range(130)]
+    points = [{"day": d.isoformat(), "slow": round(i * 0.05, 2), "rule": round(i * 0.09 - 4 + 3 * (i % 17) / 17, 2), "btc": round(12 * (i % 60) / 60 - 5, 2)} for i, d in enumerate(days)]
+    trades = [{"symbol": "SOL", "entry": days[90].isoformat(), "exit": None, "score": 71, "return_pct": 4.2, "reason": None},
+              {"symbol": "ADA", "entry": days[20].isoformat(), "exit": days[31].isoformat(), "score": 68, "return_pct": -9.4, "reason": "Stop"}]  # fmt: skip
+    return {"race": {
+        "version": race.VERSION, "start": days[0].isoformat(), "end": days[-1].isoformat(), "days": 130, "points": points,
+        "slow": {"return_pct": 6.45, "drawdown_pct": 1.2, "trades": 14, "held": {"BTC": 9.3, "ETH": 4.1}, "invested_pct": 16.0},
+        "rule": {"return_pct": 9.4, "drawdown_pct": 7.7, "trades": 1, "open": 1, "btc_above": True, "coins": 37},
+        "btc": {"return_pct": -3.2, "drawdown_pct": 17.0}, "rule_trades": trades, "missing": ["KSM"],
+    }}  # fmt: skip
+
+
+def _truth(db: Session) -> dict[str, object]:
+    """Four signals: one that won, one that lost, one still open and one nobody could measure."""
+    from app.core.db import utcnow
+    from app.models import ResearchCycle, SignalLedgerEntry
+
+    cycle = db.query(ResearchCycle).first()
+    assert cycle is not None
+    known: dict[str, object] = {}
+    results = {
+        "SOL": {"state": "closed", "return_pct": 18.4, "btc_pct": 6.1, "worst_pct": -4.0, "best_pct": 27.9, "days": 33.0, "why": "trail"},
+        "ADA": {"state": "closed", "return_pct": -9.7, "btc_pct": 1.2, "worst_pct": -9.4, "best_pct": 2.2, "days": 6.0, "why": "stop"},
+        "ETH": {"state": "open", "return_pct": 3.3, "btc_pct": 2.0, "worst_pct": -2.0, "best_pct": 5.0, "days": 4.0, "why": None},
+        "XRP": {"state": "unknown", "why": "candles_missing"},
+    }
+    for i, (symbol, r) in enumerate(results.items()):
+        s = SignalLedgerEntry(cycle_id=cycle.id, created_at=utcnow() - timedelta(days=40 - i * 9), symbol=symbol, coingecko_id=symbol.lower(), status="POTENTIAL OPPORTUNITY",
+                              price_eur_at_publication=100.0, price_retrieved_at=utcnow(), technical_score=70, thesis={}, engine_version="t")  # fmt: skip
+        db.add(s)
+        db.flush()
+        known[str(s.id)] = r
+    return {"truth": known}
+
+
 def _pictures() -> None:
     """The larger picture as if it had just been read: asking for it takes minutes on purpose."""
     from sqlalchemy import select
@@ -139,6 +180,7 @@ def _pictures() -> None:
             "futures": {"SOL": {"kraken": {"mark_usd": mark, "funding_8h_pct": 0.041, "open_usd": 8.1e7},
                                 "binance": {"mark_usd": mark, "funding_8h_pct": 0.035, "open_usd": None}}} if mark else {},
         }  # fmt: skip
+        data |= _race() | _truth(db)
         for key, value in data.items():
             db.add(MarketPicture(key=key, data=value, retrieved_at=utcnow(), attempted_at=utcnow()))
         db.commit()

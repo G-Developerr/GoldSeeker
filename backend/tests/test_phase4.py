@@ -266,10 +266,19 @@ def test_sizing_blockers(db: Session) -> None:
     assert "paper_only" in out["blockers"] and out["amount_eur"] == "0.00"
 
 
+def _calm(db: Session, *coins: str) -> None:
+    """These coins move exactly as much as Bitcoin, so the volatility limit asks for nothing less."""
+    closes = [100 * (1.02 if i % 2 else 1.0) for i in range(100)]
+    for cid in ("bitcoin", *coins):
+        db.merge(AssetPriceHistory(coingecko_id=cid, symbol=cid.upper(), last_day=utcnow().date(), closes=closes))
+    db.commit()
+
+
 def test_sizing_respects_risk_budget_and_fees(db: Session) -> None:
     seed_venues(db)
     u = _user(db)
     _profile(db, u)  # disposable 1000 -> cap 300, max monthly loss 30, risk 1.5%
+    _calm(db, "sol")
     out = sizing.size(db, _ctx(db, u), symbol="SOL", coingecko_id="sol", entry_eur=100, stop_eur=90)
     assert out["blockers"] == [] and out["capital_eur"] == "300.00"
     assert out["risk_budget_eur"] == "4.50" and out["binding"] == "risk"

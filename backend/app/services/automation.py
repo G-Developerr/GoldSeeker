@@ -18,7 +18,15 @@ from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
 from app.core.format import coin_price, eur
 from app.core.timeutil import athens_local, month_key
-from app.models import AssetAssessment, Notification, ResearchCycle, SpendRequest, User, Wallet
+from app.models import (
+    AssetAssessment,
+    AssetFundamentals,
+    Notification,
+    ResearchCycle,
+    SpendRequest,
+    User,
+    Wallet,
+)
 from app.services import (
     account_safety,
     archive,
@@ -33,8 +41,13 @@ from app.services import (
     live_prices,
     notifications,
     outcomes,
+    own_coins,
     paper,
+    pulse,
     push,
+    race,
+    supply,
+    truth,
     wallets,
     watchlist,
     weekly,
@@ -166,6 +179,68 @@ def check_holdings(db: Session, user: User, factory: channels.ChannelFactory) ->
     return {h["symbol"] for h in held}
 
 
+TOLD_FOR = {"move": timedelta(hours=24), "level": timedelta(hours=24)}
+MANY_COINS = 3
+
+
+def check_moves(db: Session, user: User, factory: channels.ChannelFactory, now: datetime | None = None) -> int:
+    """A big move or a broken level in the owner's own coins, as soon as it is seen. One message for each
+    coin; when the whole market moves, one for all of them. Percentages and words only, never an amount."""
+    now = now or utcnow()
+    setting = f"moves.told:{user.id}"
+    before: dict[str, str] = get_setting(db, setting, None) or {}
+    told = {k: at for k, at in before.items() if now - datetime.fromisoformat(at) < TOLD_FOR[k.split(":", 1)[0]]}
+    mine = {c.coingecko_id: c for c in own_coins.of_user(db, user) if c.coingecko_id}
+    new: dict[str, list[pulse.Event]] = {}
+    for coin in mine:
+        for e in pulse.events(coin, now):
+            if e.key not in told:
+                told[e.key] = now.isoformat()
+                new.setdefault(coin, []).append(e)
+    if told != before:
+        set_setting(db, setting, told)
+        db.commit()
+    if not new:
+        return 0
+
+    def severity(coin: str) -> str:
+        owned = {"real", "wallet"} & set(mine[coin].kinds)
+        return "warning" if owned and any(not e.up for e in new[coin]) else "info"
+
+    said = {coin: f"{es[0].symbol}: {' και '.join(e.text for e in es)}" for coin, es in new.items()}
+    calm = "Μια απότομη κίνηση δεν λέει τι ακολουθεί. Δες τα επίπεδα και τα όριά σου πριν κάνεις οτιδήποτε."
+    if len(new) >= MANY_COINS:
+        worst = "warning" if any(severity(c) == "warning" for c in new) else "info"
+        notifications.notify(db, user, "move", f"moves:{now.isoformat()}", f"Κινούνται {len(new)} δικά σου νομίσματα μαζί",
+                             "\n".join([*said.values(), calm]), severity=worst, link="/", factory=factory, now=now)
+        return len(new)
+    for coin, title in said.items():
+        live = live_prices.newest(coin)
+        at = f"Τιμή {coin_price(live.price_eur)}{_at(live.at)}. " if live else ""
+        notifications.notify(db, user, "move", f"moves:{coin}:{now.isoformat()}", title, at + calm,
+                             severity=severity(coin), link=f"/asset?id={coin}", factory=factory, now=now)
+    return len(new)
+
+
+def check_supply(db: Session, user: User, factory: channels.ChannelFactory, now: datetime | None = None) -> None:
+    """New coins that entered circulation, or usually do in the coming days, for the owner's own coins."""
+    now = now or utcnow()
+    for c in own_coins.of_user(db, user):
+        row = db.get(AssetFundamentals, c.coingecko_id) if c.coingecko_id else None
+        grown = (row.data or {}).get("supply") if row else None
+        if not grown:
+            continue
+        known = live_prices.pair_of(db, c.coingecko_id or "")
+        for f in supply.flags(grown, now.date()):
+            soon = f["code"] == "unlock_soon"
+            day = grown["next_day"] if soon else (grown["jumps"][-1]["day"] if grown["jumps"] else grown["day"][:7])
+            notifications.notify(
+                db, user, "move", f"supply:{f['code']}:{c.coingecko_id}:{day}",
+                f"{known[1] if known else c.symbol}: {'πλησιάζουν νέα νομίσματα' if soon else 'μπήκαν νέα νομίσματα στην κυκλοφορία'}",
+                f"{f['label']}.", severity="info", link=f"/asset?id={c.coingecko_id}", window=timedelta(days=25), factory=factory, now=now,
+            )
+
+
 def check_news(db: Session, user: User, symbols: set[str], factory: channels.ChannelFactory) -> None:
     for sym in sorted(symbols):
         for flag, n in news_svc.recent_risk(db, sym):
@@ -249,6 +324,7 @@ def after_cycle(
         _safe(check_btc_trend, db, user, cycle, factory)
         _safe(check_watchlist, db, user, factory)
         held = _safe(check_holdings, db, user, factory) or set()
+        _safe(check_supply, db, user, factory)
         _safe(check_news, db, user, held | watched | candidates, factory)
         _safe(check_risk, db, user, factory)
         _safe(check_spend_requests, db, user, factory)
@@ -290,6 +366,35 @@ def ensure_daily_report(
         _safe(notifications.notify, db, user, "daily", key,
               f"Ημερήσια σύνοψη {r.day.strftime('%d/%m')}", "\n".join([*mine, *lines[: max(2, 5 - len(mine))]]) or "Δες τη σύνοψη στην εφαρμογή.",
               link="/intelligence", window=timedelta(days=2), factory=factory, now=now)
+        _safe(digest.keep_morning, db, user, now)
+
+
+UPDATES = (("noon", 14, 18, "Μεσημέρι"), ("evening", 20, 24, "Βράδυ"))  # Athens: from, until
+
+
+def run_updates(db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory) -> object:
+    """Twice a day after the morning digest: a message only when something important is new since the last
+    one. A computer that was off does not catch up: the evening says it."""
+    now = now or utcnow()
+    here = athens_local(now)
+    slot = next(((key, word) for key, start, end, word in UPDATES if start <= here.hour < end), None)
+    if slot is None:
+        return jobs.SKIPPED
+    done = 0
+    for user in _owners(db):
+        setting, this = f"update.looked:{user.id}", f"{here.date().isoformat()}:{slot[0]}"
+        if get_setting(db, setting, None) == this:
+            continue
+        lines = digest.news_since(db, user, now)
+        set_setting(db, setting, this)
+        db.commit()
+        done += 1
+        if lines:
+            notifications.notify(
+                db, user, "update", f"update:{this}", f"{slot[1]}: {'ένα σημαντικό νέο' if len(lines) == 1 else f'{len(lines)} σημαντικά νέα'}",
+                "\n".join(lines[:6]), link="/", window=timedelta(days=2), factory=factory, now=now,
+            )
+    return done or jobs.SKIPPED
 
 
 def run_security(db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory) -> object:
@@ -320,7 +425,7 @@ def run_prices(
 ) -> object:
     """Between two research cycles: fresh prices for the coins the owner holds or follows, then the
     same checks as after a cycle (the owner's price levels and the invalidation levels)."""
-    from app.services import own_coins, portfolio
+    from app.services import portfolio
 
     global _last_prices
     now = now or utcnow()
@@ -341,7 +446,31 @@ def run_prices(
         for u in owners:
             _safe(check_watchlist, db, u, factory, now)
             _safe(check_holdings, db, u, factory)
+            _safe(check_moves, db, u, factory, now)
     return fresh
+
+
+PULSE_RETRY = timedelta(minutes=10)
+_last_pulse: datetime | None = None
+
+
+def run_pulse(db: Session, now: datetime | None = None, prices: paper.PriceFactory = paper.default_prices) -> object:
+    """Every hour: the technical picture of the owner's own coins, read again from fresh candles."""
+    global _last_pulse
+    now = now or utcnow()
+    if _last_pulse and timedelta(0) <= now - _last_pulse < pulse.EVERY:
+        return jobs.SKIPPED
+    coins = own_coins.to_analyse(db)
+    if not coins:
+        return jobs.SKIPPED
+    _last_pulse = now - pulse.EVERY + PULSE_RETRY  # until it is known to have worked
+    src, close = prices()
+    try:
+        done = pulse.refresh(db, coins, src, now)
+    finally:
+        close()
+    _last_pulse = now
+    return done
 
 
 def run_paper(
@@ -476,6 +605,13 @@ def run_landscape(db: Session) -> object:
     return jobs.SKIPPED  # the thread records how it went
 
 
+def run_race(db: Session, now: datetime | None = None) -> object:
+    """The two rules side by side, once a day after the daily close. On its own thread."""
+    if get_settings().research_enrich_after_cycle and race.due(db, now):
+        race.refresh_in_background()
+    return jobs.SKIPPED  # the thread records how it went
+
+
 def run_wallets(
     db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory,
     explorer: wallets.ExplorerFactory = wallets.default_explorer, gecko: wallets.GeckoFactory = wallets.default_gecko,
@@ -512,6 +648,7 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "notifications", _flush_all, factory, now)
         jobs.run(db, "security", run_security, now, factory)
         jobs.run(db, "outcomes", run_outcomes, now)
+        jobs.run(db, "pulse", run_pulse, now, paper.default_prices, sensitive=True)
         jobs.run(db, "prices", run_prices, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "paper", run_paper, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "journal", run_journal, now, outcomes.default_source, factory, sensitive=True)
@@ -521,7 +658,10 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "improvements", improvements.tick, now, factory)
         jobs.run(db, "compact", run_compaction, now)
         jobs.run(db, "wallets", run_wallets, now, factory, sensitive=True)
+        jobs.run(db, "updates", run_updates, now, factory, sensitive=True)
+        jobs.run(db, "truth", truth.refresh, outcomes.default_source, now)
         jobs.run(db, "landscape", run_landscape)
+        jobs.run(db, "race", run_race, now)
 
 
 def run_after_cycle(cycle_id: int) -> None:

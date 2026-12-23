@@ -69,7 +69,7 @@ from app.services import (
 )
 from app.services.venues import seed_venues
 from tests.conftest import OWNER
-from tests.market_fakes import FakeMarket, default_coins
+from tests.market_fakes import FakeMarket, default_coins, supply_chart
 from tests.test_phase3 import KW, RSS, _llama_handler
 from tests.test_phase5 import Fakes, _enable, _user
 from tests.test_phase5 import _cycle as _cycle5
@@ -254,8 +254,10 @@ def _phase3(cg_fail: bool = False, llama_fail: bool = False, gh_fail: bool = Fal
         "market_data": {"circulating_supply": 100.0, "market_cap": {"eur": 1000.0}, "fully_diluted_valuation": {"eur": 1000.0}},
     }
 
-    def cg(_: httpx.Request) -> httpx.Response:
-        return httpx.Response(429) if cg_fail else httpx.Response(200, json=detail)
+    def cg(r: httpx.Request) -> httpx.Response:
+        if cg_fail:
+            return httpx.Response(429)
+        return httpx.Response(200, json=supply_chart() if r.url.path.endswith("/market_chart") else detail)
 
     def gh(request: httpx.Request) -> httpx.Response:
         if calls is not None:

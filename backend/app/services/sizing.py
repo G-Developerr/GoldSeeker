@@ -10,7 +10,9 @@ Deterministic. The suggested amount is the SMALLEST of:
   3. headroom under the maximum crypto exposure, counting the recorded holdings;
   4. concentration: at most MAX_ASSET_SHARE of crypto capital in one asset;
   5. correlation: at most MAX_CORRELATED_SHARE of crypto capital in assets moving together
-     (correlation >= 0.8, unknown counts as correlated).
+     (correlation >= 0.8, unknown counts as correlated);
+  6. volatility: a coin that moves twice as much as Bitcoin gets half of the smallest limit above. A calmer
+     one gets nothing extra; an unknown one counts as twice as wild. This step can only lower the amount.
 Blockers (no profile, reserve not complete, drawdown freeze, monthly loss reached, max open
 positions, unknown fees, no stop) make the amount 0. AI output never changes any of this, and
 the owner always buys by hand: nothing here places an order.
@@ -19,6 +21,7 @@ the owner always buys by hand: nothing here places an order.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_DOWN, Decimal
 from typing import Any
 
@@ -43,6 +46,7 @@ ZERO = Decimal("0")
 CENT = Decimal("0.01")
 MAX_ASSET_SHARE = Decimal("0.40")
 MAX_CORRELATED_SHARE = Decimal("0.60")
+UNKNOWN_WILDNESS = Decimal("2")  # times Bitcoin
 MIN_SENSIBLE_ORDER_EUR = Decimal("10")
 HEAVY_FEES_PCT = Decimal("1.5")
 USUAL_ORDER_EUR = Decimal("50")  # for comparing fees when the budget is not known
@@ -73,6 +77,7 @@ LIMIT_EL = {
     "exposure": "Περιθώριο μέγιστης έκθεσης σε κρυπτό",
     "concentration": f"Έως {int(MAX_ASSET_SHARE * 100)}% του κεφαλαίου σε ένα νόμισμα",
     "correlation": f"Έως {int(MAX_CORRELATED_SHARE * 100)}% σε νομίσματα που κινούνται μαζί",
+    "volatility": "Λιγότερα σε νόμισμα με πιο απότομες κινήσεις από το Bitcoin",
 }
 
 
@@ -214,6 +219,16 @@ def frozen(ctx: Context) -> list[str]:
     return out
 
 
+def wildness(coin: dict[date, float] | None, btc: dict[date, float] | None) -> dict[str, float | None]:
+    """How much the coin's price moves around, on its own and in "times Bitcoin". None = not known."""
+    own, base = corr_svc.yearly_volatility(coin), corr_svc.yearly_volatility(btc)
+    return {
+        "yearly_pct": round(own * 100, 1) if own is not None else None,
+        "btc_yearly_pct": round(base * 100, 1) if base is not None else None,
+        "times": round(own / base, 2) if own is not None and base else None,
+    }
+
+
 def size(
     db: Session,
     ctx: Context,
@@ -246,6 +261,7 @@ def size(
         "risk_budget_eur": None,
         "capital_eur": None,
         "fund_extra_eur": None,
+        "volatility": None,
     }
     not_now = phase_blocker(s)
     if not_now:
@@ -304,7 +320,7 @@ def size(
     asset_cost = held[symbol].cost if symbol in held else ZERO
     candidates["concentration"] = _m(max(ZERO, capital * MAX_ASSET_SHARE - asset_cost))
 
-    hist = corr_svc.histories(db, [x for x in [coingecko_id, *(p.coingecko_id for p in held.values())] if x])
+    hist = corr_svc.histories(db, [x for x in ["bitcoin", coingecko_id, *(p.coingecko_id for p in held.values())] if x])
     correlated = []
     clustered = ZERO
     for p in held.values():
@@ -319,6 +335,13 @@ def size(
     candidates["correlation"] = _m(max(ZERO, capital * MAX_CORRELATED_SHARE - clustered - asset_cost))
     out["correlated_with"] = correlated
 
+    wild = wildness(hist.get(coingecko_id or ""), hist.get("bitcoin"))
+    out["volatility"] = wild
+    times = UNKNOWN_WILDNESS if wild["times"] is None else Decimal(str(wild["times"]))
+    if wild["times"] is None:
+        warnings.append("volatility_unknown")
+    if times > 1:
+        candidates["volatility"] = _m(max(ZERO, min(candidates.values())) / times)
     binding = min(candidates, key=lambda k: candidates[k])
     amount = _m(max(ZERO, candidates[binding]))
     out["limits"] = [
@@ -348,6 +371,7 @@ def size(
 WARNING_EL = {
     "spread_unknown": "Δεν ξέρουμε το spread της πλατφόρμας σου και δεν το μετράμε: το πραγματικό κόστος και η ζημιά στο stop θα είναι λίγο μεγαλύτερα. Μπορείς να το συμπληρώσεις στις Πλατφόρμες Αγοράς.",
     "correlation_unknown": "Δεν ξέρουμε τη συσχέτιση με κάποιο νόμισμα που ήδη έχεις: μετράει ως «κινείται μαζί» (ασφαλής πλευρά).",
+    "volatility_unknown": "Δεν ξέρουμε πόσο απότομα κινείται αυτό το νόμισμα σε σχέση με το Bitcoin: μετράει σαν διπλάσια απότομο, άρα το μισό ποσό (ασφαλής πλευρά).",
     "small_order": f"Πολύ μικρό ποσό (κάτω από €{MIN_SENSIBLE_ORDER_EUR}): οι ελάχιστες χρεώσεις και τα όρια παραγγελίας μπορεί να μην το επιτρέπουν.",
     "heavy_fees": f"Οι χρεώσεις ξεπερνούν το {HEAVY_FEES_PCT}% του ποσού: σε τόσο μικρή θέση τρώνε μεγάλο μέρος του κέρδους.",
     "stop_too_close": "Το stop είναι πολύ κοντά: ο θόρυβος της αγοράς μπορεί να το «χτυπήσει» χωρίς λόγο.",

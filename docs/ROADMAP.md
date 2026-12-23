@@ -326,13 +326,21 @@ How a request is worked on: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 - [x] Reliability labels on news (`services/news_trust.py`)
 - [x] Import of trades from Binance and Kraken files (`services/exchange_import.py`, docs/REVOLUT_IMPORT.md)
 
-Not built, no free and reliable source: token unlocks, labelled wallets, X and Reddit.
+Not built, no free and reliable source: token unlock calendars, labelled wallets, X and Reddit.
 
 ## Between phases — One page, the owner's coins, the account (0.28.0) ✅
 - [x] The digest is the first page: one ranked list from the whole app, computed when it opens (`services/digest.py`)
 - [x] Coins bought, held in a wallet, on paper or watched are analysed in every scan, outside the funnel (`services/own_coins.py`)
 - [x] Notifications about wrong passwords, a lock, a new device and changes of the account (`services/account_safety.py`)
 - [x] A headline is a risk only when it is about crypto, and a coin's own only when the title names it
+
+## Between phases — Every hour, less risk, the whole truth (0.29.0) ✅
+- [x] Technical picture and levels of the owner's coins every hour, in memory only (`services/pulse.py`); a big move or a broken level is told at once
+- [x] Midday and evening message, only when something important is new since the last one (`digest.news_since`)
+- [x] New coins in circulation from a free year of daily counts, and an estimate of the next ones when the pace is steady (`services/supply.py`)
+- [x] A coin wilder than Bitcoin gets a proportionally smaller limit; never a bigger one (`services/sizing.py`)
+- [x] Table of truth: every published signal as the rule would have lived it, losses included (`services/truth.py`)
+- [x] The slow trend next to our rule, virtual money only, from 2026-12-21 (`services/race.py`, docs/SIGNAL_STUDY.md)
 
 ## Phase 8 — Distribution
 

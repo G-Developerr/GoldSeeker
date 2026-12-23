@@ -82,6 +82,18 @@ def _in_range(closes: list[float], q: dict[str, str]) -> list[list]:
     return [r for r in rows if start <= r[0] <= end][: int(q["limit"])]
 
 
+def supply_chart(jumps: dict[int, float] | None = None) -> dict[str, list[list[float]]]:
+    """A year of a supply that hardly moves. `jumps`: days ago -> percent of new coins on that day."""
+    today = int(datetime.now(UTC).timestamp() * 1000) // DAY_MS * DAY_MS
+    supply, prices, caps = 1e6, [], []
+    for ago in range(364, -1, -1):
+        supply *= 1.00001 + (jumps or {}).get(ago, 0.0) / 100
+        t = today - ago * DAY_MS
+        prices.append([t, 2.0])
+        caps.append([t, 2.0 * supply])
+    return {"prices": prices, "market_caps": caps}
+
+
 @dataclass
 class Coin:
     symbol: str
@@ -139,6 +151,8 @@ class FakeMarket:
                         ]
                     }
                 )
+            if path.endswith("/market_chart"):
+                return _json(supply_chart())
             if path.endswith("/coins/markets"):
                 if q.get("page") not in (None, "1"):
                     return _json([])

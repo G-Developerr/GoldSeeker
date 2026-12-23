@@ -25,7 +25,7 @@ from app.services import agent_nlu as nlu
 from app.services import plain, precheck
 from app.services.venues import seed_venues
 from tests.test_agent import FakeClaude, _agent_client, _ask
-from tests.test_phase4 import _buy, _profile, _user
+from tests.test_phase4 import _buy, _calm, _profile, _user
 
 TECH = {"sufficient_data": True, "price": 110.0, "ema_50": 104.0, "ema_200": 95.0, "atr_pct": 3.0, "rsi_14": 55.0, "max_drawdown_90d_pct": 18.0,
         "invalidation_eur": 92.0, "resistance_eur": 120.0, "flags": []}
@@ -52,6 +52,7 @@ def ready(db: Session, practice: int = 70) -> User:
     seed_venues(db)
     u = _user(db)
     _profile(db, u)
+    _calm(db, "sol")
     db.add(PaperAccount(user_id=u.id, data={"start_eur": "1000", "stops": {}}, created_at=utcnow() - timedelta(days=practice)))
     db.commit()
     return u

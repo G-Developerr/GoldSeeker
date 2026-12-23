@@ -49,7 +49,7 @@ export default function DigestPage() {
                     <Candidates d={d} />
                     <Card title="Τι άλλαξε στην έρευνα" subtitle={kept.data?.report ? `Στη σύνοψη της ημέρας ${dayLabel(kept.data.report.day, true)}, σε σχέση με την προηγούμενη` : undefined}>
                       <DataState of={kept}>
-                        {(k) => (k.report ? <Changes diff={k.report.diff} labels={k.report.status_labels} /> : <p className="text-sm text-ink-300">Θα φανεί μόλις κρατηθεί η πρώτη σύνοψη, {athens(k.next_at)}.</p>)}
+                        {(k) => (k.report ? <Changes diff={k.report.diff} labels={k.report.status_labels} /> : <p className="text-sm text-ink-300">Θα φανεί με την πρώτη σύνοψη: {athens(k.next_at)}</p>)}
                       </DataState>
                     </Card>
                   </div>
