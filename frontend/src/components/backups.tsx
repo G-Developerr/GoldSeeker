@@ -218,7 +218,7 @@ export function BackupsCard() {
             )}
           </div>
 
-          <div className="space-y-2 rounded-lg border border-gold-700/50 p-4">
+          <div className="space-y-2 rounded-lg border border-gold-600/50 p-4">
             <h3 className="text-sm font-medium text-gold-300">Κλειδί ανάκτησης</h3>
             <p className="text-xs text-ink-300">
               Τα backups ανοίγουν μόνο με το κλειδί κρυπτογράφησης αυτής της εγκατάστασης. Αν χαθεί ο υπολογιστής, χωρίς το κλειδί τα backups

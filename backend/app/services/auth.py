@@ -17,6 +17,8 @@ from app.services import audit
 from app.services.app_settings import set_setting
 
 _totp_lock = threading.Lock()
+# Checking a password takes a moment; what is written afterwards must fit what is true by then.
+_account_lock = threading.Lock()
 
 REMOTE_NEEDS_TOTP = (
     "Από άλλη συσκευή μπαίνεις μόνο με 2FA. Άνοιξέ το πρώτα στον υπολογιστή, στη σελίδα Ασφάλεια."
@@ -49,10 +51,14 @@ def create_owner(db: Session, username: str, password: str, ip: str | None = Non
         raise SetupClosedError("Ο λογαριασμός έχει ήδη δημιουργηθεί")
     security.validate_password_strength(password)
     user = User(username=username.strip().lower(), password_hash=security.hash_password(password))
-    db.add(user)
-    db.flush()
-    audit.record(db, "auth.setup_owner", user_id=user.id, ip=ip)
-    db.commit()
+    with _account_lock:
+        db.commit()  # see what another request stored a moment ago
+        if user_count(db) > 0:
+            raise SetupClosedError("Ο λογαριασμός έχει ήδη δημιουργηθεί")
+        db.add(user)
+        db.flush()
+        audit.record(db, "auth.setup_owner", user_id=user.id, ip=ip)
+        db.commit()
     return user
 
 
@@ -93,14 +99,18 @@ def login(
 
     def fail(reason: str) -> None:
         # Password and 2FA failures share one counter and one lockout.
-        user.failed_logins += 1
-        if user.failed_logins >= s.login_max_failures:
-            user.locked_until = now + timedelta(minutes=s.login_lockout_minutes)
-            user.failed_logins = 0
-            audit.record(db, "auth.locked", user_id=user.id, ip=ip)
-        audit.record(db, "auth.login_failed", user_id=user.id, ip=ip, reason=reason)
-        db.commit()
+        with _account_lock:
+            db.commit()
+            db.refresh(user)  # tries at the same moment all count
+            user.failed_logins += 1
+            if user.failed_logins >= s.login_max_failures:
+                user.locked_until = now + timedelta(minutes=s.login_lockout_minutes)
+                user.failed_logins = 0
+                audit.record(db, "auth.locked", user_id=user.id, ip=ip)
+            audit.record(db, "auth.login_failed", user_id=user.id, ip=ip, reason=reason)
+            db.commit()
 
+    checked = (user.password_hash, user.totp_enabled)
     if not security.verify_password(user.password_hash, password):
         fail("bad_password")
         raise AuthError("Λάθος όνομα χρήστη ή κωδικός")
@@ -116,22 +126,27 @@ def login(
             fail("bad_totp")
             raise
 
-    user.failed_logins = 0
-    user.locked_until = None
-    user.last_login_at = now
     token = security.new_session_token()
     ttl = timedelta(days=s.remember_me_days) if remember else timedelta(hours=s.session_ttl_hours)
-    db.add(
-        UserSession(
-            user_id=user.id,
-            token_hash=security.hash_token(token),
-            expires_at=now + ttl,
-            ip=ip,
-            user_agent=(user_agent or "")[:255],
+    with _account_lock:
+        db.commit()
+        db.refresh(user)
+        if (user.password_hash, user.totp_enabled) != checked:
+            raise AuthError("Ο κωδικός ή το 2FA άλλαξε μόλις τώρα. Δοκίμασε ξανά.")
+        user.failed_logins = 0
+        user.locked_until = None
+        user.last_login_at = now
+        db.add(
+            UserSession(
+                user_id=user.id,
+                token_hash=security.hash_token(token),
+                expires_at=now + ttl,
+                ip=ip,
+                user_agent=(user_agent or "")[:255],
+            )
         )
-    )
-    audit.record(db, "auth.login", user_id=user.id, ip=ip, remember=remember)
-    db.commit()
+        audit.record(db, "auth.login", user_id=user.id, ip=ip, remember=remember)
+        db.commit()
     return LoginResult(user=user, token=token, max_age_s=int(ttl.total_seconds()))
 
 
@@ -173,10 +188,15 @@ def change_password(db: Session, user: User, current: str, new: str, token: str)
     if not security.verify_password(user.password_hash, current):
         raise AuthError("Ο τρέχων κωδικός είναι λάθος")
     security.validate_password_strength(new)
-    user.password_hash = security.hash_password(new)
-    revoked = revoke_all_sessions(db, user, except_token=token)
-    audit.record(db, "auth.password_changed", user_id=user.id, other_sessions_revoked=revoked)
-    db.commit()
+    hashed = security.hash_password(new)
+    with _account_lock:
+        db.commit()
+        db.refresh(user)  # with the sessions that opened in the meantime
+        db.expire(user, ["sessions"])
+        user.password_hash = hashed
+        revoked = revoke_all_sessions(db, user, except_token=token)
+        audit.record(db, "auth.password_changed", user_id=user.id, other_sessions_revoked=revoked)
+        db.commit()
 
 
 def totp_begin(db: Session, user: User) -> str:
@@ -208,6 +228,8 @@ def _use_totp(db: Session, user: User, code: str) -> None:
 
 
 def totp_confirm(db: Session, user: User, code: str) -> None:
+    if user.totp_enabled:  # otherwise a stolen session could try codes here until one fits
+        raise AuthError("Το 2FA είναι ήδη ενεργό")
     # Does not use the code up: whoever is here has just been shown the secret itself.
     if not user.totp_secret or security.totp_step(user.totp_secret, code) is None:
         raise AuthError("Λάθος κωδικός 2FA")

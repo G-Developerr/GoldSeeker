@@ -14,5 +14,6 @@ export function StatusBadge({ s }: { s: string | null }) {
 /** Green for gains, red for losses. */
 export function changeTone(v: number | null | undefined): string {
   if (v === null || v === undefined) return "";
-  return v > 0 ? "text-gain" : v < 0 ? "text-loss" : "";
+  const shown = Math.round(v * 10) / 10; // as `change` writes it: "0%" is neither green nor red
+  return shown > 0 ? "text-gain" : shown < 0 ? "text-loss" : "";
 }

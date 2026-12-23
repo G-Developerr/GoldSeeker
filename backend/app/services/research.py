@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 import statistics
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -55,6 +55,7 @@ log = logging.getLogger(__name__)
 ENGINE_VERSION = "4.0.0"
 PRICE_HISTORY_DAYS = 120
 NEWS_FRESH_FOR = timedelta(hours=24)
+MAX_PRICE_AGE = timedelta(minutes=30)
 STALE_LOCK = timedelta(minutes=30)
 PAIR_QUOTES = ("USDT", "USDC", "FDUSD", "EUR")
 MAX_SPREAD_PCT = 0.5
@@ -273,11 +274,22 @@ def _fundamental_flags(
     return flags, list(row.errors or [])
 
 
-def _news_flags(db: Session, symbol: str) -> list[tuple[str, str]] | None:
+class PricesTooOld(RuntimeError):
+    """The computer slept in the middle of a scan: its prices and its candles are hours apart."""
+
+
+def _still_fresh(retrieved_at: datetime) -> None:
+    if utcnow() - retrieved_at > MAX_PRICE_AGE:
+        raise PricesTooOld
+
+
+def _news_flags(db: Session, symbol: str, name: str) -> list[tuple[str, str]] | None:
     last = news_svc.last_fetch(db)
     if last is None or utcnow() - last > NEWS_FRESH_FOR:
         return None  # headlines not checked recently: unknown, not "no bad news"
-    risk = news_svc.recent_risk(db, symbol)
+    risk = news_svc.recent_risk(db, symbol, name)
+    if not risk and not news_svc.recognisable(news_svc.CoinAlias(symbol, name)):
+        return None  # we could not have noticed: unknown too
     return [(code, news_svc.RISK_SEVERITY.get(code, "warning")) for code, _ in risk]
 
 
@@ -432,6 +444,7 @@ def run_cycle(
             except Exception:  # noqa: BLE001 - side data, never blocks the cycle
                 log.warning("Could not record price history", exc_info=True)
 
+        _still_fresh(retrieved_at)
         # Pass 2: EUR conversion. The median CoinGecko-EUR / Binance-quote ratio is the
         # market FX rate; an asset far from it is a different coin behind the same ticker
         # (or bad data) and is dropped instead of being analysed on the wrong chart.
@@ -446,11 +459,8 @@ def run_cycle(
             rate = fx.get(_quote_group(quote))
             if rate is not None and row.price_eur and ta.price:
                 if abs(row.price_eur / ta.price / rate - 1) > PRICE_MISMATCH_TOLERANCE:
-                    db.add(
-                        _assessment(
-                            cycle, row, retrieved_at, "filtered", ["price_mismatch"], avail, candle_pair=pair
-                        )
-                    )
+                    # No pair is kept: it belongs to another coin, and the pair is what later prices use.
+                    db.add(_assessment(cycle, row, retrieved_at, "filtered", ["price_mismatch"], avail))
                     continue
             status = technical_status(ta)
             quality = 100
@@ -551,7 +561,7 @@ def run_cycle(
                 venue_available=a.venue_available,
                 regime=market["regime"],
                 fundamentals_flags=f_flags,
-                news_flags=_news_flags(db, a.symbol),
+                news_flags=_news_flags(db, a.symbol, a.name),
                 weights=weights,
                 max_spread_pct=MAX_SPREAD_PCT,
             )
@@ -563,6 +573,7 @@ def run_cycle(
             a.status = ev.status
             final.append(a)
 
+        _still_fresh(retrieved_at)
         for i, a in enumerate(final, start=1):
             a.stage, a.rank_in_cycle = "candidate", i
         for a in analysed:
@@ -633,11 +644,14 @@ def run_cycle(
         cycle = db.get(ResearchCycle, cycle.id) or cycle
         cycle.status, cycle.error, cycle.finished_at = (
             "failed",
-            f"Απρόβλεπτο σφάλμα: {type(e).__name__}",
+            "Η σάρωση κόπηκε στη μέση (αναστολή του υπολογιστή;) και οι τιμές πάλιωσαν: δεν βγήκε σήμα."
+            if isinstance(e, PricesTooOld) else f"Απρόβλεπτο σφάλμα: {type(e).__name__}",
             utcnow(),
         )
         cycle.data_warnings = warnings
         db.commit()
+        if isinstance(e, PricesTooOld):
+            return cycle
         raise
     finally:
         _progress.clear()

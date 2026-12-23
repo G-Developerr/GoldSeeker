@@ -4,7 +4,7 @@ import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
 import { signTone } from "@/components/learning";
-import { LoadFailed, Stale } from "@/components/data-state";
+import { LoadFailed, Settling, Stale } from "@/components/data-state";
 import { SaveLink } from "@/components/save-link";
 import { Alert, Button, Card, cx, PageHeader, Select, Spinner, Stat } from "@/components/ui";
 import { athens, money, price, quantity } from "@/lib/format";
@@ -70,6 +70,7 @@ export default function StatementPage() {
       />
       <p className="mb-4 hidden text-sm print:block">GoldSeeker · Κινήσεις κρυπτονομισμάτων {s.year} · {athens(s.generated_at)}</p>
       <Stale of={page} />
+      <Settling of={page}>
       {s.warnings.length > 0 && <div className="mb-6"><Alert tone="warning">{s.warnings.join("\n")}</Alert></div>}
 
       {s.rows.length === 0 ? (
@@ -189,6 +190,7 @@ export default function StatementPage() {
         <p className="mt-3 text-xs text-ink-400">Βγαίνει από όσα έχεις καταχωρίσει εσύ. Δεν είναι φορολογική συμβουλή ούτε έγγραφο της πλατφόρμας. Κάθε σύνολο είναι το άθροισμα των γραμμών του, στρογγυλεμένων στο λεπτό.</p>
       </Card>
       <Glossary terms={["fifo"]} />
+      </Settling>
     </>
   );
 }

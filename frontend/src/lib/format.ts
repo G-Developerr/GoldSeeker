@@ -9,12 +9,12 @@ const dt = new Intl.DateTimeFormat("el-GR", {
 /** What rounds to nothing is 0: never "-0,00 €" or "-0%". */
 const flat = (n: number, decimals: number) => (Math.abs(n) * 10 ** decimals < 0.5 ? 0 : n);
 
-/** +1, 0 or -1 of an amount as it is shown, to the cent: "0,00 €" is never green or red. */
 /** «1 μέτρηση», «5 μετρήσεις». */
 export function count(n: number, one: string, many: string): string {
   return `${n} ${Math.abs(n) === 1 ? one : many}`;
 }
 
+/** +1, 0 or -1 of an amount as it is shown, to the cent: "0,00 €" is never green or red. */
 export function sign(v: string | number | null | undefined): -1 | 0 | 1 {
   const n = flat(Number(v ?? 0), 2);
   return n > 0 ? 1 : n < 0 ? -1 : 0;
@@ -48,14 +48,15 @@ export function athens(iso: string | null | undefined): string {
 
 const big = new Intl.NumberFormat("el-GR", { style: "currency", currency: "EUR", notation: "compact", maximumFractionDigits: 2 });
 const small = new Intl.NumberFormat("el-GR", { style: "currency", currency: "EUR", maximumSignificantDigits: 4 });
+const single = new Intl.NumberFormat("el-GR", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const num1 = new Intl.NumberFormat("el-GR", { maximumFractionDigits: 1 });
 
-/** Asset prices: enough precision for small-cap coins (0,0001234 €). */
+/** Asset prices: enough precision for small-cap coins (0,0001234 €) and for a level of 1,2345 €. */
 export function price(v: string | number | null | undefined): string {
   if (v === null || v === undefined || v === "") return "—";
   const n = Number(v);
   if (!Number.isFinite(n)) return "—";
-  return Math.abs(n) >= 1 ? eur.format(n) : small.format(n);
+  return (Math.abs(n) >= 10 ? eur : Math.abs(n) >= 1 ? single : small).format(n);
 }
 
 const qty = new Intl.NumberFormat("el-GR", { maximumFractionDigits: 12 });

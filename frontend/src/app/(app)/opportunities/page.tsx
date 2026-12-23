@@ -52,7 +52,7 @@ function OpportunityCard({ item }: { item: OpportunityItem }) {
         <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={() => setShowScenarios((s) => !s)}>
           {showScenarios ? "Κλείσιμο σεναρίων" : "Σενάρια κέρδους/ζημιάς"}
         </Button>
-        <WatchButton coingeckoId={a.coingecko_id} />
+        <WatchButton coingeckoId={a.coingecko_id} watched={item.watched} />
         <Link href={`/check?coin=${encodeURIComponent(a.coingecko_id)}`} className="text-xs text-gold-300 hover:underline">
           Πριν αγοράσεις
         </Link>

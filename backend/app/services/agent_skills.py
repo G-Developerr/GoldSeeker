@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from app import background
 from app.core.db import utcnow
+from app.core.format import coin_price
 from app.core.format import eur as format_eur
 from app.core.timeutil import athens_local
 from app.models import (
@@ -155,6 +156,10 @@ def num(v: float | None, digits: int = 2) -> str:
 
 def eur(v: Any) -> str:
     return "—" if v is None else format_eur(v)
+
+
+def rate(v: Any) -> str:
+    return "—" if v is None else coin_price(v)
 
 
 def pct(v: float | None) -> str:
@@ -333,7 +338,7 @@ def _live_price(ctx: Ctx, a: AssetAssessment) -> tuple[float | None, bool]:
 def _price_line(ctx: Ctx, a: AssetAssessment) -> tuple[str, bool]:
     p, live = _live_price(ctx, a)
     since = f"τώρα ({'Binance'})" if live else f"στη σάρωση ({ctx.scan_age})"
-    return f"{a.symbol}: {eur(p)} {since} · 24ω {pct(a.change_24h_pct)} · 7ημ {pct(a.change_7d_pct)}", live
+    return f"{a.symbol}: {rate(p)} {since} · 24ω {pct(a.change_24h_pct)} · 7ημ {pct(a.change_7d_pct)}", live
 
 
 def _period(tk: list[nlu.Token]) -> tuple[str, datetime] | None:
@@ -422,7 +427,7 @@ def _convert(ctx: Ctx) -> Section | None:
     if not p:
         return None
     src = [("Binance (ζωντανά)" if live else "Σάρωση")]
-    at = f"Με τιμή {eur(p)}" + (" τώρα" if live else f" από τη σάρωση {ctx.scan_age}")
+    at = f"Με τιμή {rate(p)}" + (" τώρα" if live else f" από τη σάρωση {ctx.scan_age}")
     if plan.quantity:
         qty = f"{plan.quantity:.8f}".rstrip("0").rstrip(".").replace(".", ",")
         mine = nlu.has(plan.tokens, "εχω", "μου")
@@ -544,7 +549,7 @@ def _picture(t: dict[str, Any]) -> str:
 
 def _levels_line(t: dict[str, Any]) -> str:
     near = lambda v: eur(v) if v else "καμία κοντινή"  # noqa: E731
-    return f"Στήριξη {near(t.get('support_eur'))} · αντίσταση {near(t.get('resistance_eur'))} · επίπεδο ακύρωσης (stop) {eur(t.get('invalidation_eur'))}."
+    return f"Στήριξη {near(t.get('support_eur'))} · αντίσταση {near(t.get('resistance_eur'))} · επίπεδο ακύρωσης (stop) {rate(t.get('invalidation_eur'))}."
 
 
 SELL = ("να πουλησω", "πουλαω", "να κρατησω", "να βγω", "sell", "na poulisw", "na krathsw")
@@ -563,7 +568,7 @@ def levels(ctx: Ctx) -> Section:
             out.append(f"{a.symbol}: δεν αναλύθηκε τεχνικά στην τελευταία σάρωση, οπότε δεν έχω επίπεδα που να στέκουν.")
             continue
         p, live = _live_price(ctx, a)
-        rows = [f"{a.symbol}, τιμή {eur(p)}{' τώρα' if live else ''}:"]
+        rows = [f"{a.symbol}, τιμή {rate(p)}{' τώρα' if live else ''}:"]
         for label, key, missing in (
             ("Αντίσταση", "resistance_eur", "καμία κοντινή: δεν βρήκα ξεκάθαρο επίπεδο από πάνω"),
             ("Στήριξη", "support_eur", "καμία κοντινή: δεν βρήκα ξεκάθαρο επίπεδο από κάτω"),
@@ -865,7 +870,7 @@ def screen(ctx: Ctx) -> Section:
         return Section(head + ":\nΚανένα νόμισμα δεν ταιριάζει.", [("Όλος ο πίνακας", "/research")], ["Ποια ανέβηκαν πιο πολύ σήμερα;", "Ποια έχουν το καλύτερο σκορ;"], ["Σάρωση"])
     lines = [head + ":"]
     for i, a in enumerate(rows[:limit], 1):
-        extra = f", 24ω {pct(a.change_24h_pct)}" if not main.key.startswith("change") else f", {eur(a.price_eur)}" if main.key != "price" else ""
+        extra = f", 24ω {pct(a.change_24h_pct)}" if not main.key.startswith("change") else f", {rate(a.price_eur)}" if main.key != "price" else ""
         lines.append(f"{i}. {a.symbol} ({a.name}): {main.show(main.get(a))}{extra}" + (" ⚠ κόπηκε στα φίλτρα" if a.stage == "filtered" else ""))
     if calm:
         lines.append("Χαμηλό ρίσκο εδώ σημαίνει μικρότερες διακυμάνσεις και ότι πέρασαν τα φίλτρα ασφάλειας. Μπορούν και πάλι να πέσουν πολύ: κανένα κρυπτονόμισμα δεν είναι ασφαλές όπως μια κατάθεση.")
@@ -1000,7 +1005,7 @@ def candidates(ctx: Ctx) -> Section:
     lines.append("Υποψήφια για περαιτέρω έρευνα:")
     for a in rows[:5]:
         t = a.technical or {}
-        lines.append(f"• {a.symbol} ({a.name}): σκορ {a.technical_score}/100, τιμή {eur(a.price_eur)}, στήριξη {eur(t.get('support_eur'))}, ακύρωση κάτω από {eur(t.get('invalidation_eur'))}, {STATUS_EL.get(a.status or '', a.status)}")
+        lines.append(f"• {a.symbol} ({a.name}): σκορ {a.technical_score}/100, τιμή {rate(a.price_eur)}, στήριξη {rate(t.get('support_eur'))}, ακύρωση κάτω από {rate(t.get('invalidation_eur'))}, {STATUS_EL.get(a.status or '', a.status)}")
     lines += ["", NO_ADVICE, "Πριν από οποιαδήποτε κίνηση δες γράφημα, θεμελιώδη και ειδήσεις στη σελίδα του νομίσματος."]
     s = rows[0].symbol
     return Section("\n".join(lines), [("Κορυφαίες Ευκαιρίες", "/opportunities"), asset_link(rows[0])], [f"Είναι ασφαλές το {s};", f"Πόσα να βάλω στο {s};", f"Στηρίξεις και stop για το {s}"], ["Σάρωση"])
@@ -1162,27 +1167,36 @@ def limits(ctx: Ctx) -> Section:
     links = [("Διαχείριση Ρίσκου", "/risk"), ("Οικονομικό Προφίλ", "/finance")]
     if lim is None:
         return Section("Δεν έχεις εγκεκριμένο οικονομικό προφίλ ακόμα, οπότε δεν υπάρχουν όρια για επένδυση. Συμπλήρωσέ το στο Οικονομικό Προφίλ και έγκρινέ το.", links[1:])
-    if not lim["real_money_allowed"]:
+    sc = sizing.build_context(ctx.db, ctx.user)
+    raw = sc.portfolio["_raw"]
+    private = bool(raw["recorded"])  # from here on the answer depends on what the owner has bought
+    stop, cap = sizing.phase_blocker(sc.summary), sc.summary.crypto_monthly_cap if sc.summary else Decimal(0)
+    if stop == "paper_only":
         head = "Αυτή την περίοδο χτίζεται το αποθεματικό έκτακτης ανάγκης, οπότε ΔΕΝ επιτρέπονται πραγματικά χρήματα σε crypto, μόνο paper trading."
         if lim["months_to_full_reserve"]:
             head += f" Υπολογίζω περίπου {lim['months_to_full_reserve']} μήνες μέχρι να γεμίσει."
+    elif stop:
+        head = f"Αυτόν τον μήνα το ποσό για crypto είναι 0 €. {sizing.BLOCKER_EL[stop]}"
     else:
-        head = f"Μέγιστο ποσό για crypto αυτόν τον μήνα: {eur(lim['crypto_monthly_cap_eur'])}."
+        used, left = raw["regular_month"], sizing.budget_left(sc)
+        head = f"Μέγιστο ποσό για crypto αυτόν τον μήνα: {eur(cap)}."
+        if used > 0:
+            head += f" Έχεις ήδη βάλει {eur(used)}, άρα απομένουν {eur(left)}." if left > 0 else f" Έχεις ήδη βάλει {eur(used)}, άρα δεν απομένει τίποτα μέχρι τον επόμενο μήνα."
+        if halted := sizing.frozen(sc):
+            head += (" Τώρα όμως" if left > 0 else " Επίσης") + " δεν γίνεται καμία νέα αγορά. " + " ".join(sizing.BLOCKER_EL[b] for b in halted)
     lines = [
         head,
         f"Μέγιστη μηνιαία απώλεια: {eur(lim['max_monthly_loss_eur'])} · ρίσκο ανά θέση έως {num(float(lim['max_risk_per_position_pct']), 1)}% · "
         f"έως {lim['max_open_positions']} ανοιχτές θέσεις · πάγωμα στο -{num(float(lim['drawdown_freeze_pct']), 0)}% πτώση χαρτοφυλακίου.",
     ]
-    private = False
     if ctx.assets:
         a = ctx.assets[0]
-        sc = sizing.build_context(ctx.db, ctx.user)
         t = a.technical or {}
         z = sizing.size(ctx.db, sc, symbol=a.symbol, coingecko_id=a.coingecko_id, entry_eur=a.price_eur, stop_eur=t.get("invalidation_eur"))
         private = True  # the size depends on what the owner already holds
         links.insert(0, asset_link(a))
         if z["blockers_el"]:
-            lines.append(f"Για το {a.symbol} το ποσό τώρα είναι 0 €: " + "; ".join(z["blockers_el"]) + ".")
+            lines.append(f"Για το {a.symbol} το ποσό τώρα είναι 0 €. " + " ".join(z["blockers_el"]))
         else:
             lines.append(f"Για το {a.symbol} το μέγιστο είναι {eur(z['amount_eur'])}" + (f", και στο stop θα έχανες περίπου {eur(abs(float(z['loss_at_stop_eur'])))}" if z.get("loss_at_stop_eur") else "") + ". Είναι ανώτατο όριο, όχι πρόταση.")
         if a.stage != "candidate":
@@ -1385,7 +1399,7 @@ def for_accountant(ctx: Ctx) -> Section:
     ask = ["Πώς πάει το χαρτοφυλάκιό μου;"]
     advice = "Τι φορολογείται και πώς δηλώνεται δεν το ξέρω και δεν θα το μαντέψω: αυτό το λέει ο λογιστής σου."
     this = athens_local(utcnow()).year
-    named = [int(t.raw) for t in ctx.plan.tokens if t.raw.isdigit() and 2009 <= int(t.raw) <= this]
+    named = [int(t.raw) for t in ctx.plan.tokens if t.raw.isdecimal() and 2009 <= int(t.raw) <= this]
     year = named[0] if named else this - 1 if nlu.has(ctx.plan.tokens, "περσι|περσιν*|προηγουμεν*|περασμεν*") else this
     try:
         s = statement.build(ctx.db, ctx.user, year)
@@ -1403,13 +1417,52 @@ def for_accountant(ctx: Ctx) -> Section:
     return Section("\n".join(lines), links, ask, src, True)
 
 
+FALLS = ("πεσει|πεσουν|πεφτ*|κατεβ*|κατω|κατρακυλ*|βουτ*|below|under|drops|falls",)
+RISES = ("ανεβ*|ανεβαιν*|πανω|ξεπερ*|σπασ*|above|over|rises",)
+
+
+def _alert(ctx: Ctx, a: AssetAssessment, watched: bool) -> Section | None:
+    """«Ειδοποίησέ με αν πέσει στα 40.000»: the alert, filled in and waiting for the owner's click."""
+    plan = ctx.plan
+    level = plan.amount_eur if plan.amount_eur is not None else plan.number
+    if level is None and plan.percent is None:
+        return None
+    if nlu.has(plan.tokens, "δολαρ*|usd|dollar*|usdt"):
+        return Section(f"Οι ειδοποιήσεις μετράνε σε ευρώ. Πες μου την τιμή του {a.symbol} σε € και σου την έχω έτοιμη.", [asset_link(a)])
+    quote = portfolio_svc.latest_quotes(ctx.db, [a.coingecko_id]).get(a.coingecko_id)
+    now = quote.price_eur if quote and quote.price_eur and not quote.stale else None
+    falls, rises = nlu.says(plan.tokens, *FALLS), nlu.says(plan.tokens, *RISES)
+    if level is None:  # «αν πέσει 10%»: from today's price
+        if now is None or falls == rises:
+            return None
+        level = now * (1 + (-1 if falls else 1) * abs(plan.percent or 0) / 100)
+        level = float(f"{level:.4g}")
+    if level <= 0:
+        return None
+    if falls == rises:  # «όταν φτάσει τα 200»: it depends on where it is now
+        if now is None:
+            return None
+        falls = level < now
+    side, word = ("below", "πέσει σε ή κάτω από") if falls else ("above", "ανέβει σε ή πάνω από")
+    lines = [f"Την έχω έτοιμη: ειδοποίηση αν το {a.symbol} {word} {rate(level)}. Πάτα το κουμπί και μετά «Αποθήκευση»: εγώ δεν αλλάζω τίποτα."]
+    if now is not None:
+        lines.append(f"Τώρα έχει {rate(now)}" + (", άρα θα χτυπήσει αμέσως." if (now <= level if falls else now >= level) else f", δηλαδή απέχει {plain_pct(abs(level / now - 1) * 100)}."))
+    lines.append("Όσο η εφαρμογή δουλεύει (και με κλειστό παράθυρο) ελέγχω την τιμή κάθε 5 λεπτά.")
+    text = f"{level:.10f}".rstrip("0").rstrip(".")
+    return Section("\n".join(lines), [("Βάλε την ειδοποίηση", f"/watchlist?coin={a.coingecko_id}&{side}={text}"), asset_link(a)],
+                   [f"Πες μου για το {a.symbol}"], private=watched)
+
+
 def watch(ctx: Ctx) -> Section:
     links = [("Παρακολούθηση", "/watchlist")]
     items = watchlist.items(ctx.db, ctx.user)
     if ctx.assets and not nlu.has(ctx.plan.tokens, "δειξε", "ποια", "τι εχω"):
         a = ctx.assets[0]
-        if any(i["coingecko_id"] == a.coingecko_id for i in items):
-            return Section(f"Το {a.symbol} το παρακολουθείς ήδη.", links + [asset_link(a)])
+        watched = any(i["coingecko_id"] == a.coingecko_id for i in items)
+        if ready := _alert(ctx, a, watched):
+            return ready
+        if watched:
+            return Section(f"Το {a.symbol} το παρακολουθείς ήδη. Για ειδοποίηση τιμής πες μου π.χ. «ειδοποίησέ με αν το {a.symbol} πέσει 10%».", links + [asset_link(a)])
         return Section(f"Δεν αλλάζω τίποτα μόνος μου. Άνοιξε τη σελίδα του {a.symbol} και πάτα «Παρακολούθηση»: ένα κλικ είναι.", [asset_link(a), *links], [f"Πες μου για το {a.symbol}"])
     if not items:
         return Section("Η λίστα παρακολούθησης είναι άδεια. Πρόσθεσε νομίσματα από τη σελίδα τους.", links, ["Ποια έχουν το καλύτερο σκορ;"])
@@ -1469,14 +1522,14 @@ def forecast(ctx: Ctx) -> Section:
         t = a.technical or {}
         links.append(asset_link(a))
         if t.get("sufficient_data"):
-            lines.append(f"• {a.symbol} ({eur(a.price_eur)}): {_picture(t)}, τεχνικό σκορ {a.technical_score}/100.")
+            lines.append(f"• {a.symbol} ({rate(a.price_eur)}): {_picture(t)}, τεχνικό σκορ {a.technical_score}/100.")
             up, down = t.get("resistance_eur"), t.get("invalidation_eur")
             if up and a.price_eur:
                 lines.append(f"  Πιο αισιόδοξη εικόνα αν κλείσει πάνω από {eur(up)} ({pct((up / a.price_eur - 1) * 100)}).")
             if down and a.price_eur:
                 lines.append(f"  Χαλάει κάτω από {eur(down)} ({pct((down / a.price_eur - 1) * 100)}).")
         else:
-            lines.append(f"• {a.symbol}: {eur(a.price_eur)}, 7ημ {pct(a.change_7d_pct)}. Δεν έχω τεχνική ανάλυση γι' αυτό.")
+            lines.append(f"• {a.symbol}: {rate(a.price_eur)}, 7ημ {pct(a.change_7d_pct)}. Δεν έχω τεχνική ανάλυση γι' αυτό.")
     if ctx.trend.get("state") in ("above", "below"):
         up = ctx.trend["state"] == "above"
         lines.append(f"• Η μεγάλη τάση: το Bitcoin είναι {'πάνω' if up else 'κάτω'} από τον EMA200 ({pct(ctx.trend['gap_pct'])}), άρα {'ευνοϊκή' if up else 'δυσμενής'}.")
@@ -1531,7 +1584,7 @@ def scenario(ctx: Ctx) -> Section:
     if past is not None and a is not None:
         lines.append(f"Από τις {past[1]:%d/%m/%Y} μέχρι σήμερα το {a.symbol} έκανε {pct(past[0])} σε ευρώ.")
     if plan.target_eur is not None and a is not None and a.price_eur and plan.percent is None:
-        lines.append(f"Από {eur(a.price_eur)} σε {eur(plan.target_eur)} είναι {pct(move)}.")
+        lines.append(f"Από {rate(a.price_eur)} σε {rate(plan.target_eur)} είναι {pct(move)}.")
     for row in r["rows"]:
         lines.append(f"• {row['label']}: παίρνεις {eur(amt + Decimal(row['net_eur']))}, δηλαδή {_signed(row['net_eur'])}")
     be = r["breakeven_move_pct"]

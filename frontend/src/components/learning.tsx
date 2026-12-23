@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { cx } from "./ui";
 import { change, number, percent, sign } from "@/lib/format";
 import type { Calibration } from "@/lib/types";
@@ -31,6 +31,29 @@ export function niceTicks(lo: number, hi: number, target = 5): number[] {
 const fmtTick = (t: number, unit: string) =>
   unit === "%" ? (t === 0 ? "0%" : change(t)) : t.toLocaleString("el-GR", { maximumFractionDigits: 2 }) + unit;
 
+/** Axis label with as many decimals as the step needs: ticks 0,02% apart must not all read "0%". */
+function axisTick(t: number, ticks: number[], unit: string): string {
+  const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : 1;
+  const digits = Math.min(6, Math.max(0, Math.ceil(-Math.log10(step) - 1e-9) + (/^2\.?5/.test((step / 10 ** Math.floor(Math.log10(step))).toFixed(1)) ? 1 : 0)));
+  const usual = unit === "%" ? 1 : 2;
+  if (digits <= usual) return fmtTick(t, unit);
+  if (Math.abs(t) < step / 2) return `0${unit}`;
+  return `${unit === "%" && t > 0 ? "+" : ""}${t.toLocaleString("el-GR", { maximumFractionDigits: digits })}${unit}`;
+}
+
+/** The width a chart really has, so its text keeps its size on a phone instead of shrinking with the picture. */
+function useWidth(start: number): [number, (el: HTMLDivElement | null) => void] {
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(start);
+  useEffect(() => {
+    if (!box) return;
+    const seen = new ResizeObserver(([e]) => e.contentRect.width > 0 && setWidth(Math.max(220, Math.round(e.contentRect.width))));
+    seen.observe(box);
+    return () => seen.disconnect();
+  }, [box]);
+  return [width, setBox];
+}
+
 /** SVG line chart (returns in % by default) with a round scale, several dates and a hover read-out. */
 export function LineChart({
   labels,
@@ -46,7 +69,7 @@ export function LineChart({
   zero?: boolean;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const W = 800;
+  const [W, box] = useWidth(800);
   const H = height;
   const pad = { l: 56, r: 16, t: 12, b: 26 };
   const all = series.flatMap((s) => s.values.filter((v): v is number => v !== null && Number.isFinite(v)));
@@ -59,7 +82,7 @@ export function LineChart({
   const n = labels.length;
   const x = (i: number) => pad.l + (i / (n - 1)) * (W - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo || 1)) * (H - pad.t - pad.b);
-  const xTicks = Array.from(new Set([0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * (n - 1)))));
+  const xTicks = Array.from(new Set((W < 420 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((f) => Math.round(f * (n - 1)))));
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const px = ((e.clientX - r.left) / r.width) * W;
@@ -69,7 +92,7 @@ export function LineChart({
   const tipLeft = hover !== null ? (x(hover) / W) * 100 : 0;
   return (
     <div>
-      <div className="relative">
+      <div className="relative" ref={box}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="w-full touch-pan-y select-none"
@@ -91,7 +114,7 @@ export function LineChart({
                 strokeDasharray={t === 0 && unit === "%" ? "4 4" : undefined}
               />
               <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#7b8499">
-                {fmtTick(t, unit)}
+                {axisTick(t, ticks, unit)}
               </text>
             </g>
           ))}
@@ -161,8 +184,7 @@ export function LineChart({
 
 /** Monthly bars around zero (green up / red down), with the value on hover. Missing months stay empty. */
 export function BarChart({ labels, values, height = 220, unit = "%" }: { labels: string[]; values: (number | null)[]; height?: number; unit?: string }) {
-  // Narrow viewBox: these charts sit in half-width cards, so text stays readable when scaled.
-  const W = 520;
+  const [W, box] = useWidth(520);
   const H = height;
   const pad = { l: 52, r: 8, t: 12, b: 26 };
   const known = values.filter((v): v is number => v !== null && Number.isFinite(v));
@@ -174,12 +196,13 @@ export function BarChart({ labels, values, height = 220, unit = "%" }: { labels:
   const slot = (W - pad.l - pad.r) / labels.length;
   const bw = Math.min(42, slot * 0.6);
   return (
+    <div ref={box}>
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Μηνιαίο γράφημα">
       {ticks.map((t) => (
         <g key={t}>
           <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke={t === 0 ? "#4a5368" : "#1b2030"} />
           <text x={pad.l - 8} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#7b8499">
-            {fmtTick(t, unit)}
+            {axisTick(t, ticks, unit)}
           </text>
         </g>
       ))}
@@ -193,13 +216,16 @@ export function BarChart({ labels, values, height = 220, unit = "%" }: { labels:
                 <title>{`${l}: ${unit === "%" ? change(v) : fmtTick(v, unit)}`}</title>
               </rect>
             )}
-            <text x={cx} y={H - 8} textAnchor="middle" fontSize="11" fill="#7b8499">
-              {l}
-            </text>
+            {i % Math.ceil(30 / slot) === 0 && (
+              <text x={cx} y={H - 8} textAnchor="middle" fontSize="11" fill="#7b8499">
+                {l}
+              </text>
+            )}
           </g>
         );
       })}
     </svg>
+    </div>
   );
 }
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { BarChart, Pct, signTone } from "@/components/learning";
-import { LoadFailed, Stale } from "@/components/data-state";
+import { LoadFailed, Settling, Stale } from "@/components/data-state";
 import { SaveLink } from "@/components/save-link";
 import { Button, Card, cx, PageHeader, Select, Spinner, Stat } from "@/components/ui";
 import { athens, change, count, money, number, percent, spent } from "@/lib/format";
@@ -79,8 +79,9 @@ export default function ReportsPage() {
       />
       <p className="mb-4 hidden text-sm print:block">GoldSeeker · Αναφορά {data.year} · {athens(data.generated_at)}</p>
 
+      <Settling of={page}>
       <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label={`Κύκλοι έρευνας ${data.year}`} value={t.cycles} hint={t.cycles_failed ? `${t.cycles_failed} απέτυχαν` : "Κανένας δεν απέτυχε"} />
+        <Stat label={`Κύκλοι έρευνας ${data.year}`} value={t.cycles} hint={t.cycles_failed ? count(t.cycles_failed, "απέτυχε", "απέτυχαν") : "Κανένας δεν απέτυχε"} />
         <Stat label="Σήματα / επεισόδια" value={`${t.signals} / ${t.episodes}`} hint="Επεισόδιο: πρώτη εμφάνιση νομίσματος μετά από 7+ ημέρες" />
         <Stat
           label="30 ημέρες μετά (μέσος όρος)"
@@ -166,8 +167,9 @@ export default function ReportsPage() {
       </Card>
       <p className="mt-4 text-xs text-ink-400">
         Οι αριθμοί υπολογίζονται κάθε φορά από αρχεία που δεν αλλάζουν (κύκλοι, μητρώο σημάτων, μετρήσεις, κινήσεις). Τα ποσά σου αποκρυπτογραφούνται
-        μόνο για σένα και δεν αποθηκεύονται στην αναφορά. Σύνολο ειδοποιήσεων φέτος: {n(months.reduce((a, m) => a + m.notifications, 0))}.
+        μόνο για σένα και δεν αποθηκεύονται στην αναφορά. Σύνολο ειδοποιήσεων το {data.year}: {n(months.reduce((a, m) => a + m.notifications, 0))}.
       </p>
+      </Settling>
     </>
   );
 }

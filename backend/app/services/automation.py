@@ -15,8 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import session_factory, utcnow
-from app.core.format import eur
-from app.core.timeutil import month_key
+from app.core.format import coin_price, eur
+from app.core.timeutil import athens_local, month_key
 from app.models import AssetAssessment, Notification, ResearchCycle, SpendRequest, User
 from app.services import (
     backups,
@@ -25,6 +25,7 @@ from app.services import (
     improvements,
     jobs,
     journal,
+    live_prices,
     notifications,
     outcomes,
     paper,
@@ -36,6 +37,8 @@ from app.services.app_settings import get_setting, set_setting
 
 log = logging.getLogger("goldseeker.automation")
 
+WATCH_REMIND = timedelta(days=7)
+WATCH_WINDOW = timedelta(hours=3)
 OPPORTUNITY_WINDOW = timedelta(days=3)
 NEWS_WINDOW = timedelta(days=7)
 HOLDING_WINDOW = timedelta(days=3)
@@ -66,7 +69,6 @@ def _owners(db: Session) -> list[User]:
     return list(db.scalars(select(User).where(User.role == "owner")).all())
 
 
-_eur = eur
 
 
 def check_opportunities(db: Session, user: User, cycle: ResearchCycle, factory: channels.ChannelFactory) -> None:
@@ -82,24 +84,49 @@ def check_opportunities(db: Session, user: User, cycle: ResearchCycle, factory: 
         notifications.notify(
             db, user, "opportunity", f"opp:{a.coingecko_id}:{a.status}",
             f"{OPP_STATUS_EL[a.status or '']}: {a.symbol}",
-            f"{a.name}: σκορ πολλών παραγόντων {a.composite_score}/100, τιμή {_eur(a.price_eur)}, ακύρωση κάτω από {_eur(inv)}. "
+            f"{a.name}: σκορ πολλών παραγόντων {a.composite_score}/100, τιμή {coin_price(a.price_eur)}, ακύρωση κάτω από {coin_price(inv)}. "
             "Αποτέλεσμα έρευνας, όχι εντολή αγοράς: δες το μέγεθος θέσης και τον έλεγχο στις Κορυφαίες Ευκαιρίες.",
             link=f"/asset?id={a.coingecko_id}", window=OPPORTUNITY_WINDOW, factory=factory,
         )
 
 
-def check_watchlist(db: Session, user: User, factory: channels.ChannelFactory) -> None:
-    for it in watchlist.items(db, user):
-        for al in it["alerts"]:
-            # The owner's own thresholds are part of the key (a new one is a new event). The
-            # invalidation level moves a little every cycle, so it is not.
-            level = {"below": f":{it['alert_below_eur']}", "above": f":{it['alert_above_eur']}"}.get(al["code"], "")
+def check_watchlist(db: Session, user: User, factory: channels.ChannelFactory, now: datetime | None = None) -> None:
+    """One message when a price reaches a level, not one a day for as long as it stays there: the
+    same level is news again when the price left it and came back, or after WATCH_REMIND."""
+    now = now or utcnow()
+    setting = f"watch.told:{user.id}"
+    before: dict[str, str] = get_setting(db, setting, None) or {}
+    told: dict[str, str] = {}
+    for it in watchlist.items(db, user, now):
+        if it["price_stale"] is not False:  # nothing known about now: what was told stays as it was
+            told |= {k: before[k] for c in watchlist.ALERT_TITLE if (k := watchlist.alert_key(it, c)) in before}
+            continue
+        active = {al["code"]: al for al in it["alerts"]}
+        for code in watchlist.ALERT_TITLE:
+            key = watchlist.alert_key(it, code)
+            since = before.get(key)
+            recent = since is not None and now - datetime.fromisoformat(since) < WATCH_REMIND
+            if code not in active:
+                if since and recent and not watchlist.left_level(it, code):
+                    told[key] = since
+                continue
+            if since and recent:
+                told[key] = since
+                continue
             notifications.notify(
-                db, user, "watchlist", f"watch:{al['code']}:{it['coingecko_id']}{level}",
-                f"{it['symbol']}: {watchlist.ALERT_TITLE[al['code']]}",
-                f"{al['label']}. Τρέχουσα τιμή {_eur(it['price_eur'])} (από την τελευταία σάρωση).",
-                severity=WATCH_SEVERITY.get(al["code"], "info"), link="/watchlist", factory=factory,
+                db, user, "watchlist", key,
+                f"{it['symbol']}: {watchlist.ALERT_TITLE[code]}",
+                f"{active[code]['label']}. Τιμή {coin_price(it['price_eur'])}{_at(it['price_retrieved_at'])}.",
+                severity=WATCH_SEVERITY.get(code, "info"), link="/watchlist", window=WATCH_WINDOW, factory=factory, now=now,
             )
+            told[key] = now.isoformat()
+    if told != before:
+        set_setting(db, setting, told)
+        db.commit()
+
+
+def _at(at: datetime | None) -> str:
+    return f" ({athens_local(at):%H:%M})" if at else ""
 
 
 def check_holdings(db: Session, user: User, factory: channels.ChannelFactory) -> set[str]:
@@ -110,16 +137,17 @@ def check_holdings(db: Session, user: User, factory: channels.ChannelFactory) ->
     held = portfolio.summary(db, user, record_snapshot=False)["holdings"]
     for h in held:
         cg = h.get("coingecko_id")
-        if not cg or h.get("price_eur") is None:
+        if not cg or h.get("price_eur") is None or h.get("price_stale"):
             continue
         now_in = db.execute(
-            select(ResearchCycle.id, ResearchCycle.started_at)
+            select(ResearchCycle.id, ResearchCycle.started_at, AssetAssessment.price_retrieved_at)
             .join(AssetAssessment, AssetAssessment.cycle_id == ResearchCycle.id)
             .where(AssetAssessment.coingecko_id == cg, AssetAssessment.price_eur.is_not(None),
                    ResearchCycle.status.in_(("completed", "partial")))  # the cycle the price comes from
             .order_by(ResearchCycle.id.desc()).limit(1)
         ).first()
-        inv = watchlist.fixed_invalidation(db, cg, *now_in) if now_in else None
+        fresh = bool(now_in and live_prices.newest(cg, now_in[2]))
+        inv = watchlist.reference(db, cg, now_in[0], now_in[1], fresh) if now_in else None
         if inv and h["price_eur"] <= inv:
             notifications.notify(
                 db, user, "holding", f"hold:inv:{cg}",
@@ -265,10 +293,46 @@ def run_outcomes(db: Session, now: datetime | None = None, factory: outcomes.Sou
     """Phase 6: evaluate due signal outcomes, at most every OUTCOMES_EVERY (one process)."""
     global _last_outcomes
     now = now or utcnow()
-    if _last_outcomes is not None and now - _last_outcomes < OUTCOMES_EVERY:
+    if _last_outcomes is not None and timedelta(0) <= now - _last_outcomes < OUTCOMES_EVERY:
         return jobs.SKIPPED  # type: ignore[return-value]
     _last_outcomes = now
     return outcomes.run(db, factory, now)
+
+
+_last_prices: datetime | None = None
+
+
+def run_prices(
+    db: Session, now: datetime | None = None, prices: paper.PriceFactory = paper.default_prices,
+    factory: channels.ChannelFactory = channels.default_factory,
+) -> object:
+    """Between two research cycles: fresh prices for the coins the owner holds or follows, then the
+    same checks as after a cycle (the owner's price levels and the invalidation levels)."""
+    from app.services import portfolio
+
+    global _last_prices
+    now = now or utcnow()
+    if _last_prices and timedelta(0) <= now - _last_prices < live_prices.CHECK_EVERY:
+        return jobs.SKIPPED
+    _last_prices = now
+    owners = _owners(db)
+    coins = {it.coingecko_id for u in owners for it in user_watch(db, u)}
+    for u in owners:
+        coins |= {p.coingecko_id for p in portfolio.replay(portfolio.transactions(db, u)).positions.values()
+                  if p.coingecko_id and p.quantity > 0}
+    if not coins:
+        return jobs.SKIPPED
+    known = {c: q.price_eur for c, q in portfolio.latest_quotes(db, sorted(coins)).items()}
+    src, close = prices()
+    try:
+        fresh = live_prices.refresh(db, coins, src, known, now)
+    finally:
+        close()
+    if fresh:
+        for u in owners:
+            _safe(check_watchlist, db, u, factory, now)
+            _safe(check_holdings, db, u, factory)
+    return fresh
 
 
 def run_paper(
@@ -394,6 +458,7 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "daily_report", ensure_daily_report, now, factory)
         jobs.run(db, "notifications", _flush_all, factory, now)
         jobs.run(db, "outcomes", run_outcomes, now)
+        jobs.run(db, "prices", run_prices, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "paper", run_paper, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "journal", run_journal, now, outcomes.default_source, factory, sensitive=True)
         jobs.run(db, "weekly", run_weekly, now, paper.default_prices, factory, sensitive=True)

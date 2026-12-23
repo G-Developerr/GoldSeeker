@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { ApiError, get, post } from "@/lib/api";
+import { returnTo } from "@/lib/hooks";
 import { BrandMark } from "@/components/brand";
 import { Alert, Button, Field, Input, Spinner } from "@/components/ui";
 
@@ -23,23 +24,33 @@ export default function LoginPage() {
   const [remember, setRemember] = useState(true);
   const router = useRouter();
 
+  const [tries, setTries] = useState(0);
+
   useEffect(() => {
+    let timer = 0;
     // Already signed in (remembered session): go straight to the dashboard.
     get("/api/auth/me")
-      .then(() => router.replace("/"))
+      .then(() => router.replace(returnTo()))
       .catch(() => {
         try {
           const saved = window.localStorage.getItem(USERNAME_KEY);
-          if (saved) setUsername((current) => current || saved);
-          if (window.localStorage.getItem(REMEMBER_KEY) === "0") setRemember(false);
+          if (saved && tries === 0) setUsername((current) => current || saved);
+          if (tries === 0 && window.localStorage.getItem(REMEMBER_KEY) === "0") setRemember(false);
         } catch {
           // storage disabled: just type the username
         }
         get<{ setup_required: boolean }>("/api/auth/status")
-          .then((r) => setSetupRequired(r.setup_required))
-          .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+          .then((r) => {
+            setSetupRequired(r.setup_required);
+            setError(null);
+          })
+          .catch((e: unknown) => {
+            setError(e instanceof Error ? e.message : String(e));
+            timer = window.setTimeout(() => setTries((n) => n + 1), 5000); // it may only be starting
+          });
       });
-  }, [router]);
+    return () => window.clearTimeout(timer);
+  }, [router, tries]);
 
   function rememberChoice() {
     try {
@@ -66,7 +77,7 @@ export default function LoginPage() {
         await post("/api/auth/login", { username, password, totp_code: needTotp ? totp : null, remember });
       }
       rememberChoice();
-      router.replace("/");
+      router.replace(returnTo());
     } catch (err) {
       if (err instanceof ApiError && err.code === "totp_required") {
         setNeedTotp(true);
@@ -137,9 +148,15 @@ export default function LoginPage() {
               </span>
             </label>
             {error && <Alert tone="critical">{error}</Alert>}
-            <Button type="submit" className="w-full" disabled={busy || setupRequired === null}>
-              {busy ? "…" : setupRequired ? "Δημιουργία λογαριασμού" : "Σύνδεση"}
-            </Button>
+            {setupRequired === null ? (
+              <Button type="button" className="w-full" onClick={() => setTries((n) => n + 1)}>
+                Δοκίμασε ξανά
+              </Button>
+            ) : (
+              <Button type="submit" className="w-full" disabled={busy}>
+                {busy ? "…" : setupRequired ? "Δημιουργία λογαριασμού" : "Σύνδεση"}
+              </Button>
+            )}
           </form>
         )}
         <p className="mt-6 text-center text-xs text-ink-400">{process.env.NEXT_PUBLIC_GOLDSEEKER_DESKTOP === "1" ? "Όλα τα οικονομικά σου δεδομένα αποθηκεύονται κρυπτογραφημένα μόνο στον υπολογιστή σου." : "Όλα τα οικονομικά σου δεδομένα αποθηκεύονται κρυπτογραφημένα στον δικό σου server."}</p>

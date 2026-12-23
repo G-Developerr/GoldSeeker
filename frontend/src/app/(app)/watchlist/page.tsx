@@ -2,7 +2,8 @@
 
 import { Glossary } from "@/components/glossary";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 import { StatusBadge, changeTone } from "@/components/market";
 import { NumberChoice } from "@/components/number-choice";
 import { scoreTone } from "@/components/phase4";
@@ -76,7 +77,7 @@ function Row({ it, onChanged }: { it: WatchItem; onChanged: () => void }) {
           {it.stage === "candidate" && <Badge tone="gold">Υποψήφιος</Badge>}
         </span>
       }
-      subtitle={it.price_retrieved_at ? `Τιμή από ${athens(it.price_retrieved_at)}` : "Δεν υπάρχει πρόσφατη τιμή"}
+      subtitle={it.price_retrieved_at ? `${it.price_stale ? "⚠ Παλιά τιμή, χωρίς ειδοποιήσεις:" : "Τιμή από"} ${athens(it.price_retrieved_at)}` : "Δεν υπάρχει πρόσφατη τιμή"}
       actions={
         <div className="text-right">
           <div className="text-lg font-semibold tabular-nums">{price(it.price_eur)}</div>
@@ -121,9 +122,11 @@ function Row({ it, onChanged }: { it: WatchItem; onChanged: () => void }) {
       </div>
       {!editing && (
         <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-ink-800 pt-3 text-xs text-ink-300">
-          <span className="min-w-0 flex-1 whitespace-pre-line">{it.note ? `📝 ${it.note}` : <span className="text-ink-500">Χωρίς σημείωση</span>}</span>
-          <span className="text-ink-400">
-            Ειδοποίηση: κάτω από {price(it.alert_below_eur)} · πάνω από {price(it.alert_above_eur)}
+          <span className="min-w-0 basis-full whitespace-pre-line break-words sm:flex-1 sm:basis-0">{it.note ? `📝 ${it.note}` : <span className="text-ink-500">Χωρίς σημείωση</span>}</span>
+          <span className="mr-auto text-ink-400 sm:mr-0">
+            {it.alert_below_eur || it.alert_above_eur
+              ? `Ειδοποίηση: ${[it.alert_below_eur && `κάτω από ${price(it.alert_below_eur)}`, it.alert_above_eur && `πάνω από ${price(it.alert_above_eur)}`].filter(Boolean).join(" · ")}`
+              : "Χωρίς ειδοποίηση τιμής"}
           </span>
           <Button variant="ghost" className="px-2.5 py-1 text-xs" onClick={edit}>
             Επεξεργασία
@@ -175,7 +178,73 @@ function Row({ it, onChanged }: { it: WatchItem; onChanged: () => void }) {
   );
 }
 
-export default function WatchlistPage() {
+/** An alert somebody else prepared (Τζίνι, a coin's page): nothing is saved until the owner says so. */
+function ReadyAlert({ coin, name, item, side, value, onDone }: {
+  coin: string;
+  name: string;
+  item: WatchItem | undefined;
+  side: "below" | "above";
+  value: string;
+  onDone: (saved: boolean) => Promise<void>;
+}) {
+  const act = useAction();
+  const [level, setLevel] = useState(toAmountText(value));
+  const [added, setAdded] = useState<number>();
+  const before = side === "below" ? item?.alert_below_eur : item?.alert_above_eur;
+
+  async function save() {
+    if (twoReadings(level)) return act.setError("Διάλεξε ποιον αριθμό εννοείς (κάτω από το κουτί)");
+    const v = readAmount(level);
+    if (!v || !(Number(v) > 0)) return act.setError("Το επίπεδο πρέπει να είναι θετικός αριθμός, π.χ. 1,25");
+    const ok = await act.run(async () => {
+      const id = item?.id ?? added ?? (await post<{ id: number }>("/api/watchlist", { coingecko_id: coin })).id;
+      setAdded(id); // a second try, after a refused level, does not add it again
+      return patch(`/api/watchlist/${id}`, side === "below" ? { alert_below_eur: Number(v) } : { alert_above_eur: Number(v) });
+    });
+    if (ok !== undefined) await onDone(true);
+  }
+
+  return (
+    <Card title={`Νέα ειδοποίηση για ${name}`} className="mb-6">
+      <div className="flex flex-wrap items-end gap-2">
+        <div>
+          <Field label={side === "below" ? "Αν πέσει σε ή κάτω από (€)" : "Αν ανέβει σε ή πάνω από (€)"}>
+            <Input className="w-40" inputMode="decimal" value={level} onChange={(e) => setLevel(e.target.value)} />
+          </Field>
+          <NumberChoice value={level} onPick={setLevel} />
+        </div>
+        <Button onClick={save} disabled={act.busy}>
+          Αποθήκευση
+        </Button>
+        <Button variant="ghost" onClick={() => onDone(false)}>
+          Άκυρο
+        </Button>
+      </div>
+      <p className="mt-2 text-xs text-ink-400">
+        {item ? "Το παρακολουθείς ήδη." : "Μπαίνει και στη λίστα σου."}
+        {before ? ` Αντικαθιστά την ειδοποίηση στα ${price(before)}.` : ""}
+      </p>
+      {act.error && (
+        <div className="mt-2">
+          <Alert tone="critical">{act.error}</Alert>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense fallback={<div className="flex justify-center py-20"><Spinner /></div>}>
+      <WatchlistPage />
+    </Suspense>
+  );
+}
+
+function WatchlistPage() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const [saved, setSaved] = useState(false);
   const page = useApi<WatchItem[]>("/api/watchlist");
   const { data, loading, reload } = page;
   const market = useApi<{ assets: AssetRow[] }>("/api/market/overview");
@@ -205,14 +274,39 @@ export default function WatchlistPage() {
     }
   }
 
+  const coin = params.get("coin");
+  const side = params.get("below") ? "below" : "above";
+  const value = params.get(side);
+  const item = data.find((d) => d.coingecko_id === coin);
+  const known = item ?? market.data?.assets.find((a) => a.coingecko_id === coin);
   const alerts = data.reduce((n, it) => n + it.alerts.length, 0);
   return (
     <>
       <Stale of={page} />
       <PageHeader
         title="Λίστα Παρακολούθησης"
-        subtitle="Τα νομίσματα που σε ενδιαφέρουν, με τα σκορ κάθε σάρωσης, τις σημειώσεις σου και ειδοποιήσεις τιμής. Ενημερώνεται σε κάθε κύκλο έρευνας (κάθε 3 ώρες)."
+        subtitle="Τα νομίσματα που σε ενδιαφέρουν, με σκορ, σημειώσεις και ειδοποιήσεις τιμής. Οι τιμές ελέγχονται κάθε 5 λεπτά, τα σκορ σε κάθε σάρωση (κάθε 3 ώρες)."
       />
+      {coin && value && known && (
+        <ReadyAlert
+          key={`${coin}${side}${value}`}
+          coin={coin}
+          name={known.symbol}
+          item={item}
+          side={side}
+          value={value}
+          onDone={async (ok) => {
+            setSaved(ok);
+            router.replace("/watchlist");
+            if (ok) await reload();
+          }}
+        />
+      )}
+      {saved && !coin && (
+        <div className="mb-6">
+          <Alert tone="info">Η ειδοποίηση αποθηκεύτηκε. Μόλις η τιμή φτάσει εκεί, θα το μάθεις.</Alert>
+        </div>
+      )}
       <Card title="Πρόσθεση νομίσματος" className="mb-6">
         <div className="flex flex-wrap items-end gap-2">
           <Field label="Αναζήτηση">

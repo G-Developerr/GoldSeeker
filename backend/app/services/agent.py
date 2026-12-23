@@ -249,6 +249,13 @@ def gather_facts(db: Session, user: User, plan: nlu.Plan) -> dict[str, Any]:
         if n.flags
     ][:4]
     facts["limits"] = skills.limits_facts(db, user)
+    if facts["limits"]:
+        # What was already bought is the owner's own data and stays here, so the model must not
+        # present the month's ceiling as money that may still be invested.
+        facts["limits"]["note"] = (
+            "Ανώτατα όρια για όλο τον μήνα, ΧΩΡΙΣ όσα έχουν ήδη αγοραστεί και χωρίς τυχόν πάγωμα αγορών. Δεν ξέρεις πόσα "
+            "απομένουν: μην πεις ότι μπορεί να βάλει όλο το ποσό, στείλε στη σελίδα Διαχείριση Ρίσκου για το υπόλοιπο."
+        )
     return facts
 
 
@@ -345,18 +352,20 @@ def _try_claude(
     chat = factory(key)
     no_answer = f"{name}: καμία απάντηση, γράφτηκε το ανώτατο πιθανό κόστος"
     try:
-        with sg.guarded_spend(db, CLAUDE_PROVIDER, reserve):
+        with sg.guarded_spend(db, CLAUDE_PROVIDER, reserve, name) as held:
             try:
                 ans = chat.chat(system, messages)
             except claude_ai.ClaudeError as exc:
                 if exc.cost_eur:
                     what = no_answer if exc.assumed else f"{name}: αποτυχημένη απάντηση"
-                    sg.record_spend(db, CLAUDE_PROVIDER, exc.cost_eur, what)
+                    sg.record_spend(db, CLAUDE_PROVIDER, exc.cost_eur, what, held)
+                else:
+                    sg.nothing_spent(db, held)
                 raise LookupError(str(exc)) from exc
             except Exception as exc:  # noqa: BLE001 - the request may have been billed: record it
-                sg.record_spend(db, CLAUDE_PROVIDER, reserve, no_answer)
+                sg.record_spend(db, CLAUDE_PROVIDER, reserve, no_answer, held)
                 raise LookupError(f"Η κλήση στο Claude απέτυχε ({type(exc).__name__}).") from exc
-            sg.record_spend(db, CLAUDE_PROVIDER, ans.cost_eur, f"{name}: απάντηση στη συνομιλία")
+            sg.record_spend(db, CLAUDE_PROVIDER, ans.cost_eur, f"{name}: απάντηση στη συνομιλία", held)
     except sg.SpendNotApproved as exc:
         raise LookupError(
             "Κανόνας #1: δεν υπάρχει εγκεκριμένο όριο για το Claude ή δεν φτάνει το υπόλοιπο του μήνα."

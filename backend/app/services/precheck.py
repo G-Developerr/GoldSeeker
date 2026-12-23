@@ -121,7 +121,7 @@ def check(db: Session, user: User, coingecko_id: str, amount: Decimal, now: date
         elif r in SOFT:
             say("warn", SOFT[r])
     seen: set[str] = set()
-    for code, item in news.recent_risk(db, a.symbol):
+    for code, item in news.recent_risk(db, a.symbol, a.name):
         if code not in seen:  # Bitcoin and Ethereum are named in most thefts ("$5m in bitcoin stolen"): shown, not decisive
             critical = news.RISK_SEVERITY.get(code) == "critical" and a.coingecko_id not in today.MARKET_COINS
             say("stop" if critical else "warn", f"Είδηση κινδύνου ({news.RISK_LABEL.get(code, code)}): «{item.title}». Διάβασε αν αφορά το ίδιο το νόμισμα.")

@@ -2,7 +2,7 @@
 
 Read docs/RULES.md first. Non-negotiable:
 - Rule #1: nothing may cost money without an owner-approved budget. Any billable call goes
-  through `backend/app/services/spend_guard.py` (`authorize_spend` before, `record_spend` after).
+  through `backend/app/services/spend_guard.py` (`guarded_spend` around the call, `record_spend(..., held)` after).
 - Capital-protection limits live in `services/protection.py` and `services/finance_engine.py`.
   AI output must never raise them.
 - Never fabricate data. Unknown = NULL/"unknown"; fees unknown -> no estimate.

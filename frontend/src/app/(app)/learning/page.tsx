@@ -3,7 +3,7 @@
 import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
-import { DataState, LoadFailed, Stale } from "@/components/data-state";
+import { DataState, LoadFailed, Settling, Stale } from "@/components/data-state";
 import { CalibrationView, Pct } from "@/components/learning";
 import { Alert, Badge, Button, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
 import { athens, change, count, percent, price } from "@/lib/format";
@@ -59,6 +59,7 @@ export default function LearningPage() {
         }
       />
 
+      <Settling of={page}>
       <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-3">
         <Stat label="Σήματα στο μητρώο" value={data.signals} hint="Αμετάβλητα: η αρχική πρόβλεψη δεν αλλάζει ποτέ" />
         <Stat label="Επεισόδια" value={data.episodes} hint="Πρώτη εμφάνιση ενός νομίσματος μετά από 7+ ημέρες" />
@@ -144,6 +145,8 @@ export default function LearningPage() {
           </Card>
         </>
       )}
+
+      </Settling>
 
       <Card
         title="Κάθε σήμα και τι έγινε μετά"

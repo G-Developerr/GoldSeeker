@@ -1,11 +1,20 @@
 import type { ReactNode } from "react";
 import { REFRESH } from "@/lib/hooks";
-import { Alert, Button, Spinner } from "./ui";
+import { Alert, Button, Spinner, cx } from "./ui";
 
 type Loaded = { error: string | null };
 
 /** Everything on the page, not only this list: what broke one request usually broke its neighbours too. */
 const again = () => window.dispatchEvent(new Event(REFRESH));
+
+/** What was on the screen before the owner chose another period, page or filter: dimmed until the new one comes. */
+export function Settling({ of, children }: { of: { other?: boolean }; children: ReactNode }) {
+  return (
+    <div aria-busy={of.other || undefined} className={cx("relative transition-opacity duration-200", of.other && "pointer-events-none opacity-35")}>
+      {children}
+    </div>
+  );
+}
 
 /** Nothing could be loaded: the reason and a way to try again. */
 export function LoadFailed({ of }: { of: Loaded }) {
@@ -45,7 +54,7 @@ export function DataState<T>({
   empty = null,
   children,
 }: {
-  of: Loaded & { data: T | null; loading: boolean };
+  of: Loaded & { data: T | null; loading: boolean; other?: boolean };
   isEmpty?: (data: NonNullable<T>) => boolean;
   empty?: ReactNode;
   children: (data: NonNullable<T>) => ReactNode;
@@ -58,7 +67,7 @@ export function DataState<T>({
   return (
     <>
       <Stale of={of} className="mb-3" />
-      {isEmpty?.(data) ? empty : children(data)}
+      <Settling of={of}>{isEmpty?.(data) ? empty : children(data)}</Settling>
     </>
   );
 }

@@ -17,12 +17,13 @@ from __future__ import annotations
 
 import csv
 import io
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_DOWN, ROUND_HALF_UP, ROUND_UP, Decimal, InvalidOperation
 from typing import Any, NamedTuple
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
@@ -36,10 +37,11 @@ from app.models import (
     User,
     Venue,
 )
-from app.services import audit
+from app.services import audit, live_prices
 from app.services import venues as venue_svc
 
 ZERO = Decimal("0")
+ONE = Decimal("1")
 CENT = Decimal("0.01")
 QTY_EPS = Decimal("0.000000001")
 PRICE_STALE_AFTER = timedelta(hours=6)
@@ -169,7 +171,7 @@ def replay(txs: list[Tx]) -> Replay:
             p.bought += t.cash
             out.invested += t.cash
             continue
-        if t.quantity > p.quantity + QTY_EPS:
+        if p.quantity <= 0 or t.quantity > p.quantity + QTY_EPS:
             raise PortfolioError(
                 f"Η πώληση {t.symbol} ξεπερνά την ποσότητα που είχες εκείνη τη στιγμή "
                 f"({_fmt_qty(p.quantity)})."
@@ -187,6 +189,19 @@ def replay(txs: list[Tx]) -> Replay:
             Realized(t.id, t.symbol, t.executed_at, month_key(t.executed_at), q, t.cash, removed, pnl)
         )
     return out
+
+
+def check_same_coin(txs: list[Tx], symbol: str) -> None:
+    """Two coins behind one ticker may follow each other, never overlap: they would share one cost."""
+    held, coin = ZERO, None
+    for t in sorted((t for t in txs if t.symbol == symbol), key=lambda t: (t.executed_at, t.id)):
+        if held > QTY_EPS and coin and t.coingecko_id and t.coingecko_id != coin:
+            raise PortfolioError(
+                f"Εκείνη τη στιγμή είχες άλλο νόμισμα με το σύμβολο {symbol} ({coin}). "
+                "Δύο διαφορετικά νομίσματα δεν μπαίνουν στην ίδια θέση."
+            )
+        coin = (t.coingecko_id or coin) if held > QTY_EPS else t.coingecko_id
+        held += t.quantity if t.kind == "buy" else -min(t.quantity, held)
 
 
 def _fmt_qty(q: Decimal) -> str:
@@ -242,12 +257,8 @@ def _add_locked(
     # Same id order as the database will give: a sell in the same minute as its buy comes after it.
     next_id = max((t.id for t in existing), default=0) + 1
     new = Tx(next_id, kind, symbol, coingecko_id, venue_key, executed_at, quantity, price_eur, fee_eur, note, from_fund)
-    held = replay(existing).positions.get(symbol)
-    if held is not None and held.quantity > 0 and coingecko_id and held.coingecko_id and coingecko_id != held.coingecko_id:
-        raise PortfolioError(
-            f"Έχεις ήδη άλλο νόμισμα με το σύμβολο {symbol} ({held.coingecko_id}). Δύο διαφορετικά νομίσματα δεν μπαίνουν στην ίδια θέση."
-        )
     replay([*existing, new])  # validates every later sell too
+    check_same_coin([*existing, new], symbol)
 
     approval = None
     if from_fund:
@@ -256,6 +267,13 @@ def _add_locked(
             raise PortfolioError("Δεν υπάρχει ενεργή έγκρισή σου για χρήση του Ταμείου Ευκαιριών σε αυτό το νόμισμα")
         if cost_up(new.cash) > _d(approval.data["amount_eur"]):
             raise PortfolioError("Η αγορά ξεπερνά το ποσό που ενέκρινες από το Ταμείο Ευκαιριών")
+        if athens_local(executed_at).date() < athens_local(approval.created_at).date():
+            raise PortfolioError("Η αγορά έγινε πριν από την έγκριση του Ταμείου Ευκαιριών: καταχώρισέ τη χωρίς το Ταμείο")
+        if cost_up(new.cash) > fund_limit(db, user):
+            raise PortfolioError(
+                "Τα όρια άλλαξαν από τότε που ενέκρινες: το Ταμείο Ευκαιριών δεν φτάνει πια για αυτό το ποσό. "
+                "Αν η αγορά έγινε, καταχώρισέ τη χωρίς το Ταμείο."
+            )
 
     row = PortfolioTransaction(
         user_id=user.id,
@@ -283,6 +301,13 @@ def _add_locked(
     return row
 
 
+def fund_limit(db: Session, user: User) -> Decimal:
+    """The most one buy may take from the fund now, whatever was approved under older limits."""
+    from app.services import sizing  # local: sizing reads the portfolio
+
+    return sizing.fund_most(sizing.build_context(db, user))
+
+
 def before_change(db: Session, user: User, executed_at: datetime, before: list[Tx], after: list[Tx]) -> None:
     """Keep the drawdown honest around a change in the records (call inside `money_lock`).
 
@@ -292,7 +317,11 @@ def before_change(db: Session, user: User, executed_at: datetime, before: list[T
     """
     day = athens_local(executed_at).date()
     if len(after) > len(before) and day >= athens_local(utcnow()).date():
-        summary(db, user)
+        known = summary(db, user)["drawdown"]["known"]
+        snaps = [] if known or not before else _readings(db, user)
+        if snaps and "pending" not in snaps[-1].data:
+            # No price today, so no reading: the next one looks at these older records first.
+            snaps[-1].data = {**snaps[-1].data, "pending": max(t.id for t in before)}
     else:
         _carry_fall(db, user, day, before, after)
 
@@ -318,14 +347,17 @@ def _carry_fall(db: Session, user: User, since: date, before: list[Tx], after: l
     ids = {p.coingecko_id for rp in (old, new) for p in rp.positions.values() if p.coingecko_id}
     quotes = latest_quotes(db, sorted(ids))
     v0, v1 = _worth_of(old, quotes), _worth_of(new, quotes)
-    unit = _grow(h.unit, h.prev, v0, old.invested, old.received) if old.invested > 0 else h.unit
+    unit = _unit_now(db, h.unit, h.prev, before, old, v0) if old.invested > 0 else h.unit
     fall = max(ZERO, 1 - unit / max(h.peak, unit)) if max(h.peak, unit) > 0 else ZERO
     # What the changed records gained or lost by themselves.
     own = (v1 + new.received - new.invested) - (v0 + old.received - old.invested)
     if v0 > 0 and fall < 1:
         best = v0 / (1 - fall)
         lost = best - v0
-        if len(after) > len(before):
+        if len(after) > len(before) and new.received > old.received and v1 < CENT:
+            # A forgotten sale of everything: the fall ended at the price of the sale.
+            fall = min(ONE, max(ZERO, (lost - own) / best))
+        elif len(after) > len(before):
             extra = max(ZERO, -own)
             fall = (lost + extra) / (best + extra + max(ZERO, v1 - v0))
         else:
@@ -381,9 +413,10 @@ def _delete_locked(db: Session, user: User, tx_id: int) -> None:
     remaining = [t for t in existing if t.id != tx_id]
     try:
         replay(remaining)
+        check_same_coin(remaining, row.symbol)
     except PortfolioError as e:
         raise PortfolioError(
-            "Δεν διαγράφεται: μια μεταγενέστερη πώληση θα ξεπερνούσε την ποσότητα. Διάγραψε πρώτα την πώληση."
+            "Δεν διαγράφεται: μια μεταγενέστερη κίνηση στηρίζεται πάνω της. Διάγραψε πρώτα εκείνη."
         ) from e
     before_change(db, user, row.executed_at, existing, remaining)
     db.delete(row)
@@ -402,24 +435,31 @@ class Quote:
 
 
 def latest_quotes(db: Session, coingecko_ids: list[str]) -> dict[str, Quote]:
-    """Latest research-cycle price per asset (never presented as live)."""
+    """Newest known price per asset: from the last research cycle, or from the check every few
+    minutes when that is newer. Always with its time."""
     if not coingecko_ids:
         return {}
-    rows = db.execute(
-        select(AssetAssessment.coingecko_id, AssetAssessment.price_eur, AssetAssessment.price_retrieved_at)
+    last = (  # only the newest row of each coin: the history grows by eight cycles a day
+        select(AssetAssessment.coingecko_id, func.max(AssetAssessment.cycle_id).label("cycle_id"))
         .join(ResearchCycle, ResearchCycle.id == AssetAssessment.cycle_id)
         .where(
             AssetAssessment.coingecko_id.in_(coingecko_ids),
             ResearchCycle.status.in_(("completed", "partial")),
             AssetAssessment.price_eur.is_not(None),
         )
-        .order_by(AssetAssessment.cycle_id.desc())
-    ).all()
+        .group_by(AssetAssessment.coingecko_id)
+        .subquery()
+    )
     out: dict[str, Quote] = {}
     now = utcnow()
-    for cid, price, at in rows:
-        if cid not in out:
-            out[cid] = Quote(price, at, at is None or now - at > PRICE_STALE_AFTER)
+    for cid, price, at in db.execute(
+        select(AssetAssessment.coingecko_id, AssetAssessment.price_eur, AssetAssessment.price_retrieved_at)
+        .join(last, (last.c.coingecko_id == AssetAssessment.coingecko_id) & (last.c.cycle_id == AssetAssessment.cycle_id))
+    ):
+        live = live_prices.newest(cid, at)
+        if live is not None:
+            price, at = live.price_eur, live.at
+        out[cid] = Quote(price, at, at is None or now - at > PRICE_STALE_AFTER)
     return out
 
 
@@ -434,7 +474,7 @@ def _sell_fee(venue: Venue | None, value: Decimal) -> Decimal | None:
     if fee is None:
         return None
     spread = value * (venue.spread_estimate_pct or ZERO) / 100
-    return cost_up(fee + spread)
+    return min(cost_up(fee + spread), value)  # a sale can bring nothing, never less
 
 
 def unit_price(v: Decimal | None) -> str | None:
@@ -522,7 +562,7 @@ def _summary(db: Session, user: User, record_snapshot: bool) -> dict[str, Any]:
         (q := quotes.get(p.coingecko_id or "")) and q.retrieved_at and now - q.retrieved_at <= DRAWDOWN_PRICE_MAX_AGE
         for p in open_pos
     )
-    dd = drawdown(db, user, total_value if fresh else None, rp, record_snapshot)
+    dd = drawdown(db, user, total_value if fresh else None, rp, record_snapshot, txs)
     return {
         "holdings": holdings,
         "open_positions": len(open_pos),
@@ -561,6 +601,7 @@ def _summary(db: Session, user: User, record_snapshot: bool) -> dict[str, Any]:
         "drawdown": dd,
         "_raw": {  # internal use (sizing/risk); stripped by the API
             "positions": open_pos,
+            "recorded": bool(txs),
             "value": total_value,
             "held_value": _held_value(open_pos, quotes),
             "regular_month": regular_month,
@@ -577,6 +618,23 @@ def _grow(unit: Decimal, prev: dict[str, Any], value: Decimal, invested: Decimal
     if put_in < 0 or taken_out < 0 or base <= 0:
         return unit
     return unit * (value + taken_out) / base
+
+
+def _unit_now(db: Session, unit: Decimal, prev: dict[str, Any], txs: Sequence[Tx], rp: Replay, value: Decimal) -> Decimal:
+    """Worth of one unit now. When records were added while no price was known (`pending`), what was
+    held until then is weighed first: a fall that had already happened is not spread over new money."""
+    last = prev.get("pending")
+    if last is not None:
+        try:
+            old = replay([t for t in txs if t.id <= last])
+        except PortfolioError:  # those records alone no longer add up (one was corrected since)
+            old = Replay()
+        if old.invested > 0:
+            ids = [p.coingecko_id for p in old.positions.values() if p.quantity > 0 and p.coingecko_id]
+            worth = _worth_of(old, latest_quotes(db, ids))
+            unit = _grow(unit, prev, worth, old.invested, old.received)
+            prev = {"value": str(worth), "invested": str(old.invested), "received": str(old.received)}
+    return _grow(unit, prev, value, rp.invested, rp.received)
 
 
 class _History(NamedTuple):
@@ -611,7 +669,7 @@ def _history(snaps: list[PortfolioSnapshot], today: date | None) -> _History:
     return _History(unit, peak, prev, today_high)
 
 
-def drawdown(db: Session, user: User, value: Decimal | None, rp: Replay, record: bool) -> dict[str, Any]:
+def drawdown(db: Session, user: User, value: Decimal | None, rp: Replay, record: bool, txs: Sequence[Tx] = ()) -> dict[str, Any]:
     """Fall from the best point, measured on the worth of one unit (like a fund's share price).
 
     The first reading is what everything is worth against what was paid; later ones follow the
@@ -627,7 +685,7 @@ def drawdown(db: Session, user: User, value: Decimal | None, rp: Replay, record:
     if unit is None:
         index = (value + rp.received) / rp.invested
     else:
-        index = _grow(unit, prev, value, rp.invested, rp.received)
+        index = _unit_now(db, unit, prev, txs, rp, value)
     peak = max(peak, index)
     if record:
         row = next((s for s in snaps if s.day == today), None)
@@ -671,12 +729,12 @@ def export_csv(db: Session, user: User) -> str:
                 t.kind,
                 t.symbol,
                 _fmt_qty(t.quantity),
-                str(t.price_eur),
-                str(t.fee_eur),
-                str(money(t.cash)),
+                _fmt_qty(t.price_eur),
+                _fmt_qty(t.fee_eur),
+                str(shown(t.cash)),
                 t.venue_key or "",
                 "yes" if t.from_fund else "",
-                str(money(r.pnl)) if r else "",
+                str(shown(r.pnl)) if r else "",
                 _safe_cell(t.note or ""),
             ]
         )
@@ -697,9 +755,9 @@ def tx_out(t: Tx) -> dict[str, Any]:
         "venue_key": t.venue_key,
         "executed_at": t.executed_at,
         "quantity": _fmt_qty(t.quantity),
-        "price_eur": str(t.price_eur),
-        "fee_eur": str(t.fee_eur),
-        "total_eur": str(money(t.cash)),
+        "price_eur": _fmt_qty(t.price_eur),
+        "fee_eur": _fmt_qty(t.fee_eur),
+        "total_eur": str(shown(t.cash)),
         "note": t.note,
         "from_fund": t.from_fund,
     }

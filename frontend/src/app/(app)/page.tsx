@@ -153,7 +153,7 @@ function Tile({ href, label, value, hint, children }: { href: string; label: str
   return (
     <Link href={href} className="enter flex min-w-0 flex-col rounded-xl border border-ink-700 bg-linear-to-b from-ink-850 to-ink-900 p-4 hover:-translate-y-0.5 hover:border-gold-600">
       <span className="text-[11px] uppercase tracking-wider text-ink-400">{label}</span>
-      <span className="mt-1 truncate text-xl font-semibold tabular-nums text-ink-100">{value}</span>
+      <span className="mt-1 break-words text-base font-semibold tabular-nums text-ink-100 min-[360px]:text-xl">{value}</span>
       <span className="mt-0.5 text-xs text-ink-400">{hint}</span>
       <span className="mt-auto block pt-2">{children}</span>
     </Link>
@@ -195,7 +195,7 @@ function Tiles({ t }: { t: TodayOverview }) {
         value={portfolio ? money(portfolio.value_eur) : "Κενό"}
         hint={portfolio ? <><Pct v={portfolio.unrealized_pct} /> στις ανοιχτές θέσεις{portfolio.stale && " · παλιές τιμές"}</> : "Οι αληθινές σου κινήσεις"}
       >
-        {portfolio && <Area points={portfolio.series} tone={tone(portfolio.unrealized_pct)} />}
+        {portfolio && <Area points={portfolio.series} tone={tone(portfolio.series.length > 1 ? (portfolio.series[portfolio.series.length - 1] / portfolio.series[0] - 1) * 100 : null)} />}
       </Tile>
     </div>
   );

@@ -157,7 +157,7 @@ def totp_begin(user: User = Depends(current_user), db: Session = Depends(get_db)
     return {"otpauth_uri": uri, "qr_svg": buf.getvalue().decode()}
 
 
-@router.post("/totp/confirm")
+@router.post("/totp/confirm", dependencies=[Depends(auth_rate_limit)])
 def totp_confirm(body: TotpCodeIn, user: User = Depends(current_user),
                  db: Session = Depends(get_db)) -> dict:
     try:

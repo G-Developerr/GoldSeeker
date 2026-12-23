@@ -144,6 +144,9 @@ async def backup_upload(request: Request, _: User = Depends(owner_user)) -> dict
             "rows": res.rows, "tables": res.tables, "size_bytes": size}
 
 
+KEY_OF = {"anthropic": "Claude", "github_issues": "GitHub"}
+
+
 class RestoreIn(BaseModel):
     password: str = Field(max_length=256)
     confirm: str = Field(max_length=32)
@@ -180,8 +183,10 @@ def backup_restore(body: RestoreIn, request: Request, user: User = Depends(owner
     audit.record(db, "backup.restored", ip=client_ip(request), source=source, rows=run.rows)
     db.commit()
     again = (run.detail or {}).get("budgets_revoked")
+    keys = [KEY_OF.get(k, k) for k in (run.detail or {}).get("keys_back") or []]
     return {"ok": True, "rows": run.rows, "safety_backup": (run.detail or {}).get("safety_backup"),
-            "message": "Η επαναφορά ολοκληρώθηκε. Συνδέσου ξανά."
+            "message": "Η επαναφορά ολοκληρώθηκε. Συνδέσου ξανά, με τον κωδικό και το 2FA που έχεις τώρα."
+            + (f" Επέστρεψε και αποθηκευμένο κλειδί: {', '.join(keys)}. Αν το είχες σβήσει, σβήσ' το ξανά." if keys else "")
             + (" Τα όρια πληρωμών του backup έκλεισαν: ισχύουν μόνο αν τα εγκρίνεις ξανά στον Κανόνα #1." if again else "")}
 
 

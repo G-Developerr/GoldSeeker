@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import current_user, owner_user
 from app.api.research import _asset_out, _cycle_out
 from app.core.db import get_db
-from app.models import AssetAssessment, ResearchCycle, User, Venue
+from app.models import AssetAssessment, ResearchCycle, User, Venue, WatchlistItem
 from app.services import audit, precheck, scenarios, scoring, sizing, validator
 from app.services import risk as risk_svc
 
@@ -27,7 +27,7 @@ def _latest_cycle(db: Session) -> ResearchCycle | None:
     )
 
 
-def _item(db: Session, ctx: sizing.Context, a: AssetAssessment) -> dict:
+def _item(db: Session, ctx: sizing.Context, a: AssetAssessment, watched: set[str]) -> dict:
     t = a.technical or {}
     sz = sizing.size(
         db, ctx, symbol=a.symbol, coingecko_id=a.coingecko_id, entry_eur=a.price_eur, stop_eur=t.get("invalidation_eur")
@@ -37,6 +37,7 @@ def _item(db: Session, ctx: sizing.Context, a: AssetAssessment) -> dict:
         "evaluation": scoring.explain(a.evaluation),
         "sizing": sz,
         "validation": validator.validate(a, sz),
+        "watched": a.coingecko_id in watched,
     }
 
 
@@ -49,9 +50,10 @@ def opportunities(user: User = Depends(current_user), db: Session = Depends(get_
     cands = sorted((a for a in assets if a.stage == "candidate"), key=lambda a: a.rank_in_cycle or 0)
     vetoed = [a for a in assets if "risk_veto" in (a.reasons or [])]
     ctx = sizing.build_context(db, user)
+    watched = set(db.scalars(select(WatchlistItem.coingecko_id).where(WatchlistItem.user_id == user.id)).all())
     return {
         "cycle": _cycle_out(c),
-        "items": [_item(db, ctx, a) for a in cands],
+        "items": [_item(db, ctx, a, watched) for a in cands],
         "vetoed": [
             {"asset": {**_asset_out(a), "composite_score": a.composite_score}, "evaluation": scoring.explain(a.evaluation)}
             for a in vetoed

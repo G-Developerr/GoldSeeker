@@ -37,6 +37,7 @@ SUPPLY_INFLATION_WARN_PCT = 3.0  # circulating supply +3% in 30 days
 TVL_DROP_WARN_PCT = -30.0
 TVL_DROP_CRITICAL_PCT = -50.0
 CODE_STALE_DAYS = 180
+REPOS_TRIED = 3  # GitHub allows 60 questions an hour without a key
 
 
 @dataclass
@@ -156,19 +157,27 @@ def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamen
     except ProviderError:
         errors.append("DeFiLlama")
     if detail is not None:
-        repo = next((r for u in detail.github_repos if (r := parse_repo(u))), None)
-        data["github_repo"] = f"{repo[0]}/{repo[1]}" if repo else None
+        repos = [f"{r[0]}/{r[1]}" for u in detail.github_repos if (r := parse_repo(u))][:REPOS_TRIED]
     else:  # the link comes from CoinGecko: when it does not answer, the last known one still holds
-        data["github_repo"] = old.get("github_repo")
-    if data["github_repo"]:
+        repos = [old["github_repo"]] if old.get("github_repo") else []
+    known = old.get("github_repo")
+    data["github_repo"] = known if known in repos else repos[0] if repos else None
+    act, chosen, unanswered = None, None, False
+    for repo in repos:  # the first one still in use: projects leave old, archived code in the list
         try:
-            act = p.github.activity(*data["github_repo"].split("/", 1))
-            data["github"] = {
-                **asdict(act),
-                "pushed_at": act.pushed_at.isoformat() if act.pushed_at else None,
-            }
+            found = p.github.activity(*repo.split("/", 1))
         except ProviderError:
-            errors.append("GitHub")
+            unanswered = True
+            continue
+        if act is None or not found.archived:
+            act, chosen = found, repo
+        if not found.archived:
+            break
+    if act is not None and not (act.archived and unanswered):
+        data["github_repo"] = chosen
+        data["github"] = {**asdict(act), "pushed_at": act.pushed_at.isoformat() if act.pushed_at else None}
+    elif repos:  # "archived" is said only when every repository answered so
+        errors.append("GitHub")
 
     now = utcnow()
     data["attempted_at"] = now.isoformat()
@@ -308,8 +317,7 @@ def view(db: Session, row: AssetFundamentals) -> dict[str, Any]:
         },
         "errors": list(row.errors or []),
     }
-    symbol = latest.symbol if latest else None
-    risk = [code for code, _ in news.recent_risk(db, symbol)] if symbol else []
+    risk = [code for code, _ in news.recent_risk(db, latest.symbol, latest.name)] if latest else []
     out["red_flags"] = red_flags(out, risk)
     return out
 

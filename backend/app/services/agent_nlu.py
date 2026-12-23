@@ -135,9 +135,10 @@ def parse_number(raw: str) -> float | None:
     else:
         s = s.replace(",", ".")
     try:
-        return float(s)
+        v = float(s)
     except ValueError:
         return None
+    return v if v < 1e15 else None  # no amount, price or year is that large: a typo or a pasted id
 
 
 _NUMBER_WORDS = {
@@ -927,8 +928,12 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         decided = ["health"]
     if amount is None and target is None and wants_flows(tokens):
         return Plan(intents=["flows"], coins=symbols, unknown=unknown, topic=words, tokens=tokens)
-    if len(symbols) == 1 and pct is None and says(tokens, "ειδοποιησε|ειδοποιησεισ|ειδοποιηση|ενημερωσε|ενημερωσεισ|μηνυμα|συναγερμο*|χτυπα") and says(tokens, "αν|οταν|μολισ|φτασει|πεσει|ανεβει|περασει"):
-        return Plan(intents=["watchlist"], coins=symbols, amount_eur=amount, number=plain, topic=words, tokens=tokens)
+    level = amount if amount is not None else plain if plain is not None else pct
+    asks = says(tokens, "ειδοποιησε|ειδοποιησεισ|ειδοποιηση|ενημερωσε|ενημερωσεισ|μηνυμα|συναγερμο*|χτυπα")
+    # «πες μου όταν το sol φτάσει τα 200»: the same wish in other words, only with a level to wait for.
+    waits = level is not None and says(tokens, "πεσ μου|πεστε μου|γραψε μου") and says(tokens, "οταν|μολισ") and says(tokens, "φτασει|πεσει|ανεβει|περασει|κατεβει")
+    if len(symbols) == 1 and (waits or asks and says(tokens, "αν|οταν|μολισ|φτασει|πεσει|ανεβει|περασει|κατω|πανω")):
+        return Plan(intents=["watchlist"], coins=symbols, amount_eur=amount, percent=pct, number=plain, topic=words, tokens=tokens)
     if decided is None and amount is None and _devices(tokens, len(symbols) + len(unknown)):
         return Plan(intents=["devices"], topic=words, tokens=tokens)
     coins_said = len(symbols) + len([u for u in unknown if fold(u) not in ABOUT_APP])

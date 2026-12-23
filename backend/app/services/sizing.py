@@ -141,7 +141,7 @@ def choose_venue(db: Session, ctx: Context, symbol: str, amount: Decimal = USUAL
 def crypto_capital(ctx: Context) -> Decimal:
     raw = ctx.portfolio["_raw"]
     held = raw["value"] if raw["value"] is not None else sum((p.cost for p in raw["positions"]), ZERO)
-    if not raw["positions"] and ctx.profile is not None:
+    if not raw["recorded"] and ctx.profile is not None:  # the profile's figure only until the first record
         held = ctx.profile.crypto_holdings_value
     return held + budget_left(ctx)
 
@@ -150,6 +150,13 @@ def budget_left(ctx: Context) -> Decimal:
     if ctx.summary is None:
         return ZERO
     return max(ZERO, ctx.summary.crypto_monthly_cap - ctx.portfolio["_raw"]["regular_month"])
+
+
+def fund_most(ctx: Context) -> Decimal:
+    """One use of the Opportunity Fund: never more than it holds now, nor than one month's cap now."""
+    if ctx.summary is None or ctx.fund is None:
+        return ZERO
+    return max(ZERO, min(Decimal(ctx.fund["balance_eur"]), ctx.summary.crypto_monthly_cap))
 
 
 def monthly_loss_left(ctx: Context) -> Decimal:
@@ -165,6 +172,34 @@ def held_loss_at(p: port_svc.Position | None, stop: Decimal, venue: Venue | None
         return ZERO
     proceeds = port_svc.money(p.quantity * stop)
     return max(ZERO, p.cost - proceeds + (port_svc._sell_fee(venue, proceeds) or ZERO))  # noqa: SLF001
+
+
+def phase_blocker(s: FinanceSummary | None) -> str | None:
+    """Why the profile itself allows no real money now."""
+    if s is None:
+        return "no_profile"
+    if s.phase == "deficit":
+        return "deficit"
+    if s.phase != "invest":
+        return "paper_only"
+    if not s.real_money_allowed:
+        return "exposure_full" if s.crypto_cap_reason == "max_crypto_exposure" else "no_budget"
+    return None
+
+
+def frozen(ctx: Context) -> list[str]:
+    """What stops every new buy for now, whatever the coin."""
+    out: list[str] = []
+    if ctx.summary is None:
+        return out
+    dd = ctx.portfolio["drawdown"]
+    if not dd["known"]:
+        out.append("drawdown_unknown")
+    elif dd["pct"] is not None and Decimal(str(dd["pct"])) >= ctx.summary.limits.drawdown_freeze_pct * 100:
+        out.append("drawdown_freeze")
+    if monthly_loss_left(ctx) <= 0:
+        out.append("monthly_loss_reached")
+    return out
 
 
 def size(
@@ -200,32 +235,21 @@ def size(
         "capital_eur": None,
         "fund_extra_eur": None,
     }
-    if s is None:
-        blockers.append("no_profile")
-    elif s.phase == "deficit":
-        blockers.append("deficit")
-    elif s.phase != "invest":
-        blockers.append("paper_only")
-    elif not s.real_money_allowed:
-        blockers.append("exposure_full" if s.crypto_cap_reason == "max_crypto_exposure" else "no_budget")
+    not_now = phase_blocker(s)
+    if not_now:
+        blockers.append(not_now)
     if venue is None:
         blockers.append("no_venue")
     if entry_eur is None or entry_eur <= 0:
         blockers.append("no_price")
     if stop_eur is None or entry_eur is None or stop_eur <= 0 or stop_eur >= entry_eur:
         blockers.append("no_stop")
-    if s is None or blockers and blockers[0] in ("no_profile", "deficit", "paper_only", "exposure_full", "no_budget"):
+    if s is None or not_now:
         return _labelled(out)
 
     limits = s.limits
-    dd = ctx.portfolio["drawdown"]
-    if not dd["known"]:
-        blockers.append("drawdown_unknown")
-    elif dd["pct"] is not None and Decimal(str(dd["pct"])) >= limits.drawdown_freeze_pct * 100:
-        blockers.append("drawdown_freeze")
+    blockers += frozen(ctx)
     loss_left = monthly_loss_left(ctx)
-    if loss_left <= 0:
-        blockers.append("monthly_loss_reached")
     held = {p.symbol: p for p in ctx.portfolio["_raw"]["positions"]}
     if symbol not in held and len(held) >= limits.max_open_positions:
         blockers.append("max_positions")
@@ -241,7 +265,7 @@ def size(
     out["capital_eur"] = str(_m(capital))
     left = budget_left(ctx)
     approval = fund_svc.active_approval(db, ctx.user, symbol)
-    extra = Decimal(approval.data["amount_eur"]) if approval else ZERO
+    extra = min(Decimal(approval.data["amount_eur"]), fund_most(ctx)) if approval else ZERO
     out["fund_extra_eur"] = str(extra) if approval else None
     if left + extra <= 0:
         blockers.append("budget_used")

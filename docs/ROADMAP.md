@@ -294,6 +294,20 @@ How a request is worked on: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 - [x] Short follow-ups keep the coin and the amount
 - [x] About 440 new training examples. On questions written without seeing the code, right topic at first sight: 82% → 86% (mixed set), 50% → 66% (hard set: half of it double questions and follow-ups)
 
+## Between phases — Prices every five minutes, and a bug hunt (0.24.0) ✅
+- [x] Prices of held and watched coins every 5 minutes (`services/live_prices.py`, one free request): alerts, portfolio, invalidation levels
+- [x] An alert is told once per crossing; the assistant prepares one from a sentence and the owner saves it
+- [x] Two independent audits: 18 proven faults fixed, each with a test (`tests/test_hunt_024.py`); five of them let a protection limit be bypassed or fire wrongly
+- [x] Backups are written and tried piece by piece: a year of scans needs about 200 MB of memory instead of 2.4 GB
+- [ ] A row for every filtered coin of every scan is kept for ever (about 440 MB a year): decide what to thin out
+
+## Between phases — Second bug hunt: sign-in, spending, screens (0.25.0) ✅
+- [x] A paid call is in the spend ledger before it is sent, at its highest possible cost, so closing the app cannot hide it
+- [x] A restore keeps today's password and 2FA, signs every device out and names the keys that came back
+- [x] Sign-in: parallel wrong passwords all count, one owner only, a password change beats a sign-in in flight
+- [x] The assistant subtracts what was already bought from the limit and gives the real reason for a zero
+- [x] Two independent audits: 27 proven faults fixed (12 backend, `tests/test_hunt_025.py`; 15 on the screens)
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

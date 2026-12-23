@@ -6,7 +6,7 @@ import { useState } from "react";
 import { LoadFailed, Stale } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Input, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
 import { put } from "@/lib/api";
-import { money, number1, percent } from "@/lib/format";
+import { money, number, number1, percent } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { PHASE_LABEL, RISK_STATE } from "@/lib/labels";
 import type { RiskCheck, RiskOverview } from "@/lib/types";
@@ -144,7 +144,7 @@ export default function RiskPage() {
                   {p.a} ↔ {p.b}
                 </span>
                 <span className={cx("tabular-nums", p.correlation === null ? "text-ink-400" : p.correlation >= 0.8 ? "text-warn" : "text-ink-200")}>
-                  {p.correlation === null ? "άγνωστη" : p.correlation.toFixed(2).replace(".", ",")}
+                  {p.correlation === null ? "άγνωστη" : number(p.correlation, 2, 2)}
                 </span>
               </li>
             ))}

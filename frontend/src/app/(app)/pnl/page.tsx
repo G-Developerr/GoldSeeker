@@ -41,7 +41,7 @@ export default function PnlPage() {
       />
       <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Πραγματοποιημένα (σύνολο)" value={money(data.totals.realized_eur)} tone={tone(data.totals.realized_eur)} />
-        <Stat label="Μη πραγματοποιημένα" value={money(data.totals.unrealized_eur)} hint={data.totals.unrealized_eur === null ? "Λείπει τιμή ή χρέωση πώλησης" : "Αν πουλούσες τώρα, μετά τη χρέωση"} />
+        <Stat label="Μη πραγματοποιημένα" value={money(data.totals.unrealized_eur)} tone={tone(data.totals.unrealized_eur)} hint={data.totals.unrealized_eur === null ? "Λείπει τιμή ή χρέωση πώλησης" : "Αν πουλούσες τώρα, μετά τη χρέωση"} />
         <Stat label="Αυτόν τον μήνα" value={money(data.month.realized_eur)} tone={tone(data.month.realized_eur)} hint={monthLabel(data.month.key)} />
         <Stat label="Συνολικά έβαλες / πήρες" value={`${money(data.totals.invested_eur)}`} hint={`Πήρες πίσω ${money(data.totals.received_eur)}`} />
       </div>

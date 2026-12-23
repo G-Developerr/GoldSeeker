@@ -81,6 +81,9 @@ rounded down; costs are rounded up.
 active owner-approved budget with remaining room, authorisation raises
 `SpendNotApproved`. Unanswered requests expire and count as rejections. The
 ledger always records the real cost; overruns are audited and block further use.
+`guarded_spend()` commits a row at the highest possible cost before the call is sent;
+`record_spend(..., held)` turns it into the real cost and a refused call removes it. If the
+app is closed or the database fails in between, the highest cost stays.
 A paid call that was sent but never answered is recorded at the reserved maximum
 and never retried automatically: it may have been billed.
 
@@ -183,8 +186,16 @@ Phase 7 (ERP completion): `services/jobs.py` records every background job's resu
 (`job_status`, `job_failures`) and `services/health.py` turns that, the cycles,
 provider status, backups and disk space into the System Health page. Each tick,
 `services/backups.py` writes the daily encrypted backup when due and runs the weekly
-restore drill (full restore into an in-memory SQLite database). `services/reports.py`
+restore drill (full restore into a temporary SQLite file). `services/reports.py`
 computes the monthly reports on request from immutable records.
+
+0.24: `services/live_prices.py` asks Binance every 5 minutes (one free request) for the coins the
+owner holds or follows and keeps the answers in memory: alerts, invalidation levels and the
+portfolio use them when they are newer than the last cycle. A move over 30% must show twice in a
+row, and the pair of another coin behind the same ticker is never used. Prices older than 6 hours
+raise no alert. Scores and signals still come only from a full cycle, which fails (and is tried
+again) when the computer slept in the middle of it. Backups are one JSON document laid out in
+lines, written and read a few hundred rows at a time; files of earlier versions still open.
 
 0.11: `services/benchmark.py` answers "is this better than buying a fixed amount of BTC and ETH
 every month?" for the paper account (same starting money) and for the real portfolio (same euros
@@ -204,7 +215,8 @@ from the recorded trades with average cost and FIFO; every total is the sum of i
 The streak starts with the first written thought and breaks 48 hours after a trade without one; a day
 without trades counts. `portfolio.before_change` keeps the drawdown when an older trade is added,
 imported or deleted: the fall already measured is carried over, weighted by size. `backups` keeps the
-spend ledger and revokes budgets that are not allowed today when it restores an older copy.
+spend ledger and revokes budgets that are not allowed today when it restores an older copy. Since 0.25 it
+also keeps the current username, password and 2FA, and signs out every session and push device.
 
 0.15: `services/precheck.py` answers "what if I buy this for so much" by calling `sizing`, `validator` and
 `scenarios` and adding what they do not cover (amount over the limit, price that just ran up, averaging

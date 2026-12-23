@@ -21,9 +21,8 @@ export default function MarketPage() {
   const [sort, setSort] = useState<SortKey>("rank");
 
   const rows = useMemo(() => {
-    const list = (data?.assets ?? []).filter(
-      (a) => !q || a.symbol.toLowerCase().includes(q.toLowerCase()) || a.name.toLowerCase().includes(q.toLowerCase()),
-    );
+    const find = q.trim().toLowerCase(); // a phone's keyboard adds a space after every word
+    const list = (data?.assets ?? []).filter((a) => !find || a.symbol.toLowerCase().includes(find) || a.name.toLowerCase().includes(find));
     const val = (a: AssetRow) => (sort === "rank" ? -(a.rank ?? 1e9) : (a[sort] ?? -1e18));
     return [...list].sort((x, y) => val(y) - val(x));
   }, [data, q, sort]);
@@ -107,13 +106,18 @@ export default function MarketPage() {
               </tr>
             </thead>
             <tbody>
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="py-6 text-ink-400">{q.trim() ? `Κανένα νόμισμα της σάρωσης δεν ταιριάζει με «${q.trim()}».` : "Η σάρωση δεν έχει νομίσματα."}</td>
+                </tr>
+              )}
               {rows.map((a) => (
                 <tr key={a.coingecko_id} className="border-t border-ink-800">
                   <td className="py-1.5 text-xs text-ink-400 tabular-nums">{a.rank ?? "—"}</td>
-                  <td>
-                    <Link href={`/asset?id=${a.coingecko_id}`} className="group">
-                      <span className="font-medium group-hover:text-gold-300">{a.symbol}</span>{" "}
-                      <span className="text-xs text-ink-400">{a.name}</span>
+                  <td className="max-w-[9rem]">
+                    <Link href={`/asset?id=${a.coingecko_id}`} title={a.name} className="group block py-0.5 leading-tight">
+                      <span className="font-medium group-hover:text-gold-300">{a.symbol}</span>
+                      <span className="block truncate text-xs text-ink-400">{a.name}</span>
                     </Link>
                   </td>
                   <td className="whitespace-nowrap text-right tabular-nums">{price(a.price_eur)}</td>
@@ -126,7 +130,7 @@ export default function MarketPage() {
                   <td className="whitespace-nowrap pl-4 text-right tabular-nums">{compactMoney(a.volume_24h_eur)}</td>
                   <td className="max-w-[16rem] pl-4 text-xs">
                     {a.stage === "filtered" ? (
-                      <span className="block truncate text-ink-400" title={a.reasons_el.join(" · ")}>
+                      <span className="line-clamp-2 min-w-[8rem] leading-tight text-ink-400" title={a.reasons_el.join(" · ")}>
                         {a.reasons_el[0] ?? "Φιλτραρίστηκε"}
                       </span>
                     ) : (

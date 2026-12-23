@@ -1,11 +1,11 @@
 "use client";
 
 import { Glossary } from "@/components/glossary";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { LoadFailed, Stale, Trouble } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner } from "@/components/ui";
 import { get, patch, post, put } from "@/lib/api";
-import { athens, count, money, percent } from "@/lib/format";
+import { athens, count, money, number } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { normaliseAmount, toAmountText } from "@/lib/numbers";
 import { MICA_LABEL } from "@/lib/labels";
@@ -23,6 +23,7 @@ export default function VenuesPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<VenueForm | null>(null);
   const [amount, setAmount] = useState("60");
+  const asked = useRef(0);
   const [orderType, setOrderType] = useState<"limit" | "market">("limit");
   const [fees, setFees] = useState<FeeEstimate[] | null>(null);
 
@@ -67,9 +68,17 @@ export default function VenuesPage() {
     await reload();
   }
 
+  const fee = (v: string | null) => `${number(v, 4)}%`; // 0,075% is not 0,08%
+
+  function forget() {
+    asked.current++;
+    setFees(null);
+  }
+
   async function compare() {
+    const turn = ++asked.current;
     const r = await act.run(() => get<FeeEstimate[]>(`/api/venues/fees/compare?amount=${encodeURIComponent(num(amount) ?? "0")}&order_type=${orderType}`));
-    if (r) setFees(r);
+    if (r && turn === asked.current) setFees(r); // not when the amount changed in the meantime
   }
 
   return (
@@ -108,9 +117,9 @@ export default function VenuesPage() {
                     {unknown ? (
                       <span className="text-warn">Άγνωστες χρεώσεις. Συμπλήρωσέ τες από τον λογαριασμό σου.</span>
                     ) : v.fee_model === "flat" ? (
-                      <>Χρέωση {percent(v.flat_fee_pct)} ανά συναλλαγή{v.min_fee_eur ? `, ελάχιστη ${money(v.min_fee_eur)}` : ""}</>
+                      <>Χρέωση {fee(v.flat_fee_pct)} ανά συναλλαγή{Number(v.min_fee_eur) > 0 ? `, ελάχιστη ${money(v.min_fee_eur)}` : ""}</>
                     ) : (
-                      <>Maker {percent(v.maker_fee_pct)} · Taker {percent(v.taker_fee_pct)}{v.min_fee_eur ? ` · ελάχιστη ${money(v.min_fee_eur)}` : ""}</>
+                      <>Maker {fee(v.maker_fee_pct)} · Taker {fee(v.taker_fee_pct)}{Number(v.min_fee_eur) > 0 ? ` · ελάχιστη ${money(v.min_fee_eur)}` : ""}</>
                     )}
                     {" · "}
                     {v.supports_limit_orders ? "υποστηρίζει limit orders" : "χωρίς limit orders"}
@@ -183,9 +192,9 @@ export default function VenuesPage() {
 
       <Card title="Σύγκριση χρεώσεων" subtitle="Κόστος αγοράς και πώλησης ίδιου ποσού, στις ενεργοποιημένες πλατφόρμες. Στρογγυλοποίηση προς τα πάνω." className="mt-6">
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="Ποσό €"><Input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setFees(null); }} className="w-32" /></Field>
+          <Field label="Ποσό €"><Input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); forget(); }} className="w-32" /></Field>
           <Field label="Τύπος εντολής">
-            <Select value={orderType} onChange={(e) => { setOrderType(e.target.value as "limit" | "market"); setFees(null); }} className="w-40">
+            <Select value={orderType} onChange={(e) => { setOrderType(e.target.value as "limit" | "market"); forget(); }} className="w-40">
               <option value="limit">Limit (maker)</option>
               <option value="market">Market (taker)</option>
             </Select>
@@ -207,7 +216,7 @@ export default function VenuesPage() {
                       <td className="tabular-nums">{money(f.buy_fee_eur)}</td>
                       <td className="tabular-nums">{money(f.sell_fee_eur)}</td>
                       <td className="tabular-nums">{f.reason === "spread_not_included" ? <span className="text-ink-400">δεν περιλαμβάνεται</span> : money(f.spread_cost_eur)}</td>
-                      <td className="font-semibold tabular-nums">{money(f.round_trip_eur)} <span className="text-xs text-ink-400">({percent(f.round_trip_pct)})</span></td>
+                      <td className="font-semibold tabular-nums">{money(f.round_trip_eur)} <span className="text-xs text-ink-400">({fee(f.round_trip_pct)})</span></td>
                     </>
                   ) : (
                     <td colSpan={4} className="text-warn">Άγνωστες χρεώσεις. Δεν κάνουμε εκτίμηση.</td>

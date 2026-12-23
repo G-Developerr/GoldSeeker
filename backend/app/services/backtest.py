@@ -244,7 +244,7 @@ def buy_hold(s: Series, days: list[date]) -> dict[date, float]:
 
 
 def max_drawdown(curve: list[float]) -> float:
-    peak, worst = 0.0, 0.0
+    peak, worst = 1.0, 0.0  # every curve starts from the money put in: a loss on the first day counts
     for v in curve:
         peak = max(peak, v)
         if peak > 0:

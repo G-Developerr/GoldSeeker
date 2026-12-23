@@ -27,7 +27,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from typing import Any, Protocol
 
 from sqlalchemy import select
@@ -38,7 +38,6 @@ from app.core.format import eur
 from app.core.locks import paper_lock
 from app.core.timeutil import athens_local
 from app.models import (
-    AssetAssessment,
     PaperAccount,
     PaperSnapshot,
     PaperTrade,
@@ -48,7 +47,7 @@ from app.models import (
 )
 from app.providers.base import ProviderError
 from app.providers.binance import Binance
-from app.services import audit, history, rule
+from app.services import audit, history, live_prices, rule
 from app.services import portfolio as port
 from app.services import venues as venue_svc
 
@@ -81,6 +80,9 @@ class BinancePrices:
             return self.binance.price(pair)
         except ProviderError:
             return None
+
+    def prices(self, pairs: list[str]) -> dict[str, float]:
+        return self.binance.prices(pairs)
 
     def candles(self, pair: str, interval: str, start: datetime, end: datetime) -> list[Any]:
         return history.safe(lambda: history.binance_source(self.binance)(pair, interval, start, end)) or []
@@ -240,13 +242,10 @@ def cash(acc: PaperAccount, rows: list[PaperTrade]) -> Decimal:
 
 
 def _pair_for(db: Session, coingecko_id: str) -> tuple[str, str]:
-    a = db.scalars(
-        select(AssetAssessment).where(AssetAssessment.coingecko_id == coingecko_id, AssetAssessment.candle_pair.is_not(None))
-        .order_by(AssetAssessment.cycle_id.desc()).limit(1)
-    ).first()
-    if a is None or not a.candle_pair:
+    found = live_prices.pair_of(db, coingecko_id)
+    if found is None:
         raise PaperError("Δεν υπάρχει ζεύγος Binance για αυτό το νόμισμα: πρέπει πρώτα να το έχει αναλύσει η έρευνα")
-    return a.candle_pair, a.symbol
+    return found
 
 
 def _check_levels(price: Decimal, stop: Decimal | None, target: Decimal | None) -> None:
@@ -275,6 +274,7 @@ def buy(
     _check_levels(market, stop_eur, target_eur)
     if follow_rule:
         _check_rule(src, stop_eur, target_eur)
+    _settle(db, acc, src, symbol)
     # The market data is in hand: from here on, one trade at a time and on fresh records.
     with paper_lock:
         return _buy_locked(db, user, coingecko_id, symbol, pair, market, amount_eur, stop_eur, target_eur, signal_id, note, follow_rule)
@@ -316,6 +316,19 @@ def _buy_locked(
     audit.record(db, "paper.buy", user_id=user.id, symbol=symbol)
     db.commit()
     return t
+
+
+def _settle(db: Session, acc: PaperAccount, src: PriceSource, symbol: str) -> None:
+    """Before a position changes: a stop or target that was already hit (while the app was closed, or
+    since the last check) counts first."""
+    if symbol not in ((acc.data or {}).get("stops") or {}):
+        return
+    hit = next((t for t in check_levels(db, acc, src, utcnow()) if t.symbol == symbol), None)
+    if hit is not None:
+        raise PaperError(
+            f"Η εικονική θέση σε {symbol} είχε ήδη κλείσει: {REASON_EL.get(hit.reason, hit.reason)}, "
+            f"{athens_local(hit.executed_at):%d/%m %H:%M}. Δες την και ξαναδοκίμασε."
+        )
 
 
 def _btc_candles(src: PriceSource, start: datetime, now: datetime) -> list[Any]:
@@ -368,13 +381,14 @@ def set_levels(db: Session, user: User, src: PriceSource, symbol: str, stop: Dec
     acc, _ = _held(db, user, symbol)
     market: Decimal | None = None
     if stop is not None or target is not None:
-        pair = next(t.pair for t in trades(db, acc) if t.symbol == symbol)
+        pair = next(t.pair for t in reversed(trades(db, acc)) if t.symbol == symbol)
         market = price_eur(src, pair)
         if market is None:
             raise PaperError("Η τιμή δεν είναι διαθέσιμη αυτή τη στιγμή (Binance). Δοκίμασε ξανά σε λίγο.")
         _check_levels(market, stop, target)
     if follow_rule:
         _check_rule(src, stop, target)
+    _settle(db, acc, src, symbol)
     with paper_lock:
         acc, _ = _held(db, user, symbol)  # it may have been closed while the price was loading
         _set_levels(acc, symbol, stop, target, market if follow_rule else None)
@@ -406,6 +420,7 @@ def sell(db: Session, user: User, src: PriceSource, *, symbol: str, fraction: De
     market = price_eur(src, pair)
     if market is None:
         raise PaperError("Η τιμή δεν είναι διαθέσιμη αυτή τη στιγμή (Binance). Δοκίμασε ξανά σε λίγο.")
+    _settle(db, acc, src, symbol)
     with paper_lock:
         acc, pos = _held(db, user, symbol)  # a stop may have closed it while the price was loading
         qty = pos.quantity if fraction == 1 else (pos.quantity * fraction).quantize(Decimal("0.000000001"), rounding=ROUND_DOWN)
@@ -525,10 +540,20 @@ def _scan(
     def stop_at(at: datetime) -> Decimal | None:
         return next((v for since, v in reversed(schedule) if since <= at), first_stop)
 
+    # Fixed levels are in euro: each hour counts at the exchange rate of that hour, not today's.
+    rates: list[tuple[datetime, Decimal]] = []
+    if not schedule and history.quote_of(pair) in history.USD_QUOTES and now - start > timedelta(hours=6):
+        fx = src.candles(history.EURUSDT, "1h", start - timedelta(hours=1), now + timedelta(hours=1))
+        rates = [(c.open_time, 1 / _d(c.close)) for c in sorted(fx, key=lambda c: c.open_time) if c.close]
+
+    def rate_at(at: datetime) -> Decimal:
+        return next((r for since, r in reversed(rates) if since <= at), rate)
+
     scan = _Scan(symbol, lv, pos.quantity, checked, schedule[-1][1] if schedule else None)
     candles = [c for c in src.candles(pair, "1h", start, now + timedelta(hours=1)) if c.open_time >= start] if start <= now else []
     for c in sorted(candles, key=lambda c: c.open_time):
-        o, lo, hi = _d(c.open) * rate, _d(c.low) * rate, _d(c.high) * rate
+        r = rate_at(c.open_time)
+        o, lo, hi = _d(c.open) * r, _d(c.low) * r, _d(c.high) * r
         stop = stop_at(c.open_time)
         if out_at is not None and c.open_time >= out_at:
             scan.hit = ("regime", o, c.open_time)
@@ -580,6 +605,11 @@ def run(db: Session, factory: PriceFactory = default_prices, now: datetime | Non
 
 def _n(v: Decimal | None) -> str | None:
     return port._num(v)
+
+
+def _cents(v: Decimal) -> str:
+    """As the live figure is shown: rounded to the nearest cent, so the two never differ."""
+    return str(v.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def _after_costs(venue: Venue | None, gross: Decimal) -> Decimal | None:
@@ -712,7 +742,7 @@ def _snapshots_locked(db: Session, acc: PaperAccount, equity: Decimal | None, c:
     rows = list(db.scalars(select(PaperSnapshot).where(PaperSnapshot.account_id == acc.id).order_by(PaperSnapshot.day)).all())
     if record and equity is not None:
         today = athens_local(utcnow()).date()
-        payload = {"equity": str(_m(equity)), "cash": str(_m(c)), "value": str(_m(value or ZERO))}
+        payload = {"equity": _cents(equity), "cash": _cents(c), "value": _cents(value or ZERO)}
         row = next((r for r in rows if r.day == today), None)
         if row is None:
             row = PaperSnapshot(account_id=acc.id, day=today, data=payload)

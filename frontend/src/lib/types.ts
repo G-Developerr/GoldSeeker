@@ -589,6 +589,7 @@ export interface OpportunityItem {
   evaluation: Evaluation | null;
   sizing: Sizing;
   validation: Validation;
+  watched: boolean;
 }
 
 export interface OpportunitiesResponse {
@@ -650,6 +651,7 @@ export interface WatchItem {
   created_at: string;
   price_eur: number | null;
   price_retrieved_at: string | null;
+  price_stale: boolean | null;
   change_24h_pct: number | null;
   status: string | null;
   stage: string | null;

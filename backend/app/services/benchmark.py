@@ -22,14 +22,13 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
 from app.core.format import eur
 from app.core.locks import paper_lock
-from app.models import AssetAssessment, PaperAccount, User, Venue
-from app.services import audit, history, paper
+from app.models import PaperAccount, User, Venue
+from app.services import audit, history, live_prices, paper
 from app.services import portfolio as port
 
 ZERO = Decimal("0")
@@ -329,12 +328,9 @@ def new_money(txs: list[port.Tx]) -> tuple[list[tuple[date, Decimal]], Decimal]:
 
 def _pairs(db: Session, ids: set[str]) -> dict[str, str]:
     out = {i: p for i, p in COIN_IDS.items() if i in ids}
-    for cg, pair in db.execute(
-        select(AssetAssessment.coingecko_id, AssetAssessment.candle_pair)
-        .where(AssetAssessment.coingecko_id.in_(ids), AssetAssessment.candle_pair.is_not(None))
-        .order_by(AssetAssessment.cycle_id.desc())
-    ):
-        out.setdefault(cg, pair)
+    for cg in ids - out.keys():
+        if found := live_prices.pair_of(db, cg):
+            out[cg] = found[0]
     return out
 
 
