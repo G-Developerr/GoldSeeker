@@ -126,3 +126,15 @@ test("the chart draws its reading aids when asked", async ({ page }) => {
   await expect(page.getByText(/Οι περισσότερες συναλλαγές έγιναν γύρω/)).toBeVisible();
   await expect(page.locator("main")).toContainText("Funding ανά 8 ώρες: +0,041%");
 });
+
+test("the first page has the owner's coins, money, market and account in one place", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("main h1")).toHaveText("Ημερήσια Σύνοψη");
+  await expect(page.getByRole("region", { name: "Τα πιο σημαντικά" })).toContainText("Ο λογαριασμός διαχειριστή δεν έχει 2FA");
+  const mine = page.getByRole("region", { name: "Τα νομίσματά σου" });
+  await expect(mine.getByRole("article", { name: "Sol", exact: true })).toContainText("Αγορασμένο"); // bought by the made-up owner
+  await expect(mine.getByRole("article", { name: "Eth", exact: true })).toContainText("Το παρακολουθείς");
+  for (const title of ["Τα χρήματά σου", "Η αγορά", "Ο λογαριασμός σου", "Το σύστημα"]) await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page.goto("/intelligence"); // the address in messages of earlier versions
+  await expect(page.locator("main h1")).toHaveText("Ημερήσια Σύνοψη");
+});

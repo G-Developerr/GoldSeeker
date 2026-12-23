@@ -19,7 +19,7 @@ from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
 from app.models import AssetAssessment, ResearchCycle
 from app.providers.registry import Providers, default_providers
-from app.services import automation, fundamentals, jobs, news, research
+from app.services import automation, fundamentals, jobs, news, own_coins, research
 
 log = logging.getLogger("goldseeker.scheduler")
 
@@ -100,7 +100,8 @@ def enrich_after_cycle(
     feeds_factory: news.FeedsFactory = news.default_feeds,
     phase3_factory: fundamentals.Phase3Factory = fundamentals.default_phase3,
 ) -> None:
-    """Best effort, after the cycle is saved: fresh news and the candidates' fundamentals."""
+    """Best effort, after the cycle is saved: fresh news, and the fundamentals of the owner's coins and
+    of the candidates (each at most once a day)."""
     with session_factory()() as db:
         try:
             news.refresh(db, feeds_factory)
@@ -115,7 +116,7 @@ def enrich_after_cycle(
                 AssetAssessment.cycle_id == cycle_id, AssetAssessment.stage == "candidate"
             )
         ).all()
-        for coingecko_id in ids:
+        for coingecko_id in dict.fromkeys([*own_coins.to_analyse(db), *ids]):
             try:
                 fundamentals.get_or_refresh(db, coingecko_id, phase3_factory)
             except Exception:  # noqa: BLE001

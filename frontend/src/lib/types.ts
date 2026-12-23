@@ -334,7 +334,7 @@ export interface ResearchSchedule {
   next_run_at: string | null;
   running_cycle_id: number | null;
   /** Null when another process runs the scan. */
-  progress: { pct: number; stage: "market" | "coins" | "filters" | "candles" | "scoring" | "summary"; detail: string | null } | null;
+  progress: { pct: number; stage: "market" | "coins" | "filters" | "candles" | "scoring" | "own" | "summary"; detail: string | null } | null;
   ai_narrative: boolean;
 }
 
@@ -1735,4 +1735,123 @@ export interface WalletsView {
   partial: boolean;
   more_than_written: { symbol: string; in_wallets: string; in_portfolio: string }[];
   max: number;
+}
+
+/** The first screen: everything important, from everywhere, as it is when the page opens. */
+export interface DigestItem {
+  level: "urgent" | "important" | "todo" | "info";
+  area: "coin" | "limits" | "money" | "wallet" | "security" | "system" | "market" | "research" | "paper" | "step";
+  title: string;
+  text: string;
+  link: string;
+  cta: string;
+}
+
+export interface DigestNews {
+  id: number;
+  title: string;
+  url: string;
+  source: string;
+  published_at: string;
+  symbols: string[];
+  flags_el: string[];
+  severity: "critical" | "warning" | null;
+  about_coin: boolean;
+  trust: NewsItem["trust"];
+}
+
+export interface DigestCoin {
+  coingecko_id: string | null;
+  symbol: string;
+  name: string;
+  kinds: ("real" | "wallet" | "paper" | "watch")[];
+  has_page: boolean;
+  price_eur: number | null;
+  price_at: string | null;
+  price_stale: boolean;
+  change_24h_pct: number | null;
+  change_7d_pct: number | null;
+  change_30d_pct: number | null;
+  status: string | null;
+  status_before: string | null;
+  technical_score: number | null;
+  score_before: number | null;
+  composite_score: number | null;
+  candidate: boolean;
+  support_eur: number | null;
+  resistance_eur: number | null;
+  invalidation_eur: number | null;
+  above_ema200: boolean | null;
+  rsi_14: number | null;
+  funding: { crowded: "buyers" | "sellers" | "even" | null; exchanges: { name: string; funding_8h_pct: number | null }[] } | null;
+  vetoes_el: string[];
+  red_flags: { label: string; severity: string }[];
+  news: DigestNews[];
+  news_count: number;
+  series: number[];
+  missing: string | null;
+  holding: { quantity: string; value_eur: Money | null; cost_eur: Money; unrealized_eur: Money | null; unrealized_pct: number | null; weight_pct: number | null } | null;
+  level: DigestItem["level"] | null;
+  reasons: string[];
+  text: string;
+}
+
+export interface AccountSafety {
+  role: string;
+  totp: boolean;
+  failed_7d: number;
+  last_failed_at: string | null;
+  locked_until: string | null;
+  sessions: number;
+  other_devices: number;
+  last_login_at: string | null;
+  checks: { key: string; ok: boolean; label: string; text: string; link: string }[];
+  done: number;
+  of: number;
+}
+
+type DigestMove = { coingecko_id: string; symbol: string; change_24h_pct: number | null };
+type DigestSector = { label: string; change_7d_pct: number };
+
+export interface Digest {
+  generated_at: string;
+  verdict: { tone: "urgent" | "important" | "calm"; text: string };
+  brief: string[];
+  top: DigestItem[];
+  coins: DigestCoin[];
+  money: {
+    portfolio: TodayOverview["cards"]["portfolio"];
+    paper: TodayOverview["cards"]["paper"];
+    has_profile: boolean;
+    phase: string | null;
+    real_money_allowed: boolean;
+    budget_left_eur: Money | null;
+    loss_left_eur: Money | null;
+    checks: RiskCheck[];
+    expenses: { month: string; written: boolean; complete: boolean; spent: Money | null; planned: Money | null; over_plan: Money | null };
+    app_spent_eur: string;
+  };
+  market: {
+    regime: string | null;
+    breadth_pct: number | null;
+    btc_trend: "above" | "below" | "unknown" | null;
+    total_cap_eur: number | null;
+    total_change_24h_pct: number | null;
+    btc_dominance_pct: number | null;
+    buyers_pct: number | null;
+    coins: (DigestMove & { price_eur: number | null; change_7d_pct: number | null; series: number[] })[];
+    beat_btc: { beat_btc: number; coins: number } | null;
+    sectors_up: DigestSector[];
+    sectors_down: DigestSector[];
+    eth_btc_30d_pct: number | null;
+    eth_btc_above: boolean | null;
+    up: DigestMove[];
+    down: DigestMove[];
+  } | null;
+  candidates: ReportCandidate[];
+  news: DigestNews[];
+  news_at: string | null;
+  scan: { id: number; at: string; compared_at: string | null; universe: number; analysed: number } | null;
+  system: { status: "ok" | "unknown" | "warning" | "critical"; problems: number; backup_at: string | null; unread: number; safety: AccountSafety };
+  status_labels: Record<string, string>;
 }

@@ -47,6 +47,7 @@ from app.services import (
     actuals,
     benchmark,
     daily_report,
+    digest,
     evidence,
     health,
     history,
@@ -74,6 +75,7 @@ from app.services import portfolio as portfolio_svc
 from app.services import profile as profile_svc
 from app.services.filters import REASON_EL
 from app.services.finance_engine import compute_summary
+from app.services.research import OWN
 
 ATHENS = ZoneInfo("Europe/Athens")
 
@@ -506,7 +508,7 @@ def asset(ctx: Ctx) -> Section:
 def _asset_text(ctx: Ctx, a: AssetAssessment) -> str:
     t = a.technical or {}
     lines = [f"{a.symbol} — {a.name}" + (f" (#{a.rank} σε κεφαλαιοποίηση)" if a.rank else ""), _price_line(ctx, a)[0].split(": ", 1)[1] + "."]
-    if a.stage == "filtered":
+    if a.stage == "filtered" and not t.get("sufficient_data"):
         lines.append("Στην τελευταία σάρωση απορρίφθηκε από τα φίλτρα: " + ("; ".join(REASON_EL.get(r, r) for r in a.reasons or []) or "—") + ".")
     elif not t.get("sufficient_data"):
         lines.append("Πέρασε τα βασικά φίλτρα, αλλά δεν μπήκε στην τεχνική ανάλυση αυτού του κύκλου.")
@@ -521,6 +523,8 @@ def _asset_text(ctx: Ctx, a: AssetAssessment) -> str:
             lines.append("Veto ρίσκου: " + "; ".join(vetoes) + ".")
         if a.stage == "candidate":
             lines.append("Είναι στα υποψήφια της τελευταίας σάρωσης.")
+        elif OWN in (a.reasons or []):
+            lines.append("Το αναλύω σε κάθε σάρωση επειδή είναι δικό σου νόμισμα" + (". Έξω από τα σήματα γιατί: " + "; ".join(REASON_EL.get(r, r) for r in a.reasons if r != OWN) if len(a.reasons) > 1 else ", έξω από τα σήματα (μικρός όγκος)") + ".")
         elif a.reasons:
             lines.append("Γιατί δεν είναι υποψήφιο: " + "; ".join(REASON_EL.get(r, r) for r in a.reasons) + ".")
     if a.venue_available is False:
@@ -649,7 +653,7 @@ def risk(ctx: Ctx) -> Section:
         t = a.technical or {}
         good, bad = [], []
         if a.stage == "filtered":
-            bad.append("κόπηκε στα φίλτρα ασφάλειας: " + "; ".join(REASON_EL.get(r, r) for r in a.reasons or []))
+            bad.append("κόπηκε στα φίλτρα ασφάλειας: " + "; ".join(REASON_EL.get(r, r) for r in a.reasons or [] if r != OWN) if a.reasons != [OWN] else "έχει μικρό όγκο για τα σήματα της εφαρμογής")
         else:
             good.append("πέρασε τα φίλτρα ασφάλειας της σάρωσης")
         flags, checked = red_flags(ctx, a, fetch=True)
@@ -1019,7 +1023,7 @@ def candidates(ctx: Ctx) -> Section:
 
 
 def changes(ctx: Ctx) -> Section:
-    links = [("Ημερήσια Σύνοψη", "/intelligence")]
+    links = [("Ημερήσια Σύνοψη", "/")]
     r = daily_report.latest(ctx.db)
     if ctx.cycle is None:
         return _no_cycle()
@@ -1386,16 +1390,20 @@ def my_day(ctx: Ctx) -> Section:
         goals = today.goals(ctx.db, ctx.user, now, rows)
         lines = [f"• {g['label']}: {'έγινε' if g['done'] else f'{g["pct"]}%'}. {g['text']}" for g in goals]
         text = days + run_["text"] + "\n\nΟι στόχοι σου:\n" + "\n".join(lines) + "\n\nΜετράνε την πειθαρχία, ποτέ το πόσο συχνά αγοράζεις."
-        return Section(text, [("Επισκόπηση", "/"), ("Ημερολόγιο αποφάσεων", "/journal")], ["Τι να κάνω σήμερα;", "Πώς πήγε η εβδομάδα μου;"], src, True)
-    todo = today.steps(ctx.db, ctx.user, now, rows, watchlist.items(ctx.db, ctx.user), today.latest_cycle(ctx.db))
-    must, look = [t for t in todo if t["level"] != "info"], [t for t in todo if t["level"] == "info"]
+        return Section(text, [("Στόχοι και πορεία", "/overview"), ("Ημερολόγιο αποφάσεων", "/journal")], ["Τι να κάνω σήμερα;", "Πώς πήγε η εβδομάδα μου;"], src, True)
+    page = digest.build(ctx.db, ctx.user, now)  # the first screen
+    must, look = [t for t in page["top"] if t["level"] != "info"], [t for t in page["top"] if t["level"] == "info"]
     if not must:
         text = "Τίποτα δεν χρειάζεται κάτι από εσένα τώρα. Το να μην κάνεις τίποτα είναι κι αυτό απόφαση, και συχνά η σωστή."
     else:
-        text = f"Με αυτή τη σειρά ({count(len(must), 'πράγμα', 'πράγματα')}):\n" + "\n".join(f"{i}. {t['text']}" for i, t in enumerate(must[:6], 1))
+        lines = [f"{i}. {t['title'].rstrip('.')}." + (f" {t['text']}" if t["text"] and t["level"] != "todo" else "") for i, t in enumerate(must[:7], 1)]
+        text = f"{page['verdict']['text']}\n\nΜε αυτή τη σειρά:\n" + "\n".join(lines)
+        if len(must) > 7:
+            text += f"\nΚαι άλλα {len(must) - 7} στην Ημερήσια Σύνοψη."
     if look:
-        text += "\n\nΑν θέλεις διάβασμα: " + " ".join(t["text"] for t in look)
-    links = list(dict.fromkeys((t["cta"], t["link"]) for t in must[:3])) or [("Επισκόπηση", "/")]
+        text += "\n\nΑν θέλεις διάβασμα: " + " ".join(f"{t['title'].rstrip('.')}." for t in look[:3])
+    links = list(dict.fromkeys((t["cta"], t["link"]) for t in must[:3]))
+    links = [("Ημερήσια Σύνοψη", "/"), *links]
     return Section(f"{text}\n\n{days.strip()}", links, ["Πώς πάνε οι στόχοι μου;", "Τι βρήκες σήμερα;", "Πώς πάει η αγορά;"], src, True)
 
 

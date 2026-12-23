@@ -9,6 +9,8 @@
    with risk vetoes. Only then may an asset become POTENTIAL OPPORTUNITY or STRONG RESEARCH
    CANDIDATE; a veto removes it from the candidates.
 6. Candidates: at most N; zero is valid.
+The owner's own coins (services/own_coins.py) are analysed in every scan too, whatever the filters say,
+so that they can be followed. That never makes one a candidate and never moves a market figure.
 Every asset's outcome is stored (immutable). Candidates are written to the signal ledger.
 
 Failures never produce made-up results: missing sources become data warnings and lower
@@ -41,7 +43,7 @@ from app.models import (
 from app.providers.base import ProviderError
 from app.providers.coingecko import MarketRow
 from app.providers.registry import Providers
-from app.services import flows, rule, scoring
+from app.services import flows, own_coins, rule, scoring
 from app.services import fundamentals as fundamentals_svc
 from app.services import listings as listing_svc
 from app.services import news as news_svc
@@ -70,6 +72,8 @@ LISTING_MAX_AGE = timedelta(hours=24)
 # relative gap the two sources are not describing the same coin (or one is stale).
 PRICE_MISMATCH_TOLERANCE = 0.08
 FX_MIN_SAMPLES = 3
+OWN = "own_coin"  # on a filtered row: analysed all the same, because it is the owner's
+NOTHING_TO_ANALYSE = {"stablecoin", "missing_data"}
 
 
 class CycleAlreadyRunning(Exception):
@@ -283,6 +287,40 @@ def _still_fresh(retrieved_at: datetime) -> None:
         raise PricesTooOld
 
 
+def _own_coins(db: Session) -> list[str]:
+    try:
+        return own_coins.to_analyse(db)
+    except Exception:  # noqa: BLE001 - the scan of the market goes on without them
+        db.rollback()
+        log.warning("Could not read the owner's coins", exc_info=True)
+        return []
+
+
+def _follow(
+    db: Session, a: AssetAssessment, spread: float | None, regime: str, weights: dict[str, int]
+) -> None:
+    """The multi-factor picture of one of the owner's coins, for information.
+
+    It may only make the status more careful: an upgrade belongs to the candidates of the rule."""
+    f_flags, f_errors = _fundamental_flags(db, a.coingecko_id, None)  # stored ones: refreshed after each scan
+    ev = scoring.evaluate(
+        technical_status=a.status, technical_score=a.technical_score,
+        technical_flags=list((a.technical or {}).get("flags") or []), volume_24h_eur=a.volume_24h_eur,
+        spread_pct=spread, data_quality=a.data_quality,
+        venue_available=a.venue_available or None,  # bought elsewhere is no danger; the row says it already
+        regime=regime, fundamentals_flags=f_flags, news_flags=_own_news_flags(db, a.symbol, a.name),
+        weights=weights, max_spread_pct=MAX_SPREAD_PCT,
+    )
+    # The technical status has already weighed its own flags: a downtrend is "avoid", not a new danger.
+    ev.vetoes = [v for v in ev.vetoes if v != "technical_high_risk"]
+    if ev.vetoes:
+        a.status = ev.status
+    else:
+        ev.status, ev.status_reason = a.status or "INSUFFICIENT DATA", "followed"
+    a.composite_score = ev.composite
+    a.evaluation = {**ev.to_dict(), "fundamentals_errors": f_errors}
+
+
 def _news_flags(db: Session, symbol: str, name: str) -> list[tuple[str, str]] | None:
     last = news_svc.last_fetch(db)
     if last is None or utcnow() - last > NEWS_FRESH_FOR:
@@ -291,6 +329,15 @@ def _news_flags(db: Session, symbol: str, name: str) -> list[tuple[str, str]] | 
     if not risk and not news_svc.recognisable(news_svc.CoinAlias(symbol, name)):
         return None  # we could not have noticed: unknown too
     return [(code, news_svc.RISK_SEVERITY.get(code, "warning")) for code, _ in risk]
+
+
+def _own_news_flags(db: Session, symbol: str, name: str) -> list[tuple[str, str]] | None:
+    """For following a coin: a danger is its own when a title names it. One that was only mentioned in the
+    story of another project stays a warning. (A candidate is judged by `_news_flags`, more strictly.)"""
+    flags = _news_flags(db, symbol, name)
+    alias = news_svc.CoinAlias(symbol, name)
+    its_own = {f for _, n in news_svc.recent_risk(db, symbol, name) for f in news_svc.about_coin(n, alias)}
+    return flags and [(code, severity if code in its_own else "warning") for code, severity in flags]
 
 
 # How far the running scan is, for the screen. Kept in memory: it matters only while this process runs it.
@@ -352,6 +399,12 @@ def run_cycle(
             db.commit()
             return cycle
         cycle.universe_size = len(rows)
+        own = _own_coins(db)
+        if missing := [c for c in own if c not in {row.coingecko_id for row in rows}]:
+            try:
+                rows += providers.coingecko.markets(ids=missing)[0]
+            except ProviderError as e:
+                warnings.append(f"own_coins_unavailable: {e}")
         try:  # Phase 3 side data (supply history, sparklines): never blocks the cycle
             with db.begin_nested():
                 fundamentals_svc.record_market_rows(db, rows)
@@ -371,6 +424,7 @@ def run_cycle(
 
         seen: set[str] = set()
         passed: list[tuple[MarketRow, bool | None]] = []
+        extra: list[tuple[MarketRow, bool | None, list[str]]] = []  # the owner's, outside the funnel
         for row in rows:
             if row.coingecko_id in seen:
                 continue
@@ -380,7 +434,12 @@ def run_cycle(
             if avail is False:
                 reasons.append("not_on_venue")
             if reasons and not (row.symbol in ALWAYS_ANALYSE and reasons == ["not_on_venue"]):
-                db.add(_assessment(cycle, row, retrieved_at, "filtered", reasons, avail))
+                if row.coingecko_id in own and not NOTHING_TO_ANALYSE & set(reasons):
+                    extra.append((row, avail, reasons))
+                else:
+                    db.add(_assessment(cycle, row, retrieved_at, "filtered", reasons, avail))
+            elif row.coingecko_id in missing:
+                extra.append((row, avail, []))  # good enough, but not one of the coins the rule looks at
             else:
                 passed.append((row, avail))
         cycle.passed_filters = len(passed)
@@ -389,19 +448,25 @@ def run_cycle(
         passed.sort(key=lambda t: (t[0].symbol not in ALWAYS_ANALYSE, -(t[0].volume_24h_eur or 0)))
         deep, rest = passed[: cfg.max_deep], passed[cfg.max_deep :]
         for row, avail in rest:
+            if row.coingecko_id in own:
+                extra.append((row, avail, []))
+                continue
             db.add(_assessment(cycle, row, retrieved_at, "filtered", ["below_analysis_cap"], avail))
 
         # Pass 1: candles + technicals in the pair's quote currency.
         fetched: list[tuple[MarketRow, bool | None, str, TechnicalAssessment]] = []
+        aside = {row.coingecko_id: reasons for row, _, reasons in extra}
+        queue = [*deep, *((row, avail) for row, avail, _ in extra)]
         history: dict[str, tuple[str, Any, list[float]]] = {}
         pushes: dict[str, dict[str, Any] | None] = {}
         btc_trend = rule.btc_trend([])
-        for i, (row, avail) in enumerate(deep):
+        for i, (row, avail) in enumerate(queue):
             beat()
-            at(20 + 60 * i // len(deep), "candles", f"{row.symbol} · {i + 1} από {len(deep)}")
+            at(20 + 60 * i // len(queue), "candles", f"{row.symbol} · {i + 1} από {len(queue)}")
+            why = aside.get(row.coingecko_id, [])
             pair = pairs.get(row.symbol)
             if not pair:
-                db.add(_assessment(cycle, row, retrieved_at, "filtered", ["no_candle_source"], avail))
+                db.add(_assessment(cycle, row, retrieved_at, "filtered", [*why, "no_candle_source"], avail))
                 continue
             try:
                 daily = providers.binance.klines(pair, "1d", 365)
@@ -409,7 +474,8 @@ def run_cycle(
             except ProviderError:
                 db.add(
                     _assessment(
-                        cycle, row, retrieved_at, "filtered", ["candles_unavailable"], avail, candle_pair=pair
+                        cycle, row, retrieved_at, "filtered", [*why, "candles_unavailable"], avail,
+                        candle_pair=pair,
                     )
                 )
                 continue
@@ -431,7 +497,7 @@ def run_cycle(
             ):
                 db.add(
                     _assessment(
-                        cycle, row, retrieved_at, "filtered", ["pegged_price"], avail, candle_pair=pair
+                        cycle, row, retrieved_at, "filtered", [*why, "pegged_price"], avail, candle_pair=pair
                     )
                 )
                 continue
@@ -449,10 +515,11 @@ def run_cycle(
         # market FX rate; an asset far from it is a different coin behind the same ticker
         # (or bad data) and is dropped instead of being analysed on the wrong chart.
         at(82, "scoring")
-        fx = _fx_reference(fetched, pairs_quote)
+        fx = _fx_reference([f for f in fetched if f[0].coingecko_id not in aside], pairs_quote)
         if fx.get("USD") is None:
             warnings.append("fx_reference_unavailable")
         analysed: list[AssetAssessment] = []
+        followed: list[AssetAssessment] = []
         tech_by_symbol: dict[str, dict[str, Any]] = {}
         for row, avail, pair, ta in fetched:
             quote = pairs_quote[pair]
@@ -460,7 +527,8 @@ def run_cycle(
             if rate is not None and row.price_eur and ta.price:
                 if abs(row.price_eur / ta.price / rate - 1) > PRICE_MISMATCH_TOLERANCE:
                     # No pair is kept: it belongs to another coin, and the pair is what later prices use.
-                    db.add(_assessment(cycle, row, retrieved_at, "filtered", ["price_mismatch"], avail))
+                    why = aside.get(row.coingecko_id, [])
+                    db.add(_assessment(cycle, row, retrieved_at, "filtered", [*why, "price_mismatch"], avail))
                     continue
             status = technical_status(ta)
             quality = 100
@@ -481,14 +549,19 @@ def run_cycle(
                 v = tech.get(k)
                 tech[f"{k}_eur"] = _round_price(v * rate) if v is not None and rate is not None else None
             tech["flow"] = flows.in_eur(pushes.get(row.coingecko_id), rate)
-            tech_by_symbol[row.symbol] = tech
-            analysed.append(
+            out_of_funnel = row.coingecko_id in aside
+            if out_of_funnel:
+                because = [OWN, *aside[row.coingecko_id], *ta.flags]
+            else:
+                tech_by_symbol[row.symbol] = tech
+                because = list(ta.flags) + (["not_on_venue"] if avail is False else [])
+            (followed if out_of_funnel else analysed).append(
                 _assessment(
                     cycle,
                     row,
                     retrieved_at,
-                    "analysed",
-                    list(ta.flags) + (["not_on_venue"] if avail is False else []),
+                    "filtered" if out_of_funnel else "analysed",
+                    because,
                     avail,
                     candle_pair=pair,
                     technical=tech,
@@ -573,11 +646,25 @@ def run_cycle(
             a.status = ev.status
             final.append(a)
 
+        at(88, "own")
+        for a in [*(x for x in analysed if x.coingecko_id in own), *followed]:
+            if a.evaluation is not None:
+                continue  # it reached the candidates' own check
+            beat()
+            spread = (a.technical or {}).get("spread_pct")
+            if spread is None:
+                try:
+                    spread = providers.binance.spread_pct(a.candle_pair or "")
+                except ProviderError:
+                    pass  # unknown: one factor less
+                if spread is not None:
+                    a.technical = {**(a.technical or {}), "spread_pct": round(spread, 4)}
+            _follow(db, a, spread, market["regime"], weights)
+
         _still_fresh(retrieved_at)
         for i, a in enumerate(final, start=1):
             a.stage, a.rank_in_cycle = "candidate", i
-        for a in analysed:
-            db.add(a)
+        db.add_all([*analysed, *followed])
         db.flush()
 
         for a in final:

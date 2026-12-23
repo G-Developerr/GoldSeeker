@@ -11,6 +11,7 @@ const STAGE: Record<NonNullable<ResearchSchedule["progress"]>["stage"], string> 
   coins: "Φέρνω τα νομίσματα της αγοράς",
   filters: "Βγάζω όσα δεν περνούν τα φίλτρα ασφάλειας",
   candles: "Αναλύω τις τιμές",
+  own: "Κοιτάζω ειδικά τα δικά σου νομίσματα",
   scoring: "Βαθμολογώ και ελέγχω τη ρευστότητα",
   summary: "Γράφω τη σύνοψη",
 };

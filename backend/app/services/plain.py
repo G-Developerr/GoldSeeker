@@ -35,7 +35,10 @@ def glance(a: AssetAssessment) -> list[dict[str, str]]:
     def say(tone: str, text: str) -> None:
         out.append({"tone": tone, "text": text})
 
-    if a.stage == "filtered":
+    if a.stage == "filtered" and t.get("sufficient_data"):
+        why = "; ".join(REASON_EL.get(r, r) for r in a.reasons or [] if r != "own_coin" and r not in (t.get("flags") or []))
+        say("bad" if why else "mid", "Αναλύεται σε κάθε σάρωση επειδή είναι δικό σου νόμισμα." + (f" Δεν πέρασε τα φίλτρα: {why}." if why else " Ο όγκος του είναι μικρός για τα σήματα της εφαρμογής."))
+    elif a.stage == "filtered":
         why = "; ".join(REASON_EL.get(r, r) for r in a.reasons or [])
         say("mid" if a.reasons == ["below_analysis_cap"] else "bad", f"Η έρευνα δεν το ανέλυσε. Λόγος: {why or 'άγνωστος'}.")
         return out

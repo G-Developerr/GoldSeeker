@@ -20,10 +20,12 @@ from app.core.format import coin_price, eur
 from app.core.timeutil import athens_local, month_key
 from app.models import AssetAssessment, Notification, ResearchCycle, SpendRequest, User, Wallet
 from app.services import (
+    account_safety,
     archive,
     backups,
     channels,
     daily_report,
+    digest,
     improvements,
     jobs,
     journal,
@@ -284,9 +286,14 @@ def ensure_daily_report(
         return jobs.SKIPPED
     lines = r.data.get("headlines") or []
     for user in waiting:
+        mine = _safe(digest.message, db, user, now) or []  # the owner's coins and limits first, without amounts
         _safe(notifications.notify, db, user, "daily", key,
-              f"Ημερήσια σύνοψη {r.day.strftime('%d/%m')}", "\n".join(lines[:4]) or "Δες τη σύνοψη στην εφαρμογή.",
+              f"Ημερήσια σύνοψη {r.day.strftime('%d/%m')}", "\n".join([*mine, *lines[: max(2, 5 - len(mine))]]) or "Δες τη σύνοψη στην εφαρμογή.",
               link="/intelligence", window=timedelta(days=2), factory=factory, now=now)
+
+
+def run_security(db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory) -> object:
+    return account_safety.watch(db, _owners(db), now, factory) or jobs.SKIPPED
 
 
 OUTCOMES_EVERY = timedelta(minutes=15)
@@ -313,7 +320,7 @@ def run_prices(
 ) -> object:
     """Between two research cycles: fresh prices for the coins the owner holds or follows, then the
     same checks as after a cycle (the owner's price levels and the invalidation levels)."""
-    from app.services import portfolio
+    from app.services import own_coins, portfolio
 
     global _last_prices
     now = now or utcnow()
@@ -321,10 +328,7 @@ def run_prices(
         return jobs.SKIPPED
     _last_prices = now
     owners = _owners(db)
-    coins = {it.coingecko_id for u in owners for it in user_watch(db, u)}
-    for u in owners:
-        coins |= {p.coingecko_id for p in portfolio.replay(portfolio.transactions(db, u)).positions.values()
-                  if p.coingecko_id and p.quantity > 0}
+    coins = set(own_coins.to_analyse(db))  # bought, in a wallet, on paper, watched
     if not coins:
         return jobs.SKIPPED
     known = {c: q.price_eur for c, q in portfolio.latest_quotes(db, sorted(coins)).items()}
@@ -506,6 +510,7 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
     with session_factory()() as db:
         jobs.run(db, "daily_report", ensure_daily_report, now, factory)
         jobs.run(db, "notifications", _flush_all, factory, now)
+        jobs.run(db, "security", run_security, now, factory)
         jobs.run(db, "outcomes", run_outcomes, now)
         jobs.run(db, "prices", run_prices, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "paper", run_paper, now, paper.default_prices, factory, sensitive=True)

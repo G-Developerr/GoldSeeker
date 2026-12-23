@@ -33,6 +33,7 @@ JOBS: dict[str, tuple[str, timedelta | None]] = {
     "after_cycle": ("Ειδοποιήσεις μετά τον κύκλο", None),
     "daily_report": ("Ημερήσια σύνοψη", timedelta(days=1)),
     "notifications": ("Αποστολή ειδοποιήσεων σε αναμονή", timedelta(minutes=1)),
+    "security": ("Έλεγχος συνδέσεων του λογαριασμού", timedelta(minutes=1)),
     "outcomes": ("Μέτρηση αποτελεσμάτων σημάτων", timedelta(minutes=15)),
     "prices": ("Τιμές όσων έχεις ή παρακολουθείς", timedelta(minutes=5)),
     "paper": ("Paper trading: stop και στόχοι", timedelta(minutes=5)),

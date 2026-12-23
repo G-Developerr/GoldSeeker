@@ -20,6 +20,7 @@ injection), secrets leaking into Git, and unintended spending.
 | Headers | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on API responses. API docs disabled in production. |
 | Validation | Pydantic schemas with `extra="forbid"` and bounds on every numeric input. |
 | Audit | Append-only audit log (ORM refuses updates/deletes); detail keys such as `password`, `token`, `secret`, `data` are stripped. |
+| Word of trouble | Once a minute `services/account_safety.py` reads new audit lines and notifies the owner: 3 or more failed sign-ins within 15 minutes, a lock, a sign-in from an address not seen before, a changed password, 2FA turned on or off. The message carries no address, user name or code. The Security page and the digest show what is still missing (2FA, a recent backup, the recovery key on paper). |
 | Privacy | GDPR-style export (`/api/privacy/export`) and permanent deletion of financial data (password + typed confirmation). |
 | Secrets | Only via environment variables; `.env` is git-ignored; `.env.example` contains no values; gitleaks runs in CI. |
 | Dependencies | Pinned versions; `pip-audit` and `npm audit` in CI. |

@@ -122,6 +122,19 @@ Implemented in Phase 2 (`services/research.py`):
    Every asset's outcome is stored (`asset_assessments`, immutable) and every
    candidate is written to `signal_ledger`.
 
+**The owner's own coins** (`services/own_coins.py`: bought, in a watched wallet, on paper, on the
+watchlist; at most 60) are analysed in every scan even when a filter drops them, they fall below the
+40-asset cap or they are outside the top 250. Such a row keeps `stage = "filtered"` with `own_coin`
+first among its reasons, plus its technical figures and multi-factor score. It never enters the funnel
+counts, breadth, flow, FX reference, candidates or ledger, so the rule and its record are the same with
+or without it. The multi-factor check may make its status more careful, never better.
+
+**Digest** (`services/digest.py`, `GET /api/intelligence/digest`, the first page). Built from the app's
+own records when it opens; nothing is fetched and nothing personal is stored. One ranked list (urgent,
+important, to do, to know): the owner's coins against their state about a day earlier, limits, spend
+requests, wallets, market turns, failing parts, account protection. The morning notification takes the
+titles of its first lines, never an amount or a result.
+
 Missing sources become `data_warnings` and lower the data-quality score; the
 cycle fails openly when the universe cannot be fetched. Venue availability is
 `NULL` (unknown) when no listing exists, never assumed: an asset counts as

@@ -328,6 +328,12 @@ How a request is worked on: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 
 Not built, no free and reliable source: token unlocks, labelled wallets, X and Reddit.
 
+## Between phases — One page, the owner's coins, the account (0.28.0) ✅
+- [x] The digest is the first page: one ranked list from the whole app, computed when it opens (`services/digest.py`)
+- [x] Coins bought, held in a wallet, on paper or watched are analysed in every scan, outside the funnel (`services/own_coins.py`)
+- [x] Notifications about wrong passwords, a lock, a new device and changes of the account (`services/account_safety.py`)
+- [x] A headline is a risk only when it is about crypto, and a coin's own only when the title names it
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

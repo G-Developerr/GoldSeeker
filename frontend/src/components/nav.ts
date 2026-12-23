@@ -6,8 +6,8 @@ export const NAV: NavGroup[] = [
   {
     group: "Κύρια",
     items: [
-      { href: "/", label: "Επισκόπηση", icon: "M3 9l7-6 7 6v8h-5v-5H8v5H3z", words: "αρχικη home σημερα στοχοι σερι" },
-      { href: "/intelligence", label: "Ημερήσια Σύνοψη", icon: "M10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6L15 15M5 15l1.4-1.4M13.6 6.4L15 5M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", words: "ημερα πρωι report daily" },
+      { href: "/", label: "Ημερήσια Σύνοψη", icon: "M3 9l7-6 7 6v8h-5v-5H8v5H3z", words: "αρχικη home σημερα ημερα πρωι νομισματα μου αγορασμενα report daily" },
+      { href: "/overview", label: "Στόχοι και πορεία", icon: "M10 3v2M10 15v2M3 10h2M15 10h2M5 5l1.4 1.4M13.6 13.6L15 15M5 15l1.4-1.4M13.6 6.4L15 5M10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", words: "επισκοπηση στοχοι σερι καταταξη overview" },
       { href: "/weekly", label: "Η εβδομάδα σου", icon: "M3 5h14v12H3zM3 8h14M7 3v3M13 3v3", words: "κυριακη ανασκοπηση weekly" },
       { href: "/market", label: "Αγορά", icon: "M3 16l4-5 3 3 6-8M12 6h4v4", words: "τιμες νομισματα market" },
       { href: "/ecosystems", label: "Οικοσυστήματα", icon: "M10 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM15 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM9 7.8L6 12.2M11 7.8l3 4.4M7 14h6", words: "δικτυα solana ethereum κλαδοι tvl eth btc defi meme sectors ecosystems" },

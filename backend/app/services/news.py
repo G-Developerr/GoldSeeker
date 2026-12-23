@@ -68,8 +68,23 @@ AS_WRITTEN = {
 }
 
 
+ABOUT_CRYPTO = re.compile(
+    r"(?i)\b(crypto\w*|bitcoin|btc|ether(?:eum)?|eth|solana|blockchains?|on-?chain|tokens?|defi|web3|dex|"
+    r"nfts?|stablecoins?|coins?|coinbase|binance|kraken|bybit|okx|wallets?|bridges?|protocols?|"
+    r"exchanges?|validators?|staking|smart contracts?)\b"
+)
+
+
 def risk_flags(text: str) -> list[str]:
     return [code for code, rx in _RISK if rx.search(text)]
+
+
+def story_flags(title: str, summary: str | None, symbols: Sequence[str]) -> list[str]:
+    """Risks of a headline. A crypto site also writes about hacked hospitals: that counts only when a
+    coin is named or the title is about crypto."""
+    if not symbols and not ABOUT_CRYPTO.search(title):
+        return []
+    return risk_flags(f"{title}. {summary or ''}")
 
 
 @dataclass(frozen=True)
@@ -133,6 +148,12 @@ def tag_symbols(text: str, aliases: Sequence[CoinAlias]) -> list[str]:
         if len(found) >= 6:
             break
     return found
+
+
+def about_coin(n: NewsItem, a: CoinAlias) -> list[str]:
+    """The risks that the title itself puts next to this coin. A coin that is only mentioned somewhere in
+    the story ("a bridge to Ethereum was robbed") is not the one with the problem."""
+    return risk_flags(n.title) if any(p.search(n.title) for p in _patterns(a.symbol, a.name)) else []
 
 
 FeedsFactory = Callable[[], list[RssFeed]]
@@ -208,12 +229,13 @@ def _refresh(db: Session, feeds_factory: FeedsFactory) -> int:
             missing = [s for s in tags if s not in (n.symbols or [])]
             if missing:
                 n.symbols = [*(n.symbols or []), *missing]
+                n.flags = n.flags or story_flags(n.title, n.summary, n.symbols)
     new = 0
     for h in headlines:
         if h.url in known:
             continue
         known.add(h.url)
-        text = f"{h.title}. {h.summary or ''}"
+        symbols = tag_symbols(f"{h.title}. {h.summary or ''}", aliases)
         db.add(
             NewsItem(
                 source=h.source,
@@ -222,8 +244,8 @@ def _refresh(db: Session, feeds_factory: FeedsFactory) -> int:
                 summary=h.summary,
                 published_at=min(h.published_at, now) if h.published_at else None,
                 fetched_at=now,
-                symbols=tag_symbols(text, aliases),
-                flags=risk_flags(text),
+                symbols=symbols,
+                flags=story_flags(h.title, h.summary, symbols),
             )
         )
         new += 1

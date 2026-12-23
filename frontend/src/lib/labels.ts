@@ -186,13 +186,17 @@ export const RISK_STATE: Record<string, { label: string; tone: "gain" | "warn" |
   unknown: { label: "Άγνωστο", tone: "default" },
 };
 
+const VENUE_NAME: Record<string, string> = { revolut_x: "Revolut X", revolut_app: "Revolut", crypto_com: "Crypto.com", kraken: "Kraken", binance: "Binance", coinbase: "Coinbase" };
+const venues = (w: string) => w.split(":")[1].split(",").map((k) => VENUE_NAME[k.trim()] ?? k.trim().replaceAll("_", " ")).join(", ");
+
 export function warningLabel(w: string): string {
   if (w.startsWith("venue_listing_unknown:")) {
-    return `Δεν ξέρουμε ποια νομίσματα έχει η πλατφόρμα σου (${w.split(":")[1]}). Συμπλήρωσε τη λίστα στις Πλατφόρμες Αγοράς.`;
+    return `Δεν ξέρουμε ποια νομίσματα έχει η πλατφόρμα σου (${venues(w)}). Συμπλήρωσε τη λίστα στις Πλατφόρμες Αγοράς.`;
   }
+  if (w.startsWith("own_coins_unavailable")) return "Δεν ήρθαν τιμές για δικά σου νομίσματα που είναι έξω από τα 250 μεγαλύτερα. Θα ξαναδοκιμάσει στην επόμενη σάρωση.";
   if (w.startsWith("global_market_unavailable")) return "Δεν ήρθαν τα συνολικά στοιχεία αγοράς (κεφαλαιοποίηση, κυριαρχία BTC).";
   if (w.startsWith("listing_sync_failed:")) {
-    return `Δεν ανανεώθηκε η λίστα νομισμάτων της πλατφόρμας (${w.split(":")[1]}). Χρησιμοποιήθηκε η προηγούμενη, αν υπάρχει.`;
+    return `Δεν ανανεώθηκε η λίστα νομισμάτων της πλατφόρμας (${venues(w)}). Χρησιμοποιήθηκε η προηγούμενη, αν υπάρχει.`;
   }
   if (w.startsWith("fx_reference_unavailable")) {
     return "Δεν βρέθηκε αξιόπιστη ισοτιμία USDT→€: τα επίπεδα τιμών δεν μετατράπηκαν και κανένα νόμισμα δεν προτάθηκε.";

@@ -89,7 +89,7 @@ function AssetView() {
               Πριν αγοράσεις
             </Link>
             <WatchButton key={String(watched)} coingeckoId={a.coingecko_id} watched={watched} />
-            {a.stage === "filtered" ? <Badge>{a.reasons_el[0] ?? "Φιλτραρίστηκε"}</Badge> : <StatusBadge s={a.status} />}
+            {a.stage === "filtered" && !a.status ? <Badge>{a.reasons_el[0] ?? "Φιλτραρίστηκε"}</Badge> : <StatusBadge s={a.status} />}
           </span>
         }
       />

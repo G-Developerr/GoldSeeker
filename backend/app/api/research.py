@@ -96,7 +96,7 @@ def _cycle_detail(db: Session, c: ResearchCycle) -> dict[str, Any]:
     candidates = sorted((a for a in assets if a.stage == "candidate"), key=lambda a: a.rank_in_cycle or 0)
     analysed = sorted((a for a in assets if a.stage == "analysed"), key=lambda a: -(a.technical_score or 0))
     filtered = [a for a in assets if a.stage == "filtered"]
-    reasons = Counter(r for a in filtered for r in a.reasons or [])
+    reasons = Counter(r for a in filtered for r in a.reasons or [] if r != "own_coin")
     return {
         **_cycle_out(c),
         "candidates_list": [_asset_out(a) for a in candidates],
