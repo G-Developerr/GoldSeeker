@@ -91,3 +91,34 @@ Nothing reaches the usual limit of 2 in either period, and the 30-day results ar
 other or with the direction of the price) were also tried; one passed the limit in the second period only (sellers together with big trades, −2.9%), with
 67 readings and the opposite sign in the first. With that many tries one such result is expected by chance. So the
 numbers are shown as a picture of the market and enter no score, signal or limit.
+
+## Target or stop first (0.26.0)
+
+Question: of the signals this app would have given, how often was the target reached before the stop? The answer is
+shown next to a coin as a description of the past. It enters no score, signal, size or limit, and nothing was chosen
+from it. The plan (cases, groups, costs, the 100-case minimum) was written on 2026-12-23, before any result.
+
+* Data: the 45 coins of the rule's study, daily USDT candles from Binance, up to 2026-12-20. Several of them later collapsed.
+* A case: status "wait for confirmation" with a technical score of at least 65, bought at the next open, with
+  stop < entry < target. Stop = the app's invalidation level, target = its nearest resistance. At most one case per coin in 7
+  days, followed for 30 days. If both levels were touched on the same day the order is unknown, so it is not counted as a target.
+* Costs: 0.19 % per side. The 95 % range draws whole calendar months again, because coins move together.
+* Shown: 2024 onwards, and only with at least 100 cases in 12 months. Otherwise the app says how few they were.
+
+| Bitcoin | Reward / risk | 2018–2023: cases, target first | 2024–2026: cases, target first | Average after costs, 2024–2026 |
+|---|---|---|---|---|
+| above EMA200 | below 1 | 1090, 77.5 % | 717, 72.5 % (65.6–78.9) | −0.76 % (−1.8 to +0.3) |
+| above EMA200 | 1 to 1.5 | 120, 50.0 % | 93, 29.0 % (too few) | −3.86 % |
+| above EMA200 | 1.5 or more | 96, 44.8 % | 108, 25.0 % (7.4–43.3) | −1.90 % (−6.9 to +3.2) |
+| below EMA200 | below 1 | 73, 74.0 % | 58 (too few) | |
+| below EMA200 | 1 to 1.5 | 11 | 10 (too few) | |
+| below EMA200 | 1.5 or more | 4 | 14 (too few) | |
+
+How to read it: a high share does not mean a profit. When the target is nearer than the stop it is hit often, and the average
+after costs is still about zero or below. No group shown has an average that is clearly above zero.
+
+Two things to know. The plan had separate groups for 1.5–3 and for 3 or more; each had fewer than 100 cases, so they were
+joined **after** seeing that, at the validator's own minimum of 1.5. And the study has daily candles only: the app's live score
+also looks at the 4-hour trend, so a live score can be up to 5 points higher than the one used here.
+
+Repeat it with `python tools/evidence_study.py FOLDER` from `backend/`.

@@ -41,8 +41,8 @@ VOLUME_FULL_EUR = 1e8
 SPREAD_FULL_PCT = 0.05
 SPREAD_ZERO_PCT = 0.5
 
-FUNDAMENTAL_DEDUCTIONS = {"dilution": 25, "inflation": 20, "tvl_drop": 25, "code_stale": 15}
-FUNDAMENTAL_VETOES = {"tvl_collapse", "code_archived"}
+FUNDAMENTAL_DEDUCTIONS = {"dilution": 25, "inflation": 20, "tvl_drop": 25, "code_stale": 15, "past_hack": 20}
+FUNDAMENTAL_VETOES = {"tvl_collapse", "code_archived", "recent_hack"}
 NEWS_WARNING_DEDUCTION = 30
 REGIME_POINTS = {"risk_on": 100, "neutral": 60, "risk_off": 25}
 TECHNICAL_VETO_FLAGS = {"pump", "overextended", "extreme_volatility", "downtrend"}
@@ -62,6 +62,7 @@ VETO_EL = {
     "low_data_quality": "Χαμηλή ποιότητα δεδομένων",
     "tvl_collapse": "Κατάρρευση κλειδωμένης αξίας (TVL)",
     "code_archived": "Το αποθετήριο κώδικα είναι αρχειοθετημένο",
+    "recent_hack": "Σοβαρή παραβίαση ασφάλειας τους τελευταίους 3 μήνες",
 }
 
 
@@ -255,6 +256,7 @@ STATUS_REASON_EL = {
     "needs_fundamentals_and_news": "Λείπουν θεμελιώδη ή πρόσφατες ειδήσεις: δεν αναβαθμίζεται χωρίς αυτά.",
     "all_factors_strong": "Όλοι οι παράγοντες είναι γνωστοί και ισχυροί, χωρίς veto.",
     "multi_factor": "Περνά το όριο του σκορ με επαρκή κάλυψη δεδομένων, χωρίς veto.",
+    "followed": "Υπολογίζεται επειδή είναι δικό σου νόμισμα. Δεν είναι σήμα και δεν αναβαθμίζει την κατάσταση.",
     "score_below_threshold": "Το συνολικό σκορ δεν φτάνει το όριο για αναβάθμιση.",
 }
 
@@ -273,6 +275,7 @@ WARNING_EL = {
     "inflation": "Γρήγορη αύξηση κυκλοφορούσας προσφοράς",
     "tvl_drop": "Πτώση κλειδωμένης αξίας (TVL)",
     "code_stale": "Ο κώδικας δεν έχει αλλάξει για μήνες",
+    "past_hack": "Παραβίαση ασφάλειας τον τελευταίο χρόνο",
 }
 
 

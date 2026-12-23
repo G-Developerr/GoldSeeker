@@ -34,6 +34,7 @@ from app.models import ImprovementRequest, JobStatus, ProviderSecret, User
 from app.providers.github_issues import LABEL, TOKEN_RE, Issues, IssuesError, IssuesUnavailable
 from app.services import agent_nlu as nlu
 from app.services import audit, channels, jobs, notifications
+from app.services.wallets import REFUSED_EL, secret_in
 
 log = logging.getLogger("goldseeker.improvements")
 
@@ -195,6 +196,8 @@ def draft(db: Session, user: User, kind: str, words: str, *, page: str | None = 
     """A request in the owner's words. The same words again raise the count of the one that is open."""
     if kind not in KINDS:
         raise ImprovementError("Άγνωστο είδος αιτήματος")
+    if secret_in(words):
+        raise ImprovementError(REFUSED_EL)
     asked = clean_words(words[:WORDS_MAX], user)
     if len(asked) < 3:
         raise ImprovementError("Γράψε με λίγα λόγια τι θέλεις")
@@ -366,6 +369,8 @@ def edit(db: Session, user: User, request_id: int, title: str, text: str) -> Imp
     if row.status != "draft":
         raise ImprovementError("Έχει σταλεί ήδη")
     title, text = " ".join(title.split()), text.split(MARK)[0].rstrip()
+    if secret_in(title) or secret_in(text):
+        raise ImprovementError(REFUSED_EL)
     if len(title) < 3 or len(text) < 3:
         raise ImprovementError("Χρειάζονται τίτλος και κείμενο")
     if len(title) > TITLE_MAX or len(text) > TEXT_MAX:

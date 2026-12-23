@@ -299,7 +299,7 @@ How a request is worked on: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 - [x] An alert is told once per crossing; the assistant prepares one from a sentence and the owner saves it
 - [x] Two independent audits: 18 proven faults fixed, each with a test (`tests/test_hunt_024.py`); five of them let a protection limit be bypassed or fire wrongly
 - [x] Backups are written and tried piece by piece: a year of scans needs about 200 MB of memory instead of 2.4 GB
-- [ ] A row for every filtered coin of every scan is kept for ever (about 440 MB a year): decide what to thin out
+- [x] A row for every filtered coin of every scan was kept for ever (about 440 MB a year): packed since 0.26.0, nothing deleted
 
 ## Between phases — Second bug hunt: sign-in, spending, screens (0.25.0) ✅
 - [x] A paid call is in the spend ledger before it is sent, at its highest possible cost, so closing the app cannot hide it
@@ -307,6 +307,32 @@ How a request is worked on: [IMPROVEMENTS.md](IMPROVEMENTS.md).
 - [x] Sign-in: parallel wrong passwords all count, one owner only, a password change beats a sign-in in flight
 - [x] The assistant subtracts what was already bought from the limit and gives the real reason for a zero
 - [x] Two independent audits: 27 proven faults fixed (12 backend, `tests/test_hunt_025.py`; 15 on the screens)
+
+## Between phases — Breaches, similar cases, real expenses (0.26.0) ✅
+- [x] A sale at the stop is counted with the market fee; an unknown spread is said (`services/sizing.py`)
+- [x] Opportunity Fund: what was spent above a month's cap is taken off the balance
+- [x] A phone whose 30-day sign-in ran out gets one last notification (`services/push.py`)
+- [x] Scans older than 90 days: rows of coins that were only filtered are packed into one compressed row per scan (`services/archive.py`); the copy is compared value by value before anything is removed
+- [x] Breaches per project from DeFiLlama, matched by id: serious and recent = veto, older = lower score
+- [x] "What happened in similar cases" with sample, range and period (`services/evidence.py`, docs/SIGNAL_STUDY.md)
+- [x] Real income and expenses per month next to the plan, encrypted; never moves a limit (`services/actuals.py`)
+- [x] Screen tests of the real app on every pull request: computer, Android, Safari's engine (`frontend/e2e`)
+
+## Between phases — Ecosystems, wallets, other venues (0.27.0) ✅
+- [x] Networks (value locked, DEX volume, fees over 30 days), 14 sectors, ETH/BTC, coins ahead of Bitcoin (`services/landscape.py`)
+- [x] Wallets watched by public address: Bitcoin, Ethereum, Solana; a private key or recovery phrase is refused and not kept (`services/wallets.py`)
+- [x] Funding and open positions per coin, description only: no score, signal or limit reads them (`providers/futures.py`)
+- [x] Fibonacci and volume by price on the chart, description only (`services/chart_studies.py`)
+- [x] Reliability labels on news (`services/news_trust.py`)
+- [x] Import of trades from Binance and Kraken files (`services/exchange_import.py`, docs/REVOLUT_IMPORT.md)
+
+Not built, no free and reliable source: token unlocks, labelled wallets, X and Reddit.
+
+## Between phases — One page, the owner's coins, the account (0.28.0) ✅
+- [x] The digest is the first page: one ranked list from the whole app, computed when it opens (`services/digest.py`)
+- [x] Coins bought, held in a wallet, on paper or watched are analysed in every scan, outside the funnel (`services/own_coins.py`)
+- [x] Notifications about wrong passwords, a lock, a new device and changes of the account (`services/account_safety.py`)
+- [x] A headline is a risk only when it is about crypto, and a coin's own only when the title names it
 
 ## Phase 8 — Distribution
 

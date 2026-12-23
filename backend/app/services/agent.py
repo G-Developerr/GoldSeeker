@@ -43,7 +43,7 @@ from app.models import (
 from app.providers.rss import FEED_LABEL
 from app.services import agent_nlu as nlu
 from app.services import agent_skills as skills
-from app.services import audit, improvements, news, scoring
+from app.services import audit, improvements, news, scoring, wallets
 from app.services import spend_guard as sg
 from app.services.app_settings import get_setting, set_setting
 from app.services.filters import REASON_EL
@@ -401,7 +401,13 @@ def chat(
     claude_factory: ClaudeFactory = claude_ai.ClaudeChat,
     live_factory: skills.LiveFactory = skills.default_live,
 ) -> tuple[AgentMessage, AgentMessage]:
+    secret = wallets.secret_in(question)  # before it is cut
     question = question.strip()[:MAX_QUESTION_CHARS]
+    if secret:  # neither kept nor read any further
+        kept = _add(db, "user", "(σβήστηκε: έμοιαζε με ιδιωτικό κλειδί)", True)
+        said = _add(db, "agent", wallets.REFUSED_EL, True, brain="local")
+        db.commit()
+        return kept, said
     name = get_name(db)
     cycle = skills.latest_cycle(db)
     asked = db.scalars(select(AgentMessage).where(AgentMessage.role == "user").order_by(AgentMessage.id.desc()).limit(4)).all()

@@ -129,7 +129,7 @@ export default function MarketPage() {
                   <td className="whitespace-nowrap pl-4 text-right tabular-nums">{compactMoney(a.market_cap_eur)}</td>
                   <td className="whitespace-nowrap pl-4 text-right tabular-nums">{compactMoney(a.volume_24h_eur)}</td>
                   <td className="max-w-[16rem] pl-4 text-xs">
-                    {a.stage === "filtered" ? (
+                    {a.stage === "filtered" && !a.status ? (
                       <span className="line-clamp-2 min-w-[8rem] leading-tight text-ink-400" title={a.reasons_el.join(" · ")}>
                         {a.reasons_el[0] ?? "Φιλτραρίστηκε"}
                       </span>

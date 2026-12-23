@@ -16,6 +16,7 @@ import time
 from typing import Any
 
 from app.providers.binance import Binance, Candle
+from app.services import chart_studies as studies
 from app.services.indicators import ema
 
 INTERVALS = {"4h": 300, "1d": 500, "1w": 300}  # candles per request
@@ -65,4 +66,8 @@ def build_chart(candles: list[Candle], rate: float) -> dict[str, Any]:
                 **{f"ema{p}": _r(s[i] * rate) if s[i] is not None else None for p, s in emas.items()},
             }
         )
-    return {"candles": out}
+    return {
+        "candles": out,
+        "fibonacci": studies.scaled(studies.fibonacci(candles), rate),
+        "volume_profile": studies.scaled(studies.volume_profile(candles), rate),
+    }

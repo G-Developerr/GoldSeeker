@@ -1,0 +1,472 @@
+# ruff: noqa: E501
+"""Ημερήσια Σύνοψη: the one page the owner opens. Everything important, from everywhere, in order.
+
+Computed from the app's own records when the page opens: nothing is fetched, and nothing personal is
+stored. The report that is kept for each day (daily_report.py) holds market facts only.
+
+`top` is one list, most urgent first, and each coin appears in it once with all its reasons. It never
+says buy or sell. `title` never contains an amount (it may leave the app as a message); `text` may.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.core.db import utcnow
+from app.core.format import coin_price, eur
+from app.models import (
+    AssetAssessment,
+    AssetFundamentals,
+    AssetSparkline,
+    NewsItem,
+    Notification,
+    ResearchCycle,
+    SpendRequest,
+    User,
+    Venue,
+    Wallet,
+    WeeklyReview,
+)
+from app.providers.rss import FEED_LABEL
+from app.services import (
+    account_safety,
+    actuals,
+    daily_report,
+    fundamentals,
+    health,
+    journal,
+    landscape,
+    live_prices,
+    news,
+    news_trust,
+    own_coins,
+    portfolio,
+    risk,
+    scoring,
+    spend_guard,
+    today,
+    watchlist,
+)
+from app.services.filters import REASON_EL
+
+LEVELS = ("urgent", "important", "todo", "info")
+DAY = timedelta(hours=24)
+BIG_MOVE = 8.0  # percent in 24 hours
+WEEK_MOVE = 20.0
+DEEP_LOSS = -10.0  # percent of the cost, all open positions together
+SCORE_MOVE = 10
+NEAR = 3.0  # percent from a level
+NEWS_LINES = 3
+MARKET_NEWS = 6
+MOVERS = 4
+OLD_PRICE = timedelta(hours=6)
+
+
+def _pct(v: float | None) -> str:
+    return "—" if v is None else f"{v:+.1f}%".replace(".", ",").replace("-", "−")
+
+
+def _n(n: int, one: str, many: str) -> str:
+    return f"1 {one}" if n == 1 else f"{n} {many}"
+
+
+def _item(level: str, area: str, title: str, text: str, link: str, cta: str) -> dict[str, str]:
+    return {"level": level, "area": area, "title": title, "text": text, "link": link, "cta": cta}
+
+
+def _yesterday(db: Session, cycle: ResearchCycle) -> ResearchCycle | None:
+    """The last finished scan at least 20 hours before this one, and not older than three days."""
+    return db.scalars(
+        select(ResearchCycle).where(ResearchCycle.status.in_(("completed", "partial")),
+                                    ResearchCycle.started_at <= cycle.started_at - timedelta(hours=20),
+                                    ResearchCycle.started_at >= cycle.started_at - timedelta(days=3))
+        .order_by(ResearchCycle.started_at.desc()).limit(1)
+    ).first()
+
+
+def _rows(db: Session, cycle: ResearchCycle | None, ids: list[str]) -> dict[str, AssetAssessment]:
+    if cycle is None or not ids:
+        return {}
+    return {a.coingecko_id: a for a in db.scalars(select(AssetAssessment).where(AssetAssessment.cycle_id == cycle.id, AssetAssessment.coingecko_id.in_(ids)))}
+
+
+# ---------------------------------------------------------------- news
+
+
+def _headline(n: NewsItem, trust: dict[int, dict[str, Any]], coin: news.CoinAlias | None = None) -> dict[str, Any]:
+    """`severity`: from the title only. `about_coin`: the title names this coin next to the danger."""
+    said = [f for f in news.risk_flags(n.title) if f in _flags(n)]
+    return {
+        "id": n.id, "title": n.title, "url": n.url, "source": FEED_LABEL.get(n.source, n.source), "published_at": n.published_at or n.fetched_at,
+        "symbols": n.symbols or [], "flags_el": [news.RISK_LABEL.get(f, f) for f in said],
+        "severity": "critical" if any(news.RISK_SEVERITY.get(f) == "critical" for f in said) else "warning" if said else None,
+        "about_coin": bool(coin and news.about_coin(n, coin)),
+        "trust": trust[n.id],
+    }  # fmt: skip
+
+
+def _flags(n: NewsItem) -> list[str]:
+    """Headlines stored by an earlier version may carry a risk that has nothing to do with crypto."""
+    return news.story_flags(n.title, n.summary, n.symbols or [])
+
+
+def _recent(db: Session, now: datetime) -> list[NewsItem]:
+    since = now - news.RISK_WINDOW
+    rows = db.scalars(select(NewsItem).where(NewsItem.fetched_at >= since).order_by(NewsItem.published_at.desc().nulls_last(), NewsItem.id.desc()).limit(600))
+    return [n for n in rows if n.published_at is None or n.published_at >= since]
+
+
+# ---------------------------------------------------------------- the owner's coins
+
+
+def _coins(db: Session, user: User, now: datetime, cycle: ResearchCycle | None, before: ResearchCycle | None,
+           recent: list[NewsItem], trust: dict[int, dict[str, Any]]) -> list[dict[str, Any]]:  # fmt: skip
+    mine = own_coins.of_user(db, user)
+    ids = [c.coingecko_id for c in mine if c.coingecko_id]
+    rows, old = _rows(db, cycle, ids), _rows(db, before, ids)
+    watched = {w["coingecko_id"]: w for w in watchlist.items(db, user, now)}
+    summary = portfolio.summary(db, user, record_snapshot=False)
+    holding = {h["coingecko_id"] or f"?{h['symbol']}": h for h in summary["holdings"]}
+    lines = {s.coingecko_id: s.points for s in db.scalars(select(AssetSparkline).where(AssetSparkline.coingecko_id.in_(ids)))} if ids else {}
+    out = []
+    for c in mine:
+        key = c.coingecko_id or f"?{c.symbol}"
+        a, b, w, h = rows.get(key), old.get(key), watched.get(key), holding.get(key)
+        if "real" in c.kinds and h is None and len(c.kinds) == 1:
+            continue  # what a sale left behind, under a cent
+        t = (a.technical or {}) if a else {}
+        price, at = (a.price_eur, a.price_retrieved_at) if a else (None, None)
+        if a and (live := live_prices.newest(c.coingecko_id, at)):
+            price, at = live.price_eur, live.at
+        if price is None and h and h["price_eur"] is not None:
+            price, at = h["price_eur"], h["price_retrieved_at"]
+        stale = price is None or at is None or now - at > OLD_PRICE
+        level = watchlist.reference(db, a.coingecko_id, cycle.id, cycle.started_at, at != a.price_retrieved_at) if a and cycle else None
+        kept = db.get(AssetFundamentals, c.coingecko_id) if c.coingecko_id else None
+        flags = [f for f in fundamentals.view(db, kept)["red_flags"] if not f["code"].startswith("news_")] if kept else []
+        symbol, name = (a.symbol, a.name) if a else (c.symbol, c.name)
+        about = [n for n in recent if symbol in (n.symbols or [])]
+        alias = news.CoinAlias(symbol, name)
+        about.sort(key=lambda n: not news.about_coin(n, alias))  # its own risks first, then the newest
+        usd = landscape.price_usd(db, a) if a else None
+        ev = scoring.explain(a.evaluation) if a else None
+        coin: dict[str, Any] = {
+            "coingecko_id": c.coingecko_id, "symbol": symbol, "name": name, "kinds": c.kinds, "has_page": a is not None,
+            "price_eur": price, "price_at": at, "price_stale": stale,
+            "change_24h_pct": a.change_24h_pct if a else None, "change_7d_pct": a.change_7d_pct if a else None, "change_30d_pct": t.get("change_30d_pct"),
+            "status": a.status if a else None, "status_before": b.status if b else None,
+            "technical_score": a.technical_score if a else None, "score_before": b.technical_score if b else None,
+            "composite_score": a.composite_score if a else None, "candidate": bool(a and a.stage == "candidate"),
+            "support_eur": t.get("support_eur"), "resistance_eur": t.get("resistance_eur"), "invalidation_eur": level or t.get("invalidation_eur"),
+            "above_ema200": t["price"] > t["ema_200"] if t.get("price") and t.get("ema_200") else None, "rsi_14": t.get("rsi_14"),
+            "funding": landscape.funding_of(db, symbol, usd) if usd else None,
+            "vetoes_el": (ev or {}).get("vetoes_el", []), "red_flags": [{"label": f["label"], "severity": f["severity"]} for f in flags],
+            "news": [_headline(n, trust, alias) for n in about[:NEWS_LINES]], "news_count": len(about),
+            "alerts": w["alerts"] if w else [], "series": lines.get(key, []),
+            # Why there is no analysis, when there is none.
+            "missing": None if t.get("sufficient_data") else "Μπήκε μετά την τελευταία σάρωση. Θα αναλυθεί στην επόμενη." if a is None
+            else "; ".join(REASON_EL.get(r, r) for r in a.reasons or []) or "Λίγο ιστορικό τιμών.",
+            "holding": {k: h[k] for k in ("quantity", "value_eur", "cost_eur", "unrealized_eur", "unrealized_pct", "weight_pct")} if h and "weight_pct" in h
+            else {**{k: h[k] for k in ("quantity", "value_eur", "cost_eur", "unrealized_eur", "unrealized_pct")}, "weight_pct": None} if h else None,
+        }  # fmt: skip
+        coin["level"], coin["reasons"] = _judge(coin)
+        coin["text"] = _sentence(coin)
+        out.append(coin)
+    return out
+
+
+def _judge(c: dict[str, Any]) -> tuple[str | None, list[str]]:
+    """How much this coin wants the owner today, and why. For what is bought everything weighs one step more."""
+    held = "real" in c["kinds"] or "wallet" in c["kinds"]
+    found: list[tuple[str, str]] = []
+
+    def add(level: str, text: str) -> None:
+        found.append((level, text))
+
+    codes = {a["code"] for a in c["alerts"]}
+    price, inv = c["price_eur"], c["invalidation_eur"]
+    if price is not None and not c["price_stale"] and inv:
+        if price <= inv:
+            add("urgent" if held else "important", "κάτω από το επίπεδο ακύρωσης")
+        elif price <= inv * (1 + NEAR / 100):
+            add("important" if held else "info", "πολύ κοντά στο επίπεδο ακύρωσης")
+    for code in ("below", "above"):
+        if code in codes:
+            add("urgent", watchlist.ALERT_TITLE[code])
+    worst = next((n for n in c["news"] if n["severity"] == "critical" and n["about_coin"]), None)
+    if worst:
+        add("urgent" if held else "important", f"είδηση κινδύνου ({worst['flags_el'][0]})")
+    serious = [f for f in c["red_flags"] if f["severity"] == "critical"]
+    if serious:
+        add("urgent" if held else "important", serious[0]["label"][:1].lower() + serious[0]["label"][1:])
+    day, week = c["change_24h_pct"], c["change_7d_pct"]
+    if day is not None and abs(day) >= BIG_MOVE:
+        add("important", f"{_pct(day)} σε 24 ώρες")
+    elif week is not None and abs(week) >= WEEK_MOVE:
+        add("important" if held else "info", f"{_pct(week)} σε 7 ημέρες")
+    if c["status"] and c["status_before"] and c["status"] != c["status_before"]:
+        add("important" if held or c["status"] == "HIGH RISK" else "info",
+            f"από «{daily_report.STATUS_EL.get(c['status_before'], c['status_before'])}» σε «{daily_report.STATUS_EL.get(c['status'], c['status'])}»")
+    elif held and c["status"] == "HIGH RISK":
+        add("important", "η έρευνα το βλέπει ως υψηλό ρίσκο")
+    now_, was = c["technical_score"], c["score_before"]
+    if now_ is not None and was is not None and abs(now_ - was) >= SCORE_MOVE:
+        add("info", f"τεχνικό σκορ {was} → {now_}")
+    res = c["resistance_eur"]
+    if held and price is not None and res and price < res <= price * (1 + NEAR / 100):
+        add("info", "κοντά στην αντίσταση")
+    if held and c["funding"] and c["funding"]["crowded"] == "buyers":
+        add("info", "πολλοί ποντάρουν με δανεικά στην άνοδο")
+    found.sort(key=lambda x: LEVELS.index(x[0]))
+    return (found[0][0] if found else None), [text for _, text in found]
+
+
+def _sentence(c: dict[str, Any]) -> str:
+    """The coin in plain words."""
+    if c["missing"]:
+        return c["missing"] if c["missing"].endswith(".") else f"Δεν αναλύθηκε: {c['missing']}."
+    parts = []
+    if c["above_ema200"] is not None:
+        parts.append("Μακροπρόθεσμα ανοδικό" if c["above_ema200"] else "Μακροπρόθεσμα πτωτικό")
+    price, inv, res = c["price_eur"], c["invalidation_eur"], c["resistance_eur"]
+    if price and inv:
+        parts.append(f"{_plain((price / inv - 1) * 100)} πάνω από την ακύρωση ({coin_price(inv)})" if price > inv else f"έσπασε την ακύρωση ({coin_price(inv)})")
+    if price and res and res > price:
+        parts.append(f"αντίσταση στα {coin_price(res)}, {_plain((res / price - 1) * 100)} πιο ψηλά")
+    return (", ".join(parts) + "." if parts else "") or "Χωρίς ξεκάθαρα επίπεδα τώρα."
+
+
+def _plain(v: float) -> str:
+    return f"{abs(v):.1f}%".replace(".", ",")
+
+
+OWNED = {"real": "το έχεις αγορασμένο", "wallet": "σε πορτοφόλι σου", "paper": "εικονική θέση", "watch": "το παρακολουθείς"}
+
+
+def _coin_items(coins: list[dict[str, Any]]) -> list[dict[str, str]]:
+    out = []
+    for c in coins:
+        if c["level"] is None:
+            continue
+        details = [a["label"] for a in c["alerts"] if a["code"] in ("below", "above")]
+        details += [f"«{n['title']}» ({n['source']}, {n['trust']['label'].lower()})" for n in c["news"] if n["severity"] == "critical" and n["about_coin"]][:1]
+        details.append(c["text"].rstrip("."))
+        out.append(_item(c["level"], "coin", f"{c['symbol']}: {', '.join(c['reasons'][:3])}",
+                         f"{OWNED[c['kinds'][0]][:1].upper()}{OWNED[c['kinds'][0]][1:]}. {'. '.join(details)}.",
+                         f"/asset?id={c['coingecko_id']}" if c["coingecko_id"] and c["has_page"] else "/portfolio", "Δες το νόμισμα"))
+    return out
+
+
+# ---------------------------------------------------------------- the rest of the list
+
+STEP_LEVEL = {"urgent": "urgent", "todo": "todo", "info": "info"}
+
+
+def _records(db: Session, user: User, now: datetime, safety: dict[str, Any]) -> list[dict[str, str]]:
+    """Limits, waiting approvals, wallets, unfinished steps, the account."""
+    out = [_item(STEP_LEVEL[s["level"]], "limits" if s["link"] == "/risk" else "step", s["text"], "", s["link"], s["cta"]) for s in today.standing(db, user, now)]
+    if lesson := today._lessons(journal.entries(db, user), now):  # noqa: SLF001
+        out.append(_item("todo", "step", lesson["text"], "", lesson["link"], lesson["cta"]))
+    for r in db.scalars(select(SpendRequest).where(SpendRequest.status == "pending", SpendRequest.expires_at > now)):
+        out.append(_item("important", "money", "Κανόνας #1: κάτι ζητά έγκριση για έξοδο",
+                         f"Η υπηρεσία «{r.provider_key}» ζητά έως {eur(r.monthly_amount_eur)} τον μήνα. Χωρίς απάντησή σου η απάντηση είναι όχι.", "/rule-1", "Απάντησε"))
+    for w in db.scalars(select(Wallet).where(Wallet.user_id == user.id)):
+        moved = w.data.get("changed_at")
+        if moved and now - datetime.fromisoformat(moved) <= 2 * DAY:
+            out.append(_item("important", "wallet", f"Κίνηση στο πορτοφόλι «{w.data['label']}»", "Άλλαξε το υπόλοιπό του τις τελευταίες δύο ημέρες. Αν δεν το περίμενες, δες το αμέσως.", "/wallets", "Δες το"))
+    if safety["locked_until"]:
+        out.append(_item("urgent", "security", "Η είσοδος κλειδώθηκε από λάθος κωδικούς", account_safety.NOT_YOU, "/security", "Ασφάλεια"))
+    elif safety["failed_7d"] >= account_safety.MANY:
+        out.append(_item("important", "security", f"{safety['failed_7d']} αποτυχημένες προσπάθειες σύνδεσης σε 7 ημέρες", account_safety.NOT_YOU, "/security", "Ασφάλεια"))
+    if not safety["totp"]:
+        out.append(_item("important", "security", "Ο λογαριασμός διαχειριστή δεν έχει 2FA", "Με κωδικό και από το κινητό, κανείς δεν μπαίνει ακόμα κι αν μάθει τον κωδικό σου. Θέλει δύο λεπτά.", "/security", "Ενεργοποίηση"))
+    for n in db.scalars(select(Notification).where(Notification.user_id == user.id, Notification.kind == "paper", Notification.created_at >= now - DAY).order_by(Notification.id.desc()).limit(3)):
+        out.append(_item("info", "paper", n.title, "Μόνο εικονικά χρήματα.", "/paper", "Δες το"))
+    review = db.scalar(select(WeeklyReview.created_at).where(WeeklyReview.user_id == user.id).order_by(WeeklyReview.id.desc()).limit(1))
+    if review and now - review <= 2 * DAY:
+        out.append(_item("info", "step", "Η ανασκόπηση της εβδομάδας είναι έτοιμη", "", "/weekly", "Διάβασέ τη"))
+    return out
+
+
+def _system(checks: list[dict[str, Any]], warnings: list[str], db: Session) -> list[dict[str, str]]:
+    out = []
+    unknown = next((w.split(":", 1)[1].split(",") for w in warnings if w.startswith("venue_listing_unknown:")), None)
+    if unknown:
+        names = ", ".join(db.scalars(select(Venue.name).where(Venue.key.in_(unknown)))) or "η πλατφόρμα σου"
+        out.append(_item("todo", "system", f"Πες μου ποια νομίσματα έχει: {names}", "Η πλατφόρμα δεν το δημοσιεύει. Βάλε τη λίστα μία φορά, για να μη σου δείχνω κάτι που δεν μπορείς να αγοράσεις εκεί.", "/venues", "Βάλε τη λίστα"))
+    for c in checks:
+        # The backup has its own step above; a list that is missing was said just now; one scan that failed in
+        # the week, or a source that rests, mends itself.
+        if c["status"] not in ("critical", "warning") or c["key"] == "backup" or (c["link"] == "/venues" and unknown):
+            continue
+        if c["status"] == "warning" and c["key"] in ("research_week", "providers", "outcomes"):
+            continue
+        out.append(_item("important" if c["status"] == "critical" else "todo", "system", f"{c['title']}: θέλει προσοχή", c["detail"], c["link"] or "/health", "Δες τι φταίει"))
+    return out
+
+
+def _market_items(cycle: ResearchCycle, before: ResearchCycle | None, candidates: list[AssetAssessment], old: set[str]) -> list[dict[str, str]]:
+    out = []
+    m, was = cycle.market or {}, (before.market or {}) if before else {}
+    trend, trend_was = (m.get("btc_trend") or {}).get("state"), (was.get("btc_trend") or {}).get("state")
+    if trend in ("above", "below") and trend_was in ("above", "below") and trend != trend_was:
+        up = trend == "above"
+        out.append(_item("important", "market", f"Το Bitcoin πέρασε {'πάνω' if up else 'κάτω'} από τον EMA200",
+                         "Ο κανόνας της εφαρμογής επιτρέπει ξανά νέα σήματα." if up else "Ο κανόνας της εφαρμογής σταματά τα νέα σήματα μέχρι να ξαναπεράσει πάνω.", "/research", "Κέντρο Έρευνας"))
+    if m.get("regime") and was.get("regime") and m["regime"] != was["regime"]:
+        el = daily_report.REGIME_EL
+        out.append(_item("info", "market", f"Το κλίμα της αγοράς άλλαξε από {el.get(was['regime'], was['regime'])} σε {el.get(m['regime'], m['regime'])}", "", "/market", "Αγορά"))
+    up = [a for a in candidates if a.status in daily_report.UPGRADED]
+    if up:
+        out.append(_item("important", "research", f"Πέρασαν όλα τα φίλτρα: {', '.join(a.symbol for a in up)}", "Αποτέλεσμα έρευνας, όχι εντολή αγοράς. Δες πρώτα τους λόγους και τα όριά σου.", "/opportunities", "Διάβασε γιατί"))
+    new = [a.symbol for a in candidates if a.coingecko_id not in old and a not in up]
+    if new:
+        out.append(_item("info", "research", f"{'Νέος υποψήφιος' if len(new) == 1 else 'Νέοι υποψήφιοι'} της έρευνας: {', '.join(new)}", "Περιμένουν επιβεβαίωση.", "/opportunities", "Άνοιγμα"))
+    return out
+
+
+# ---------------------------------------------------------------- the blocks of the page
+
+
+def _money(db: Session, user: User) -> dict[str, Any]:
+    ov = risk.overview(db, user)
+    act = actuals.overview(db, user)
+    last = next((m for m in act["months"] if m["month"] == act["last"]), None)
+    return {
+        "portfolio": today._portfolio_card(db, user), "paper": today._paper_card(db, user),  # noqa: SLF001
+        "has_profile": ov["has_profile"], "phase": ov["phase"], "real_money_allowed": ov["real_money_allowed"],
+        "budget_left_eur": ov.get("budget_left_eur"), "loss_left_eur": ov.get("monthly_loss_left_eur"), "checks": ov["checks"],
+        "expenses": {"month": act["last"], "written": last is not None, "complete": bool(last and last["complete"]),
+                     "spent": last["spent"] if last else None, "planned": last["planned_spent"] if last else None, "over_plan": last["over_plan"] if last else None},
+        "app_spent_eur": str(spend_guard.total_spent_this_month(db)),
+    }  # fmt: skip
+
+
+def _market(db: Session, cycle: ResearchCycle, own: set[str]) -> dict[str, Any]:
+    m = cycle.market or {}
+    every = list(db.scalars(select(AssetAssessment).where(AssetAssessment.cycle_id == cycle.id, AssetAssessment.stage != "filtered")))
+    by = {a.coingecko_id: a for a in every}
+    moved = sorted((a for a in every if a.change_24h_pct is not None and a.coingecko_id not in own), key=lambda a: a.change_24h_pct or 0)
+    small = lambda a: {"coingecko_id": a.coingecko_id, "symbol": a.symbol, "change_24h_pct": a.change_24h_pct}  # noqa: E731
+    view = landscape.view(db)
+    sectors = sorted((s for s in view["sectors"]["data"] or [] if s["change_7d_pct"] is not None), key=lambda s: -s["change_7d_pct"])
+    named = lambda s: {"label": view["sector_names"].get(s["key"], s["key"]), "change_7d_pct": s["change_7d_pct"]}  # noqa: E731
+    ratio = view["eth_btc"]["data"]
+    lines = {s.coingecko_id: s.points for s in db.scalars(select(AssetSparkline).where(AssetSparkline.coingecko_id.in_(today.MARKET_COINS)))}
+    return {
+        "regime": m.get("regime"), "breadth_pct": m.get("breadth_pct"), "btc_trend": (m.get("btc_trend") or {}).get("state"),
+        "total_cap_eur": m.get("total_market_cap_eur"), "total_change_24h_pct": m.get("market_cap_change_24h_pct"), "btc_dominance_pct": m.get("btc_dominance_pct"),
+        "buyers_pct": (m.get("flow") or {}).get("buyers_pct"),
+        "coins": [{"coingecko_id": c, "symbol": by[c].symbol, "price_eur": by[c].price_eur, "change_24h_pct": by[c].change_24h_pct,
+                   "change_7d_pct": by[c].change_7d_pct, "series": lines.get(c, [])} for c in today.MARKET_COINS if c in by],
+        "beat_btc": view["breadth"], "sectors_up": [named(s) for s in sectors[:3]], "sectors_down": [named(s) for s in sectors[::-1][:3]] if len(sectors) >= 6 else [],
+        "eth_btc_30d_pct": ratio["change_30d_pct"] if ratio else None, "eth_btc_above": ratio["above_ema200"] if ratio else None,
+        "up": [small(a) for a in moved[::-1][:MOVERS] if (a.change_24h_pct or 0) > 0], "down": [small(a) for a in moved[:MOVERS] if (a.change_24h_pct or 0) < 0],
+    }  # fmt: skip
+
+
+def _market_news(recent: list[NewsItem], trust: dict[int, dict[str, Any]], shown: set[int]) -> list[dict[str, Any]]:
+    """What the owner's coins did not bring already: risks first, then what several outlets write."""
+    since = utcnow() - DAY
+    rows = [n for n in recent if n.id not in shown and (n.published_at or n.fetched_at) >= since and trust[n.id]["code"] not in ("sponsored", "opinion")]
+    rows = [n for n in rows if news.risk_flags(n.title) and _flags(n) or trust[n.id]["code"] in ("several", "official")]
+    rank = {"several": 0, "official": 0, "single": 1, "unconfirmed": 2}
+    out: list[dict[str, Any]] = []
+    stories: list[frozenset[str]] = []
+    for h in sorted((_headline(n, trust) for n in rows), key=lambda h: (h["severity"] != "critical", h["severity"] is None, rank[h["trust"]["code"]])):
+        story = news_trust._words(h["title"])  # noqa: SLF001
+        if not any(news_trust._same_story(story, s) for s in stories):  # noqa: SLF001
+            stories.append(story)
+            out.append(h)
+    return out[:MARKET_NEWS]
+
+
+def _brief(coins: list[dict[str, Any]], money: dict[str, Any], cycle: ResearchCycle | None, market: dict[str, Any] | None, candidates: int) -> list[str]:
+    """The day in a few sentences."""
+    out = []
+    bought = [c for c in coins if "real" in c["kinds"] or "wallet" in c["kinds"]]
+    followed = [c for c in coins if c not in bought]
+    if coins:
+        known = [c for c in coins if c["change_24h_pct"] is not None]
+        who = " και ".join(x for x in (_n(len(bought), "αγορασμένο", "αγορασμένα") if bought else "", _n(len(followed), "που παρακολουθείς", "που παρακολουθείς") if followed else "") if x)
+        up, down = (sum(c["change_24h_pct"] * side > 0 for c in known) for side in (1, -1))
+        text = f"Τα νομίσματά σου ({who}): "
+        if not known:
+            text += "δεν έχω ακόμα την κίνηση του 24ώρου."
+        elif len(known) == 1:
+            text += f"{'ανεβαίνει' if up else 'πέφτει' if down else 'δεν κουνήθηκε'} στις 24 ώρες."
+        else:
+            text += "όλα ανεβαίνουν στις 24 ώρες." if up == len(known) else "όλα πέφτουν στις 24 ώρες." if down == len(known) else f"{up} πάνω και {down} κάτω στις 24 ώρες."
+        if known:
+            top = max(known, key=lambda c: abs(c["change_24h_pct"]))
+            text += f" Πιο έντονη κίνηση: {top['symbol']} {_pct(top['change_24h_pct'])}."
+        out.append(text)
+    if market is not None:
+        side = {"above": "πάνω από τον EMA200 (ανοδική τάση)", "below": "κάτω από τον EMA200 (πτωτική τάση)"}.get(market["btc_trend"] or "")
+        text = f"Κλίμα αγοράς: {daily_report.REGIME_EL.get(market['regime'] or 'unknown', 'άγνωστο')}."
+        out.append(text + (f" Το Bitcoin είναι {side}." if side else ""))
+    if cycle is not None:
+        out.append(f"Η έρευνα ξεχώρισε {_n(candidates, 'υποψήφιο', 'υποψήφια')} από {cycle.universe_size} νομίσματα." if candidates
+                   else "Η έρευνα δεν βγάζει νέα σήματα όσο το Bitcoin είναι κάτω από τον EMA200." if market and market["btc_trend"] == "below"
+                   else "Η έρευνα δεν βρήκε υποψήφιο: τίποτα δεν πέρασε όλα τα φίλτρα.")
+    if money["has_profile"] and not money["real_money_allowed"]:
+        out.append("Φάση αποθεματικού: μόνο εικονικές αγορές προς το παρόν.")
+    return out
+
+
+def _verdict(top: list[dict[str, str]]) -> dict[str, str]:
+    urgent, important = (sum(i["level"] == x for i in top) for x in ("urgent", "important"))
+    if urgent:
+        return {"tone": "urgent", "text": f"{_n(urgent, 'πράγμα θέλει', 'πράγματα θέλουν')} την προσοχή σου τώρα."}
+    if important:
+        return {"tone": "important", "text": f"Τίποτα επείγον. {_n(important, 'πράγμα αξίζει', 'πράγματα αξίζουν')} μια ματιά."}
+    return {"tone": "calm", "text": "Όλα ήρεμα. Τίποτα επείγον για εσένα τώρα."}
+
+
+def build(db: Session, user: User, now: datetime | None = None) -> dict[str, Any]:
+    now = now or utcnow()
+    cycle = today.latest_cycle(db)
+    before = _yesterday(db, cycle) if cycle else None
+    recent = _recent(db, now)
+    trust = news_trust.rate(recent, recent)
+    coins = _coins(db, user, now, cycle, before, recent, trust)
+    safety = account_safety.overview(db, user, now)
+    status = health.report(db, now)
+    candidates = list(db.scalars(select(AssetAssessment).where(AssetAssessment.cycle_id == cycle.id, AssetAssessment.stage == "candidate").order_by(AssetAssessment.rank_in_cycle))) if cycle else []
+    old = set(db.scalars(select(AssetAssessment.coingecko_id).where(AssetAssessment.cycle_id == before.id, AssetAssessment.stage == "candidate"))) if before else set()
+    money = _money(db, user)
+    market = _market(db, cycle, {c["coingecko_id"] for c in coins}) if cycle else None
+
+    top = _coin_items(coins) + _records(db, user, now, safety) + _system(status["checks"], (cycle.data_warnings or []) if cycle else [], db)
+    if cycle:
+        top += _market_items(cycle, before, candidates, old if before else {a.coingecko_id for a in candidates})
+    folio = money["portfolio"]
+    down = folio["unrealized_pct"] if folio and not folio["stale"] else None
+    if down is not None and down <= DEEP_LOSS:
+        top.append(_item("important", "money", f"Οι ανοιχτές σου θέσεις είναι {_plain(down)} κάτω από το κόστος τους",
+                         "Μην προσθέσεις χρήματα για να «ρίξεις τον μέσο όρο» χωρίς να δεις πρώτα τα όριά σου και τα επίπεδα του κάθε νομίσματος.", "/portfolio", "Χαρτοφυλάκιο"))
+    top.sort(key=lambda i: LEVELS.index(i["level"]))  # stable: the owner's coins stay first in their level
+    shown = {n["id"] for c in coins for n in c["news"]}
+    unread = db.scalar(select(func.count()).select_from(Notification).where(Notification.user_id == user.id, Notification.read_at.is_(None))) or 0
+    return {
+        "generated_at": now,
+        "verdict": _verdict(top), "brief": _brief(coins, money, cycle, market, len(candidates)), "top": top, "coins": coins,
+        "money": money, "market": market, "candidates": [daily_report._cand(a) for a in candidates],  # noqa: SLF001
+        "news": _market_news(recent, trust, shown), "news_at": news.last_fetch(db),
+        "scan": {"id": cycle.id, "at": cycle.finished_at or cycle.started_at, "compared_at": before.started_at if before else None,
+                 "universe": cycle.universe_size, "analysed": cycle.analysed} if cycle else None,
+        "system": {"status": status["status"], "problems": sum(c["status"] in ("warning", "critical") for c in status["checks"]),
+                   "backup_at": next((c["at"] for c in status["checks"] if c["key"] == "backup"), None), "unread": unread, "safety": safety},
+        "status_labels": daily_report.STATUS_EL,
+    }  # fmt: skip
+
+
+def message(db: Session, user: User, now: datetime | None = None) -> list[str]:
+    """Lines for the morning message: titles only, so no amount or result of the owner's, and nothing
+    about the account's locks."""
+    top = build(db, user, now)["top"]
+    return [i["title"] for i in top if i["level"] in ("urgent", "important") and i["area"] not in ("security", "money") and "€" not in i["title"]][:4]

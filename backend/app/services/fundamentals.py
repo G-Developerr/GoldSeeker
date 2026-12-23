@@ -22,7 +22,7 @@ from app.core.db import utcnow
 from app.models import AssetAssessment, AssetFundamentals, AssetSparkline, SupplySnapshot
 from app.providers.base import ProviderError
 from app.providers.coingecko import CoinGecko, MarketRow
-from app.providers.defillama import DefiEntity, DefiLlama
+from app.providers.defillama import DefiEntity, DefiLlama, Hack
 from app.providers.github import GitHub, parse_repo
 from app.providers.registry import record_status
 from app.services import news
@@ -37,6 +37,9 @@ SUPPLY_INFLATION_WARN_PCT = 3.0  # circulating supply +3% in 30 days
 TVL_DROP_WARN_PCT = -30.0
 TVL_DROP_CRITICAL_PCT = -50.0
 CODE_STALE_DAYS = 180
+HACK_RECENT_DAYS = 90
+HACK_PAST_DAYS = 365
+HACKS_KEPT = 5
 REPOS_TRIED = 3  # GitHub allows 60 questions an hour without a key
 
 
@@ -67,12 +70,13 @@ def default_phase3() -> Phase3Providers:
 
 _llama_lock = threading.Lock()
 _llama: tuple[float, dict[str, DefiEntity]] | None = None
+_hacks: tuple[float, list[Hack]] | None = None
 
 
 def clear_cache() -> None:
-    global _llama
+    global _llama, _hacks
     with _llama_lock:
-        _llama = None
+        _llama = _hacks = None
 
 
 def llama_index(provider: DefiLlama) -> dict[str, DefiEntity]:
@@ -84,6 +88,23 @@ def llama_index(provider: DefiLlama) -> dict[str, DefiEntity]:
     with _llama_lock:
         _llama = (time.monotonic(), index)
     return index
+
+
+def hacks_of(provider: DefiLlama, entity: DefiEntity) -> list[Hack]:
+    """The breaches DeFiLlama ties to this project itself. Matched by its own ids, never by a similar name; a
+    blockchain only when the blockchain was the target (an application on it is not its fault)."""
+    global _hacks
+    with _llama_lock:
+        known = _hacks[1] if _hacks and time.monotonic() - _hacks[0] < LLAMA_INDEX_TTL_S else None
+    if known is None:
+        known = provider.hacks()
+        with _llama_lock:
+            _hacks = (time.monotonic(), known)
+    if entity.kind == "chain":
+        name = entity.name.casefold()
+        return [h for h in known if h.target in ("Chain", "Layer 1") and h.name.casefold() == name]
+    mine = {entity.llama_id, *entity.children}
+    return [h for h in known if mine & set(h.ids)]
 
 
 def _pct(new: float | None, old: float | None) -> float | None:
@@ -124,13 +145,15 @@ def unknown_sources(row: AssetFundamentals) -> list[str]:
     defi_unknown = data.get("defi_unknown", "DeFiLlama" in (row.errors or []) and data.get("defi") is None)
     if defi_unknown:
         out.append("DeFiLlama")
+    if data.get("hacks_unknown"):
+        out.append("DeFiLlama Hacks")
     if data.get("github_repo") and not data.get("github"):
         out.append("GitHub")
     return out
 
 
 def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamentals:
-    data: dict[str, Any] = {"defi": None, "github": None, "detail": None}
+    data: dict[str, Any] = {"defi": None, "github": None, "detail": None, "hacks": None}
     errors: list[str] = []
     row = db.get(AssetFundamentals, coingecko_id)
     old: dict[str, Any] = (row.data or {}) if row is not None else {}
@@ -154,6 +177,14 @@ def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamen
                 "fees_30d_usd": entity.fees_30d,
                 "revenue_30d_usd": entity.revenue_30d,
             }
+            try:
+                data["hacks"] = [
+                    {"day": h.day.date().isoformat(), "name": h.name, "amount_usd": h.amount_usd,
+                     "returned_usd": h.returned_usd, "kind": h.kind}
+                    for h in hacks_of(p.defillama, entity)[:HACKS_KEPT]
+                ]
+            except ProviderError:
+                errors.append("DeFiLlama Hacks")
     except ProviderError:
         errors.append("DeFiLlama")
     if detail is not None:
@@ -186,6 +217,10 @@ def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamen
         data["detail"] = old.get("detail")
     if "DeFiLlama" in errors:
         data["defi"] = old.get("defi")
+    if "DeFiLlama" in errors or "DeFiLlama Hacks" in errors:
+        data["hacks"] = old.get("hacks")
+    # None with a DeFiLlama page = not known yet; None without one = DeFiLlama does not follow this coin.
+    data["hacks_unknown"] = data["defi"] is not None and data["hacks"] is None
     if "GitHub" in errors and data["github_repo"] == old.get("github_repo"):
         data["github"] = old.get("github")
     data["defi_unknown"] = "DeFiLlama" in errors and "DeFiLlama" in old_unknown
@@ -206,6 +241,8 @@ def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamen
 
 def _fresh(row: AssetFundamentals) -> bool:
     now = utcnow()
+    if "hacks_unknown" not in (row.data or {}):  # written by a version that did not ask about breaches
+        return False
     if row.errors:
         attempted = (row.data or {}).get("attempted_at")
         return bool(attempted) and now - datetime.fromisoformat(attempted) < RETRY_FAILED_AFTER
@@ -265,6 +302,7 @@ def red_flags(view: dict[str, Any], news_risk: list[str]) -> list[dict[str, str]
             )
         elif d["tvl_change_30d_pct"] <= TVL_DROP_WARN_PCT:
             add("tvl_drop", f"Η κλειδωμένη αξία (TVL) έπεσε {d['tvl_change_30d_pct']:.0f}% σε 30 ημέρες")
+    flags += _hack_flags(view.get("hacks") or [], (d or {}).get("tvl_usd"))
     g = view["github"]
     if g:
         if g["archived"]:
@@ -272,6 +310,32 @@ def red_flags(view: dict[str, Any], news_risk: list[str]) -> list[dict[str, str]
         elif g["pushed_at"] and utcnow() - _parse(g["pushed_at"]) > timedelta(days=CODE_STALE_DAYS):
             add("code_stale", f"Καμία αλλαγή στον κώδικα για πάνω από {CODE_STALE_DAYS} ημέρες")
     return flags
+
+
+def _usd(v: float) -> str:
+    return f"{v / 1e6:.1f} εκατ. $".replace(".", ",") if v >= 1e6 else f"{v:,.0f} $".replace(",", ".")
+
+
+def _hack_flags(hacks: list[dict[str, Any]], tvl: float | None) -> list[dict[str, str]]:
+    """At most one flag: the worst. Serious = at least 1 % of what is locked there now or
+    $10 million, or a size nobody knows. A serious one of the last 90 days is a veto: the cause is
+    rarely certain that soon."""
+    today = utcnow().date()
+    out: list[dict[str, str]] = []
+    for h in hacks:
+        day = datetime.fromisoformat(h["day"]).date()
+        age = (today - day).days
+        amount = h["amount_usd"]
+        if age > HACK_PAST_DAYS:
+            continue
+        serious = amount is None or amount >= 1e7 or (amount >= tvl * 0.01 if tvl else amount >= 1e6)
+        lost = "άγνωστο ποσό" if amount is None else _usd(amount)
+        label = f"Παραβίαση ασφάλειας στις {day:%d/%m/%Y} ({lost})"
+        if age <= HACK_RECENT_DAYS and serious:
+            return [{"code": "recent_hack", "label": label, "severity": "critical"}]
+        if not out and (serious or age <= HACK_RECENT_DAYS):
+            out = [{"code": "past_hack", "label": label, "severity": "warning"}]
+    return out
 
 
 def _parse(iso: str) -> datetime:
@@ -300,6 +364,7 @@ def view(db: Session, row: AssetFundamentals) -> dict[str, Any]:
         "categories": detail.get("categories") or [],
         "homepage": detail.get("homepage"),
         "defi": data.get("defi"),
+        "hacks": data.get("hacks"),
         "github": data.get("github"),
         "github_repo": data.get("github_repo"),
         "tokenomics": {

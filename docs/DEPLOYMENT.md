@@ -56,6 +56,10 @@ On Windows, `desktop\build-windows.bat` (double-click) does all of this in a loc
 `.build-venv` and prints where the Setup.exe is. It needs Python 3.13, Node.js 22 and, for the
 installer, Inno Setup 6 (`winget install JRSoftware.InnoSetup`); it uses no GitHub Actions minutes.
 
+Apple silicon: GitHub is short of these machines, so pull requests build and test Windows, Linux and Intel
+Macs only. A release (or Actions > Desktop app > Run workflow) also asks for the Apple silicon build; if no
+machine comes, the release goes out without it. That build has then not been tested in the pull request.
+
 Actions minutes: on a private repository macOS minutes count ten times and Windows twice.
 While the repository is private, pull requests therefore run CI once and build only the Windows
 installer; while it is public (free minutes) they build every system. The full build also runs for a release or by hand (Actions → Desktop app → Run workflow).

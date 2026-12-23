@@ -20,6 +20,7 @@ injection), secrets leaking into Git, and unintended spending.
 | Headers | `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on API responses. API docs disabled in production. |
 | Validation | Pydantic schemas with `extra="forbid"` and bounds on every numeric input. |
 | Audit | Append-only audit log (ORM refuses updates/deletes); detail keys such as `password`, `token`, `secret`, `data` are stripped. |
+| Word of trouble | Once a minute `services/account_safety.py` reads new audit lines and notifies the owner: 3 or more failed sign-ins within 15 minutes, a lock, a sign-in from an address not seen before, a changed password, 2FA turned on or off. The message carries no address, user name or code. The Security page and the digest show what is still missing (2FA, a recent backup, the recovery key on paper). |
 | Privacy | GDPR-style export (`/api/privacy/export`) and permanent deletion of financial data (password + typed confirmation). |
 | Secrets | Only via environment variables; `.env` is git-ignored; `.env.example` contains no values; gitleaks runs in CI. |
 | Dependencies | Pinned versions; `pip-audit` and `npm audit` in CI. |
@@ -89,6 +90,14 @@ tracking will use public addresses or read-only API keys only.
 * Without "remember me" the session cookie has no `Max-Age` (ends with the window); the server
   ends the session after 12 hours either way. With it, 30 days.
 
+* Watched wallets (`wallets`, owner only) hold public addresses. A private key or a recovery phrase is refused before
+  anything is stored, wherever it is typed, the assistant's chat included, and is never logged or sent. The address itself
+  goes to one public service of its network, after the owner agreed: that service can link it to the computer's
+  internet address. Addresses and balances are encrypted, never sent to AI, and a notification never says how much moved.
+  Tokens whose contract is not the known one are counted but not named or priced (fake tokens carry links).
+* Binance and Kraken files are treated like the Revolut X statement: read in memory, never stored or logged.
+* Real monthly income and expenses (`monthly_actuals`) are encrypted like the profile. The assistant reads them
+  back on this computer only (`private`), and they are part of the owner's data export.
 * Portfolio amounts (quantities, prices paid, fees, notes, fund approvals, daily portfolio value)
   are encrypted at rest and never sent to any AI provider; the audit log records only the action,
   the kind and the symbol (covered by `tests/test_phase4.py`). The CSV export neutralises

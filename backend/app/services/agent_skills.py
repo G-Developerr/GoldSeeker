@@ -43,13 +43,16 @@ from app.providers.binance import Binance
 from app.providers.coingecko import CoinGecko, MarketRow
 from app.providers.registry import record_status
 from app.providers.rss import FEED_LABEL
-from app.services import agent_nlu as nlu
 from app.services import (
+    actuals,
     benchmark,
     daily_report,
+    digest,
+    evidence,
     health,
     history,
     journal,
+    landscape,
     news,
     outcomes,
     paper,
@@ -62,14 +65,17 @@ from app.services import (
     statement,
     today,
     venues,
+    wallets,
     watchlist,
     weekly,
 )
+from app.services import agent_nlu as nlu
 from app.services import fundamentals as fundamentals_svc
 from app.services import portfolio as portfolio_svc
 from app.services import profile as profile_svc
 from app.services.filters import REASON_EL
 from app.services.finance_engine import compute_summary
+from app.services.research import OWN
 
 ATHENS = ZoneInfo("Europe/Athens")
 
@@ -502,7 +508,7 @@ def asset(ctx: Ctx) -> Section:
 def _asset_text(ctx: Ctx, a: AssetAssessment) -> str:
     t = a.technical or {}
     lines = [f"{a.symbol} — {a.name}" + (f" (#{a.rank} σε κεφαλαιοποίηση)" if a.rank else ""), _price_line(ctx, a)[0].split(": ", 1)[1] + "."]
-    if a.stage == "filtered":
+    if a.stage == "filtered" and not t.get("sufficient_data"):
         lines.append("Στην τελευταία σάρωση απορρίφθηκε από τα φίλτρα: " + ("; ".join(REASON_EL.get(r, r) for r in a.reasons or []) or "—") + ".")
     elif not t.get("sufficient_data"):
         lines.append("Πέρασε τα βασικά φίλτρα, αλλά δεν μπήκε στην τεχνική ανάλυση αυτού του κύκλου.")
@@ -517,6 +523,8 @@ def _asset_text(ctx: Ctx, a: AssetAssessment) -> str:
             lines.append("Veto ρίσκου: " + "; ".join(vetoes) + ".")
         if a.stage == "candidate":
             lines.append("Είναι στα υποψήφια της τελευταίας σάρωσης.")
+        elif OWN in (a.reasons or []):
+            lines.append("Το αναλύω σε κάθε σάρωση επειδή είναι δικό σου νόμισμα" + (". Έξω από τα σήματα γιατί: " + "; ".join(REASON_EL.get(r, r) for r in a.reasons if r != OWN) if len(a.reasons) > 1 else ", έξω από τα σήματα (μικρός όγκος)") + ".")
         elif a.reasons:
             lines.append("Γιατί δεν είναι υποψήφιο: " + "; ".join(REASON_EL.get(r, r) for r in a.reasons) + ".")
     if a.venue_available is False:
@@ -645,11 +653,14 @@ def risk(ctx: Ctx) -> Section:
         t = a.technical or {}
         good, bad = [], []
         if a.stage == "filtered":
-            bad.append("κόπηκε στα φίλτρα ασφάλειας: " + "; ".join(REASON_EL.get(r, r) for r in a.reasons or []))
+            bad.append("κόπηκε στα φίλτρα ασφάλειας: " + "; ".join(REASON_EL.get(r, r) for r in a.reasons or [] if r != OWN) if a.reasons != [OWN] else "έχει μικρό όγκο για τα σήματα της εφαρμογής")
         else:
             good.append("πέρασε τα φίλτρα ασφάλειας της σάρωσης")
         flags, checked = red_flags(ctx, a, fetch=True)
         bad += flags
+        cached = ctx.db.get(AssetFundamentals, a.coingecko_id) if checked else None
+        if cached is not None and (cached.data or {}).get("hacks") == []:
+            good.append("καμία καταγεγραμμένη παραβίαση ασφάλειας του έργου (DeFiLlama)")
         if checked and not flags:
             good.append("καμία κόκκινη σημαία στα θεμελιώδη και στις ειδήσεις")
         if a.rank:
@@ -1012,7 +1023,7 @@ def candidates(ctx: Ctx) -> Section:
 
 
 def changes(ctx: Ctx) -> Section:
-    links = [("Ημερήσια Σύνοψη", "/intelligence")]
+    links = [("Ημερήσια Σύνοψη", "/")]
     r = daily_report.latest(ctx.db)
     if ctx.cycle is None:
         return _no_cycle()
@@ -1379,16 +1390,20 @@ def my_day(ctx: Ctx) -> Section:
         goals = today.goals(ctx.db, ctx.user, now, rows)
         lines = [f"• {g['label']}: {'έγινε' if g['done'] else f'{g["pct"]}%'}. {g['text']}" for g in goals]
         text = days + run_["text"] + "\n\nΟι στόχοι σου:\n" + "\n".join(lines) + "\n\nΜετράνε την πειθαρχία, ποτέ το πόσο συχνά αγοράζεις."
-        return Section(text, [("Επισκόπηση", "/"), ("Ημερολόγιο αποφάσεων", "/journal")], ["Τι να κάνω σήμερα;", "Πώς πήγε η εβδομάδα μου;"], src, True)
-    todo = today.steps(ctx.db, ctx.user, now, rows, watchlist.items(ctx.db, ctx.user), today.latest_cycle(ctx.db))
-    must, look = [t for t in todo if t["level"] != "info"], [t for t in todo if t["level"] == "info"]
+        return Section(text, [("Στόχοι και πορεία", "/overview"), ("Ημερολόγιο αποφάσεων", "/journal")], ["Τι να κάνω σήμερα;", "Πώς πήγε η εβδομάδα μου;"], src, True)
+    page = digest.build(ctx.db, ctx.user, now)  # the first screen
+    must, look = [t for t in page["top"] if t["level"] != "info"], [t for t in page["top"] if t["level"] == "info"]
     if not must:
         text = "Τίποτα δεν χρειάζεται κάτι από εσένα τώρα. Το να μην κάνεις τίποτα είναι κι αυτό απόφαση, και συχνά η σωστή."
     else:
-        text = f"Με αυτή τη σειρά ({count(len(must), 'πράγμα', 'πράγματα')}):\n" + "\n".join(f"{i}. {t['text']}" for i, t in enumerate(must[:6], 1))
+        lines = [f"{i}. {t['title'].rstrip('.')}." + (f" {t['text']}" if t["text"] and t["level"] != "todo" else "") for i, t in enumerate(must[:7], 1)]
+        text = f"{page['verdict']['text']}\n\nΜε αυτή τη σειρά:\n" + "\n".join(lines)
+        if len(must) > 7:
+            text += f"\nΚαι άλλα {len(must) - 7} στην Ημερήσια Σύνοψη."
     if look:
-        text += "\n\nΑν θέλεις διάβασμα: " + " ".join(t["text"] for t in look)
-    links = list(dict.fromkeys((t["cta"], t["link"]) for t in must[:3])) or [("Επισκόπηση", "/")]
+        text += "\n\nΑν θέλεις διάβασμα: " + " ".join(f"{t['title'].rstrip('.')}." for t in look[:3])
+    links = list(dict.fromkeys((t["cta"], t["link"]) for t in must[:3]))
+    links = [("Ημερήσια Σύνοψη", "/"), *links]
     return Section(f"{text}\n\n{days.strip()}", links, ["Πώς πάνε οι στόχοι μου;", "Τι βρήκες σήμερα;", "Πώς πάει η αγορά;"], src, True)
 
 
@@ -1513,6 +1528,141 @@ def rule_info(ctx: Ctx) -> Section:
     return Section("\n".join(lines), [("Backtesting Lab", "/backtesting"), ("Paper Trading", "/paper")], ["Πότε θα ξαναβγούν σήματα;", "Πόσο ακριβή είναι τα σήματα;", "Τι είναι το trailing stop;"], ["Μελέτη 0.9"])
 
 
+def spending(ctx: Ctx) -> Section:
+    """The months the owner wrote down. Private: never leaves this computer."""
+    links = [("Έξοδα του μήνα", "/expenses"), ("Οικονομικό Προφίλ", "/finance")]
+    ask = ["Πόσα μπορώ να βάλω;", "Τι να κάνω σήμερα;"]
+    src = ["Όσα έγραψες στα Έξοδα του μήνα (μόνο σε αυτόν τον υπολογιστή)"]
+    d = actuals.overview(ctx.db, ctx.user)
+    if not d["months"]:
+        return Section("Δεν έχεις γράψει ακόμα πραγματικά έξοδα. Στη σελίδα «Έξοδα του μήνα» γράφεις τι πλήρωσες, και σου δείχνω αν ταιριάζει με όσα υπολόγιζες.", links, ask, src, True)
+    lines = []
+    for m in d["months"][:3]:
+        s = f"• {m['month'][5:]}/{m['month'][:4]}: βγήκαν {eur(m['spent'])}"
+        s += f" (λείπουν ακόμα {m['missing']} ποσά)" if m["missing"] else ""
+        s += f", υπολόγιζες {eur(m['planned_spent'])}" if m["planned_spent"] and not m["missing"] else ""
+        s += f", έμειναν {eur(m['left'])}" if m["left"] is not None else ""
+        lines.append(s + (". Ο μήνας τρέχει ακόμα." if m["running"] else "."))
+    finding = d["average"]["finding"]
+    if finding == "worse":
+        lines.append("Οι τελευταίοι μήνες βγαίνουν χειρότεροι από το προφίλ σου, οπότε καλό είναι να το διορθώσεις: από εκεί βγαίνουν τα όριά σου.")
+    elif finding == "same":
+        lines.append("Ταιριάζουν με το οικονομικό σου προφίλ.")
+    elif finding == "better":
+        lines.append("Οι τελευταίοι μήνες βγαίνουν καλύτεροι από το προφίλ σου.")
+    return Section("\n".join(lines), links, ask, src, True)
+
+
+def my_wallets(ctx: Ctx) -> Section:
+    """The addresses the owner watches. Private: neither addresses nor balances leave this computer."""
+    links = [("Πορτοφόλια", "/wallets"), ("Χαρτοφυλάκιο", "/portfolio")]
+    ask = ["Πώς πάει το χαρτοφυλάκιό μου;", "Τι είναι το wallet;"]
+    src = ["Ο τελευταίος έλεγχος των διευθύνσεών σου"]
+    d = wallets.view(ctx.db, ctx.user)
+    if not d["wallets"]:
+        return Section("Δεν παρακολουθείς ακόμα κάποιο πορτοφόλι. Στη σελίδα «Πορτοφόλια» βάζεις μόνο τη δημόσια διεύθυνση και βλέπεις τι έχει. Ποτέ κλειδιά ή λέξεις ανάκτησης.", links, ask, src, True)
+    lines = []
+    for w in d["wallets"]:
+        held = ", ".join(f"{c['quantity'].replace('.', ',')} {c['symbol']}" + (f" ({eur(c['value_eur'])})" if c["value_eur"] else "") for c in w["coins"][:4])
+        at = f"έλεγχος {when(datetime.fromisoformat(w['checked_at']))}" if w["checked_at"] else "δεν έχει ελεγχθεί ακόμα"
+        lines.append(f"• {w['label']} ({w['network_name']}): {held or 'κανένα γνωστό νόμισμα'}, {at}.")
+    lines.append(f"Σύνολο {eur(d['total_eur'])}" + (", χωρίς όσα δεν έχουν τιμή." if d["partial"] else "."))
+    return Section("\n".join(lines), links, ask, src, True)
+
+
+def funding(ctx: Ctx) -> Section:
+    """What the traders of futures pay for a coin. A description: no score, signal or limit reads it."""
+    a = ctx.assets[0] if ctx.assets else ctx.asset("BTC")
+    ask = ["Τι είναι το funding;", "Τι κάνουν οι φάλαινες;"]
+    if a is None:
+        return Section("Θα το δω μόλις τελειώσει η πρώτη σάρωση.", ask=ask)
+    links = [(f"Σελίδα {a.symbol}", f"/asset?id={a.coingecko_id}")]
+    f = landscape.funding_of(ctx.db, a.symbol, landscape.price_usd(ctx.db, a))
+    if f is None:
+        return Section(f"Δεν έχω στοιχεία από συμβόλαια (futures) για το {a.symbol}. Είτε δεν διαπραγματεύεται εκεί, είτε δεν ήρθαν ακόμα.", links, ask)
+    lines = [
+        f"• {e['name']}: funding {'άγνωστο' if e['funding_8h_pct'] is None else f"{e['funding_8h_pct']:+.4f}%".replace('.', ',')} ανά 8 ώρες" + (f", ανοιχτές θέσεις {big(e['open_usd'])} $" if e["open_usd"] else "")
+        for e in f["exchanges"]
+    ]
+    crowd = {
+        "buyers": "Πολλοί ποντάρουν στην άνοδο και πληρώνουν ακριβά γι' αυτό. Αν η τιμή πέσει απότομα, κλείνουν μαζί και η πτώση μεγαλώνει.",
+        "sellers": "Πολλοί ποντάρουν στην πτώση. Αν η τιμή ανέβει απότομα, αγοράζουν για να κλείσουν και η άνοδος μεγαλώνει.",
+        "even": "Καμία πλευρά δεν πληρώνει ασυνήθιστα πολύ για τη θέση της.",
+    }[f["crowded"]]
+    text = "\n".join([f"Συμβόλαια (futures) για το {a.symbol}:", *lines, crowd, "Μόνο περιγραφή: δεν αλλάζει σκορ, σήμα ή όριο, και η εφαρμογή δεν κάνει συναλλαγές με μόχλευση."])
+    return Section(text, links, ask, [f"{', '.join(e['name'] for e in f['exchanges'])} ({when(f['retrieved_at'])})"])
+
+
+def import_help(ctx: Ctx) -> Section:
+    return Section(
+        "Στο «Χαρτοφυλάκιο» υπάρχει η «Εισαγωγή από αρχείο»:\n"
+        "• Binance: κατέβασε το «Trade History» του Spot σε CSV.\n"
+        "• Kraken: εξαγωγή «Trades» σε CSV, όχι «Ledgers».\n"
+        "• Revolut X: το αντίγραφο συναλλαγών σε CSV, στα αγγλικά ή στα ελληνικά.\n"
+        "Πρώτα σου δείχνω τι κατάλαβα και τίποτα δεν γράφεται πριν πατήσεις «Εισαγωγή». Το αρχείο δεν αποθηκεύεται. Καταθέσεις και μεταφορές δεν μετράνε ως αγορές.",
+        [("Χαρτοφυλάκιο", "/portfolio")], ["Πώς πάει το χαρτοφυλάκιό μου;"], ["Οδηγίες της εφαρμογής"],
+    )  # fmt: skip
+
+
+def _asked_network(ctx: Ctx, networks: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The network that was named, by its own name or by its coin. The largest one, when several are paid in that coin."""
+    said = {t.folded for t in ctx.plan.tokens}
+    for n in networks:
+        if nlu.fold(n["name"].split()[0]) in said:
+            return n
+    ids = {a.coingecko_id for a in ctx.assets}
+    return next((n for n in networks if n["coin_id"] in ids), None)
+
+
+def _network_line(n: dict[str, Any]) -> str:
+    word = {"growing": "μεγαλώνει", "shrinking": "μικραίνει", "steady": "μένει σταθερό", "mixed": "δείχνει ανάμεικτα σημάδια"}
+    return f"{n['name']}: {word[n['trend']] if n['trend'] else 'λείπουν στοιχεία'} σε 30 ημέρες (κλειδωμένα χρήματα {pct(n['tvl_30d_pct'])}, συναλλαγές {pct(n['volume_30d_pct'])}, έσοδα από χρεώσεις {pct(n['fees_30d_pct'])})."
+
+
+def ecosystems(ctx: Ctx) -> Section:
+    """Networks, sectors and ETH against BTC, from the last reading, with its time."""
+    links = [("Οικοσυστήματα & κλάδοι", "/ecosystems"), ("Αγορά", "/market")]
+    ask = ["Πώς πάει η αγορά;", "Τι κάνουν οι φάλαινες;"]
+    d = landscape.view(ctx.db)
+    networks, sectors, eth = (d[k]["data"] for k in ("networks", "sectors", "eth_btc"))
+    if not (networks or sectors or eth):
+        return Section("Δεν έχω ακόμα στοιχεία για δίκτυα και κλάδους. Άνοιξε τη σελίδα «Οικοσυστήματα» και θα μαζευτούν σε λίγα λεπτά.", links, ask)
+    said = ctx.plan.tokens
+    pair = nlu.says(said, "eth btc", "ethbtc", "altseason", "altcoin|alt season") and eth is not None
+    about_sectors = nlu.says(said, "κλαδοσ|κλαδο|κλαδοι|κλαδουσ|κλαδων|τομεασ|τομεα|τομεισ|sector|sectors|narrative|narratives") and bool(sectors)
+    asked = None if pair or about_sectors else _asked_network(ctx, networks or [])
+    about_networks = not asked and nlu.says(said, "δικτυα|δικτυο|chains|blockchains") and bool(networks)
+    everything = not (pair or about_sectors or asked or about_networks)
+    lines = []
+    if asked:
+        lines.append(_network_line(asked))
+        lines.append(f"Μέσα του είναι κλειδωμένα {big(asked['tvl_usd'])} $. Σε 7 ημέρες: {pct(asked['tvl_7d_pct'])}.")
+        others = [n["name"] for n in networks or [] if n["trend"] == "growing" and n is not asked]
+        lines.append(f"Από τα υπόλοιπα μεγάλα, μεγαλώνουν σε όλα: {', '.join(others)}." if others else "Κανένα από τα υπόλοιπα μεγάλα δίκτυα δεν μεγαλώνει σε όλα μαζί.")
+    if networks and (about_networks or everything):
+        up = [n["name"] for n in networks if n["trend"] == "growing"]
+        lines.append(f"Μεγαλώνουν σε όλα: {', '.join(up)}." if up else "Κανένα από τα μεγάλα δίκτυα δεν μεγαλώνει σε όλα μαζί.")
+        lines += [f"• {_network_line(n)}" for n in (networks[:5] if about_networks else [n for n in networks if n["name"] in landscape.ALWAYS] or networks[:2])]
+    if sectors and (about_sectors or everything):
+        name = d["sector_names"]
+        known = sorted((s for s in sectors if s["change_7d_pct"] is not None), key=lambda s: -s["change_7d_pct"])
+        if known:
+            first = ", ".join(f"{name.get(s['key'], s['key'])} {pct(s['change_7d_pct'])}" for s in known[: 5 if about_sectors else 3])
+            lines.append(f"Κλάδοι σε 7 ημέρες: πρώτα {first}. Τελευταίος: {name.get(known[-1]['key'], known[-1]['key'])} {pct(known[-1]['change_7d_pct'])}.")
+    if eth and (pair or everything):
+        lines.append(f"Ethereum απέναντι στο Bitcoin: {pct(eth['change_7d_pct'])} σε 7 ημέρες, {pct(eth['change_30d_pct'])} σε 30, {pct(eth['change_90d_pct'])} σε 90.")
+    if (b := d["breadth"]) is not None and (pair or everything):
+        lines.append(f"Στην τελευταία σάρωση {b['beat_btc']} από {b['coins']} νομίσματα τα πήγαν καλύτερα από το Bitcoin σε 30 ημέρες" + (f", που όμως έπεσε ({pct(b['btc_30d_pct'])})." if b["btc_30d_pct"] < 0 else "."))
+    times = [d[k]["retrieved_at"] for k in ("networks", "sectors", "eth_btc") if d[k]["retrieved_at"]]
+    lines.append("Περιγράφουν τι έγινε, δεν προβλέπουν.")
+    return Section("\n".join(lines), links, ask, [f"DeFiLlama, CoinGecko, Binance ({when(min(times))})"])
+
+
+def _similar(ctx: Ctx, a: AssetAssessment) -> str | None:
+    e = evidence.similar(a, ctx.trend.get("state"))
+    return evidence.sentence(e) if e else None
+
+
 def forecast(ctx: Ctx) -> Section:
     lines = ["Δεν ξέρω πού θα πάει η τιμή, και όποιος λέει ότι ξέρει σε κοροϊδεύει. Μπορώ να σου πω τι δείχνουν τα δεδομένα τώρα:"]
     links: list[tuple[str, str]] = []
@@ -1528,6 +1678,8 @@ def forecast(ctx: Ctx) -> Section:
                 lines.append(f"  Πιο αισιόδοξη εικόνα αν κλείσει πάνω από {eur(up)} ({pct((up / a.price_eur - 1) * 100)}).")
             if down and a.price_eur:
                 lines.append(f"  Χαλάει κάτω από {eur(down)} ({pct((down / a.price_eur - 1) * 100)}).")
+            if past := _similar(ctx, a):
+                lines.append(f"  {past}")
         else:
             lines.append(f"• {a.symbol}: {rate(a.price_eur)}, 7ημ {pct(a.change_7d_pct)}. Δεν έχω τεχνική ανάλυση γι' αυτό.")
     if ctx.trend.get("state") in ("above", "below"):
@@ -1818,6 +1970,11 @@ GLOSSARY: dict[str, tuple[str, str]] = {
     "tokenomics": ("Tokenomics", "Πόσα νομίσματα υπάρχουν, πόσα θα βγουν, ποιος τα κρατάει και πότε ξεκλειδώνουν."),
     "brier": ("Brier score", "Μετράει πόσο κοντά έπεσε η «σιγουριά» μιας πρόβλεψης στο τι έγινε. 0 είναι τέλειο."),
     "crypto": ("Κρυπτονόμισμα", "Ψηφιακό νόμισμα που δεν το εκδίδει τράπεζα, αλλά ένα δίκτυο υπολογιστών. Η τιμή του ορίζεται μόνο από προσφορά και ζήτηση, γι' αυτό κουνιέται τόσο."),
+    "funding": ("Funding", "Στα συμβόλαια χωρίς λήξη (perpetual futures), η μία πλευρά πληρώνει την άλλη κάθε λίγες ώρες. Θετικό: πληρώνουν όσοι περιμένουν άνοδο. Αρνητικό: όσοι περιμένουν πτώση. Πολύ ψηλό σημαίνει ότι πολλοί κάθονται στην ίδια πλευρά."),
+    "futures": ("Συμβόλαια (futures)", "Στοίχημα στην τιμή, συνήθως με δανεικά (μόχλευση): μια μικρή κίνηση ανάποδα μπορεί να μηδενίσει όσα έβαλες. Το GoldSeeker δείχνει τι κάνουν οι άλλοι εκεί, αλλά δεν κάνει και δεν προτείνει τέτοιες συναλλαγές."),
+    "open_interest": ("Ανοιχτές θέσεις (open interest)", "Πόσα χρήματα είναι μέσα σε συμβόλαια που δεν έχουν κλείσει. Όταν μεγαλώνουν απότομα, μια κίνηση της τιμής κλείνει πολλά μαζί και δυναμώνει."),
+    "fibonacci": ("Fibonacci", "Γραμμές στο 23,6%, 38,2%, 50%, 61,8% και 78,6% της τελευταίας μεγάλης κίνησης: δείχνουν πόσο μέρος της δόθηκε πίσω. Πολλοί τις κοιτούν, αλλά δεν έχει αποδειχθεί ότι προβλέπουν."),
+    "volume_profile": ("Όγκος ανά τιμή", "Σε ποιες τιμές έγιναν οι περισσότερες συναλλαγές. Εκεί έχουν αγοράσει πολλοί, γι' αυτό η τιμή συχνά κοντοστέκεται. Είναι εκτίμηση από τα κεριά, όχι πρόβλεψη."),
 }  # fmt: skip
 
 
@@ -1839,7 +1996,12 @@ def concept(ctx: Ctx) -> Section:
     elif keys == ["dominance"] and ctx.cycle and (ctx.cycle.market or {}).get("btc_dominance_pct") is not None:
         lines.append(f"Τώρα είναι {plain_pct(ctx.cycle.market['btc_dominance_pct'])}.")
     more = [k for k in ("stop", "rsi", "drawdown", "spread", "mcap") if k not in keys][:2]
-    return Section("\n\n".join(lines), ask=[f"Τι σημαίνει {GLOSSARY[k][0].split(' (')[0]};" for k in more])
+    links = []
+    if {"fibonacci", "volume_profile"} & set(keys):
+        shown = ctx.assets[0] if ctx.assets else btc
+        lines.append("Τα ανοίγεις με τα δύο κουμπιά πάνω από το γράφημα κάθε νομίσματος.")
+        links = [(f"Γράφημα {shown.symbol}", f"/asset?id={shown.coingecko_id}")] if shown else []
+    return Section("\n\n".join(lines), links, ask=[f"Τι σημαίνει {GLOSSARY[k][0].split(' (')[0]};" for k in more])
 
 
 def cost(ctx: Ctx) -> Section:
@@ -1937,6 +2099,8 @@ def buy_check(ctx: Ctx) -> Section:
         if n["at_stop_eur"] is not None:
             line += f" Αν πέσει ως το stop, το αποτέλεσμα είναι {_signed(n['at_stop_eur'])}."
         parts.append(line)
+    if r["evidence"]:
+        parts.append(evidence.sentence(r["evidence"]))
     if r["verdict"] != "ok":
         parts.append("Μπορείς να το δοκιμάσεις με εικονικά χρήματα, ή να γράψεις στο ημερολόγιο γιατί έμεινες έξω.")
     links = [("Πριν αγοράσεις", f"/check?coin={a.coingecko_id}"), ("Δοκίμασέ το εικονικά", f"/paper?coin={a.coingecko_id}"), asset_link(a)]
@@ -1948,7 +2112,7 @@ SKILLS: dict[str, Callable[[Ctx], Section]] = {
     "asset": asset, "price": price, "levels": levels, "why": why, "risk": risk, "fundamentals": fundamentals, "compare": compare, "screen": screen,
     "candidates": candidates, "market": market, "flows": who_pushes, "btc_trend": btc_trend, "changes": changes, "news": news_search, "limits": limits, "portfolio": portfolio,
     "paper": paper_account, "dca": monthly_buy, "weekly": week, "journal": decisions, "statement": for_accountant, "today": my_day, "check": buy_check, "watchlist": watch, "accuracy": accuracy, "rule": rule_info, "scenario": scenario, "fees": fees, "concept": concept,
-    "schedule": schedule, "health": health_info, "devices": other_devices, "upgrade": upgrade_info, "report": app_request, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
+    "schedule": schedule, "health": health_info, "devices": other_devices, "upgrade": upgrade_info, "report": app_request, "spending": spending, "wallets": my_wallets, "ecosystems": ecosystems, "funding": funding, "import": import_help, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
 }  # fmt: skip
 # One clear question per topic, offered when the assistant is not sure what was meant.
 EXAMPLE = {
@@ -1960,7 +2124,7 @@ EXAMPLE = {
     "journal": "Ποιες αποφάσεις μου βγήκαν σωστές;", "statement": "Βγάλε κατάσταση για τον λογιστή", "today": "Τι να κάνω σήμερα;",
     "watchlist": "Δείξε τη λίστα παρακολούθησης", "accuracy": "Πόσο ακριβή είναι τα σήματα;", "rule": "Πώς δουλεύει ο κανόνας;",
     "scenario": "Αν βάλω 100€ και ανέβει 10%;", "fees": "Τι χρεώσεις έχει η πλατφόρμα μου;", "concept": "Τι είναι το RSI;", "schedule": "Πότε είναι η επόμενη σάρωση;",
-    "health": "Δουλεύουν όλα κανονικά;", "devices": "Πώς το ανοίγω στο κινητό;", "upgrade": "Πώς βάζω νέα έκδοση;", "report": "Τι έγινε με τα αιτήματά μου;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
+    "health": "Δουλεύουν όλα κανονικά;", "devices": "Πώς το ανοίγω στο κινητό;", "upgrade": "Πώς βάζω νέα έκδοση;", "report": "Τι έγινε με τα αιτήματά μου;", "spending": "Πόσα ξόδεψα τον τελευταίο μήνα;", "wallets": "Τι έχουν τα πορτοφόλια μου;", "ecosystems": "Ποια δίκτυα μεγαλώνουν;", "funding": "Τι funding έχει το {coin};", "import": "Πώς βάζω τις συναλλαγές μου από αρχείο;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
 }  # fmt: skip
 ABOUT_COIN = nlu.COIN_FRIENDLY - {"news", "scenario", "watchlist", "journal"}
 

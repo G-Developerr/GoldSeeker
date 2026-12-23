@@ -28,6 +28,7 @@ from app.models import (
     SpendRequest,
     Venue,
 )
+from app.providers.futures import closed_here
 from app.services import backups, jobs, outcomes, spend_guard
 
 ORDER = {"ok": 0, "unknown": 1, "warning": 2, "critical": 3}
@@ -143,6 +144,7 @@ def check_providers(db: Session, now: datetime) -> dict[str, Any]:
     rows = db.scalars(select(ProviderStatus)).all()
     if not rows:
         return _check("providers", "Πηγές δεδομένων", "unknown", "Καμία κλήση ακόμα.", link="/data-sources")
+    rows = [r for r in rows if not closed_here(r.provider_key, r.last_error if r.consecutive_failures else None)]
     failing = [r for r in rows if (r.consecutive_failures or 0) >= 3]
     # Several sources are called only on demand: old but unasked is not a problem. A source needs
     # attention when its latest call failed and it has not answered for two days.

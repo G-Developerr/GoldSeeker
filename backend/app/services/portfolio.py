@@ -87,6 +87,7 @@ class Tx:
     fee_eur: Decimal
     note: str | None
     from_fund: bool
+    exchanged: bool = False  # bought with a coin sold at the same moment: no new money went in
 
     @property
     def gross(self) -> Decimal:
@@ -112,6 +113,7 @@ def _tx(r: PortfolioTransaction) -> Tx:
         fee_eur=_d(d.get("fee_eur", "0")),
         note=d.get("note"),
         from_fund=bool(d.get("from_fund")),
+        exchanged=bool(d.get("exchanged")),
     )
 
 
@@ -467,10 +469,10 @@ def active_venue(db: Session) -> Venue | None:
     return db.scalar(select(Venue).where(Venue.is_active.is_(True)))
 
 
-def _sell_fee(venue: Venue | None, value: Decimal) -> Decimal | None:
+def _sell_fee(venue: Venue | None, value: Decimal, order: str | None = None) -> Decimal | None:
     if venue is None or value <= 0:
         return None if venue is None else ZERO
-    fee = venue_svc.side_fee(venue, value, "limit" if venue.supports_limit_orders else "market")
+    fee = venue_svc.side_fee(venue, value, order or ("limit" if venue.supports_limit_orders else "market"))
     if fee is None:
         return None
     spread = value * (venue.spread_estimate_pct or ZERO) / 100
@@ -544,7 +546,7 @@ def _summary(db: Session, user: User, record_snapshot: bool) -> dict[str, Any]:
     now = utcnow()
     this_month = month_key(now)
     regular_month = sum(
-        (t.cash for t in txs if t.kind == "buy" and not t.from_fund and month_key(t.executed_at) == this_month),
+        (t.cash for t in txs if t.kind == "buy" and not t.from_fund and not t.exchanged and month_key(t.executed_at) == this_month),
         ZERO,
     )
     fund_month = sum(

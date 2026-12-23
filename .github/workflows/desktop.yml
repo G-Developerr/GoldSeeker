@@ -32,7 +32,9 @@ jobs:
       fail-fast: false
       matrix:
         # macos-latest: Apple silicon. macos-15-intel: Macs with an Intel processor.
-        os: ${{ github.event_name == 'pull_request' && github.event.repository.private && fromJSON('["windows-latest"]') || fromJSON('["windows-latest", "macos-latest", "macos-15-intel", "ubuntu-22.04"]') }}
+        # GitHub has too few Apple silicon machines (December 2026): jobs are cancelled before they start
+        # and every such run mails "run failed". So a pull request does not ask for one; a release does.
+        os: ${{ fromJSON(github.event_name != 'pull_request' && '["windows-latest", "macos-latest", "macos-15-intel", "ubuntu-22.04"]' || github.event.repository.private && '["windows-latest"]' || '["windows-latest", "macos-15-intel", "ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -84,7 +86,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+    # Also when the Apple silicon machine never came: the first step makes sure nothing else is missing.
+    if: ${{ !cancelled() && (github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')) }}
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -95,6 +98,13 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: The tested files of Windows, Linux and Intel Macs are all here
+        run: |
+          ls -l dist
+          for f in 'GoldSeeker-Setup-*.exe' '*-windows-x64.zip' '*-linux-x64.tar.gz' '*-macos-x64.zip'; do
+            compgen -G "dist/$f" > /dev/null || { echo "::error::missing $f"; exit 1; }
+          done
+          compgen -G 'dist/*-macos-arm64.zip' > /dev/null || echo "::warning::no Apple silicon file: GitHub had no machine"
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

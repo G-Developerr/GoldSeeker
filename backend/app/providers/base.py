@@ -155,6 +155,18 @@ class HttpProvider:
         self._report(True, None, started)
         return Fetched(data, utcnow(), self.key, str(resp.request.url))
 
+    def post_json(self, path: str, body: dict[str, Any]) -> Fetched:
+        """A question sent as a JSON body (JSON-RPC). It is retried, so it must change nothing there."""
+        started = time.monotonic()
+        resp = self._get_ok(path, None, started, body)
+        try:
+            data = resp.json()
+        except ValueError:
+            self._report(False, "invalid JSON", started)
+            raise ProviderDataError(f"{self.key}: invalid JSON") from None
+        self._report(True, None, started)
+        return Fetched(data, utcnow(), self.key, str(resp.request.url))
+
     def get_bytes(
         self, path: str, params: dict[str, Any] | None = None, max_bytes: int = 5_000_000
     ) -> Fetched:
@@ -167,8 +179,10 @@ class HttpProvider:
         self._report(True, None, started)
         return Fetched(resp.content, utcnow(), self.key, str(resp.request.url))
 
-    def _get_ok(self, path: str, params: dict[str, Any] | None, started: float) -> httpx.Response:
-        """GET with throttling and retries; returns only a 200 response, otherwise raises."""
+    def _get_ok(
+        self, path: str, params: dict[str, Any] | None, started: float, body: dict[str, Any] | None = None
+    ) -> httpx.Response:
+        """GET (POST with a body), throttled and retried; returns only a 200 response, otherwise raises."""
         last_error = "unknown error"
         waiting, me = _hurry.get(), (self.key, self.base_url)
         if waiting and self.heeds_outages and time.monotonic() < _silent_until.get(me, 0.0):
@@ -180,7 +194,10 @@ class HttpProvider:
             rate_limited = False
             self._throttle.wait()
             try:
-                resp = self._client.get(path, params=params, timeout=timeout)
+                if body is None:
+                    resp = self._client.get(path, params=params, timeout=timeout)
+                else:
+                    resp = self._client.post(path, json=body, timeout=timeout)
                 while moves and (to := resp.next_request) is not None:
                     here = resp.request.url
                     if (to.url.scheme, to.url.host, to.url.port) != (here.scheme, here.host, here.port):

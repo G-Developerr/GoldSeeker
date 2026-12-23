@@ -25,3 +25,19 @@ row id and no time zone, and may start with the holder's name and address.
 The preview saves nothing. To import, the browser sends the same file again with the chosen lines;
 all of them go in, or none. File contents are never logged or stored, and the audit log records only
 how many rows were added.
+
+## Binance and Kraken files (0.27.0)
+
+The same card reads them (`services/exchange_import.py`); the venue is recognised from the header. The layouts come from
+public documentation and sample files and **have not been tested against the owner's own exports**.
+
+| Topic | Behaviour |
+|---|---|
+| Binance | Spot trade history, both layouts (`Date(UTC),Pair,Side,Price,Executed,Amount,Fee` and `Market,Type,…`). Times are UTC |
+| Kraken | "Trades" export. Times are UTC. The "Ledgers" file is refused with a message |
+| Paid in euro | One movement, as in Revolut X |
+| Paid with another coin (`SOLBTC`, `SOLUSDT`) | A sale of the one and a purchase of the other, both at that hour's price in euro from Binance's public candles. Without that price the row is refused |
+| Paid in dollars or another currency | Refused, no exchange rate is guessed |
+| Fee in a third coin (BNB) | Its value in euro is added to the cost, and the coin leaves the portfolio as a sale |
+| Selection | The movements of one trade that can go in are chosen together. When the coin that was sold is not in the portfolio, only the purchase goes in, and it counts as new money |
+| Monthly limit | A purchase paid with another coin is not new money, so it does not use up the month's cap |

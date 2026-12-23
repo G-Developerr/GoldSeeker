@@ -14,21 +14,28 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
 from app.core.format import coin_price, eur
 from app.core.timeutil import athens_local, month_key
-from app.models import AssetAssessment, Notification, ResearchCycle, SpendRequest, User
+from app.models import AssetAssessment, Notification, ResearchCycle, SpendRequest, User, Wallet
 from app.services import (
+    account_safety,
+    archive,
     backups,
     channels,
     daily_report,
+    digest,
     improvements,
     jobs,
     journal,
+    landscape,
     live_prices,
     notifications,
     outcomes,
     paper,
+    push,
+    wallets,
     watchlist,
     weekly,
 )
@@ -279,9 +286,14 @@ def ensure_daily_report(
         return jobs.SKIPPED
     lines = r.data.get("headlines") or []
     for user in waiting:
+        mine = _safe(digest.message, db, user, now) or []  # the owner's coins and limits first, without amounts
         _safe(notifications.notify, db, user, "daily", key,
-              f"Ημερήσια σύνοψη {r.day.strftime('%d/%m')}", "\n".join(lines[:4]) or "Δες τη σύνοψη στην εφαρμογή.",
+              f"Ημερήσια σύνοψη {r.day.strftime('%d/%m')}", "\n".join([*mine, *lines[: max(2, 5 - len(mine))]]) or "Δες τη σύνοψη στην εφαρμογή.",
               link="/intelligence", window=timedelta(days=2), factory=factory, now=now)
+
+
+def run_security(db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory) -> object:
+    return account_safety.watch(db, _owners(db), now, factory) or jobs.SKIPPED
 
 
 OUTCOMES_EVERY = timedelta(minutes=15)
@@ -308,7 +320,7 @@ def run_prices(
 ) -> object:
     """Between two research cycles: fresh prices for the coins the owner holds or follows, then the
     same checks as after a cycle (the owner's price levels and the invalidation levels)."""
-    from app.services import portfolio
+    from app.services import own_coins, portfolio
 
     global _last_prices
     now = now or utcnow()
@@ -316,10 +328,7 @@ def run_prices(
         return jobs.SKIPPED
     _last_prices = now
     owners = _owners(db)
-    coins = {it.coingecko_id for u in owners for it in user_watch(db, u)}
-    for u in owners:
-        coins |= {p.coingecko_id for p in portfolio.replay(portfolio.transactions(db, u)).positions.values()
-                  if p.coingecko_id and p.quantity > 0}
+    coins = set(own_coins.to_analyse(db))  # bought, in a wallet, on paper, watched
     if not coins:
         return jobs.SKIPPED
     known = {c: q.price_eur for c, q in portfolio.latest_quotes(db, sorted(coins)).items()}
@@ -445,7 +454,51 @@ def run_drill(db: Session, now: datetime | None = None,
         raise
 
 
+COMPACT_EVERY = timedelta(hours=1)
+_last_compact: datetime | None = None
+
+
+def run_compaction(db: Session, now: datetime | None = None) -> object:
+    """Old scans' rejected coins, packed without losing anything (services/archive.py)."""
+    global _last_compact
+    now = now or utcnow()
+    if _last_compact is not None and timedelta(0) <= now - _last_compact < COMPACT_EVERY:
+        return jobs.SKIPPED
+    _last_compact = now
+    return archive.run(db, now) or jobs.SKIPPED
+
+
+def run_landscape(db: Session) -> object:
+    """Networks and sectors, when the last reading is old. On its own thread: it takes a few minutes."""
+    if not get_settings().research_enrich_after_cycle or not landscape.due(db):
+        return jobs.SKIPPED
+    landscape.refresh_in_background()
+    return jobs.SKIPPED  # the thread records how it went
+
+
+def run_wallets(
+    db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory,
+    explorer: wallets.ExplorerFactory = wallets.default_explorer, gecko: wallets.GeckoFactory = wallets.default_gecko,
+) -> object:
+    """Watched addresses, every few hours. The message says which one moved, never how much."""
+    now = now or utcnow()
+    done = 0
+    for user in _owners(db):
+        for w in db.scalars(select(Wallet).where(Wallet.user_id == user.id).order_by(Wallet.id)).all():
+            if not wallets.due(w, now):
+                continue
+            done += 1
+            if wallets.check(db, w, explorer, gecko):
+                notifications.notify(
+                    db, user, "wallet", f"wallet:{w.id}:{now.isoformat()}", f"Κίνηση στο πορτοφόλι «{w.data['label']}»",
+                    "Άλλαξε το υπόλοιπό του από την τελευταία φορά. Αν δεν το περίμενες, δες το αμέσως.",
+                    severity="warning", link="/wallets", window=timedelta(hours=1), factory=factory, now=now,
+                )
+    return done or jobs.SKIPPED
+
+
 def _flush_all(db: Session, factory: channels.ChannelFactory, now: datetime | None) -> None:
+    _safe(push.last_words, db)
     for user in _owners(db):
         notifications.flush_held(db, user, factory, now)
 
@@ -457,6 +510,7 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
     with session_factory()() as db:
         jobs.run(db, "daily_report", ensure_daily_report, now, factory)
         jobs.run(db, "notifications", _flush_all, factory, now)
+        jobs.run(db, "security", run_security, now, factory)
         jobs.run(db, "outcomes", run_outcomes, now)
         jobs.run(db, "prices", run_prices, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "paper", run_paper, now, paper.default_prices, factory, sensitive=True)
@@ -465,6 +519,9 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "backup", run_backups, now, factory, sensitive=True)
         jobs.run(db, "drill", run_drill, now, factory, sensitive=True)
         jobs.run(db, "improvements", improvements.tick, now, factory)
+        jobs.run(db, "compact", run_compaction, now)
+        jobs.run(db, "wallets", run_wallets, now, factory, sensitive=True)
+        jobs.run(db, "landscape", run_landscape)
 
 
 def run_after_cycle(cycle_id: int) -> None:

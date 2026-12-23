@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { Fibonacci, VolumeProfile } from "@/lib/types";
 
 const MONTHS = ["Ιαν", "Φεβ", "Μαρ", "Απρ", "Μάι", "Ιούν", "Ιούλ", "Αύγ", "Σεπ", "Οκτ", "Νοε", "Δεκ"];
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -45,6 +46,8 @@ const COLORS = {
   support: "#3fb27f",
   resistance: "#e3a33b",
   invalidation: "#e5534b",
+  fibonacci: "#a9a3c9",
+  busiest: "#e9c25a",
 };
 
 export const EMA_LEGEND = [
@@ -84,7 +87,69 @@ function priceFormatFor(candles: ChartCandle[]) {
   return { type: "price" as const, precision, minMove: 10 ** -precision, base: 10 ** precision };
 }
 
-export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCandle[]; levels?: ChartLevels; height?: number }) {
+/** Bars from the left edge: how much of the volume was traded at each price. */
+function profileBars(lc: typeof import("lightweight-charts"), series: import("lightweight-charts").ISeriesApi<"Candlestick">, p: VolumeProfile) {
+  const top = Math.max(...p.bins.map((b) => b.share_pct));
+  const view = {
+    zOrder: () => "bottom" as const,
+    renderer: () => ({
+      draw: (target: Parameters<import("lightweight-charts").IPrimitivePaneRenderer["draw"]>[0]) =>
+        target.useBitmapCoordinateSpace(({ context: c, bitmapSize, verticalPixelRatio: v }) => {
+          for (const b of p.bins) {
+            const [y1, y2] = [series.priceToCoordinate(b.to), series.priceToCoordinate(b.from)];
+            if (y1 === null || y2 === null) continue;
+            c.fillStyle = b.in_value_area ? "rgba(233,194,90,0.20)" : "rgba(123,132,153,0.16)";
+            c.fillRect(0, y1 * v, (bitmapSize.width * 0.3 * b.share_pct) / top, Math.max(1, (y2 - y1) * v - 1));
+          }
+        }),
+    }),
+  };
+  series.attachPrimitive({ paneViews: () => [view] });
+  series.createPriceLine({ price: p.busiest, color: COLORS.busiest, lineWidth: 1, lineStyle: lc.LineStyle.SparseDotted, axisLabelVisible: true, title: "Περισσότερος όγκος" });
+}
+
+/** Thin lines with the share given back written on them. The price scale stays free for the levels that matter. */
+function fibonacciLines(series: import("lightweight-charts").ISeriesApi<"Candlestick">, f: Fibonacci) {
+  const [end, start] = f.direction === "up" ? [f.high, f.low] : [f.low, f.high];
+  const marks = [{ ratio: 0, price: end }, ...f.levels, { ratio: 1, price: start }];
+  const view = {
+    zOrder: () => "bottom" as const,
+    renderer: () => ({
+      draw: (target: Parameters<import("lightweight-charts").IPrimitivePaneRenderer["draw"]>[0]) =>
+        target.useBitmapCoordinateSpace(({ context: c, bitmapSize, horizontalPixelRatio: h, verticalPixelRatio: v }) => {
+          c.font = `${Math.round(10 * v)}px sans-serif`;
+          c.textAlign = "center";
+          let last = -Infinity;
+          for (const m of marks) {
+            const at = series.priceToCoordinate(m.price);
+            if (at === null) continue;
+            const y = Math.round(at * v);
+            c.fillStyle = "rgba(143,138,168,0.45)";
+            for (let x = 0; x < bitmapSize.width; x += 10 * h) c.fillRect(x, y, 5 * h, Math.max(1, Math.round(v)));
+            if (Math.abs(y - last) < 11 * v) continue; // squeezed scale: no labels over each other
+            last = y;
+            c.fillStyle = COLORS.fibonacci;
+            c.fillText(`${(m.ratio * 100).toLocaleString("el-GR", { maximumFractionDigits: 1 })}%`, bitmapSize.width * 0.45, y - 3 * v);
+          }
+        }),
+    }),
+  };
+  series.attachPrimitive({ paneViews: () => [view] });
+}
+
+export function PriceChart({
+  candles,
+  levels,
+  fibonacci,
+  profile,
+  height = 420,
+}: {
+  candles: ChartCandle[];
+  levels?: ChartLevels;
+  fibonacci?: Fibonacci | null;
+  profile?: VolumeProfile | null;
+  height?: number;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const legend = useRef<HTMLDivElement>(null);
   /** Where the owner had scrolled or zoomed, for candles of the same length: newer figures keep the view. */
@@ -170,6 +235,9 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
         });
       }
 
+      if (fibonacci) fibonacciLines(series, fibonacci);
+      if (profile) profileBars(lc, series, profile);
+
       // Read-out of the candle under the cursor (or the newest one): date, OHLC, change, volume.
       const byTime = new Map(candles.map((c, i) => [time(c.t) as number, i]));
       const show = (i: number) => {
@@ -220,7 +288,7 @@ export function PriceChart({ candles, levels, height = 420 }: { candles: ChartCa
       disposed = true;
       cleanup();
     };
-  }, [candles, levels, height]);
+  }, [candles, levels, fibonacci, profile, height]);
 
   return (
     <div className="relative">

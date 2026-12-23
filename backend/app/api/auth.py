@@ -22,7 +22,7 @@ from app.core.config import get_settings
 from app.core.db import get_db, utcnow
 from app.core.security import WeakPasswordError
 from app.models import User
-from app.services import audit, auth
+from app.services import account_safety, audit, auth
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -165,6 +165,11 @@ def totp_confirm(body: TotpCodeIn, user: User = Depends(current_user),
     except auth.AuthError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
     return {"ok": True}
+
+
+@router.get("/safety")
+def safety(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+    return account_safety.overview(db, user)
 
 
 @router.post("/totp/disable", dependencies=[Depends(secret_rate_limit)])

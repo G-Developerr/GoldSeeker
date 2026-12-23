@@ -1,0 +1,149 @@
+import { expect, test } from "@playwright/test";
+
+test("a month of real expenses is written, compared and erased", async ({ page }) => {
+  await page.goto("/expenses");
+  const months = page.getByLabel("Μήνας");
+  const third = await months.locator("option").nth(3).getAttribute("value");
+  await months.selectOption(third);
+  const list = page.locator("main li");
+  const before = await list.count();
+
+  await page.getByRole("button", { name: "Αποθήκευση" }).click();
+  await expect(page.getByText("Γράψε τουλάχιστον ένα ποσό.")).toBeVisible();
+
+  const amounts = page.locator("main input[inputmode=decimal]");
+  await amounts.nth(0).fill("2000");
+  await amounts.nth(1).fill("600");
+  await page.getByRole("button", { name: "Αποθήκευση" }).click();
+  await expect(page.getByText("Λείπουν ακόμα 1 ποσό").or(page.getByText("Λείπει ακόμα 1 ποσό"))).toBeVisible(); // not taken for zero
+  await amounts.nth(2).fill("310,50");
+  await page.getByRole("button", { name: "Αποθήκευση" }).click();
+  await expect(list).toHaveCount(before + 1);
+  await expect(list.last()).toContainText("910,50");
+  await expect(list.last()).toContainText("110,50");
+  await expect(page.getByText(/χειρότερα από το προφίλ|Ταιριάζει με το προφίλ/)).toBeVisible();
+
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Σβήσιμο" }).click();
+  await expect(list).toHaveCount(before);
+});
+
+test("the assistant answers from the app's own figures", async ({ page }) => {
+  await page.goto("/agent");
+  const box = page.locator("main textarea, main form input").last();
+  await box.fill("πόσα ξόδεψα τον τελευταίο μήνα;");
+  await box.press("Enter");
+  await expect(page.locator("main").getByText(/βγήκαν 780,40/)).toBeVisible();
+  await expect(page.locator("main").getByText(/βγήκαν 845/)).toBeVisible();
+});
+
+test("the check before a purchase shows the limit and its reasons", async ({ page }) => {
+  await page.goto("/check?coin=sol");
+  await page.getByRole("button", { name: "50 €", exact: true }).click();
+  await page.getByRole("button", { name: "Έλεγξέ το" }).click();
+  await expect(page.locator("main")).toContainText("Τι έγινε σε παρόμοιες περιπτώσεις");
+  await expect(page.locator("main")).toContainText("717 περιπτώσεις"); // never a chance without its sample
+});
+
+test("a known breach of a project is on its page", async ({ page }) => {
+  await page.goto("/asset?id=sol");
+  await expect(page.locator("main")).toContainText("Bridge of the test");
+  await expect(page.getByRole("heading", { name: "Τι έγινε σε παρόμοιες περιπτώσεις" })).toBeVisible();
+});
+
+test("a price alert is saved and stays after a reload", async ({ page }) => {
+  await page.goto("/watchlist");
+  await page.getByRole("button", { name: "Επεξεργασία" }).first().click();
+  await page.getByLabel("Ειδοποίηση αν πέσει κάτω από (€)").fill("12,5");
+  await page.getByRole("button", { name: "Αποθήκευση" }).click();
+  await expect(page.getByRole("button", { name: "Αποθήκευση" })).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("main")).toContainText("12,5");
+});
+
+test("the menu finds a page by an everyday word", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("main .animate-spin")).toHaveCount(0);
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(page.locator("input:focus")).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  await page.keyboard.type("ξοδεψα");
+  await expect(page.getByText("Έξοδα του μήνα").last()).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/expenses/);
+});
+
+test("networks and sectors show what grows, and what is unknown", async ({ page }) => {
+  await page.goto("/ecosystems");
+  const solana = page.locator("main li").filter({ hasText: "Solana" }).first();
+  await expect(solana).toContainText("Μικραίνει");
+  await expect(page.locator("main li").filter({ hasText: "Tron" })).toContainText("Λείπουν στοιχεία"); // never a trend from half the figures
+  const first = page.locator("main li").filter({ hasText: "Ανέβηκαν" }).first();
+  await expect(first).toContainText("Βασικά δίκτυα");
+  await page.getByRole("button", { name: "30 ημέρες" }).click();
+  await expect(first).toContainText("Oracles");
+});
+
+test("a wallet is watched by its public address, a key is refused", async ({ page }) => {
+  await page.goto("/wallets");
+  const address = page.getByLabel("Δημόσια διεύθυνση");
+  const agree = page.getByRole("checkbox");
+  const watch = page.getByRole("button", { name: "Παρακολούθηση", exact: true });
+  await address.fill("ab".repeat(32));
+  await expect(watch).toBeDisabled(); // not before the owner agrees
+  await agree.check();
+  await watch.click();
+  await expect(page.getByRole("alert").filter({ hasText: "ιδιωτικό κλειδί" })).toBeVisible();
+  await expect(address).toHaveValue("");
+
+  await address.fill("0x" + "cd".repeat(20));
+  await page.getByLabel("Όνομα (προαιρετικό)").fill("Κρύο");
+  await watch.click();
+  await expect(page.getByRole("heading", { name: "Κρύο" })).toBeVisible();
+  await expect(page.locator("main")).toContainText("C01");
+  await expect(page.locator("main")).toContainText("1 άγνωστο token που δεν μετρήθηκε");
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Σβήσιμο: Κρύο" }).click();
+  await expect(page.getByRole("heading", { name: "Κρύο" })).toHaveCount(0);
+});
+
+test("trades of Binance: both sides of a coin trade are shown and chosen together", async ({ page }) => {
+  await page.goto("/portfolio");
+  const csv = "Date(UTC),Pair,Side,Price,Executed,Amount,Fee\n2026-10-01 10:15:30,C05EUR,BUY,10,2C05,20EUR,0.02EUR\n2026-10-02 10:15:30,C05EUR,SELL,11,9C05,99EUR,0EUR\n";
+  await page.locator("input[type=file]").setInputFiles({ name: "trades.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(page.getByText("Νέα: 1")).toBeVisible();
+  await expect(page.getByText("Θέλει προσοχή: 1")).toBeVisible(); // sells more than there is
+  await expect(page.getByText("Binance", { exact: true }).last()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Εισαγωγή (1)" })).toBeEnabled();
+});
+
+test("the chart draws its reading aids when asked", async ({ page }) => {
+  await page.goto("/asset?id=sol");
+  await page.getByRole("button", { name: "Fibonacci" }).click();
+  await expect(page.getByText(/Fibonacci: η μεγαλύτερη/)).toBeVisible();
+  await page.getByRole("button", { name: "Όγκος ανά τιμή" }).click();
+  await expect(page.getByText(/Οι περισσότερες συναλλαγές έγιναν γύρω/)).toBeVisible();
+  await expect(page.locator("main")).toContainText("Funding ανά 8 ώρες: +0,041%");
+});
+
+test("the first page has the owner's coins, money, market and account in one place", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("main h1")).toHaveText("Ημερήσια Σύνοψη");
+  await expect(page.getByRole("region", { name: "Τα πιο σημαντικά" })).toContainText("Ο λογαριασμός διαχειριστή δεν έχει 2FA");
+  const mine = page.getByRole("region", { name: "Τα νομίσματά σου" });
+  await expect(mine.getByRole("article", { name: "Sol", exact: true })).toContainText("Αγορασμένο"); // bought by the made-up owner
+  await expect(mine.getByRole("article", { name: "Eth", exact: true })).toContainText("Το παρακολουθείς");
+  for (const title of ["Τα χρήματά σου", "Η αγορά", "Ο λογαριασμός σου", "Το σύστημα"]) await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await page.goto("/intelligence"); // the address in messages of earlier versions
+  await expect(page.locator("main h1")).toHaveText("Ημερήσια Σύνοψη");
+});
+
+test("the bar at the top fits every width", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("main h1")).toBeVisible();
+  for (const width of [320, 390, 640, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), { message: `at ${width}px` }).toBeLessThanOrEqual(0);
+  }
+});

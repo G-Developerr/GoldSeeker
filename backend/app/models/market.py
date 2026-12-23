@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -116,6 +117,32 @@ class AssetAssessment(Base):
     rank_in_cycle: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class AssessmentArchive(Base):
+    """The rejected coins of an old cycle, all columns of all rows, compressed (services/archive.py).
+
+    Like the rows it holds, written once; never modified."""
+
+    __tablename__ = "assessment_archives"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    cycle_id: Mapped[int] = mapped_column(ForeignKey("research_cycles.id", ondelete="CASCADE"), unique=True)
+    rows: Mapped[int] = mapped_column(Integer)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class MarketPicture(Base):
+    """The last good reading of one part of the larger picture (services/landscape.py): a cache."""
+
+    __tablename__ = "market_pictures"
+
+    key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    data: Mapped[Any | None] = mapped_column(JSON, nullable=True)
+    retrieved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    attempted_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    error: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+
 class SignalLedgerEntry(Base):
     """Immutable record of every published research candidate (Phase 6 adds outcomes).
 
@@ -149,6 +176,6 @@ def _immutable(*_: Any) -> None:
     raise ImmutableRecordError("This record is immutable")
 
 
-for _model in (AssetAssessment, SignalLedgerEntry):
+for _model in (AssetAssessment, AssessmentArchive, SignalLedgerEntry):
     event.listen(_model, "before_update", _immutable)
 event.listen(SignalLedgerEntry, "before_delete", _immutable)

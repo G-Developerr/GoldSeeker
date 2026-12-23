@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -57,6 +57,20 @@ def _cap_at(db: Session, user: User, before) -> Decimal | None:  # type: ignore[
     return s.crypto_monthly_cap if s.phase == "invest" else None
 
 
+def _highest_cap(db: Session, user: User, start: datetime, end: datetime) -> Decimal | None:
+    """The highest cap that held at any moment of the month: only what exceeds it was too much."""
+    changes = db.scalars(
+        select(FinancialProfileVersion.decided_at).where(
+            FinancialProfileVersion.user_id == user.id,
+            FinancialProfileVersion.status.in_(("active", "superseded")),
+            FinancialProfileVersion.decided_at >= start,
+            FinancialProfileVersion.decided_at < end,
+        )
+    ).all()
+    caps = [_cap_at(db, user, t) for t in [start, *(c + timedelta(microseconds=1) for c in changes if c), end]]
+    return max((c for c in caps if c is not None), default=None)
+
+
 def _months_before(key: str, n: int) -> str:
     y, m = (int(x) for x in key.split("-"))
     total = y * 12 + m - 1 - n
@@ -84,7 +98,11 @@ def state(db: Session, user: User, txs: list[Tx], current_cap: Decimal, real_mon
 
     def bought(key: str, from_fund: bool) -> Decimal:
         return sum(
-            (t.cash for t in txs if t.kind == "buy" and t.from_fund is from_fund and month_key(t.executed_at) == key), ZERO
+            (
+                t.cash for t in txs
+                if t.kind == "buy" and t.from_fund is from_fund and not t.exchanged and month_key(t.executed_at) == key
+            ),
+            ZERO,
         )
 
     if first is not None:
@@ -94,12 +112,14 @@ def state(db: Session, user: User, txs: list[Tx], current_cap: Decimal, real_mon
             cap = _cap_at(db, user, end)
             spent = bought(m, False)
             unused = max(ZERO, (cap or ZERO) - spent)
+            allowed = _highest_cap(db, user, month_start_utc(m), end) if spent > (cap or ZERO) else None
+            over = max(ZERO, spent - allowed) if allowed is not None else ZERO
             accrued += unused
             # Month by month, so a full fund never "remembers" money above its cap.
-            balance = min(max(ZERO, balance - bought(m, True)) + unused, ceiling)
+            balance = min(max(ZERO, balance - bought(m, True) - over) + unused, ceiling)
             months.append(
                 {"month": m, "cap_eur": str(cap) if cap is not None else None,
-                 "spent_eur": str(money(spent)), "unused_eur": str(money(unused))}
+                 "spent_eur": str(money(spent)), "unused_eur": str(money(unused)), "over_eur": str(money(over))}
             )
             m = next_month(m)
     used = sum((t.cash for t in txs if t.kind == "buy" and t.from_fund), ZERO)

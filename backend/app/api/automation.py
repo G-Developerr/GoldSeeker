@@ -15,7 +15,7 @@ from app.api.deps import RowId, current_user, owner_user
 from app.api.learning import get_price_factory
 from app.core.db import get_db, utcnow
 from app.models import DailyReport, User
-from app.services import audit, channels, daily_report, notifications, paper, weekly
+from app.services import audit, channels, daily_report, digest, notifications, paper, weekly
 
 router = APIRouter(prefix="/api", tags=["automation"])
 
@@ -23,6 +23,13 @@ router = APIRouter(prefix="/api", tags=["automation"])
 def get_channel_factory() -> channels.ChannelFactory:
     """Overridable in tests (the test suite never sends a real message)."""
     return channels.default_factory
+
+
+# ---- the digest, as it is now ------------------------------------------------------------------
+
+@router.get("/intelligence/digest")
+def get_digest(user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return digest.build(db, user)
 
 
 # ---- daily report ------------------------------------------------------------------------------

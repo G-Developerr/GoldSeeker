@@ -133,7 +133,9 @@ export function Alert({ tone, children }: { tone: "info" | "warning" | "critical
     critical: "border-loss/40 bg-loss/5 text-loss",
     success: "border-gain/40 bg-gain/5 text-gain",
   }[tone];
-  return <div className={cx("animate-fade whitespace-pre-line rounded-lg border px-3.5 py-2.5 text-sm", styles)}>{children}</div>;
+  // Read out by screen readers when it appears: a refusal at once, a success after what is being said.
+  const role = tone === "critical" ? "alert" : tone === "success" ? "status" : undefined;
+  return <div role={role} className={cx("animate-fade whitespace-pre-line rounded-lg border px-3.5 py-2.5 text-sm", styles)}>{children}</div>;
 }
 
 export function ProgressBar({ value, max, label = "Πρόοδος" }: { value: number; max: number; label?: string }) {

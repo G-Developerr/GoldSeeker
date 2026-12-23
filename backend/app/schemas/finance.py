@@ -91,6 +91,23 @@ class FinancialProfile(BaseModel):
     objectives: Objectives = Field(default_factory=Objectives)
 
 
+class ActualExpense(BaseModel):
+    """What was really paid. None = not written yet, which is not the same as zero."""
+
+    model_config = ConfigDict(extra="forbid")
+    label: str = Field(min_length=1, max_length=80)
+    category: Literal[
+        "housing", "utilities", "food", "transport", "subscriptions", "family", "health", "debt", "other"
+    ] = "other"
+    amount: Money | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+
+
+class MonthActual(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    income: Money | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    expenses: list[ActualExpense] = Field(default_factory=list, max_length=100)
+
+
 class Warning(BaseModel):
     code: str
     severity: Literal["info", "warning", "critical"]

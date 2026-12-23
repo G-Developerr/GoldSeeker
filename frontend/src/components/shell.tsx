@@ -29,7 +29,7 @@ function readFolded(): string[] | null {
 function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges?: Record<string, number> }) {
   const pathname = usePathname();
   const [folded, setFolded] = useState<string[]>(() => readFolded() ?? NAV.filter((g) => g.folded).map((g) => g.group));
-  const isActive = (href: string) => pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
+  const isActive = (href: string) => pathname === href || (href === "/" && pathname === "/intelligence") || (href !== "/" && pathname.startsWith(`${href}/`));
 
   function toggle(group: string) {
     const next = folded.includes(group) ? folded.filter((g) => g !== group) : [...folded, group];
@@ -156,6 +156,8 @@ function BottomBar({ agentName, unread, onMenu }: { agentName: string; unread: n
   );
 }
 
+/** The first account of the installation, the only one that decides. */
+const ROLE: Record<string, string> = { owner: "Διαχειριστής" };
 const LATER = "goldseeker:install-later";
 
 /** On the owner's phone, opened in a browser tab: how to make it an app. First page only, until answered. */
@@ -382,7 +384,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Suspense>
         </div>
         <div className="mx-2 mt-6 flex items-center justify-between border-t border-ink-800 px-3 pt-4 text-sm sm:hidden">
-          <span className="min-w-0 truncate text-ink-300">{me.username}</span>
+          <span className="min-w-0 text-ink-300"><span className="block truncate">{me.username}</span>{ROLE[me.role] && <span className="block text-[11px] text-gold-300">{ROLE[me.role]}</span>}</span>
           <button onClick={logout} className="rounded-lg border border-ink-700 px-3 py-2 text-xs text-ink-300">
             Έξοδος
           </button>
@@ -398,14 +400,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => setSearching(true)}
-            className="mr-auto flex items-center gap-2 rounded-lg p-2 text-sm text-ink-400 hover:text-gold-300 sm:w-64 sm:border sm:border-ink-700 sm:px-3 sm:py-1.5 sm:hover:border-gold-600"
+            className="mr-auto flex min-w-0 items-center gap-2 rounded-lg p-2 text-sm text-ink-400 hover:text-gold-300 sm:w-72 sm:border sm:border-ink-700 sm:px-3 sm:py-1.5 sm:hover:border-gold-600"
             aria-label="Αναζήτηση"
           >
             <NavIcon d="M9 3a6 6 0 1 0 0 12A6 6 0 0 0 9 3zM13.5 13.5L17 17" />
-            <span className="flex-1 whitespace-nowrap text-left">Αναζήτηση ή ερώτηση</span>
-            <kbd className="hidden whitespace-nowrap rounded border border-ink-700 px-1.5 text-[10px] sm:inline pointer-coarse:hidden">Ctrl K</kbd>
+            <span className="min-w-0 flex-1 truncate text-left">Αναζήτηση ή ερώτηση</span>
+            <kbd className="hidden whitespace-nowrap rounded border border-ink-700 px-1.5 text-[10px] xl:inline pointer-coarse:hidden">Ctrl K</kbd>
           </button>
-          <div className="flex items-center gap-3 text-sm">
+          <div className="flex shrink-0 items-center gap-3 text-sm">
             <Link
               href="/agent"
               className="hidden items-center gap-2 rounded-full border border-gold-600/60 py-0.5 pl-0.5 pr-3 text-xs text-gold-300 hover:bg-gold-500/10 lg:flex"
@@ -413,7 +415,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <AgentAvatar size={24} />
               <span>{agentName}</span>
-              <span className="hidden text-gold-300/70 sm:inline">· Ρώτα με</span>
+              <span className="hidden text-gold-300/70 xl:inline">· Ρώτα με</span>
             </Link>
             <Link
               href="/notifications"
@@ -431,11 +433,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             </Link>
             {!me.totp_enabled && (
-              <Link href="/security" className="hidden rounded-full border border-warn/40 px-2.5 py-0.5 text-xs text-warn sm:inline">
-                Ενεργοποίησε 2FA
+              <Link href="/security" className="rounded-full border border-warn/40 px-2.5 py-0.5 text-xs text-warn">
+                <span className="hidden sm:inline">Ενεργοποίησε </span>2FA
               </Link>
             )}
-            <span className="hidden text-ink-300 sm:inline">{me.username}</span>
+            <span className="hidden text-ink-300 sm:inline" title={ROLE[me.role]}>{me.username}{ROLE[me.role] && <span className="ml-1.5 hidden rounded-full border border-gold-600/60 px-2 py-0.5 text-[10px] text-gold-300 lg:inline">{ROLE[me.role]}</span>}</span>
             <button onClick={logout} className="hidden rounded-lg border border-ink-700 px-2.5 py-1 text-xs text-ink-300 sm:inline-block pointer-coarse:py-2 hover:border-gold-500 hover:text-gold-300">
               Έξοδος
             </button>

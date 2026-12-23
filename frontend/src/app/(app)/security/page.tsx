@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { BackupsCard } from "@/components/backups";
 import { DataState } from "@/components/data-state";
+import { Safety } from "@/components/digest";
 import { SessionsCard } from "@/components/sessions";
 import { SaveLink } from "@/components/save-link";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader } from "@/components/ui";
@@ -10,7 +11,7 @@ import { post } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { auditDetail, auditLabel } from "@/lib/audit";
 import { ACCOUNT_CHANGED, useAction, useApi } from "@/lib/hooks";
-import type { Me } from "@/lib/types";
+import type { AccountSafety, Me } from "@/lib/types";
 
 interface AuditRow {
   action: string;
@@ -23,6 +24,7 @@ export default function SecurityPage() {
   const me = useApi<Me>("/api/auth/me");
   const [sessionsAt, setSessionsAt] = useState(0); // a new password signs the others out: read the list again
   const audit = useApi<AuditRow[]>("/api/audit?limit=50");
+  const safety = useApi<AccountSafety>("/api/auth/safety");
   const act = useAction();
   const [msg, setMsg] = useState<string | null>(null);
   // Each message appears in the card whose button was pressed.
@@ -64,6 +66,7 @@ export default function SecurityPage() {
       setQr(null);
       setCode("");
       setMsg("Το 2FA ενεργοποιήθηκε.");
+      void safety.reload();
       window.dispatchEvent(new Event(ACCOUNT_CHANGED));
       await me.reload();
     }
@@ -75,6 +78,7 @@ export default function SecurityPage() {
     if (ok) {
       setDisable({ password: "", code: "" });
       setMsg("Το 2FA απενεργοποιήθηκε.");
+      void safety.reload();
       window.dispatchEvent(new Event(ACCOUNT_CHANGED));
       await me.reload();
     }
@@ -94,6 +98,10 @@ export default function SecurityPage() {
   return (
     <>
       <PageHeader title="Ασφάλεια & Δεδομένα" subtitle="Σύνδεση, 2FA, ενεργές συνεδρίες, κρυπτογραφημένα backups, ιστορικό ενεργειών και τα δεδομένα σου." />
+
+      <Card className="mb-6" title="Πόσο κλειδωμένος είναι ο λογαριασμός διαχειριστή" subtitle="Ένας λογαριασμός ανά εγκατάσταση, ο δικός σου. Όποιος άλλος βάλει την εφαρμογή έχει δικό του, σε δικό του υπολογιστή, χωρίς πρόσβαση σε αυτόν." actions={safety.data && <Badge tone={safety.data.done === safety.data.of ? "gain" : "warn"}>{`${safety.data.done} από ${safety.data.of}`}</Badge>}>
+        <DataState of={safety}>{(s) => <Safety s={s} />}</DataState>
+      </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Έλεγχος ταυτότητας δύο παραγόντων (2FA)" actions={!me.data ? null : me.data.totp_enabled ? <Badge tone="gain">Ενεργό</Badge> : <Badge tone="warn">Ανενεργό</Badge>}>

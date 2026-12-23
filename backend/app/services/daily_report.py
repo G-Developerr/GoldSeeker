@@ -19,6 +19,7 @@ from app.core.db import utcnow
 from app.core.format import eur
 from app.core.timeutil import athens_local, athens_to_utc
 from app.models import AssetAssessment, DailyReport, NewsItem, ResearchCycle, User
+from app.providers.rss import FEED_LABEL
 from app.services import news as news_svc
 from app.services import scoring
 from app.services.app_settings import get_setting, set_setting
@@ -307,6 +308,7 @@ def days(db: Session, limit: int = 60) -> list[date]:
 
 def out(r: DailyReport) -> dict[str, Any]:
     data = {k: v for k, v in r.data.items() if k not in ("prices", "stage_of")}
+    data["red_flags"] = [{**f, "source": FEED_LABEL.get(f["source"], f["source"])} for f in data.get("red_flags", [])]
     return {
         "id": r.id,
         "day": r.day,

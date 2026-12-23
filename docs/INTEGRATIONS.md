@@ -9,18 +9,21 @@ Health is shown on the Data Sources page.
 
 | Provider | Category | Cost | Key needed | Phase | Notes |
 |---|---|---|---|---|---|
-| CoinGecko Demo API | market data | free | free key | 2 | Rate-limited; good for the asset universe and metadata |
+| CoinGecko Demo API | market data | free | free key | 2 | Rate-limited; the asset universe, metadata and (0.27) the sectors, asked slowly so that a scan is not held up |
 | Binance public REST | market data | free | no | 2 | Prices, 24h tickers, order-book depth, klines (also taker buys and number of trades, for Smart Money) |
 | Binance data archive (data.binance.vision) | history | free | no | 6 | Bulk candles for backtesting |
 | Kraken public REST | market data | free | no | 2 | Listings (EUR/USD/USDT pairs) |
 | Crypto.com Exchange public REST | market data | free | no | 2 | Listings |
 | Revolut X / Revolut app | venue | free | — | 2 | No public listing endpoint used: the owner enters the coin list |
-| DeFiLlama | fundamentals | free | no | 3 | TVL, fees, revenue, chains; the protocol lists (~20 MB) are cached for 12 h |
+| DeFiLlama | fundamentals | free | no | 3 | TVL, fees, revenue, chains, known breaches (`/hacks`) and (0.27) value, DEX volume and fees per network; the protocol lists (~20 MB) are cached for 12 h |
 | GitHub REST | development activity | free | no | 3 | Last push, weekly commits, stars; only for coins whose CoinGecko page names a repository |
 | GitHub Issues | requests to the developer | free | optional fine-grained key | 0.18 | Only what the owner sends from the page "Αιτήματα βελτίωσης"; without a key GitHub's own form opens filled in |
 | Official RSS / blogs | news | free | no | 3 | Treated as untrusted data |
 | Etherscan-compatible explorers | on-chain | free tier | free key | 3 | Transfers, holders |
-| Solana public RPC | on-chain | free (rate-limited) | no | 3 | |
+| Solana public RPC | on-chain | free (rate-limited) | no | 0.27 | Balance and tokens of a watched address |
+| Ethplorer | on-chain | free | public key `freekey` | 0.27 | Balance and tokens of a watched Ethereum address |
+| mempool.space | on-chain | free | no | 0.27 | Balance of a watched Bitcoin address |
+| Kraken Futures, Binance Futures (public) | derivatives | free | no | 0.27 | Funding and open positions, every 3 hours. Binance does not answer in some countries; the other is then used alone |
 | Ollama (local LLM) | AI | free | no | 2 | Needs enough RAM on the host |
 | Claude API (Anthropic) | AI | paid per use | yes (Console API key) | 0.4 | Assistant chat only. Needs an API key saved in the app **and** an approved monthly budget for `anthropic`; every call reserves its worst-case cost first (`guarded_spend`) and records the real cost (`record_spend`). Model `claude-opus-5-5`, fallback `claude-opus-4-8` on refusal; priced conservatively (highest rate of both, USD = EUR). A claude.ai subscription cannot be used by apps |
 | OpenAI-compatible | AI | paid | yes | 2 | Locked by Rule #1 |
@@ -45,7 +48,8 @@ the background cycles are not affected. Paid adapters must also call
 `spend_guard.authorize_spend` before any billable request.
 
 Network hosts used: `api.coingecko.com`, `data-api.binance.vision`,
-`api.kraken.com`, `api.crypto.com`. Optional: a free CoinGecko Demo key in
+`api.kraken.com`, `api.crypto.com`, `api.llama.fi`, `futures.kraken.com`, `fapi.binance.com`; for watched
+addresses only `api.ethplorer.io`, `api.mainnet-beta.solana.com`, `mempool.space`. Optional: a free CoinGecko Demo key in
 `GOLDSEEKER_COINGECKO_API_KEY`.
 
 ## Trading venues

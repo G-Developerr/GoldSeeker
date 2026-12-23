@@ -122,6 +122,19 @@ Implemented in Phase 2 (`services/research.py`):
    Every asset's outcome is stored (`asset_assessments`, immutable) and every
    candidate is written to `signal_ledger`.
 
+**The owner's own coins** (`services/own_coins.py`: bought, in a watched wallet, on paper, on the
+watchlist; at most 60) are analysed in every scan even when a filter drops them, they fall below the
+40-asset cap or they are outside the top 250. Such a row keeps `stage = "filtered"` with `own_coin`
+first among its reasons, plus its technical figures and multi-factor score. It never enters the funnel
+counts, breadth, flow, FX reference, candidates or ledger, so the rule and its record are the same with
+or without it. The multi-factor check may make its status more careful, never better.
+
+**Digest** (`services/digest.py`, `GET /api/intelligence/digest`, the first page). Built from the app's
+own records when it opens; nothing is fetched and nothing personal is stored. One ranked list (urgent,
+important, to do, to know): the owner's coins against their state about a day earlier, limits, spend
+requests, wallets, market turns, failing parts, account protection. The morning notification takes the
+titles of its first lines, never an amount or a result.
+
 Missing sources become `data_warnings` and lower the data-quality score; the
 cycle fails openly when the universe cannot be fetched. Venue availability is
 `NULL` (unknown) when no listing exists, never assumed: an asset counts as
@@ -223,6 +236,17 @@ also keeps the current username, password and 2FA, and signs out every session a
 down, a recent "not buying" note, paper months). It has no limits of its own except warnings, so the page,
 the assistant and the opportunities list cannot disagree. `services/plain.py` turns the stored numbers of a
 coin into sentences; a missing number gives no sentence.
+
+0.26: `services/evidence.py` holds the result of one study of past signals and gives the group a coin belongs to, or says
+that the cases are too few. `services/actuals.py` puts what the owner really earned and spent next to the approved profile;
+its finding is a sentence, and only a new approved profile can move a limit. `services/archive.py` packs old scans.
+`backend/tests/ui_server.py` runs the real app with a made-up market and no network for the screen tests in `frontend/e2e`.
+
+0.27: `services/landscape.py` keeps the market pictures (networks, sectors, ETH/BTC every 12 hours, futures every 3) and
+`services/wallets.py` the watched addresses (every 6 hours); both run from the minute's tick when the app is idle and never
+hold up a scan. A network is "growing" only when value, volume and fees all rose over 5 %, and unknown when one is missing.
+`services/chart_studies.py`, `services/news_trust.py` and the futures card describe: nothing in scoring, sizing or
+protection reads them. `services/exchange_import.py` turns Binance and Kraken files into the rows of the Revolut X import.
 
 ## Time
 
