@@ -94,9 +94,11 @@ export default function WalletsPage() {
             {`Στις διευθύνσεις υπάρχουν περισσότερα από όσα έχεις γράψει στο χαρτοφυλάκιο: ${data.more_than_written.map((m) => `${m.symbol} (${quantity(m.in_wallets)} εδώ, ${quantity(m.in_portfolio)} στο χαρτοφυλάκιο)`).join(", ")}. Αν τα αγόρασες, γράψε την αγορά με την τιμή της. Μια μεταφορά δεν είναι αγορά, γι᾽ αυτό δεν προστέθηκε τίποτα μόνο του.`}
           </Alert>
         )}
-        <div className="grid items-start gap-4 lg:grid-cols-2">
-          {data.wallets.map((w) => <WalletCard key={w.id} w={w} onChange={setData} />)}
-        </div>
+        {data.wallets.length > 0 && (
+          <div className="grid items-start gap-4 lg:grid-cols-2">
+            {data.wallets.map((w) => <WalletCard key={w.id} w={w} onChange={setData} />)}
+          </div>
+        )}
         {data.wallets.length < data.max && (
           <Card title="Νέα διεύθυνση" subtitle="Μόνο η δημόσια διεύθυνση, αυτή που δίνεις για να σου στείλουν νομίσματα.">
             <Alert tone="warning">Ποτέ ιδιωτικό κλειδί ή τις 12 ή 24 λέξεις ανάκτησης, ούτε εδώ ούτε πουθενά αλλού. Αν γραφτούν κατά λάθος, η εφαρμογή τα αρνείται και δεν τα κρατάει.</Alert>
