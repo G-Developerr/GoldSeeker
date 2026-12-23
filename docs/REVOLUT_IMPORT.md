@@ -28,6 +28,9 @@ how many rows were added.
 
 ## Binance and Kraken files (0.27.0)
 
+A buy paid with another coin (not with euro) is saved with `exchanged: true` when its sale goes in with it, so it does not count
+as new money in the drawdown (0.30.0).
+
 The same card reads them (`services/exchange_import.py`); the venue is recognised from the header. The layouts come from
 public documentation and sample files and **have not been tested against the owner's own exports**.
 

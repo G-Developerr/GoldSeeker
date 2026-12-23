@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { LoadFailed, Stale } from "@/components/data-state";
 import { Cell, MoneyInput, Rows } from "@/components/money-rows";
-import { Alert, Badge, Button, Card, cx, Field, Input, PageHeader, Select, Spinner, Stat } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Badge, Button, Card, cx, Field, Input, PageHeader, Select, Stat } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { scrollStyle } from "@/lib/device";
 import { athens, money } from "@/lib/format";
@@ -142,7 +143,7 @@ export default function FinancePage() {
     }
   }, [prof.data, form]);
 
-  if (prof.loading && !prof.data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (prof.loading && !prof.data) return <Skeleton />;
   if (!form) return <LoadFailed of={prof} />;
 
   const set = (patch: Partial<FinancialProfile>) => setForm({ ...form, ...patch });

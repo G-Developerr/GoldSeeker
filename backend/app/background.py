@@ -374,12 +374,16 @@ def stop_engine(data_dir: Path, timeout_s: float = 30.0) -> bool:
     return _wait(stopped, timeout_s)
 
 
+# This computer talks to itself: a proxy of the system must neither be asked nor see the token.
+LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def _ask_to_stop(control: dict[str, Any]) -> bool:
     req = urllib.request.Request(  # noqa: S310 - always http on this computer
         f"http://{HOST}:{control['port']}/api/desktop/stop", method="POST", data=b"",
         headers={CONTROL_HEADER: control["token"], "x-goldseeker-csrf": "1"})
     try:
-        urllib.request.urlopen(req, timeout=5).close()  # noqa: S310
+        LOCAL.open(req, timeout=5).close()
         return True
     except (urllib.error.URLError, OSError):
         log.warning("The engine did not accept the stop request", exc_info=True)

@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { DataState, LoadFailed, Stale } from "@/components/data-state";
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, Spinner, Stat } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, Stat } from "@/components/ui";
 import { del, post } from "@/lib/api";
 import { athens, money, spent } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -24,7 +25,7 @@ export default function RuleOnePage() {
   const [budgetFor, setBudgetFor] = useState<ProviderRow | null>(null);
   const [cap, setCap] = useState("");
 
-  if (ov.loading && !ov.data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (ov.loading && !ov.data) return <Skeleton />;
   if (!ov.data) return <LoadFailed of={ov} />;
 
   const free = ov.data.providers.filter((p) => !p.paid);

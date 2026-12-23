@@ -37,7 +37,7 @@ CLOCK_SLACK = timedelta(minutes=5)
 KINDS: dict[str, tuple[str, bool]] = {
     "opportunity": ("Νέες ευκαιρίες (πέρασαν όλα τα φίλτρα)", True),
     "watchlist": ("Λίστα παρακολούθησης: όρια τιμής και ακύρωση", True),
-    "holding": ("Νομίσματα που έχεις: επίπεδο ακύρωσης", True),
+    "holding": ("Νομίσματα που έχεις: κινούμενο stop και επίπεδο ακύρωσης", True),
     "move": ("Δικά σου νομίσματα: μεγάλη κίνηση, σπάσιμο επιπέδου, νέα νομίσματα στην κυκλοφορία", True),
     "wallet": ("Πορτοφόλια: άλλαξε το υπόλοιπο μιας διεύθυνσης", True),
     "news": ("Κρίσιμες ειδήσεις (hack, απάτη, πτώχευση, αποσύνδεση)", True),
@@ -46,7 +46,7 @@ KINDS: dict[str, tuple[str, bool]] = {
     "daily": ("Η ημερήσια σύνοψη είναι έτοιμη", True),
     "update": ("Μεσημέρι και βράδυ: μόνο αν άλλαξε κάτι σημαντικό", True),
     "weekly": ("Η εβδομαδιαία ανασκόπηση είναι έτοιμη", True),
-    "paper": ("Paper trading: stop ή στόχος έκλεισε εικονική θέση", True),
+    "paper": ("Paper trading: άνοιξε ή έκλεισε μόνη της μια εικονική θέση", True),
     "security": ("Ασφάλεια: λάθος κωδικοί, νέα συσκευή, αλλαγές στον λογαριασμό", True),
     "journal": ("Ημερολόγιο: ήρθε η ώρα να ξαναδείς μια απόφασή σου", True),
     "learning": ("Μάθηση: το backtest τελείωσε", False),
@@ -213,6 +213,20 @@ def _wait_after(fails: int) -> timedelta:
     return timedelta(minutes=min(60, 5 * 2 ** min(fails - 1, 4)))
 
 
+def _waited(items: list[Notification]) -> tuple[str, str]:
+    """One that waited arrives as it was. Of many, the titles; a summary also brings what it is about."""
+    if len(items) == 1:
+        return items[0].title, items[0].body
+    lines = []
+    for n in items[:DIGEST_MAX_ITEMS]:
+        lines.append(f"• {n.title}")
+        if n.kind in ("daily", "update"):
+            lines += [f"   {x}" for x in n.body.split("\n")[:3] if x]
+    if len(items) > DIGEST_MAX_ITEMS:
+        lines.append(f"• …και άλλες {len(items) - DIGEST_MAX_ITEMS}")
+    return f"Ειδοποιήσεις που περίμεναν: {len(items)}", "\n".join(lines)
+
+
 def flush_held(
     db: Session, user: User, factory: channels.ChannelFactory = channels.default_factory, now: datetime | None = None
 ) -> int:
@@ -223,8 +237,6 @@ def flush_held(
     attempts over three days."""
     now = now or utcnow()
     prefs = get_prefs(db, user)
-    if in_quiet_hours(prefs, now):
-        return 0
     ids = [
         nid for nid, d in db.execute(
             select(Notification.id, Notification.deliveries)
@@ -235,6 +247,9 @@ def flush_held(
     if not ids:
         return 0
     held = db.scalars(select(Notification).where(Notification.id.in_(ids)).order_by(Notification.created_at, Notification.id)).all()
+    held = [n for n in held if not _waits(n, prefs, now)]  # in quiet hours only what may break them
+    if not held:
+        return 0
     retry_key = f"notifications.retry:{user.id}"
     retry: dict[str, dict[str, Any]] = dict(get_setting(db, retry_key, {}) or {})
     before = dict(retry)
@@ -249,11 +264,11 @@ def flush_held(
         sender = factory(db, c) if prefs["channels"].get(c) else None
         status = "off"
         if sender is not None:
-            lines = [f"• {n.title}" for n in items[:DIGEST_MAX_ITEMS]]
-            if len(items) > DIGEST_MAX_ITEMS:
-                lines.append(f"• …και άλλες {len(items) - DIGEST_MAX_ITEMS}")
+            title, body = _waited(items)
             try:
-                sender.send(f"Ειδοποιήσεις που περίμεναν: {len(items)}", "\n".join(lines))
+                if c == "push":
+                    sender.link = items[0].link if len(items) == 1 else "/notifications"  # type: ignore[attr-defined]
+                sender.send(title, body)
                 status, sent = "sent", sent + len(items)
             except Exception as e:  # noqa: BLE001
                 first, fails = (state["first"], state["fails"] + 1) if state else (now.isoformat(), 1)

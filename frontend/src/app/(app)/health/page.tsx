@@ -85,7 +85,7 @@ export default function HealthPage() {
         {data.checks.map((c) => {
           const s = STATUS[c.status];
           const body = (
-            <div className={cx("h-full rounded-xl border bg-ink-900/80 p-4 transition", c.link ? "hover:border-gold-600" : "", c.status === "critical" ? "border-loss/50" : c.status === "warning" ? "border-warn/40" : "border-ink-700")}>
+            <div className={cx("lit h-full rounded-xl border bg-ink-900/80 p-4 transition", c.link ? "hover:border-gold-600" : "", c.status === "critical" ? "border-loss/50" : c.status === "warning" ? "border-warn/40" : "border-ink-700")}>
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-sm font-medium">
                   <span className={cx("h-2.5 w-2.5 rounded-full", s.dot)} />

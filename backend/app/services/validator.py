@@ -15,8 +15,9 @@ from datetime import timedelta
 from typing import Any
 
 from app.core.db import utcnow
+from app.core.format import eur
 from app.models import AssetAssessment
-from app.services import scoring
+from app.services import live_prices, scoring
 
 PRICE_MAX_AGE = timedelta(hours=6)
 MIN_REWARD_RISK = 1.5
@@ -48,7 +49,8 @@ def validate(a: AssetAssessment, sizing: dict[str, Any]) -> dict[str, Any]:
         )
     )
 
-    age = utcnow() - a.price_retrieved_at if a.price_retrieved_at else None
+    entry, at = live_prices.of(a)
+    age = utcnow() - at if at else None
     fresh = age is not None and age <= PRICE_MAX_AGE
     checks.append(
         _check(
@@ -58,13 +60,13 @@ def validate(a: AssetAssessment, sizing: dict[str, Any]) -> dict[str, Any]:
         )
     )
 
-    entry, stop, target = a.price_eur, t.get("invalidation_eur"), t.get("resistance_eur")
+    stop, target = t.get("invalidation_eur"), t.get("resistance_eur")
     # For the suggested amount when there is one: a minimum fee weighs more on a small order.
     fee = sizing.get("effective_fee_pct") or sizing.get("round_trip_fee_pct")
     fee_pct = float(fee) if fee is not None else None
     stop_pct = (entry - stop) / entry * 100 if entry and stop and stop < entry else None
     if stop_pct is None:
-        checks.append(_check("stop_distance", False, "Δεν υπάρχει επίπεδο ακύρωσης κάτω από την τιμή"))
+        checks.append(_check("stop_distance", False, "Η τιμή είναι ήδη κάτω από το επίπεδο που ακυρώνει την ιδέα" if stop and entry and entry <= stop else "Δεν υπάρχει επίπεδο ακύρωσης κάτω από την τιμή"))
     else:
         ok = stop_pct <= MAX_STOP_PCT
         checks.append(
@@ -105,7 +107,7 @@ def validate(a: AssetAssessment, sizing: dict[str, Any]) -> dict[str, Any]:
         _check(
             "owner_limits",
             limits_ok,
-            "Τα όριά σου επιτρέπουν ποσό €" + sizing["amount_eur"]
+            "Τα όριά σου επιτρέπουν έως " + eur(sizing["amount_eur"])
             if limits_ok
             else "Τα όριά σου δεν επιτρέπουν αγορά τώρα: " + "; ".join(sizing["blockers_el"]),
             "limit",

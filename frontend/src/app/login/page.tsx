@@ -97,7 +97,10 @@ export default function LoginPage() {
     <div className="grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_top,rgba(212,167,58,0.12),transparent_60%)] px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <BrandMark size={56} className="mx-auto animate-pop" />
+          <span className="relative mx-auto block h-14 w-14 animate-pop overflow-hidden rounded-full">
+            <BrandMark size={56} />
+            <span aria-hidden className="absolute inset-y-0 left-0 w-1/2 animate-sweep bg-linear-to-r from-transparent via-gold-300/70 to-transparent" />
+          </span>
           <h1 className="mt-4 text-2xl font-semibold">
             Gold<span className="text-gold-400">Seeker</span>
           </h1>

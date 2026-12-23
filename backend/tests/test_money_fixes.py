@@ -107,9 +107,9 @@ def _snap(db: Session, u: User, days_ago: int, **data: str) -> None:
 
 def test_new_money_neither_hides_nor_creates_a_loss(db: Session) -> None:
     u = _user(db)
-    first = portfolio.Replay(invested=D("100"))
+    first = portfolio.Replay(invested=D("100"), put_in=D("100"))
     assert portfolio.drawdown(db, u, D("88"), first, record=True)["pct"] == 12.0
-    more = portfolio.Replay(invested=D("1000"))  # 900 added: worth 988
+    more = portfolio.Replay(invested=D("1000"), put_in=D("1000"))  # 900 added: worth 988
     assert portfolio.drawdown(db, u, D("988"), more, record=True)["pct"] == 12.0  # it was 1.2 before
     # and the other way round: a gain of 50% followed by a deposit is not a fall
     db.query(PortfolioSnapshot).delete()
@@ -120,16 +120,16 @@ def test_new_money_neither_hides_nor_creates_a_loss(db: Session) -> None:
 
 def test_selling_everything_and_starting_again_keeps_the_fall(db: Session) -> None:
     u = _user(db)
-    portfolio.drawdown(db, u, D("80"), portfolio.Replay(invested=D("100")), record=True)
-    sold = portfolio.Replay(invested=D("100"), received=D("80"))
+    portfolio.drawdown(db, u, D("80"), portfolio.Replay(invested=D("100"), put_in=D("100")), record=True)
+    sold = portfolio.Replay(invested=D("100"), put_in=D("100"), received=D("80"))
     assert portfolio.drawdown(db, u, D("0"), sold, record=True)["pct"] == 20.0
-    again = portfolio.Replay(invested=D("200"), received=D("80"))
+    again = portfolio.Replay(invested=D("200"), put_in=D("200"), received=D("80"))
     assert portfolio.drawdown(db, u, D("100"), again, record=True)["pct"] == 20.0
 
 
 def test_the_best_point_of_the_day_is_remembered(db: Session) -> None:
     u = _user(db)
-    rp = portfolio.Replay(invested=D("100"))
+    rp = portfolio.Replay(invested=D("100"), put_in=D("100"))
     portfolio.drawdown(db, u, D("130"), rp, record=True)
     portfolio.drawdown(db, u, D("104"), rp, record=True)
     assert portfolio.drawdown(db, u, D("104"), rp, record=True)["pct"] == 20.0
@@ -139,7 +139,7 @@ def test_readings_of_older_versions_are_rebased(db: Session) -> None:
     u = _user(db)
     _snap(db, u, 2, index="0.88", value="88", invested="100", received="0")
     _snap(db, u, 1, index="0.988", value="988", invested="1000", received="0")  # 900 added, no gain
-    dd = portfolio.drawdown(db, u, D("988"), portfolio.Replay(invested=D("1000")), record=False)
+    dd = portfolio.drawdown(db, u, D("988"), portfolio.Replay(invested=D("1000"), put_in=D("1000")), record=False)
     assert dd["pct"] == 12.0
 
 

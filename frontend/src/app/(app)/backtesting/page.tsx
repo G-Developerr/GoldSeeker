@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { CalibrationView, LineChart, Pct } from "@/components/learning";
 import { LoadFailed, Stale } from "@/components/data-state";
 import { LivePulse } from "@/components/live-pulse";
+import { Skeleton } from "@/components/motion";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Spinner, Stat, cx } from "@/components/ui";
 import { post } from "@/lib/api";
 import { scrollStyle } from "@/lib/device";
@@ -346,7 +347,7 @@ export default function BacktestingPage() {
   const { data, loading, reload } = page;
   const [selected, setSelected] = useState<number | null>(null);
 
-  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
   const current = selected ?? data.runs[0]?.id ?? null;
   const show = (id: number) => {

@@ -3,7 +3,8 @@
 import { Glossary } from "@/components/glossary";
 import { useRef, useState } from "react";
 import { LoadFailed, Stale, Trouble } from "@/components/data-state";
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { get, patch, post, put } from "@/lib/api";
 import { athens, count, money, number } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -27,7 +28,7 @@ export default function VenuesPage() {
   const [orderType, setOrderType] = useState<"limit" | "market">("limit");
   const [fees, setFees] = useState<FeeEstimate[] | null>(null);
 
-  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
 
   const name = (key: string) => data.venues.find((v) => v.key === key)?.name ?? key;

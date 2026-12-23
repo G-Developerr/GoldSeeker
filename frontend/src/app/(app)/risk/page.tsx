@@ -4,7 +4,8 @@ import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
 import { LoadFailed, Stale } from "@/components/data-state";
-import { Alert, Badge, Button, Card, Input, PageHeader, ProgressBar, Spinner, Stat, cx } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Badge, Button, Card, Input, PageHeader, ProgressBar, Stat, cx } from "@/components/ui";
 import { put } from "@/lib/api";
 import { money, number, number1, percent } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -99,7 +100,7 @@ function WeightsEditor({ r, onSaved }: { r: RiskOverview; onSaved: () => void })
 export default function RiskPage() {
   const page = useApi<RiskOverview>("/api/risk");
   const { data, loading, reload } = page;
-  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
   const r = data;
   const phase = r.phase ? PHASE_LABEL[r.phase] : null;

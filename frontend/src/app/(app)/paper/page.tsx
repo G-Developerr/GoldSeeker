@@ -8,7 +8,8 @@ import { BenchmarkCard } from "@/components/benchmark";
 import { DataState, LoadFailed, Stale } from "@/components/data-state";
 import { JournalNudge } from "@/components/journal";
 import { LineChart, Pct, signTone } from "@/components/learning";
-import { Alert, Button, Card, Field, Input, PageHeader, Select, Spinner, Stat, cx } from "@/components/ui";
+import { Flash, Skeleton } from "@/components/motion";
+import { Alert, Button, Card, Field, Input, PageHeader, Select, Stat, Switch, cx } from "@/components/ui";
 import { post, put } from "@/lib/api";
 import { athens, count, money, percent, price, quantity, shortDay } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -17,7 +18,7 @@ import type { AssetRow, CycleDetail, PaperPosition, PaperState } from "@/lib/typ
 
 export default function Page() {
   return (
-    <Suspense fallback={<div className="flex justify-center py-20"><Spinner /></div>}>
+    <Suspense fallback={<Skeleton />}>
       <PaperPage />
     </Suspense>
   );
@@ -170,7 +171,7 @@ function PositionRow({ p, onDone }: { p: PaperPosition; onDone: (s: PaperState) 
         <td className="py-1.5 pr-3 font-medium">{p.symbol}</td>
         <td className="py-1.5 pr-3 text-right tabular-nums">{quantity(p.quantity)}</td>
         <td className="py-1.5 pr-3 text-right tabular-nums">{price(p.avg_cost_eur)}</td>
-        <td className="py-1.5 pr-3 text-right tabular-nums">{price(p.price_eur)}</td>
+        <td className="py-1.5 pr-3 text-right tabular-nums"><Flash value={p.price_eur}>{price(p.price_eur)}</Flash></td>
         <td className="py-1.5 pr-3 text-right tabular-nums">{money(p.value_eur)}</td>
         <td className={cx("py-1.5 pr-3 text-right tabular-nums", signTone(p.unrealized_eur))}>
           {money(p.unrealized_eur)} {p.unrealized_pct !== null && <span className="text-xs">(<Pct v={p.unrealized_pct} />)</span>}
@@ -227,13 +228,39 @@ function PositionRow({ p, onDone }: { p: PaperPosition; onDone: (s: PaperState) 
   );
 }
 
+/** New signals become virtual positions by themselves. Never real money. */
+function Autopilot({ auto, onDone }: { auto: PaperState["auto"]; onDone: (s: PaperState) => void }) {
+  const act = useAction();
+  const last = auto.last;
+  return (
+    <Card
+      className="mb-6"
+      title="Αυτόματος πιλότος"
+      subtitle="Κάθε νέο σήμα γίνεται μόνο του εικονική θέση, με stop και τον κανόνα της εφαρμογής. Έτσι βλέπεις τι θα έκανε χωρίς να το πειράξει κανείς."
+      actions={<Switch on={auto.on} label="Αυτόματος πιλότος" busy={act.busy} onChange={(on) => void act.run(async () => onDone(await post<PaperState>("/api/learning/paper/auto", { on })))} />}
+    >
+      <p className="text-sm text-ink-300">
+        {auto.on ? `Δουλεύει${auto.since ? ` (από ${athens(auto.since)})` : ""}: μετά από κάθε σάρωση βάζει σε κάθε νέο σήμα τόσο, ώστε στο stop να χαθεί έως ${percent(auto.risk_pct)} του λογαριασμού, με έως ${auto.most_open} θέσεις μαζί.`
+          : "Κλειστός. Όταν τον ανοίξεις, ξεκινά από το επόμενο σήμα: τα παλιά δεν τα αγοράζει, η τιμή τους έχει φύγει."}
+      </p>
+      {auto.on && last && (
+        <p className="mt-2 text-xs text-ink-400">
+          Τελευταίο σήμα, {athens(last.at)}: {last.bought.length ? `αγόρασε ${last.bought.join(", ")}` : "δεν αγόρασε κάτι"}{last.why ? `. ${last.why}` : ""}.
+        </p>
+      )}
+      <p className="mt-2 text-xs text-ink-400">Μόνο εικονικά χρήματα. Αληθινή αγορά δεν μπορεί να γίνει από εδώ, ούτε κατά λάθος.</p>
+      {act.error && <div className="mt-3"><Alert tone="critical">{act.error}</Alert></div>}
+    </Card>
+  );
+}
+
 function PaperPage() {
   const coin = useSearchParams().get("coin") ?? "";
   const page = useApi<PaperState>("/api/learning/paper");
   const { data, loading, setData } = page;
   const latest = useApi<CycleDetail | null>("/api/research/cycles/latest");
 
-  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
   const s = data.summary;
 
@@ -269,6 +296,8 @@ function PaperPage() {
           {s.equity_eur === null && s.positions.length > 0 && (
             <div className="mb-4"><Alert tone="warning">Η τιμή κάποιας θέσης δεν είναι διαθέσιμη τώρα, οπότε η συνολική αξία είναι άγνωστη.</Alert></div>
           )}
+
+          <Autopilot auto={data.auto} onDone={setData} />
 
           <Card title="Νέα εικονική αγορά" subtitle={`Πλατφόρμα: ${s.account.venue_name ?? "—"} (οι χρεώσεις της, όπως στις Πλατφόρμες Αγοράς). ★ = υποψήφιος της τελευταίας έρευνας.`} className="mb-6">
             <DataState of={latest} empty={<BuyForm assets={[]} initial="" onDone={setData} />}>

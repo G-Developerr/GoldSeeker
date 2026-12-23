@@ -315,7 +315,8 @@ def paper_comparison(db: Session, user: User, src: paper.PriceSource, now: datet
 def new_money(txs: list[port.Tx]) -> tuple[list[tuple[date, Decimal]], Decimal]:
     """Money the owner added, per buy, and what sales brought that was not used again."""
     added, pool = [], ZERO
-    for t in txs:
+    # A sale first when both have the same time: in an exchange it is what pays for the buy.
+    for t in sorted(txs, key=lambda t: (t.executed_at, t.kind == "buy")):
         if t.kind == "sell":
             pool += t.cash
             continue

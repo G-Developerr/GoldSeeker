@@ -24,7 +24,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.providers.base import ProviderError
+from app.providers.base import ProviderError, ProviderUnavailable
 from app.services import history, live_prices
 from app.services.technical import analyse, technical_status
 
@@ -59,6 +59,8 @@ class Event:
     up: bool
     key: str
     text: str  # no amounts: it may leave the app
+    also: tuple[str, ...] = ()  # keys of what this message says too, so that nobody says it again
+    again: tuple[str, ...] = ()  # the same, in the words of the digest
 
 
 _lock = threading.Lock()
@@ -112,6 +114,8 @@ def refresh(db: Session, coins: Iterable[str], src: Any, now: datetime) -> int:
     if not pairs:
         return 0
     eurusdt = src.price(history.EURUSDT)
+    if eurusdt is None:  # the real source answers "nothing" instead of raising
+        raise ProviderUnavailable("Η Binance δεν απάντησε")
     done, failed = 0, None
     for coin, (pair, symbol) in pairs.items():
         quote = history.quote_of(pair)
@@ -163,11 +167,17 @@ def events(coin: str, now: datetime) -> list[Event]:
         return []
     price, out = live.price_eur, []
     got = moves(r, price, now)
-    for name, bar, words in (("1h", bars(r)[0], "την τελευταία ώρα"), ("24h", bars(r)[1], "σε 24 ώρες")):
+    hour, day = bars(r)
+    for name, bar, words in (("1h", hour, "την τελευταία ώρα"), ("24h", day, "σε 24 ώρες")):
         move = got[name]
         if move is not None and abs(move) >= bar:
             side = "up" if move > 0 else "down"  # twice the bar is news again
-            out.append(Event(coin, r.symbol, "move", move > 0, f"move:{coin}:{name}:{side}:{int(abs(move) / bar)}", f"{_pct(move)} {words}"))
+            also, again = (), ()
+            whole = got["24h"]
+            if name == "1h" and whole is not None and whole * move > 0 and (step := int(abs(whole) / day + 0.25)):
+                also = (f"move:{coin}:24h:{side}:{step}",)  # the same fall, seen from yesterday
+                again = (f"{_pct(whole)} σε 24 ώρες",)
+            out.append(Event(coin, r.symbol, "move", move > 0, f"move:{coin}:{name}:{side}:{int(abs(move) / bar)}", f"{_pct(move)} {words}", also, again))
             break  # one sentence about one move
     margin = BEYOND * r.usual_day_pct / 100
     for side, level, words in (("down", r.support_eur, "έσπασε προς τα κάτω τη στήριξή του"), ("up", r.resistance_eur, "ξεπέρασε την αντίστασή του")):
@@ -183,5 +193,27 @@ def events(coin: str, now: datetime) -> list[Event]:
             _beyond[key] = (first, now)
             again = first < now  # the same check asked for twice (two owners) is still one check
         if again:
-            out.append(Event(coin, r.symbol, "level", side == "up", key, words))
+            out.append(Event(coin, r.symbol, "level", side == "up", f"{key}:{level:.6g}", words))
     return out
+
+
+SAME_LEVEL = 0.02
+
+
+def said(key: str, told: Iterable[str]) -> bool:
+    """Is this event one that was already told? A move that fades is not news, one that doubles is. A level is
+    news once; the next one, lower in a fall or higher in a rise, is news again."""
+    *what, now = key.split(":")
+    for t in told:
+        *before, then = t.split(":")
+        if t == key or t == ":".join(what):  # the second: written before 0.30, without the level
+            return True
+        if before != what:
+            continue
+        if what[0] == "move" and int(then) >= int(now):
+            return True
+        if what[0] == "level":
+            old, new = float(then), float(now)
+            if (new >= old * (1 - SAME_LEVEL)) if what[-1] == "down" else (new <= old * (1 + SAME_LEVEL)):
+                return True
+    return False

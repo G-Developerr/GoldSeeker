@@ -58,7 +58,7 @@ MIN_START, MAX_START = Decimal("10"), Decimal("1000000")
 MIN_TRADE = Decimal("1")
 CHECK_EVERY = timedelta(minutes=5)
 MAX_LOOKBACK = timedelta(days=90)  # a longer time with the app closed is not searched for hits
-REASON_EL = {"manual": "Χειροκίνητα", "stop": "Stop (αυτόματα)", "target": "Στόχος (αυτόματα)",
+REASON_EL = {"manual": "Χειροκίνητα", "auto": "Αυτόματος πιλότος", "stop": "Stop (αυτόματα)", "target": "Στόχος (αυτόματα)",
              "trail": "Κινούμενο stop (αυτόματα)", "regime": "BTC κάτω από EMA200 (αυτόματα)"}
 
 
@@ -258,7 +258,7 @@ def _check_levels(price: Decimal, stop: Decimal | None, target: Decimal | None) 
 def buy(
     db: Session, user: User, src: PriceSource, *, coingecko_id: str, amount_eur: Decimal,
     stop_eur: Decimal | None = None, target_eur: Decimal | None = None, signal_id: int | None = None, note: str | None = None,
-    follow_rule: bool = False,
+    follow_rule: bool = False, reason: str = "manual",
 ) -> PaperTrade:
     acc = active_account(db, user)
     if acc is None:
@@ -277,12 +277,12 @@ def buy(
     _settle(db, acc, src, symbol)
     # The market data is in hand: from here on, one trade at a time and on fresh records.
     with paper_lock:
-        return _buy_locked(db, user, coingecko_id, symbol, pair, market, amount_eur, stop_eur, target_eur, signal_id, note, follow_rule)
+        return _buy_locked(db, user, coingecko_id, symbol, pair, market, amount_eur, stop_eur, target_eur, signal_id, note, follow_rule, reason)
 
 
 def _buy_locked(
     db: Session, user: User, coingecko_id: str, symbol: str, pair: str, market: Decimal, amount_eur: Decimal,
-    stop_eur: Decimal | None, target_eur: Decimal | None, signal_id: int | None, note: str | None, follow_rule: bool,
+    stop_eur: Decimal | None, target_eur: Decimal | None, signal_id: int | None, note: str | None, follow_rule: bool, reason: str,
 ) -> PaperTrade:
     acc = active_account(db, user)
     if acc is None:
@@ -300,7 +300,7 @@ def _buy_locked(
     if qty <= 0:
         raise PaperError("Πολύ μικρό ποσό")
     t = PaperTrade(
-        account_id=acc.id, kind="buy", symbol=symbol, coingecko_id=coingecko_id, pair=pair, reason="manual",
+        account_id=acc.id, kind="buy", symbol=symbol, coingecko_id=coingecko_id, pair=pair, reason=reason,
         signal_id=signal_id, executed_at=utcnow(),
         data={"quantity": str(qty), "price_eur": str(fill), "fee_eur": str(fee), "market_price_eur": str(market), "note": (note or "").strip()[:300] or None},
     )
@@ -534,6 +534,8 @@ def _scan(
         out_at = rule.regime_exit(btc, entered)
         begin = history.ceil_to(entered - timedelta(days=rule.WINDOW), "1d")
         daily = history.closed_in(src.candles(pair, "1d", begin, now), "1d", begin, now)
+        if not daily or not btc:
+            return None  # without them the first stop would stand in for the trailing one: these hours are read again
         schedule = [(at, _d(v) * rate) for at, v in rule.trail_schedule(daily, entered, float(entry / rate), float(stop / rate))]
     first_stop = stop
 

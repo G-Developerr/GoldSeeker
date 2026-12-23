@@ -57,6 +57,7 @@ function Now({ d }: { d: NonNullable<Race["data"]> }) {
           </div>
         </Card>
       )}
+      {!!d.stopped?.length && <p className="text-xs text-ink-400">Σταμάτησαν να έχουν τιμές, οπότε μετράνε με την τελευταία τους: {d.stopped.join(", ")}.</p>}
       {d.missing.length > 0 && <p className="text-xs text-ink-400">Χωρίς τιμές από τη Binance, άρα έξω από τον κανόνα μας: {d.missing.join(", ")}.</p>}
     </>
   );

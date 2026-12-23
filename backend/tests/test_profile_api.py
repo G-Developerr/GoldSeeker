@@ -78,7 +78,7 @@ def test_export_and_delete(owner_client, monkeypatch, tmp_path):
     ok = owner_client.post(
         "/api/privacy/delete-financial-data", json={"password": OWNER["password"], "confirm": "DELETE"}
     )
-    assert ok.json() == {"deleted_versions": 1} and not copy.exists()
+    assert ok.json()["deleted_versions"] == 1 and not copy.exists()
     assert owner_client.get("/api/finance/summary").json() is None
 
 

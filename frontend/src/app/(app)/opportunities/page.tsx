@@ -6,7 +6,8 @@ import { useState } from "react";
 import { StatusBadge } from "@/components/market";
 import { ScenarioPanel, ScoreBreakdown, SizingView, ValidationView, VerdictBadge, WatchButton, scoreTone } from "@/components/phase4";
 import { LoadFailed, Stale } from "@/components/data-state";
-import { Alert, Button, Card, PageHeader, Spinner, cx } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Button, Card, PageHeader, cx } from "@/components/ui";
 import { athens, change, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { OpportunitiesResponse, OpportunityItem } from "@/lib/types";
@@ -76,7 +77,7 @@ export default function OpportunitiesPage() {
   const page = useApi<OpportunitiesResponse>("/api/opportunities");
   const { data, loading } = page;
 
-  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
 
   const ranked = [...data.items].sort((x, y) => (y.asset.composite_score ?? -1) - (x.asset.composite_score ?? -1));

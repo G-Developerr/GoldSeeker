@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { LoadFailed, Stale } from "@/components/data-state";
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, Spinner, Stat } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, Stat } from "@/components/ui";
 import { del, post } from "@/lib/api";
 import { athens, count, money, price, quantity } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -65,7 +66,7 @@ export default function WalletsPage() {
   const [address, setAddress] = useState("");
   const [label, setLabel] = useState("");
   const [agreed, setAgreed] = useState(false);
-  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
 
   async function add(e: React.FormEvent) {

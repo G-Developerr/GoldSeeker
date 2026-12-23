@@ -149,6 +149,7 @@ class SlotResult:
     curve: dict[date, float]  # equity by day, starting at 1.0
     trades: list[Trade]
     in_market_days: int
+    left: Trade | None = None  # still held after the last day (it had no candle to close on)
 
 
 def _fx_ratio(s: Series, a: int, b: int) -> float:
@@ -220,7 +221,13 @@ def simulate(
                     pos["stop"] = rule.raise_stop(pos["stop"], pos["hi"], s.atr[d], trail)
         else:
             curve[day] = equity
-    return SlotResult(curve, trades, in_market)
+    left = None
+    if pos is not None:
+        left = Trade(
+            s.symbol, pos["day"], last_day, pos["score"], round((curve[last_day] / pos["eq"] - 1) * 100, 3), "end",
+            round(min(0.0, (pos["lo"] / pos["px"] - 1) * 100), 3), round(max(0.0, (pos["hi"] / pos["px"] - 1) * 100), 3), (last_day - pos["day"]).days,
+        )
+    return SlotResult(curve, trades, in_market, left)
 
 
 def portfolio(results: list[SlotResult], days: list[date]) -> list[float]:

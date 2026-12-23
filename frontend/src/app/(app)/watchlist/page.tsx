@@ -8,7 +8,8 @@ import { StatusBadge, changeTone } from "@/components/market";
 import { NumberChoice } from "@/components/number-choice";
 import { scoreTone } from "@/components/phase4";
 import { LoadFailed, Stale } from "@/components/data-state";
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, cx } from "@/components/ui";
+import { Flash, Skeleton } from "@/components/motion";
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, cx } from "@/components/ui";
 import { del, patch, post } from "@/lib/api";
 import { athens, change, price } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -80,7 +81,7 @@ function Row({ it, onChanged }: { it: WatchItem; onChanged: () => void }) {
       subtitle={it.price_retrieved_at ? `${it.price_stale ? "⚠ Παλιά τιμή, χωρίς ειδοποιήσεις:" : "Τιμή από"} ${athens(it.price_retrieved_at)}` : "Δεν υπάρχει πρόσφατη τιμή"}
       actions={
         <div className="text-right">
-          <div className="text-lg font-semibold tabular-nums">{price(it.price_eur)}</div>
+          <Flash value={it.price_eur} className="text-lg font-semibold tabular-nums">{price(it.price_eur)}</Flash>
           <div className={cx("text-xs tabular-nums", changeTone(it.change_24h_pct))}>24ω {change(it.change_24h_pct)}</div>
         </div>
       }
@@ -235,7 +236,7 @@ function ReadyAlert({ coin, name, item, side, value, onDone }: {
 
 export default function Page() {
   return (
-    <Suspense fallback={<div className="flex justify-center py-20"><Spinner /></div>}>
+    <Suspense fallback={<Skeleton />}>
       <WatchlistPage />
     </Suspense>
   );
@@ -260,7 +261,7 @@ function WatchlistPage() {
       .filter((a) => !q || a.symbol.toLowerCase().includes(q) || a.name.toLowerCase().includes(q));
   }, [market.data, data, query]);
 
-  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
 
   async function add() {

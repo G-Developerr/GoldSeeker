@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { REFRESH } from "@/lib/hooks";
-import { Alert, Button, Spinner, cx } from "./ui";
+import { Skeleton } from "./motion";
+import { Alert, Button, cx } from "./ui";
 
 type Loaded = { error: string | null };
 
@@ -45,23 +46,26 @@ export function Trouble({ of }: { of: Loaded & { data: unknown } }) {
 }
 
 /**
- * One rule for every list or card fed by useApi: a failed request shows its error and a pending one a
- * spinner. The "nothing here" text appears only when the server really answered that there is nothing.
+ * One rule for every list or card fed by useApi: a failed request shows its error and a pending one
+ * the shape of what comes. The "nothing here" text appears only when the server really answered that there is nothing.
  */
 export function DataState<T>({
   of,
   isEmpty,
   empty = null,
+  page,
   children,
 }: {
   of: Loaded & { data: T | null; loading: boolean; other?: boolean };
   isEmpty?: (data: NonNullable<T>) => boolean;
   empty?: ReactNode;
+  /** The whole page waits for it, not one card. */
+  page?: boolean;
   children: (data: NonNullable<T>) => ReactNode;
 }) {
   const { data, loading } = of;
   if (data === null || data === undefined) {
-    if (loading) return <Spinner />;
+    if (loading) return <Skeleton bare={!page} />;
     return of.error ? <LoadFailed of={of} /> : <>{empty}</>;
   }
   return (

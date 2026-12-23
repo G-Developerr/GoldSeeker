@@ -172,7 +172,7 @@ def check_jobs(db: Session) -> dict[str, Any]:
 def check_backups(db: Session, now: datetime) -> list[dict[str, Any]]:
     cfg = backups.config(db)
     every = backups.SCHEDULES[cfg["schedule"]]
-    ov = backups.overview(db)
+    ov = backups.overview(db, now)
     last, drill = ov["last_backup"], ov["last_drill"]
     out = []
     if last is None:

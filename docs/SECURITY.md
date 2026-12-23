@@ -185,6 +185,13 @@ tracking will use public addresses or read-only API keys only.
 - Replies are shown only from the account that owns the repository, as plain text. A closed issue changes a status
   and nothing else: no reply can install, change or run anything.
 
+### The guard, the pilot and what is said to the assistant (0.30.0)
+
+- The guard's messages hold coin names, words and percentages, never amounts. Its stops live in memory, not in the database.
+- What the owner tells the assistant about income, expenses or savings is stored encrypted; older messages are encrypted once
+  at the first start. Deleting the financial data also deletes the recorded months and, when asked, the backups.
+- The recovery key is accepted exactly as the app's file holds it, and a wrong one is refused before anything changes.
+
 ## Operational guidance
 
 * Keep a copy of `GOLDSEEKER_ENCRYPTION_KEYS` **offline** (password manager,

@@ -22,13 +22,15 @@ import contextlib
 import json
 import logging
 import os
+import re
+import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
 import urllib.error
-import urllib.request
 import webbrowser
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -77,11 +79,20 @@ def default_data_dir() -> Path:
 
 
 class KeyFileError(StartError):
-    """The encryption key is missing or empty."""
+    """The encryption key is missing, damaged, or of another installation."""
 
 
 KEY_HELP = ("Βάλε εκεί το κλειδί ανάκτησης που φύλαξες (ή το ίδιο το αρχείο από αντίγραφο) και ξανάνοιξε την "
             "εφαρμογή. Χωρίς αυτό τα κρυπτογραφημένα δεδομένα δεν ανοίγουν. Μη σβήσεις τη βάση.")
+
+
+def keys_in(raw: bytes) -> list[str]:
+    """The keys in a key file. The recovery file that the app saves has Greek text around them, and Notepad
+    may add marks of its own."""
+    wide = raw[:2] in (b"\xff\xfe", b"\xfe\xff")
+    text = raw.decode("utf-16" if wide else "utf-8", errors="replace")
+    found = re.findall(r"(?<![\w+/=-])[\w+/-]{43}=(?![\w+/=-])", text, flags=re.ASCII)
+    return [k.replace("+", "-").replace("/", "_") for k in dict.fromkeys(found)]
 
 
 def ensure_key(data_dir: Path) -> str:
@@ -91,10 +102,12 @@ def ensure_key(data_dir: Path) -> str:
     and data written from then on would hide the loss."""
     path = data_dir / KEY_FILE
     if path.exists():
-        key = path.read_text(encoding="ascii").strip()
-        if not key:
+        raw = path.read_bytes()
+        if not raw.strip():
             raise KeyFileError(f"Το αρχείο {path} είναι άδειο. {KEY_HELP}")
-        return key
+        if not (keys := keys_in(raw)):
+            raise KeyFileError(f"Το αρχείο {path} δεν περιέχει ολόκληρο κλειδί. {KEY_HELP}")
+        return ",".join(keys)
     db_path = data_dir / DB_FILE
     if db_path.exists() and db_path.stat().st_size > 0:
         raise KeyFileError(f"Λείπει το αρχείο {path}, ενώ η βάση σου υπάρχει. {KEY_HELP}")
@@ -121,6 +134,32 @@ def configure_environment(data_dir: Path, port: int, web_dir: Path) -> None:
     os.environ["GOLDSEEKER_DESKTOP_PORT"] = str(port)
 
 
+def check_key(db_file: Path, encoded: str) -> None:
+    """The key must open something of what the database has. With the key of another installation the app
+    would start, open nothing, and write new data that the right key cannot read."""
+    from app.core.crypto import Cipher, DecryptionError
+    from app.core.db import Base, EncryptedJSON, EncryptedText
+
+    cipher, seen = Cipher.from_config(encoded), 0
+    with contextlib.closing(sqlite3.connect(db_file, timeout=30)) as con:
+        for t in Base.metadata.sorted_tables:
+            for c in t.columns:
+                if not isinstance(c.type, EncryptedJSON | EncryptedText):
+                    continue
+                # Names come from the app's own models.
+                sql = f'SELECT "{c.name}" FROM "{t.name}" WHERE "{c.name}" IS NOT NULL LIMIT 1'  # noqa: S608
+                rows = con.execute(sql)
+                for (value,) in rows:
+                    seen += 1
+                    with contextlib.suppress(DecryptionError, ValueError):
+                        cipher.decrypt(value)
+                        return
+    if seen:
+        where = db_file.parent / KEY_FILE
+        raise KeyFileError(f"Το κλειδί στο αρχείο {where} είναι άλλης εγκατάστασης: "
+                           f"δεν ανοίγει τα δεδομένα σου. {KEY_HELP}")
+
+
 def alembic_config(db_url: str) -> Config:
     from alembic.config import Config
 
@@ -140,6 +179,8 @@ def migrate(db_url: str) -> None:
     db_file = sqlite_file(db_url)
     assert db_file is not None  # noqa: S101 - the desktop app always uses its own file
     upgrade.upgrade(db_file, alembic_config(db_url))
+    if key := os.environ.get("GOLDSEEKER_ENCRYPTION_KEYS"):
+        check_key(db_file, key)
 
 
 def port_in_use(port: int) -> bool:
@@ -150,7 +191,7 @@ def port_in_use(port: int) -> bool:
 def running_version(port: int) -> str | None:
     """The version of the GoldSeeker that answers on this port, or None."""
     try:
-        with urllib.request.urlopen(f"http://{HOST}:{port}/api/health", timeout=2) as r:
+        with background.LOCAL.open(f"http://{HOST}:{port}/api/health", timeout=2) as r:
             health = json.loads(r.read().decode("utf-8"))
             return str(health["version"]) if "research_engine" in health else None
     except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError):
@@ -209,6 +250,20 @@ def show_message(text: str, error: bool = False) -> None:
             )
     except Exception:  # noqa: BLE001 - the message is also in the log
         log.warning("Could not show a message box", exc_info=True)
+
+
+def open_browser(url: str) -> None:
+    """The bundled program has its own system libraries: a browser started with them may not open."""
+    opener = shutil.which("xdg-open") if sys.platform == "linux" and getattr(sys, "frozen", False) else None
+    if opener:
+        try:
+            subprocess.Popen(  # noqa: S603 - the system's own program, our own address
+                [opener, url], env=background.clean_environment(), stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        except OSError:
+            log.info("xdg-open did not start", exc_info=True)
+    webbrowser.open(url)
 
 
 def _load_webview():  # type: ignore[no-untyped-def]
@@ -366,6 +421,16 @@ def _port_taken(port: int) -> int:
     return 1
 
 
+def flush_database(db_file: Path) -> None:
+    """Everything saved goes into the file itself. Otherwise the newest part stays in `goldseeker.db-wal`,
+    and an owner who copies the database by hand leaves it behind."""
+    try:
+        with contextlib.closing(sqlite3.connect(db_file, timeout=5)) as con:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except sqlite3.Error:
+        log.warning("The database could not be flushed", exc_info=True)
+
+
 def run_engine(data_dir: Path, port: int) -> int:
     """`--background`: everything except the window, until the owner closes GoldSeeker completely."""
     lock = background.FileLock(data_dir / background.ENGINE_LOCK)
@@ -412,6 +477,7 @@ def run_engine(data_dir: Path, port: int) -> int:
     if thread.is_alive() or threading.active_count() > 1:
         # A research cycle can take minutes. Cutting it is safe: nothing half-done is kept in the
         # database, and the next start counts it as failed and tries again.
+        flush_database(data_dir / DB_FILE)
         logging.shutdown()
         os._exit(0)
     lock.release()
@@ -460,13 +526,13 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
     background.add_to_menu(resource_dir() / "icons" / "goldseeker.png")
     if webview is None:
         print(f"Το GoldSeeker δουλεύει στο παρασκήνιο: {url}")
-        webbrowser.open(url)
+        open_browser(url)
         return 0
     try:
         open_window(webview, url, data_dir / "window", engine_port=port)
     except Exception:  # noqa: BLE001 - e.g. Edge WebView2 missing: use the browser
         log.warning("Native window failed; falling back to the browser", exc_info=True)
-        webbrowser.open(url)
+        open_browser(url)
         return 0
     if not background.read_config(data_dir)["background"]:
         background.stop_engine(data_dir)
@@ -497,7 +563,7 @@ def _run(data_dir: Path) -> int:
             if webview is not None:
                 open_window(webview, url, data_dir / "window")
             elif not headless:
-                webbrowser.open(url)
+                open_browser(url)
             return 0
         return _port_taken(port)
 
@@ -535,7 +601,7 @@ def _run(data_dir: Path) -> int:
 
 def _browser_session(url: str) -> None:
     """Fallback without a native window: the browser shows the app; a dialog keeps it running."""
-    webbrowser.open(url)
+    open_browser(url)
     if sys.platform in ("win32", "darwin"):
         show_message(
             f"Το GoldSeeker τρέχει στον browser: {url}\n\n"

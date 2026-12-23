@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { DataState, LoadFailed, Settling, Stale } from "@/components/data-state";
 import { CalibrationView, Pct } from "@/components/learning";
-import { Alert, Badge, Button, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Badge, Button, Card, PageHeader, Stat, cx } from "@/components/ui";
 import { athens, change, count, percent, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { ASSET_STATUS } from "@/lib/labels";
@@ -41,7 +42,7 @@ export default function LearningPage() {
   const { data, loading } = page;
   const sigs = useApi<{ total: number; items: SignalRow[] }>(`/api/learning/signals?limit=${PAGE}&offset=${offset}&episodes=${scope === "episodes"}`);
 
-  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
   const h = data.horizons.find((x) => x.days === days) ?? data.horizons[0];
 
@@ -86,7 +87,9 @@ export default function LearningPage() {
       {h.n === 0 ? (
         <Card className="mb-6">
           <p className="text-sm text-ink-400">
-            Δεν έχουν περάσει ακόμα {HORIZON_LABEL[h.days]} από κανένα σήμα. Η μέτρηση γίνεται μόνη της.
+            {data.pending > 0
+              ? `${count(data.pending, "μέτρηση περιμένει", "μετρήσεις περιμένουν")} να έρθουν τιμές από τη Binance. Γίνονται μόνες τους, συνήθως μέσα σε ένα τέταρτο.`
+              : `Δεν έχουν περάσει ακόμα ${HORIZON_LABEL[h.days]} από κανένα σήμα. Η μέτρηση γίνεται μόνη της.`}
             {data.signals === 0 && (
               <> Πρώτα χρειάζονται σήματα από την <Link href="/research" className="underline">έρευνα</Link>.</>
             )}

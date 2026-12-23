@@ -15,6 +15,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from datetime import timedelta
+from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -147,6 +148,23 @@ def _truth(db: Session) -> dict[str, object]:
     return {"truth": known}
 
 
+def _by_itself(db: Session) -> None:
+    """The stops of what was bought, and the pilot that turned one signal into a virtual position."""
+    from sqlalchemy import select
+
+    from app.core.db import utcnow
+    from app.models import User
+    from app.services import autopaper, guard, paper
+
+    user = db.scalars(select(User)).one()
+    src, close = paper.default_prices()
+    guard.refresh(db, [user], src)
+    paper.open_account(db, user, Decimal(1000), src)
+    autopaper.switch(db, user, True, utcnow() - timedelta(hours=1))
+    autopaper.run(db, user, src)
+    close()
+
+
 def _pictures() -> None:
     """The larger picture as if it had just been read: asking for it takes minutes on purpose."""
     from sqlalchemy import select
@@ -184,6 +202,8 @@ def _pictures() -> None:
         for key, value in data.items():
             db.add(MarketPicture(key=key, data=value, retrieved_at=utcnow(), attempted_at=utcnow()))
         db.commit()
+    with session_factory()() as db:
+        _by_itself(db)
 
 
 def main() -> None:

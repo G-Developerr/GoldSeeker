@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./motion.css";
 
 @theme {
   --color-ink-950: #07080b;
@@ -274,6 +275,11 @@ a:hover > .agent-face > svg {
 @layer base {
   @media (pointer: coarse) {
     main button, main summary {
+      min-height: 2.25rem;
+    }
+    main section > header a {
+      display: inline-flex;
+      align-items: center;
       min-height: 2.25rem;
     }
   }

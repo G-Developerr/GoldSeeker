@@ -443,7 +443,7 @@ CUES: dict[str, list[tuple[str, float]]] = {
 }  # fmt: skip
 
 ALL_INTENTS = tuple(CUES)
-PRIVATE_INTENTS = frozenset({"portfolio", "paper", "dca", "weekly", "journal", "statement", "today", "check", "spending", "wallets", "supply"})
+PRIVATE_INTENTS = frozenset({"portfolio", "paper", "dca", "weekly", "journal", "statement", "today", "check", "spending", "wallets", "supply", "did"})
 # These mean nothing without a coin: a follow-up borrows the coin of the previous question.
 NEEDS_COIN = frozenset({"asset", "price", "levels", "fundamentals", "compare", "check"})
 COIN_FRIENDLY = NEEDS_COIN | {"why", "risk", "news", "scenario", "forecast", "watchlist", "journal"}
@@ -532,6 +532,8 @@ class Plan:
     amount_eur: float | None = None
     percent: float | None = None  # signed
     target_eur: float | None = None  # «… και πάει στα 3000»
+    goal_eur: float | None = None  # «… για να βγάλω 100€»
+    about: str | None = None  # which part of the app a «πώς» is about
     quantity: float | None = None  # «0.01 btc»: coins, not euros
     number: float | None = None  # a plain number (threshold or "top N")
     topic: list[str] = field(default_factory=list)  # leftover words: what a news search is about
@@ -545,6 +547,21 @@ class Plan:
     @property
     def private(self) -> bool:
         return any(i in PRIVATE_INTENTS for i in self.intents)
+
+
+# The owner's own money, by words: such a question never leaves the computer, whatever it is about.
+_HOUSEHOLD = re.compile(
+    r"\b(?:μισθ|μεροκαμ|εισοδη|αποταμ|αποταμιευ|οικονομιεσ|νοικι|ενοικι|εξοδα|εξοδων|δανει|χρωστ|χρεοσ|χρεη|οφειλ|συνταξ|επιδομα|δοσεισ|δοση|στεγαστ|"
+    r"κομποδεμα|κουμπαρα|στην ακρη|στην τραπεζα|στην μπαντα|στη μπαντα|παιρνω|βγαζω|πληρωνομαι|αμειβ|ξοδευω|περισσευ|μου μεν|εχω \d|εχω γυρω|εχω περιπου|"
+    r"βαζω \d|λογαριασμο|ρευμα|σουπερ ?μαρκετ|διαθετω|"
+    r"misth|eisodima|apotami|enoiki|noiki|eksoda|exoda|daneio|xrostaw?|hrostaw?|pairnw?|bgazw?|vgazo|plironomai|salary|savings|income|rent\b|mortgage|loan)")
+_AMOUNT = re.compile(r"\d|\b(?:χιλι|εκατο|διακοσι|τριακοσι|τετρακοσι|πεντακοσι|εξακοσι|εφτακοσι|επτακοσι|οκτακοσι|οχτακοσι|εννιακοσι|χιλιαρικ)")
+
+
+def household(text: str) -> bool:
+    """Speaks of the owner's income, expenses, savings or debts with an amount. Rather once too often."""
+    folded = fold(text)
+    return bool(_HOUSEHOLD.search(folded) and _AMOUNT.search(folded))
 
 
 # ---------------------------------------------------------------- coins
@@ -733,7 +750,7 @@ def _positions(tokens: Sequence[Token], raws: Sequence[str]) -> set[int]:
     return {i for i, t in enumerate(tokens) if t.raw in raws}
 
 
-PEAK = ("ath", "ιστορικ* υψηλ*|κορυφ*|μεγιστ*", "all time high", "istoriko ypsilo", "απο|το υψηλο του", "απο την κορυφη")
+PEAK = ("ath", "υψηλοτερη|μεγαλυτερη|ακριβοτερη τιμη", "ποτε υψηλοτερ*|ακριβοτερ*", "ιστορικ* υψηλ*|κορυφ*|μεγιστ*", "all time high", "istoriko ypsilo", "απο|το υψηλο του", "απο την κορυφη")
 GUESS = 0.25  # below this no topic fits
 SURE = 0.45  # below this the assistant says what it understood and offers the alternatives
 SECOND = 2.0
@@ -765,6 +782,7 @@ def _decision(words: Sequence[Token], coins: int) -> list[str] | None:
     return None
 
 
+RECORDS = frozenset({"race", "truth", "supply", "guard", "ecosystems"})  # topics that a short question continues
 PHONE = "κινητο|κινητα|κινητου|τηλεφωνο|ταμπλετ|ταμπλετα|smartphone|phone|iphone|αιφον|ipad|android|αντροιντ|tablet"
 MACHINE = "mac|macbook|linux|laptop|λαπτοπ"
 ABOUT_APP = frozenset(("goldseeker", "update", "upgrade", "version", "claude", "developer", "bug", "crash", "error", "telegram", "email", "csv", "app", "chart", "backup", "backtest"))
@@ -828,6 +846,102 @@ def wants_ecosystems(tokens: Sequence[Token]) -> bool:
     return says(tokens, "οικοσυστημα|οικοσυστηματα|οικοσυστηματων|κλαδοσ|κλαδο|κλαδοι|κλαδουσ|κλαδων|τομεασ|τομεα|τομεισ|sector|sectors|ecosystem|ecosystems|narrative|narratives") or says(tokens, "δικτυα|δικτυο|blockchains|chains μεγαλωνει|μεγαλωνουν|αναπτυσσεται|αναπτυσσονται|ανεβαινει|ανεβαινουν|ανεβει|ανεβηκε|ανεβηκαν|μεγαλωσε|μεγαλωσαν|μικραινει|μικραινουν|πεφτει|πεφτουν|κερδιζει|κερδιζουν|μεγαλυτερα|πρωτα") or says(tokens, "παει|πανε το|τα δικτυο|δικτυα")
 
 
+INVEST = "αγορασω|αγοραζω|βαλω|βαζω|ριξω|μπω|επενδυσω|επενδυω|τοποθετησω|παιξω|αγοραστουν|επενδυθουν"
+NOT_THIS_MONEY = ("δανεια|δανειο|δανειου|δανεικα|δανεικων|δανειστω|δανειζομαι|δανειστηκα|πιστωτικη|πιστωτικησ|υπεραναληψη|overdraft|"
+                  "αποθεματικο|αποθεματικου|νοικι|νοικιου|νοικια|ενοικιο|ενοικιου|ενοικια|οικονομιεσ|αποταμιευσεισ|λογαριασμουσ")
+
+
+def wants_borrowed(tokens: Sequence[Token]) -> bool:
+    """«να βάλω το αποθεματικό μου στο BTC;», «να επενδύσω με δανεικά;»: money that must not go there, whatever the coin."""
+    return says(tokens, NOT_THIS_MONEY) and says(tokens, INVEST) and not says(tokens, "δανειζω crypto", "staking|lending|εχω βαλει στην ακρη")
+
+
+def wants_order(tokens: Sequence[Token]) -> bool:
+    """«αγόρασε 100€ BTC», «πούλα όλα τα SOL»: an order. The app never carries one out."""
+    first = [t.folded for t in tokens if t.folded not in ("τζινι", "παρακαλω", "και", "λοιπον", "ελα", "οκ", "ωραια", "τοτε", "please")][:1]
+    if not first or says(tokens, "εικονικ*|paper|ειδοποιηση|συναγερμο*|στη λιστα|λιστα"):
+        return False
+    return first[0] in ("αγορασε", "αγορασετε", "πουλα", "πουλησε", "πουλησετε", "ξεπουλα", "ρευστοποιησε", "buy", "sell") and not says(tokens, "ποιοσ|ποιοι|ποτε|γιατι")
+
+
+def wants_did(tokens: Sequence[Token]) -> int | None:
+    """«τι έκανα χθες;», «τι αγόρασα σήμερα;»: the owner's own trades of one day, not what the market did. Days ago."""
+    if not says(tokens, "τι|ποια|ποιεσ|ποσα εκανα|αγορασα|πουλησα|πηρα", "τι|ποια|ποιεσ ειχα κανει|αγορασει|πουλησει", "ποιεσ|τι κινησεισ εκανα", "κινησεισ μου"):
+        return None
+    return next((n for n, day in enumerate(("σημερα", "χθεσ|χτεσ|εχθεσ|εχτεσ", "προχθεσ|προχτεσ")) if says(tokens, day)), None)
+
+
+def wants_guard(tokens: Sequence[Token]) -> bool:
+    """«πού είναι τα stop μου;», «τι παθαίνω αν πέσει το Bitcoin 20%;»: what protects the coins that were bought."""
+    if says(tokens, "φυλακασ|φυλακα"):
+        return True
+    if says(tokens, "εικονικ*|paper"):
+        return False
+    if says(tokens, "stop|στοπ|stops μου|εχω|δικα"):
+        return says(tokens, "που|ποια|ποιο|τα|δειξε|πωσ|ειναι")
+    if says(tokens, "που|ποιο ειναι|το stop|στοπ") and not says(tokens, "βαλω|βαζω|βαλουμε|μπει|πρεπει|μπαινει"):
+        return True
+    hit = says(tokens, "τι|ποσα|ποσο παθαινω|χανω|χασω|παθω|πεφτω|παθαινει|χανει|χασει", "αντεχω|αντεχει")
+    return hit and says(tokens, "αν|εαν πεσει|βουτηξει|γκρεμιστει|καταρρευσει|χασει") and has(tokens, "bitcoin|btc|αγορα|ολα") and not says(tokens, BUY, "εβαλα|ειχα")
+
+
+def wants_budget(tokens: Sequence[Token]) -> bool:
+    """«πόσο αποθεματικό έχω;», «πόσα μου μένουν τον μήνα;», «τι έχει το ταμείο ευκαιριών;»."""
+    if says(tokens, "ποσο αποθεματικο πρεπει|χρειαζομαι|χρειαζεται|θελω"):
+        return True
+    if says(tokens, INVEST, "πρεπει|χρειαζεται|ειναι|σημαινει"):
+        return False
+    return says(tokens, "ταμειο|ταμειου ευκαιριων", "αποθεματικο|αποθεματικου εχω|μου|λειπει", "ποσο αποθεματικο", "ποσα|τι μου μενει|μενουν|περισσευουν|περισσευει")
+
+
+def wants_signal_of(tokens: Sequence[Token]) -> bool:
+    """«κέρδισε το σήμα του SOL;»: how one signal went, with the coin in the question."""
+    return says(tokens, "σημα|σηματα|σηματοσ|σηματων") and says(tokens, "κερδισε|κερδισαν|κερδιζει|κερδιζουν|εχασε|εχασαν|χανει|χανουν|πηγε|πηγαν|παει|πανε|βγηκε|βγηκαν|αποτελεσμα|αποτελεσματα|εκανε|εκαναν")
+
+
+_HOWTO: tuple[tuple[str, str], ...] = (
+    ("2fa", r"\b2 ?fa\b|διπλη επαληθευση|δυο παραγοντ|authenticator"),
+    ("password", r"(?:αλλαζ|αλλαξ|ξεχασ).{0,20}(?:κωδικο|password|συνθηματικο)"),
+    ("telegram", r"\b(?:telegram|τελεγκραμ|τηλεγραμ)\b"),
+    ("email", r"(?:ειδοποι|στελν|στειλ|συνδε|βαζ|βαλ).{0,30}\b(?:e-?mail|μειλ|μαιλ)\b"),
+    ("quiet", r"ωρεσ ησυχιασ|(?:μη|μην|χωρισ).{0,20}(?:ενοχλ|ειδοποι).{0,20}(?:νυχτα|βραδυ)"),
+    ("recovery", r"κλειδι ανακτησησ"),
+    ("unread", r"(?:εχω|υπαρχουν|δειξε|δεσ|ποσεσ|ποιεσ).{0,20}\bειδοποιησεισ\b"),
+)
+
+
+def howto(text: str) -> str | None:
+    """«πώς βάζω 2FA;», «πώς συνδέω το Telegram;», «έχω ειδοποιήσεις;»: where something of the app is."""
+    folded = fold(text)
+    found = next((k for k, cue in _HOWTO if re.search(cue, folded)), None)
+    if found in (None, "unread", "password", "quiet"):
+        return found
+    return found if re.search(r"\b(?:πωσ|που|θελω|να|μπορω|γινεται|βαζω|βαλω|συνδε\w+|ενεργοποι\w+|ρυθμι\w+)\b", folded) else None
+
+
+_MINUS = re.compile(r"(?<![\w.,])[-−–]\s?\d[\d.,]*\s?(?:€|ευρ)", re.IGNORECASE)
+_REACH = ("φτασει", "φτανει", "παει", "πηγαινει", "πιασει", "ανεβει", "πεσει", "κατεβει", "χτυπησει", "γινει", "περασει")
+_AT = ("τα", "στα", "στισ", "τισ", "στο", "sta", "ta", "εωσ", "μεχρι")
+
+
+def reached(tokens: Sequence[Token]) -> int | None:
+    """Where the price stands that a coin would reach: «αν φτάσει τα 500», «αν πάει το SOL στα 400»."""
+    for i, t in enumerate(tokens):
+        if t.number is not None and t.unit != "%" and i >= 2 and tokens[i - 1].folded in _AT and any(x.folded in _REACH for x in tokens[max(0, i - 5) : i - 1]):
+            return i
+    return None
+
+
+def goal(tokens: Sequence[Token]) -> float | None:
+    """«πόσο πρέπει να ανέβει για να βγάλω 100€;»: the profit asked for, not the money put in."""
+    if not says(tokens, "πρεπει|χρειαζεται|θελει ανεβει|παει|φτασει|ανεβασμα|ανοδο"):
+        return None
+    for i, t in enumerate(tokens):
+        if t.number is not None and t.unit in ("€", "$", None) and any(x.folded in ("βγαλω", "κερδισω", "βγαζω", "κερδοσ") for x in tokens[max(0, i - 3) : i]):
+            return t.number
+    return None
+
+
 def wants_race(tokens: Sequence[Token]) -> bool:
     """«πώς πάει η αργή τάση;», «ποιος κανόνας πάει καλύτερα;»: the two rules side by side."""
     return says(tokens, "αργη|αργησ ταση|τασησ", "αργοσ|αργο|αργου κανονασ|κανονα", "slow trend", "δυο|2 κανονεσ|κανονων|κανονοι", "ποιοσ κανονασ", "δευτεροσ|δευτερο|δευτερου κανονασ|κανονα")
@@ -835,7 +949,8 @@ def wants_race(tokens: Sequence[Token]) -> bool:
 
 def wants_truth(tokens: Sequence[Token]) -> bool:
     """«πίνακας αλήθειας», «πόσα σήματα έχασαν;»: every signal with its result."""
-    return says(tokens, "πινακασ|πινακα αληθειασ|αληθεια", "ποσα σηματα εχασαν|κερδισαν|χασανε|εχασεσ|κερδισεσ|βγηκαν", "ζημιεσ|χασουρεσ|αποτυχιεσ σηματων|σηματα", "σηματα|σηματων εχασαν|χασανε|κερδισαν")
+    return says(tokens, "πινακασ|πινακα αληθειασ|αληθεια", "ποσα σηματα εχασαν|κερδισαν|χασανε|εχασεσ|κερδισεσ|βγηκαν", "ζημιεσ|χασουρεσ|αποτυχιεσ σηματων|σηματα", "σηματα|σηματων εχασαν|χασανε|κερδισαν|χανουν|κερδιζουν",
+                "σημα χανει|κερδιζει", "ποσοστο επιτυχιασ σηματων|σηματα", "σηματα|σηματων ποσοστο|επιτυχια", "ποσα|ποσο σηματα|σημα ανοιχτα|ανοιχτο|κλειστα|κλεισμενα|εκλεισαν")
 
 
 def wants_supply(tokens: Sequence[Token]) -> bool:
@@ -850,7 +965,7 @@ EXCHANGES = "binance|μπαινανσ|kraken|κρακεν|revolut|ρεβολου
 
 def wants_import(tokens: Sequence[Token]) -> bool:
     """«πώς βάζω τις συναλλαγές μου από το Binance;», «εισαγωγή csv από Kraken»: the file of an exchange, not its fees or a buy."""
-    if not says(tokens, "εισαγωγη|εισαγω|εισαγεισ|import|περναω|περασω|περνανε|φορτωσω|φορτωνω|ανεβασω|ανεβαζω|βαλω|βαζω|μεταφερω|τραβηξω|διαβαζεισ|δεχεσαι|παιρνεισ"):
+    if not says(tokens, "φερνω|φερω|εισαγωγη|εισαγω|εισαγεισ|import|περναω|περασω|περνανε|φορτωσω|φορτωνω|ανεβασω|ανεβαζω|βαλω|βαζω|μεταφερω|τραβηξω|διαβαζεισ|δεχεσαι|παιρνεισ"):
         return False
     what = says(tokens, "συναλλαγεσ|συναλλαγων|κινησεισ|κινησεων|αγορεσ|trades|ιστορικο|αρχειο|αρχεια|csv|statement|αντιγραφο|εξαγωγη")
     return what and says(tokens, EXCHANGES, "αρχειο|csv") and not says(tokens, "backup*|εφεδρικ*|λογιστη")
@@ -923,7 +1038,7 @@ def _upgrade(words: Sequence[Token], coins: int) -> bool:
 def _single(text: str, coins: Sequence[Coin]) -> Plan:
     tokens = tokenize(text)
     symbols, unknown, coin_idx = find_coins(tokens, coins)
-    unknown = [u for u in unknown if fold(u) not in GADGETS]
+    unknown = [u for u in unknown if fold(u) not in GADGETS and fold(u) not in ("ath", "atl")]
     if len(tokens) == 1 and unknown and _scores(tokens, set()):
         unknown = []  # a one-word message that means something («kalimera») is not a coin
     amount = next((t.number for t in tokens if t.unit in ("€", "$")), None)
@@ -932,7 +1047,8 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
     if pct is not None and has(tokens, DOWN, "μειον", "χαμηλοτερα"):
         pct = -pct
     # «0.01 btc»: how many coins, not euros.
-    quantity = next((t.number for i, t in enumerate(tokens) if t.number and t.unit is None and i + 1 in coin_idx), None)
+    half = next((0.5 for i, t in enumerate(tokens) if t.folded in ("μισο", "μισα", "miso") and i + 1 in coin_idx), None)
+    quantity = half or next((t.number for i, t in enumerate(tokens) if t.number and t.unit is None and i + 1 in coin_idx), None)
     target = None
     if amount is not None and pct is None:
         # The second figure, after «στο/στα», is the price it would reach.
@@ -961,6 +1077,24 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         main = "other"  # «πόσο ζυγίζει ένας ελέφαντας»: say so instead of answering something else
     elif coinish and main == "other" and prob["other"] < 0.5:
         main = next(k for k, _ in ranked if k in COIN_FRIENDLY)
+
+    # Before every topic: money that must not be invested, an order, and where something of the app is.
+    if wants_borrowed(tokens):
+        return Plan(intents=["borrowed"], coins=symbols, unknown=unknown, tokens=tokens)
+    if wants_order(tokens):
+        return Plan(intents=["order"], coins=symbols, unknown=unknown, amount_eur=amount, quantity=quantity, tokens=tokens)
+    if (part := howto(text)) and not coinish:
+        return Plan(intents=["howto"], about=part, tokens=tokens)
+    if amount is None and len(symbols) < 2 and not unknown and wants_guard(tokens):
+        return Plan(intents=["guard"], coins=symbols, percent=pct, tokens=tokens)
+    if not coinish and (ago := wants_did(tokens)) is not None:
+        return Plan(intents=["did"], about=str(ago), tokens=tokens)
+    if _MINUS.search(text) and says(tokens, INVEST):
+        return Plan(intents=["scenario"], coins=symbols, about="negative", tokens=tokens)
+    if not coinish and amount is None and wants_budget(tokens):
+        return Plan(intents=["budget"], tokens=tokens)
+    if len(symbols) == 1 and pct is None and main != "journal" and says(tokens, "ποσο|ποσα|τι|που|ποτε πηρα|αγορασα", "ποσο|ποσα|που|ποτε ειχα παρει|αγορασει"):
+        return Plan(intents=["portfolio"], coins=symbols, tokens=tokens)
 
     # A second topic needs words of its own, and must not be another name for the first one.
     picked = [main]
@@ -991,9 +1125,11 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         return Plan(intents=["concept"], coins=symbols, topic=words, tokens=tokens)
     if decided is None and amount is None and pct is None and says(tokens, *FUTURES):
         return Plan(intents=["concept" if explains(tokens) else "funding"], coins=symbols, topic=words, tokens=tokens)
+    if symbols and amount is None and pct is None and wants_signal_of(tokens):
+        return Plan(intents=["truth"], coins=symbols, topic=words, tokens=tokens)
     for wanted, topic in ((wants_race, "race"), (wants_truth, "truth"), (wants_supply, "supply")):
         if decided is None and amount is None and pct is None and wanted(tokens):
-            return Plan(intents=[topic], coins=symbols, topic=words, tokens=tokens)
+            return Plan(intents=[topic], coins=symbols, unknown=unknown, topic=words, tokens=tokens)
     if decided is None and amount is None and pct is None and wants_ecosystems(tokens):
         return Plan(intents=["ecosystems"], coins=symbols, topic=words, tokens=tokens)
     if decided is None and len(symbols) == 1 and says(tokens, "πιθανοτητα|πιθανοτητεσ|πιθανοτητων|chance|chances|probability"):
@@ -1016,6 +1152,17 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         return Plan(intents=["upgrade"], topic=words, tokens=tokens)
     if decided:
         return Plan(intents=decided, coins=symbols, unknown=unknown, amount_eur=amount, number=plain, quantity=quantity, topic=words, tokens=tokens)
+    earn = goal(tokens)
+    if earn is not None:
+        return Plan(intents=["scenario"], coins=symbols, unknown=unknown, goal_eur=earn, topic=words, tokens=tokens)
+    at = reached(tokens)
+    if at is not None and pct is None and symbols:
+        # The price it would reach, wherever it is said. The other figure is the money.
+        target = tokens[at].number
+        others = [t for i, t in enumerate(tokens) if i != at and t.number is not None and t.unit != "%"]
+        money = next((t.number for t in others if t.unit in ("€", "$")), None) or next((t.number for t in others), None)
+        if money is not None or says(tokens, "κερδιζω|κερδισω|βγαζω|βγαλω|παιρνω|παρω|χανω|χασω|κερδοσ"):
+            return Plan(intents=["scenario"], coins=symbols, unknown=unknown, amount_eur=money, target_eur=target, topic=words, tokens=tokens)
     return Plan(
         intents=picked, coins=symbols, unknown=unknown, amount_eur=amount, percent=pct, number=plain, target_eur=target, quantity=quantity,
         topic=words, sure=prob[main], confident=prob[main] >= SURE and main != "other",
@@ -1193,6 +1340,18 @@ def _several(question: str, plan: Plan, coins: Sequence[Coin]) -> Plan:
     return plan
 
 
+def _record(previous: Sequence[str], coins: Sequence[Coin]) -> Plan:
+    """The last question, or the one that the last short ones were about: «πόσα σήματα έχασαν;», «κι από αυτά;», «γιατί;»."""
+    last = _single(previous[-1], coins)
+    for q in reversed(previous[-4:]):
+        p = _single(q, coins)
+        if p.intents[0] in RECORDS:
+            return p
+        if len(p.tokens) > 6 or p.coins or not says(p.tokens, "απο αυτα|αυτουσ|αυτεσ|αυτων", "γιατι"):
+            break
+    return last
+
+
 def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin] = ()) -> Plan:
     """`previous`: the owner's earlier questions, oldest first."""
     single = _single(question, coins)
@@ -1202,6 +1361,16 @@ def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin
         return plan
     words = len(plan.tokens)
     f = fold(question)
+    if not plan.coins and not plan.unknown and words <= 6 and plan.amount_eur is None and plan.percent is None:
+        last = _record(previous, coins)
+        # «πόσα από αυτά κέρδισαν;» after the signals, «γιατί;» after the two rules
+        if last.intents[0] in RECORDS and (says(plan.tokens, "απο αυτα|αυτουσ|αυτεσ|αυτων", "γιατι") or (plan.sure < SURE and _points_back(plan.tokens))) and not says(plan.tokens, "αγορα|αγορασω|εγω|μου"):
+            plan.intents, plan.coins, plan.unknown, plan.followup, plan.context = list(last.intents), list(last.coins), list(last.unknown), True, last.tokens
+            return plan
+        # «και στόχο;» after a coin: its resistance, not the owner's goals
+        if words <= 4 and says(plan.tokens, "στοχο|στοχοσ|στοχουσ|target") and not says(plan.tokens, "μου|εγω") and last.intents[0] in COIN_FRIENDLY and last.coins:
+            plan.intents, plan.coins, plan.followup = ["levels"], list(last.coins), True
+            return plan
     continues = bool(_CONTINUES.match(f)) or says(plan.tokens, "δειξε|πεσ μου και") or (len(plan.tokens) <= 5 and says(plan.tokens, "πεσ|δεσ και|κι"))
     has_coin = bool(plan.coins or plan.unknown)
     main = plan.intents[0]

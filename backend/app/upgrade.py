@@ -1,9 +1,10 @@
 """Bring the desktop app's database to this version's layout without risking what is in it.
 
 A new version of the app may change the layout of the database. Before that happens a copy of the file goes to
-`before-update` in the data folder (as it is on the disk: the financial data in it stays encrypted). If the
-change fails, the copy goes back and the owner is told; the previous version then still opens. A database
-written by a newer version is left alone.
+`before-update` in the data folder (as it is on the disk: the financial data in it stays encrypted). The
+change itself is made on a second file, which takes the place of the database only when it is finished:
+whatever stops it, an error or the computer going off, the database is as it was. A database written by a
+newer version is left alone.
 """
 
 from __future__ import annotations
@@ -12,9 +13,12 @@ import contextlib
 import logging
 import os
 import sqlite3
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from app.core.db import sqlite_url
 
 if TYPE_CHECKING:
     from alembic.config import Config
@@ -79,6 +83,35 @@ def _keep_copy(db_file: Path, revision: str) -> Path:
     return done
 
 
+def _alone(db_file: Path) -> None:
+    """Puts everything into the file itself, so that nothing of it is left beside it."""
+    with contextlib.closing(sqlite3.connect(db_file, timeout=30)) as con:
+        con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    for end in ("-wal", "-shm"):
+        beside = db_file.with_name(db_file.name + end)
+        if beside.exists():
+            beside.unlink()
+
+
+def _drop(file: Path) -> None:
+    for end in ("", "-wal", "-shm", "-journal"):
+        with contextlib.suppress(OSError):
+            file.with_name(file.name + end).unlink(missing_ok=True)
+
+
+def _take_place(new: Path, db_file: Path) -> None:
+    _alone(new)
+    if db_file.exists():
+        _alone(db_file)
+    for wait in (0.2, 0.5, 1, 2, 4):  # Windows: an antivirus may still be reading the new file
+        try:
+            new.replace(db_file)
+            return
+        except PermissionError:
+            time.sleep(wait)
+    new.replace(db_file)
+
+
 def upgrade(db_file: Path, cfg: Config) -> None:
     from alembic import command
     from alembic.script import ScriptDirectory
@@ -87,30 +120,35 @@ def upgrade(db_file: Path, cfg: Config) -> None:
     at = _revision(db_file)
     if at == script.get_current_head():
         return
-    if at is None:  # first start
-        command.upgrade(cfg, "head")
-        return
-    if at not in {r.revision for r in script.walk_revisions()}:
+    if at is not None and at not in {r.revision for r in script.walk_revisions()}:
         raise StartError(
             "Τα δεδομένα σου είναι από νεότερη έκδοση του GoldSeeker από αυτήν που άνοιξες. "
             "Εγκατέστησε ξανά τη νεότερη. Δεν άλλαξε τίποτα στα δεδομένα σου."
         )
-    kept = _keep_copy(db_file, at)
-    log.info("Database %s is being brought up to date; the copy is %s", at, kept.name)
+    kept = _keep_copy(db_file, at) if at is not None else None
+    if kept is not None:
+        log.info("Database %s is being brought up to date; the copy is %s", at, kept.name)
+    work = db_file.with_name(db_file.name + ".updating")
+    _drop(work)  # of an update that was cut off
     try:
+        os.close(os.open(work, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))  # the owner only
+        if kept is not None:
+            _copy(db_file, work)
+        cfg.set_main_option("sqlalchemy.url", sqlite_url(work).replace("%", "%%"))
         command.upgrade(cfg, "head")
+        if kept is None and db_file.exists() and db_file.stat().st_size:
+            # A first start that was cut off halfway: nothing was ever saved in it.
+            _alone(db_file)
+            db_file.replace(db_file.with_name(db_file.name + ".unfinished"))
+        _take_place(work, db_file)
     except Exception as e:
         log.exception("The database could not be brought up to date")
-        try:
-            _copy(kept, db_file)
-        except (OSError, sqlite3.Error) as again:
-            raise StartError(
-                "Η αναβάθμιση της βάσης σταμάτησε στη μέση. Τα δεδομένα σου είναι ολόκληρα στο αρχείο:\n"
-                f"{kept}\nΜην το σβήσεις."
-            ) from again
-        kept.unlink(missing_ok=True)  # it is the database again
+        _drop(work)
+        if kept is None:
+            raise
+        kept.unlink(missing_ok=True)  # the database itself was not touched
         raise StartError(
-            "Η αναβάθμιση της βάσης δεν πέτυχε και την έβαλα όπως ήταν: δεν χάθηκε τίποτα. "
+            "Η αναβάθμιση της βάσης δεν πέτυχε και την άφησα όπως ήταν: δεν χάθηκε τίποτα. "
             "Μέχρι να διορθωθεί, εγκατέστησε ξανά την προηγούμενη έκδοση."
         ) from e
     for old in copies(db_file.parent)[KEEP:]:

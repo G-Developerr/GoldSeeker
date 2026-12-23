@@ -1137,6 +1137,7 @@ export type PaperSummary = {
 export type PaperState = {
   summary: PaperSummary | null;
   accounts: { id: number; created_at: string; closed_at: string | null; start_eur: string; trades: number }[];
+  auto: { on: boolean; since: string | null; last: { at: string; bought: string[]; why: string | null } | null; risk_pct: number; most_open: number };
 };
 
 export type BacktestParams = {
@@ -1788,6 +1789,8 @@ export interface DigestCoin {
   support_eur: number | null;
   resistance_eur: number | null;
   invalidation_eur: number | null;
+  stop_eur: number | null;
+  stop_broken: boolean;
   above_ema200: boolean | null;
   rsi_14: number | null;
   funding: { crowded: "buyers" | "sellers" | "even" | null; exchanges: { name: string; funding_8h_pct: number | null }[] } | null;
@@ -1935,6 +1938,7 @@ export interface Race {
     btc: RaceLine;
     rule_trades: { symbol: string; entry: string; exit: string | null; score: number; return_pct: number; reason: string | null }[];
     missing: string[];
+    stopped?: string[];
   } | null;
   verdict: string;
   study: { period: string; slow: RaceLine; rule: RaceLine; btc: RaceLine }[];
@@ -1944,4 +1948,38 @@ export interface Race {
   failed: boolean;
   early_days: number;
   old: boolean;
+}
+
+/** What protects the bought coins (/api/portfolio/guard). */
+export interface GuardCoin {
+  symbol: string;
+  coingecko_id: string | null;
+  state: "ok" | "near" | "broken" | "unknown";
+  price_eur: number | null;
+  price_stale: boolean;
+  value_eur: string | null;
+  unrealized_pct: number | null;
+  stop_eur: number | null;
+  first_eur: number | null;
+  start: "research" | "atr" | null;
+  since: string | null;
+  raised_at: string | null;
+  broken_at: string | null;
+  room_pct: number | null;
+  result_at_stop_pct: number | null;
+  locked: boolean;
+  beta: number | null;
+  path: { day: string; close: number; stop: number }[];
+}
+
+export interface Guard {
+  coins: GuardCoin[];
+  at_stops: { known: boolean; loss_eur: string | null; left_eur: string | null; loss_left_eur: string | null; over: boolean };
+  falls: { btc_pct: number; portfolio_pct: number; loss_eur: number }[];
+  drawdown_pct: number | null;
+  freeze_pct: number | null;
+  freezes_at_btc_pct: number | null;
+  losses_in_a_row: number;
+  pause_until: string | null;
+  checked_at: string | null;
 }

@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import AssetAssessment
-from app.providers.base import ProviderError
+from app.providers.base import ProviderDataError, ProviderRefused, ProviderUnavailable
 from app.services import history
 
 log = logging.getLogger("goldseeker.live_prices")
@@ -55,28 +55,42 @@ def newest(coingecko_id: str | None, than: datetime | None = None) -> Live | Non
     return live if live and (than is None or live.at > than) else None
 
 
+def of(a: AssetAssessment) -> tuple[float | None, datetime | None]:
+    """(price, when) of a researched coin now: the five-minute check when it is newer than the research."""
+    live = newest(a.coingecko_id, a.price_retrieved_at)
+    return (live.price_eur, live.at) if live else (a.price_eur, a.price_retrieved_at)
+
+
 def pair_of(db: Session, coingecko_id: str) -> tuple[str, str] | None:
     """(Binance pair, symbol) that the research matched to this coin; never the pair of another coin
-    behind the same ticker."""
+    behind the same ticker.
+
+    The newest research that could compare the two prices decides: when it found another coin there is no
+    pair, whatever an older one said. A pair that was only written down, without that comparison, does not
+    count: its price could be anything, and one wrong price in the portfolio freezes the buys for good."""
     rows = db.execute(
-        select(AssetAssessment.candle_pair, AssetAssessment.symbol, AssetAssessment.reasons)
-        .where(AssetAssessment.coingecko_id == coingecko_id, AssetAssessment.candle_pair.is_not(None))
+        select(AssetAssessment.candle_pair, AssetAssessment.symbol, AssetAssessment.reasons,
+               AssetAssessment.technical["eur_per_quote"].as_float())
+        .where(AssetAssessment.coingecko_id == coingecko_id)
         .order_by(AssetAssessment.cycle_id.desc())
         .limit(200)
     )
-    for pair, symbol, reasons in rows:
-        if OTHER_COIN not in (reasons or []):
+    for pair, symbol, reasons, rate in rows:
+        if OTHER_COIN in (reasons or []):
+            return None
+        if pair and rate:
             return pair, symbol
     return None
 
 
 def _ask(src: Any, pairs: list[str]) -> dict[str, float]:
-    """One request for all; one by one when the exchange refuses the list (a pair was removed)."""
+    """One request for all; one by one when the exchange refuses the list (a pair was removed), not when it
+    does not answer at all: asking each pair again would hold up everything else for minutes."""
     many = getattr(src, "prices", None)
     if many is not None:
         try:
             return dict(many(pairs))
-        except ProviderError:
+        except (ProviderRefused, ProviderDataError):
             log.info("The list of pairs was refused; asking one by one")
     out = {}
     for p in pairs:
@@ -88,12 +102,14 @@ def _ask(src: Any, pairs: list[str]) -> dict[str, float]:
 
 def refresh(db: Session, coins: Iterable[str], src: Any, known: dict[str, float], now: datetime) -> int:
     """Asks for the coins and keeps what was found. `known` = the last price of each in euro.
-    Returns how many have a fresh price."""
+    Returns how many have a fresh price. Raises when the exchange does not answer at all."""
     pairs = {c: found[0] for c in sorted(set(coins)) if (found := pair_of(db, c))}
     if not pairs:
         return 0
     wanted = sorted({*pairs.values(), history.EURUSDT})
     got = _ask(src, wanted)
+    if not got:
+        raise ProviderUnavailable("Η Binance δεν απάντησε για καμία τιμή")
     eurusdt = got.get(history.EURUSDT)
     fresh = 0
     for coin, pair in pairs.items():

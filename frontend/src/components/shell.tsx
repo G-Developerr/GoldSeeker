@@ -7,6 +7,7 @@ import { ApiError, get, post } from "@/lib/api";
 import { count } from "@/lib/format";
 import { ACCOUNT_CHANGED, NOTIFICATIONS_CHANGED, REFRESH, toLogin } from "@/lib/hooks";
 import { badge, renew } from "@/lib/push";
+import { useSpotlight } from "@/lib/spotlight";
 import type { AgentStatus, Me } from "@/lib/types";
 import { AGENT_RENAMED, AgentAvatar } from "./agent";
 import { BrandMark } from "./brand";
@@ -68,10 +69,11 @@ function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges
                         onClick={onNavigate}
                         aria-current={active ? "page" : undefined}
                         className={cx(
-                          "flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm pointer-coarse:py-2.5",
+                          "nav-item relative flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm pointer-coarse:py-2.5",
                           active ? "bg-gold-500/10 text-gold-300" : "text-ink-200 hover:bg-ink-800",
                         )}
                       >
+                        <span aria-hidden className="nav-line" />
                         <NavIcon d={it.icon} />
                         <span className="min-w-0 flex-1 truncate">{it.label}</span>
                         {!!badges[it.href] && (
@@ -112,7 +114,7 @@ function AgentCard({ name, onNavigate }: { name: string; onNavigate?: () => void
       href="/agent"
       onClick={onNavigate}
       className={cx(
-        "mx-2 mt-5 flex items-center gap-3 rounded-xl border px-3 py-2.5",
+        "lit mx-2 mt-5 flex items-center gap-3 rounded-xl border px-3 py-2.5",
         active ? "border-gold-500/60 bg-gold-500/10" : "border-ink-700 bg-ink-850/60 hover:border-gold-500/50",
       )}
     >
@@ -205,6 +207,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [agentName, setAgentName] = useState("Τζίνι");
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [rings, setRings] = useState(0); // the bell swings when something new came, not when something was read
+  const heard = useRef<number | null>(null);
   const [searching, setSearching] = useState(false);
   const [away, setAway] = useState(false); // the computer does not answer
   const [notOut, setNotOut] = useState(false); // sign-out did not reach the computer
@@ -212,6 +216,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const wasAway = useRef(false);
   const router = useRouter();
   const pathname = usePathname();
+  const menu = useRef<HTMLElement>(null);
+  useSpotlight();
 
   useEffect(() => {
     loadedAt.current = Date.now(); // a page that has just opened loads its own figures
@@ -244,6 +250,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!open) return;
+    const from = document.activeElement;
+    const box = menu.current;
+    // Its first link, once it can be seen: the keyboard and the screen reader go on inside the menu.
+    const timer = window.setTimeout(() => box?.querySelector<HTMLElement>("a")?.focus({ preventScroll: true }), 60);
     const onEscape = (e: globalThis.KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("keydown", onEscape);
     document.body.style.overflow = "hidden"; // the page behind the menu stays where it is
@@ -251,6 +261,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     const turned = () => wide.matches && setOpen(false);
     wide.addEventListener("change", turned);
     return () => {
+      window.clearTimeout(timer);
+      if (from instanceof HTMLElement && box?.contains(document.activeElement)) from.focus({ preventScroll: true });
       wide.removeEventListener("change", turned);
       window.removeEventListener("keydown", onEscape);
       document.body.style.overflow = "";
@@ -278,6 +290,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         .then((r) => {
           if (!alive) return;
           setUnread(r.unread);
+          if (heard.current !== null && r.unread > heard.current) setRings((n) => n + 1);
+          heard.current = r.unread;
           badge(r.unread);
           if (!wasAway.current) return;
           wasAway.current = false;
@@ -371,6 +385,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh animate-fade pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
       <aside
+        ref={menu}
+        role={open ? "dialog" : undefined}
+        aria-modal={open || undefined}
+        aria-label={open ? "Μενού" : undefined}
         className={cx(
           "fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col overflow-y-auto overscroll-contain border-r border-ink-800 bg-ink-900 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] transition-[translate,visibility] duration-300 ease-glide lg:visible lg:static lg:w-64 lg:shrink-0 lg:translate-x-0",
           open ? "translate-x-0" : "invisible -translate-x-full",
@@ -423,7 +441,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               title={unread ? count(unread, "αδιάβαστη ειδοποίηση", "αδιάβαστες ειδοποιήσεις") : "Ειδοποιήσεις"}
               aria-label="Ειδοποιήσεις"
             >
-              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+              <svg key={rings} width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className={cx("origin-top", rings > 0 && "animate-bell")}>
                 <path d="M10 3a5 5 0 0 0-5 5v3l-1.5 3h13L15 11V8a5 5 0 0 0-5-5ZM8 16a2 2 0 0 0 4 0" strokeLinejoin="round" />
               </svg>
               {unread > 0 && (

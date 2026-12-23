@@ -9,6 +9,7 @@ import { Pct } from "./learning";
 import { StatusBadge, changeTone } from "./market";
 import { scoreTone } from "./phase4";
 import { Badge, Card, cx } from "./ui";
+import { Flash } from "./motion";
 import { Area } from "./visual";
 
 const asset = (id: string) => `/asset?id=${encodeURIComponent(id)}`;
@@ -112,6 +113,14 @@ function Score({ label, v, before }: { label: string; v: number | null; before?:
   );
 }
 
+function Shield() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
+      <path d="M10 2.5l6.5 2.4v4.6c0 4-2.7 6.6-6.5 8-3.8-1.4-6.5-4-6.5-8V4.9L10 2.5z" />
+    </svg>
+  );
+}
+
 function CoinCard({ c }: { c: DigestCoin }) {
   const h = c.holding;
   const head = (
@@ -121,7 +130,7 @@ function CoinCard({ c }: { c: DigestCoin }) {
         <span className="mt-0.5 block text-[11px] text-gold-300">{c.kinds.map((k) => KIND[k]).join(" · ")}</span>
       </span>
       <span className="shrink-0 text-right">
-        <span className="block font-semibold tabular-nums">{price(c.price_eur)}</span>
+        <Flash value={c.price_eur} className="font-semibold tabular-nums">{price(c.price_eur)}</Flash>
         <span className="block text-xs">{c.change_1h_pct !== null && <><Pct v={c.change_1h_pct} /> <span className="mr-2 text-ink-400">1ω</span></>}
           <Pct v={c.change_24h_pct} /> <span className="text-ink-400">24ω</span>
         </span>
@@ -129,7 +138,7 @@ function CoinCard({ c }: { c: DigestCoin }) {
     </>
   );
   return (
-    <article className={cx("enter flex min-w-0 flex-col rounded-xl border bg-ink-900/80 p-4", c.level ? EDGE[c.level] : "border-ink-700")} aria-label={c.name}>
+    <article className={cx("enter lit flex min-w-0 flex-col rounded-xl border bg-ink-900/80 p-4", c.level ? EDGE[c.level] : "border-ink-700")} aria-label={c.name}>
       {c.coingecko_id && c.has_page ? (
         <Link href={asset(c.coingecko_id)} className="flex items-start justify-between gap-3 hover:opacity-80">{head}</Link>
       ) : (
@@ -155,6 +164,11 @@ function CoinCard({ c }: { c: DigestCoin }) {
       )}
       <p className="mt-2 text-sm text-ink-200">{c.text}</p>
       <Between c={c} />
+      {c.stop_eur !== null && (
+        <Link href="/guard" className={cx("mt-2 inline-flex items-center gap-1.5 text-xs hover:underline pointer-coarse:py-2", c.stop_broken ? "text-loss" : "text-gold-300")}>
+          <Shield /> {c.stop_broken ? `Κάτω από το stop του (${price(c.stop_eur)})` : `Stop του Φύλακα ${price(c.stop_eur)}`}
+        </Link>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         {c.status && <StatusBadge s={c.status} />}
@@ -262,7 +276,7 @@ export function Money({ m }: { m: Digest["money"] }) {
   const e = m.expenses;
   const rows: [ReactNode, ReactNode][] = [
     ["Χαρτοφυλάκιο", m.portfolio ? <>{money(m.portfolio.value_eur)} <Pct v={m.portfolio.unrealized_pct} /></> : "Κενό"],
-    ["Paper trading", m.paper ? <>{money(m.paper.equity_eur)} <Pct v={m.paper.return_pct} /></> : "Δεν ξεκίνησε"],
+    ["Paper trading", m.paper?.equity_eur === null ? "Η πρώτη μέτρηση γίνεται σε λίγο" : m.paper ? <>{money(m.paper.equity_eur)} <Pct v={m.paper.return_pct} /></> : "Δεν ξεκίνησε"],
   ];
   if (m.has_profile) {
     rows.push(["Απομένει για κρυπτό τον μήνα", m.real_money_allowed ? money(m.budget_left_eur) : "Μόνο εικονικά προς το παρόν"]);
@@ -306,9 +320,9 @@ export function Market({ m }: { m: NonNullable<Digest["market"]> }) {
     <Card title="Η αγορά" actions={<Go href="/market">Αγορά</Go>}>
       <div className="mb-3 grid grid-cols-2 gap-3">
         {m.coins.map((c) => (
-          <Link key={c.coingecko_id} href={asset(c.coingecko_id)} className="min-w-0 rounded-lg border border-ink-800 p-3 hover:border-gold-600">
+          <Link key={c.coingecko_id} href={asset(c.coingecko_id)} className="lit min-w-0 rounded-lg border border-ink-800 p-3 hover:border-gold-600">
             <span className="flex flex-wrap justify-between gap-x-2 text-xs text-ink-400">{c.symbol} <span><Pct v={c.change_24h_pct} /></span></span>
-            <span className="block break-words text-sm font-semibold tabular-nums">{price(c.price_eur)}</span>
+            <Flash value={c.price_eur} className="max-w-full break-words text-sm font-semibold tabular-nums">{price(c.price_eur)}</Flash>
             <Area points={c.series} tone={(c.change_7d_pct ?? 0) >= 0 ? "gain" : "loss"} />
           </Link>
         ))}

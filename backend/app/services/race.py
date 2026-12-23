@@ -34,7 +34,7 @@ from app.services.technical import analyse, technical_status
 log = logging.getLogger("goldseeker.race")
 
 KEY = "race"
-VERSION = 1
+VERSION = 2
 START = date(2026, 12, 21)
 MEMORY_FROM = datetime(2021, 1, 1, tzinfo=UTC)  # the slow lines need a long past; the same one every day
 SETTLE = timedelta(minutes=20)  # after midnight UTC, until the last daily candle is surely final
@@ -124,7 +124,7 @@ def compute(source: history.CandleSource, end: date) -> dict[str, Any]:
         before = {i: r.curve[d] for i, r in enumerate(ran)}
         ours.append(worth)
     closed = [t for r in ran for t in r.trades]
-    still = [t for s in series for t in backtest.simulate(s, days, rule.LIVE_RULE, fee, 0.0, regime).trades if t.reason == "end" and t.entry_day < end]
+    still = [r.left for r in ran if r.left is not None]
 
     btc_open = value["BTC"][START].open * (1 + fee)
     btc = [value["BTC"][d].close / btc_open for d in days]
@@ -143,6 +143,7 @@ def compute(source: history.CandleSource, end: date) -> dict[str, Any]:
         "rule": {**_line(ours), "trades": len(closed), "open": len(still), "btc_above": regime.get(end), "coins": len(series)},
         "btc": _line(btc),
         "rule_trades": trades, "missing": missing,
+        "stopped": [s.symbol for s in series if end not in s.by_day],  # their last price stays where it was
     }  # fmt: skip
 
 

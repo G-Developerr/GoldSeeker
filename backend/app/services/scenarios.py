@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from decimal import ROUND_UP, Decimal
 from typing import Any
 
+from app.core.format import eur
 from app.models import Venue
 from app.services.venues import side_fee
 
@@ -77,7 +78,7 @@ def simulate(
 ) -> dict[str, Any]:
     """Results after fees. `moves` replaces the default price moves and the stop / target rows."""
     if amount <= 0 or amount > MAX_AMOUNT:
-        raise ValueError(f"Το ποσό πρέπει να είναι από €0,01 έως €{MAX_AMOUNT:,.0f}".replace(",", "."))
+        raise ValueError(f"Το ποσό πρέπει να είναι από 0,01 € έως {eur(MAX_AMOUNT)}")
     order = "limit" if v.supports_limit_orders else "market"
     rows: list[dict[str, Any]] = []
     specials: list[tuple[str, Decimal]] = []

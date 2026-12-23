@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -126,19 +127,20 @@ async def backup_upload(request: Request, _: User = Depends(owner_user)) -> dict
     token = secrets.token_urlsafe(16)
     path = Path(tempfile.gettempdir()) / f"goldseeker-upload-{token}.gsbk"
     size = 0
-    with path.open("wb") as f:
-        async for chunk in request.stream():
-            size += len(chunk)
-            if size > MAX_UPLOAD:
-                f.close()
-                path.unlink(missing_ok=True)
-                raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Το αρχείο είναι πολύ μεγάλο (όριο 1 GB).")
-            f.write(chunk)
     try:
-        data, res = backups.verify(path.read_bytes())
-    except backups.BackupError as e:
+        with path.open("wb") as f:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_UPLOAD:
+                    raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Το αρχείο είναι πολύ μεγάλο (όριο 1 GB).")
+                f.write(chunk)
+        # On another thread: the check of a large file takes a while, and the app goes on meanwhile.
+        data, res = await run_in_threadpool(lambda: backups.verify(path.read_bytes()))
+    except BaseException as e:  # also when the browser went away in the middle
         path.unlink(missing_ok=True)
-        raise _bad(e) from e
+        if isinstance(e, backups.BackupError):
+            raise _bad(e) from e
+        raise
     _uploads[token] = (path, time.monotonic())
     return {"token": token, "created_at": data.get("created_at"), "app_version": data.get("app_version"),
             "rows": res.rows, "tables": res.tables, "size_bytes": size}

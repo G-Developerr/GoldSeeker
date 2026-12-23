@@ -16,7 +16,7 @@ import sys
 MAILBOX = r"[\w.+-]+@(?:gmail|googlemail|hotmail|outlook|live|yahoo|icloud|me|proton(?:mail)?)\.(?:com|gr|me)"
 PRIVATE = {
     "personal email": re.compile(MAILBOX, re.IGNORECASE | re.ASCII),
-    "phone number": re.compile(r"(?<![\d.])(?:(?:\+|00)30[ -]?)?69\d{8}(?![\d.])"),
+    "phone number": re.compile(r"(?<![\d.])(?:(?:\+|00)30[ -]?)?69(?:[ -]?\d){8}(?![\d.])"),
     "home folder": re.compile(r"(?:/Users/|/home/|C:\\Users\\)(?!user\b|runner\b|someone\b|<|\{|\$|you\b)[A-Za-z][\w.-]+", re.IGNORECASE),
 }  # fmt: skip
 NOREPLY = re.compile(r"^(?:noreply@(?:anthropic|github)\.com|.+@users\.noreply\.github\.com)$")

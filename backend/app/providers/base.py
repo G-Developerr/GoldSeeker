@@ -38,6 +38,10 @@ class ProviderUnavailable(ProviderError):
     """Network failure, timeout, 5xx or rate limit after all retries."""
 
 
+class ProviderRefused(ProviderUnavailable):
+    """It answered that this request is wrong (4xx), for example a pair that was removed."""
+
+
 class ProviderDataError(ProviderError):
     """The provider answered but the payload is not what we expect."""
 
@@ -223,7 +227,7 @@ class HttpProvider:
                     # 4xx other than rate limits: our request is wrong; retrying won't help.
                     msg = f"{self.key}: HTTP {resp.status_code}"
                     self._report(False, msg, started)
-                    raise ProviderUnavailable(msg)
+                    raise ProviderRefused(msg)
             if attempt < retries:
                 if waiting:
                     self._sleep(1.0 if rate_limited else 0.3)

@@ -34,9 +34,12 @@ Start-menu shortcuts, uninstaller; built with Inno Setup). On macOS move
   WAL mode), `encryption.key` (created on first start, owner-only permissions)
   and `goldseeker.log`.
 * The app refuses to start when `encryption.key` is missing but the database exists:
-  put the recovery key back there. A new key would not open the existing data.
-* **Back up `goldseeker.db` and `encryption.key` together**, with the program
-  closed. The key sits on the same disk as the data, so use full-disk encryption
+  put the recovery key back there (the saved recovery file works as it is). It also refuses a key that
+  opens nothing in the database.
+* **Back up from inside the app** (Security page) and keep the recovery key. By hand: close the
+  program completely and copy `goldseeker.db` and `encryption.key` together, with `goldseeker.db-wal`
+  and `-shm` if they are there (after a crash they hold the newest rows). When putting a copy back,
+  delete the `-wal`/`-shm` of the old database first. The key sits on the same disk as the data, so use full-disk encryption
   (BitLocker / FileVault) to protect it at rest.
 * Migrations run automatically at start. Port: `GOLDSEEKER_PORT` (default 8765).
   Starting it twice shows the window that is already open.

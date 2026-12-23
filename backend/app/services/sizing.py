@@ -298,7 +298,9 @@ def size(
     approval = fund_svc.active_approval(db, ctx.user, symbol)
     extra = min(Decimal(approval.data["amount_eur"]), fund_most(ctx)) if approval else ZERO
     out["fund_extra_eur"] = str(extra) if approval else None
-    if left + extra <= 0:
+    # A buy is recorded either as a regular one or from the fund, never half and half: the larger of the two.
+    budget = max(left, extra)
+    if budget <= 0:
         blockers.append("budget_used")
 
     if blockers or entry_eur is None or stop_eur is None or rt_pct is None or stop_fees is None:
@@ -314,7 +316,7 @@ def size(
 
     candidates: dict[str, Decimal] = {
         "risk": position_size_for_stop(risk, entry, stop, stop_fees, min_fee),
-        "budget": _m(left + extra),
+        "budget": _m(budget),
         "exposure": _m(s.exposure_headroom_eur),
     }
     asset_cost = held[symbol].cost if symbol in held else ZERO
@@ -363,7 +365,7 @@ def size(
         warnings.append("heavy_fees")
     if stop_pct < MIN_STOP_PCT:
         warnings.append("stop_too_close")
-    if approval:
+    if extra > left:
         warnings.append("uses_fund")
     return _labelled(out)
 
@@ -372,10 +374,10 @@ WARNING_EL = {
     "spread_unknown": "Δεν ξέρουμε το spread της πλατφόρμας σου και δεν το μετράμε: το πραγματικό κόστος και η ζημιά στο stop θα είναι λίγο μεγαλύτερα. Μπορείς να το συμπληρώσεις στις Πλατφόρμες Αγοράς.",
     "correlation_unknown": "Δεν ξέρουμε τη συσχέτιση με κάποιο νόμισμα που ήδη έχεις: μετράει ως «κινείται μαζί» (ασφαλής πλευρά).",
     "volatility_unknown": "Δεν ξέρουμε πόσο απότομα κινείται αυτό το νόμισμα σε σχέση με το Bitcoin: μετράει σαν διπλάσια απότομο, άρα το μισό ποσό (ασφαλής πλευρά).",
-    "small_order": f"Πολύ μικρό ποσό (κάτω από €{MIN_SENSIBLE_ORDER_EUR}): οι ελάχιστες χρεώσεις και τα όρια παραγγελίας μπορεί να μην το επιτρέπουν.",
+    "small_order": f"Πολύ μικρό ποσό (κάτω από {MIN_SENSIBLE_ORDER_EUR} €): οι ελάχιστες χρεώσεις και τα όρια παραγγελίας μπορεί να μην το επιτρέπουν.",
     "heavy_fees": f"Οι χρεώσεις ξεπερνούν το {HEAVY_FEES_PCT}% του ποσού: σε τόσο μικρή θέση τρώνε μεγάλο μέρος του κέρδους.",
     "stop_too_close": "Το stop είναι πολύ κοντά: ο θόρυβος της αγοράς μπορεί να το «χτυπήσει» χωρίς λόγο.",
-    "uses_fund": "Περιλαμβάνει ποσό από το Ταμείο Ευκαιριών που ενέκρινες για αυτό το νόμισμα. Τα όρια ρίσκου δεν αλλάζουν.",
+    "uses_fund": "Το ποσό είναι από το Ταμείο Ευκαιριών που ενέκρινες για αυτό το νόμισμα: γράψε την αγορά ως αγορά από το Ταμείο. Τα όρια ρίσκου δεν αλλάζουν.",
 }
 
 

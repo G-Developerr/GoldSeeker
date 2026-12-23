@@ -309,7 +309,7 @@ def test_a_message_that_did_not_leave_is_sent_later(db: Session) -> None:
     assert n is not None and n.deliveries["telegram"] == "held" and n.delivery_error
     good = Fakes()
     assert notifications.flush_held(db, u, good, NOON + timedelta(minutes=5)) == 1
-    assert "HACK" in good.ch["telegram"].sent[0][1] and n.deliveries["telegram"] == "sent" and n.delivery_error is None
+    assert good.ch["telegram"].sent[0] == ("HACK", "B") and n.deliveries["telegram"] == "sent" and n.delivery_error is None
 
 
 def test_price_alerts_carry_no_amount_in_the_title(db: Session) -> None:

@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
+from app.core.format import eur
 from app.core.timeutil import month_key, month_start_utc, next_month
 from app.models import FinancialProfileVersion, FundApproval, User
 from app.schemas.finance import FinancialProfile
@@ -168,7 +169,7 @@ def approve(db: Session, user: User, symbol: str, amount: Decimal, fund_state: d
     if amount <= 0:
         raise FundError("Το ποσό πρέπει να είναι θετικό")
     if amount > Decimal(fund_state["max_single_use_eur"]):
-        raise FundError(f"Μέγιστο ποσό για μία χρήση: €{fund_state['max_single_use_eur']}")
+        raise FundError(f"Μέγιστο ποσό για μία χρήση: {eur(fund_state['max_single_use_eur'])}")
     if active_approval(db, user, symbol) is not None:
         raise FundError("Υπάρχει ήδη ενεργή έγκριση για αυτό το νόμισμα")
     a = FundApproval(

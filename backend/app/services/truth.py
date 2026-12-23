@@ -33,8 +33,9 @@ log = logging.getLogger("goldseeker.truth")
 KEY = "truth"
 EVERY = timedelta(hours=6)
 RETRY = timedelta(minutes=30)
+SILENT = "silent"
 MAX_HOLD = timedelta(days=rule.LIVE_RULE["max_hold"])
-GIVE_UP_AFTER = timedelta(days=130)
+GIVE_UP_AFTER = timedelta(days=7)  # from the first time that nothing came
 UNKNOWN_EL = {
     "no_pair": "Δεν έχει ζεύγος στη Binance",
     "no_stop": "Δημοσιεύτηκε χωρίς επίπεδο ακύρωσης",
@@ -134,28 +135,36 @@ def refresh(db: Session, factory: SourceFactory = outcomes.default_source, now: 
     waiting = [s for s in _signals(db)[0] if not _finished(known.get(str(s.id)))]
     if not waiting:
         return jobs.SKIPPED
-    failed = None
+    down = None
+    silent: dict[str, str] = dict(known.pop(SILENT, {}))  # signal -> when its own prices first failed to come
     source, close = factory()
     try:
-        for s in waiting:
+        for n, s in enumerate(waiting):
+            key = str(s.id)
             try:
                 got = follow(s, source, now)
             except ProviderError as e:
-                failed = e
-                if history.safe(lambda: source("BTCUSDT", "1d", now - timedelta(days=3), now)) is None:
+                # A different window each time, so that a kept answer never stands in for a live one.
+                if history.safe(lambda n=n: source("BTCUSDT", "1d", now - timedelta(days=3 + n), now)) is None:
+                    down = e
                     break  # nobody answers: the rest would fail too
-                if now - s.created_at < GIVE_UP_AFTER:
+                if now - datetime.fromisoformat(silent.setdefault(key, now.isoformat())) < GIVE_UP_AFTER:
                     continue
                 got = {"state": "unknown", "why": "candles_missing"}
-            known[str(s.id)] = got
+            known[key] = got
+            silent.pop(key, None)
     finally:
         close()
+    if silent:
+        known[SILENT] = silent
     row = row or MarketPicture(key=KEY)
-    row.data, row.attempted_at, row.error = known, now, type(failed).__name__ if failed else None
-    if failed is None:
+    row.data, row.attempted_at, row.error = known, now, type(down).__name__ if down else None
+    if down is None:
         row.retrieved_at = now
     db.add(row)
     db.commit()
+    if down is not None:
+        raise down  # what was measured is kept; the page of the system's health must see it
     return len(waiting)
 
 

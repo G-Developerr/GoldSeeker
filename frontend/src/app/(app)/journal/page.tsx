@@ -6,7 +6,8 @@ import { Suspense, useState } from "react";
 import { EMPTY, TextBox, type Thought, ThoughtForm } from "@/components/journal";
 import { Pct } from "@/components/learning";
 import { LoadFailed, Stale } from "@/components/data-state";
-import { Alert, Badge, Button, Card, cx, Field, PageHeader, Select, Spinner, Stat } from "@/components/ui";
+import { Skeleton } from "@/components/motion";
+import { Alert, Badge, Button, Card, cx, Field, PageHeader, Select, Stat } from "@/components/ui";
 import { del, patch, post } from "@/lib/api";
 import { athens, change, percent } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -14,7 +15,7 @@ import type { CycleDetail, JournalData, JournalEntry, JournalGroup, JournalPendi
 
 export default function Page() {
   return (
-    <Suspense fallback={<div className="flex justify-center py-20"><Spinner /></div>}>
+    <Suspense fallback={<Skeleton />}>
       <JournalPage />
     </Suspense>
   );
@@ -213,7 +214,7 @@ function JournalPage() {
   const [limit, setLimit] = useState(PAGE);
   const [saved, setSaved] = useState(false);
 
-  if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
+  if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
   const { options, stats: s, pending } = data;
   // Opened from a trade page: that trade is already picked, until the owner picks something else.

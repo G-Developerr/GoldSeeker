@@ -238,8 +238,18 @@ def check(db: Session, w: Wallet, explorer: ExplorerFactory = default_explorer, 
             else:
                 unknown += 1
         now_held = {k: f"{q.normalize():f}" for k, q in coins.items() if q > 0}
-        changed = "coins" in old and _moved(old["coins"], now_held)
+        # Compared by contract: a token that CoinGecko names for the first time today was there yesterday too.
+        raw = {"": f"{h.native.normalize():f}", **{c: f"{q.normalize():f}" for c, q in h.tokens.items() if q > 0}}
+        before = old.get("raw")
+        if before is not None:
+            seen = {"", *(known or {})}
+            changed = _moved({c: q for c, q in before.items() if c in seen}, {c: q for c, q in raw.items() if c in seen})
+            if known is None:  # their names are not here now: the tokens are compared next time, with what they were
+                raw = {**{c: q for c, q in before.items() if c}, "": raw[""]}
+        else:
+            changed = "coins" in old and not old.get("unlisted") and _moved(old["coins"], now_held)
         w.data = {
+            "raw": raw,
             **{k: old[k] for k in ("address", "label")}, "coins": now_held, "unknown": unknown, "unlisted": bool(h.tokens) and known is None,
             "checked_at": now.isoformat(), "tried_at": now.isoformat(), "error": None,
             "changed_at": now.isoformat() if changed else old.get("changed_at"),
