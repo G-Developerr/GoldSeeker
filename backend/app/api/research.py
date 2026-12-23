@@ -135,6 +135,7 @@ def schedule(_: User = Depends(current_user), db: Session = Depends(get_db)) -> 
         "interval_hours": s.research_interval_hours,
         "next_run_at": scheduler.next_run_at(db) if s.research_scheduler_enabled else None,
         "running_cycle_id": running.id if running else None,
+        "progress": research.progress(running.id) if running else None,
         "ai_narrative": bool(s.ollama_model),
     }
 

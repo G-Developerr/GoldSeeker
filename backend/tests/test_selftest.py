@@ -227,3 +227,20 @@ def test_a_partial_scan_is_explained(owner_client: TestClient, monkeypatch: pyte
         now, week = health.check_research(db, utcnow())
     assert now["status"] == "ok" and now["link"] == link and says in now["detail"]
     assert week["detail"].startswith("1 κύκλος: 0 πλήρεις, 1 με μερικά")
+
+
+def test_personal_details_are_refused_in_what_is_published() -> None:
+    import importlib.util
+    from pathlib import Path
+
+    file = Path(__file__).resolve().parents[2] / "tools" / "check_private.py"
+    spec = importlib.util.spec_from_file_location("check_private", file)
+    assert spec and spec.loader
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    for bad in ("someone@" + "gmail.com", "+30 69" + "12345678", "/Us" + "ers/maria/x", "C:" + "\\Users\\maria"):
+        assert tool.in_text(bad), bad
+    for fine in ("owner@example.com", "/home/user/goldseeker", "0.6912345678", "1690000000000", "noreply@anthropic.com"):
+        assert not tool.in_text(fine), fine
+    assert tool.NOREPLY.match("noreply@github.com") and tool.NOREPLY.match("1+a@users.noreply.github.com")
+    assert not tool.NOREPLY.match("a@example.com")

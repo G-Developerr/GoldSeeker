@@ -193,6 +193,7 @@ export default function VenuesPage() {
           <Button onClick={compare} disabled={act.busy}>Υπολογισμός</Button>
         </div>
         {fees && (
+          <div className="overflow-x-auto">
           <table className="mt-4 w-full text-sm">
             <thead className="text-left text-xs text-ink-400">
               <tr><th className="py-1.5">Πλατφόρμα</th><th>Αγορά</th><th>Πώληση</th><th>Spread</th><th>Σύνολο</th></tr>
@@ -215,6 +216,7 @@ export default function VenuesPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Card>
       <Glossary terms={["maker", "spread", "mica"]} />
