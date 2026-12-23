@@ -400,12 +400,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button
             type="button"
             onClick={() => setSearching(true)}
-            className="mr-auto flex min-w-0 items-center gap-2 rounded-lg p-2 text-sm text-ink-400 hover:text-gold-300 sm:w-64 sm:border sm:border-ink-700 sm:px-3 sm:py-1.5 sm:hover:border-gold-600"
+            className="mr-auto flex min-w-0 items-center gap-2 rounded-lg p-2 text-sm text-ink-400 hover:text-gold-300 sm:w-72 sm:border sm:border-ink-700 sm:px-3 sm:py-1.5 sm:hover:border-gold-600"
             aria-label="Αναζήτηση"
           >
             <NavIcon d="M9 3a6 6 0 1 0 0 12A6 6 0 0 0 9 3zM13.5 13.5L17 17" />
             <span className="min-w-0 flex-1 truncate text-left">Αναζήτηση ή ερώτηση</span>
-            <kbd className="hidden whitespace-nowrap rounded border border-ink-700 px-1.5 text-[10px] sm:inline pointer-coarse:hidden">Ctrl K</kbd>
+            <kbd className="hidden whitespace-nowrap rounded border border-ink-700 px-1.5 text-[10px] xl:inline pointer-coarse:hidden">Ctrl K</kbd>
           </button>
           <div className="flex shrink-0 items-center gap-3 text-sm">
             <Link
@@ -415,7 +415,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <AgentAvatar size={24} />
               <span>{agentName}</span>
-              <span className="hidden text-gold-300/70 sm:inline">· Ρώτα με</span>
+              <span className="hidden text-gold-300/70 xl:inline">· Ρώτα με</span>
             </Link>
             <Link
               href="/notifications"

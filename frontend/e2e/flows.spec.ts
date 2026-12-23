@@ -138,3 +138,12 @@ test("the first page has the owner's coins, money, market and account in one pla
   await page.goto("/intelligence"); // the address in messages of earlier versions
   await expect(page.locator("main h1")).toHaveText("Ημερήσια Σύνοψη");
 });
+
+test("the bar at the top fits every width", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("main h1")).toBeVisible();
+  for (const width of [320, 390, 640, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), { message: `at ${width}px` }).toBeLessThanOrEqual(0);
+  }
+});
