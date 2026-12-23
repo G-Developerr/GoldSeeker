@@ -942,7 +942,7 @@ def who_pushes(ctx: Ctx) -> Section:
     for key, value, title in (("pressure", "buyers", "Ασυνήθιστα πολλοί βιαστικοί αγοραστές"), ("pressure", "sellers", "Ασυνήθιστα πολλοί βιαστικοί πωλητές"), ("trades", "bigger", "Μεγαλύτερες συναλλαγές από το συνηθισμένο")):
         names = [a.symbol for a in rows if (a.technical or {})["flow"][key] == value]
         if names:
-            lines.append(f"• {title}: " + ", ".join(names[:6]) + (f" και άλλα {len(names) - 6}" if len(names) > 6 else ""))
+            lines.append(f"• {title}: " + ", ".join(names[:6]) + ((" και ένα ακόμα" if len(names) == 7 else f" και άλλα {len(names) - 6}") if len(names) > 6 else ""))
     if len(lines) == 1:
         lines.append("• Κανένα νόμισμα δεν ξεφεύγει από το συνηθισμένο του.")
     return Section("\n".join([*lines, honest]), [page, ("Αγορά", "/market")], ["Ποιοι σπρώχνουν το BTC;", "Πώς πάει η αγορά;"], source)
