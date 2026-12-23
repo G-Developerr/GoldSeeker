@@ -1598,6 +1598,20 @@ def other_devices(ctx: Ctx) -> Section:
     return Section(text, [phone], ["Πώς βάζω ειδοποιήσεις στο κινητό;"], ["Οδηγίες της εφαρμογής"])
 
 
+def upgrade_info(ctx: Ctx) -> Section:
+    """Which version runs and how a newer one goes over it. Nothing looks for a newer one."""
+    from app.api.system import APP_VERSION
+
+    text = f"Τρέχει η έκδοση {APP_VERSION}. Δεν ψάχνω μόνος μου για νεότερη, οπότε δεν ξέρω αν υπάρχει.\nΓια να βάλεις νεότερη:\n1. Κάνε «Backup τώρα» στην Ασφάλεια.\n"
+    text += {
+        "windows": "2. Άνοιξε το νέο GoldSeeker-Setup και πάτα Next, Install. Κλείνει μόνο του το παλιό.\n",
+        "mac": "2. Κλείσε με εντελώς από την Υγεία Συστήματος, και σύρε το νέο GoldSeeker στις Εφαρμογές με «Αντικατάσταση».\n",
+    }.get(background.system_name(), "2. Κλείσε με εντελώς από την Υγεία Συστήματος, και αποσυμπίεσε το νέο στη θέση του παλιού.\n")
+    text += ("3. Άνοιξέ με και δες τον αριθμό έκδοσης στην Υγεία Συστήματος.\n"
+             "Δεν χάνεται τίποτα: τα δεδομένα σου είναι σε άλλον φάκελο από το πρόγραμμα, και πριν αλλάξω τη βάση κρατάω αντίγραφο.")
+    return Section(text, [("Οδηγός αναβάθμισης", "/health#upgrade"), ("Backups", "/security#backups")], ["Δουλεύουν όλα κανονικά;"], ["Οδηγίες της εφαρμογής"])
+
+
 def health_info(ctx: Ctx) -> Section:
     if nlu.has(ctx.plan.tokens, *WINDOW_CLOSED):
         return window_closed(ctx)
@@ -1785,7 +1799,7 @@ SKILLS: dict[str, Callable[[Ctx], Section]] = {
     "asset": asset, "price": price, "levels": levels, "why": why, "risk": risk, "fundamentals": fundamentals, "compare": compare, "screen": screen,
     "candidates": candidates, "market": market, "btc_trend": btc_trend, "changes": changes, "news": news_search, "limits": limits, "portfolio": portfolio,
     "paper": paper_account, "dca": monthly_buy, "weekly": week, "journal": decisions, "statement": for_accountant, "today": my_day, "check": buy_check, "watchlist": watch, "accuracy": accuracy, "rule": rule_info, "scenario": scenario, "fees": fees, "concept": concept,
-    "schedule": schedule, "health": health_info, "devices": other_devices, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
+    "schedule": schedule, "health": health_info, "devices": other_devices, "upgrade": upgrade_info, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
 }  # fmt: skip
 # One clear question per topic, offered when the assistant is not sure what was meant.
 EXAMPLE = {
@@ -1797,7 +1811,7 @@ EXAMPLE = {
     "journal": "Ποιες αποφάσεις μου βγήκαν σωστές;", "statement": "Βγάλε κατάσταση για τον λογιστή", "today": "Τι να κάνω σήμερα;",
     "watchlist": "Δείξε τη λίστα παρακολούθησης", "accuracy": "Πόσο ακριβή είναι τα σήματα;", "rule": "Πώς δουλεύει ο κανόνας;",
     "scenario": "Αν βάλω 100€ και ανέβει 10%;", "fees": "Τι χρεώσεις έχει η πλατφόρμα μου;", "concept": "Τι είναι το RSI;", "schedule": "Πότε είναι η επόμενη σάρωση;",
-    "health": "Δουλεύουν όλα κανονικά;", "devices": "Πώς το ανοίγω στο κινητό;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
+    "health": "Δουλεύουν όλα κανονικά;", "devices": "Πώς το ανοίγω στο κινητό;", "upgrade": "Πώς βάζω νέα έκδοση;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
 }  # fmt: skip
 ABOUT_COIN = nlu.COIN_FRIENDLY - {"news", "scenario", "watchlist", "journal"}
 

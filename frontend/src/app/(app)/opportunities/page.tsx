@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { StatusBadge } from "@/components/market";
 import { ScenarioPanel, ScoreBreakdown, SizingView, ValidationView, VerdictBadge, WatchButton, scoreTone } from "@/components/phase4";
+import { LoadFailed, Stale } from "@/components/data-state";
 import { Alert, Button, Card, PageHeader, Spinner, cx } from "@/components/ui";
 import { athens, change, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -72,14 +73,16 @@ function OpportunityCard({ item }: { item: OpportunityItem }) {
 }
 
 export default function OpportunitiesPage() {
-  const { data, loading, error } = useApi<OpportunitiesResponse>("/api/opportunities");
+  const page = useApi<OpportunitiesResponse>("/api/opportunities");
+  const { data, loading } = page;
 
   if (loading && !data) return <div className="flex justify-center py-20"><Spinner /></div>;
-  if (error || !data) return <Alert tone="critical">{error}</Alert>;
+  if (!data) return <LoadFailed of={page} />;
 
   const ranked = [...data.items].sort((x, y) => (y.asset.composite_score ?? -1) - (x.asset.composite_score ?? -1));
   return (
     <>
+      <Stale of={page} />
       <PageHeader
         title="Κορυφαίες Ευκαιρίες"
         subtitle="Οι υποψήφιοι της τελευταίας σάρωσης με σκορ πολλών παραγόντων, veto ρίσκου, μέγεθος θέσης από τα όριά σου και τελικό έλεγχο. Η αγορά γίνεται πάντα από εσένα."

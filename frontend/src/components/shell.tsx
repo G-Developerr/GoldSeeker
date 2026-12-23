@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, get, post } from "@/lib/api";
-import { NOTIFICATIONS_CHANGED } from "@/lib/hooks";
+import { NOTIFICATIONS_CHANGED, REFRESH } from "@/lib/hooks";
 import type { AgentStatus, Me } from "@/lib/types";
 import { AGENT_RENAMED, AgentAvatar } from "./agent";
 import { BrandMark } from "./brand";
@@ -194,8 +194,8 @@ function InstallHint() {
   );
 }
 
-/** After ten minutes in a pocket the numbers on screen are old: load the page again, unless the owner
- * was writing something. */
+/** A window stays open for hours and a phone comes back out of a pocket: figures older than ten minutes load
+ * again in place. What is being typed, the scroll position and the open sections stay as they are. */
 const STALE_MS = 10 * 60_000;
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -205,24 +205,30 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [unread, setUnread] = useState(0);
   const [searching, setSearching] = useState(false);
   const [away, setAway] = useState(false); // the computer does not answer
-  const [fresh, setFresh] = useState(0);
-  const writing = useRef(false);
+  const [notOut, setNotOut] = useState(false); // sign-out did not reach the computer
+  const loadedAt = useRef(0);
+  const wasAway = useRef(false);
   const router = useRouter();
   const pathname = usePathname();
 
   useEffect(() => {
-    writing.current = false;
-  }, [pathname]);
+    loadedAt.current = Date.now(); // a page that has just opened loads its own figures
+  }, [pathname, me]);
 
   useEffect(() => {
-    let hiddenAt = 0;
-    const onVisibility = () => {
-      if (document.hidden) hiddenAt = Date.now();
-      else if (hiddenAt && Date.now() - hiddenAt > STALE_MS && !writing.current) setFresh((n) => n + 1);
+    if (!me) return;
+    const look = () => {
+      if (document.hidden || Date.now() - loadedAt.current < STALE_MS) return;
+      loadedAt.current = Date.now();
+      window.dispatchEvent(new Event(REFRESH));
     };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, []);
+    const timer = window.setInterval(look, 30_000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+  }, [me]);
 
   useEffect(() => {
     if (!open) return;
@@ -256,18 +262,32 @@ export function AppShell({ children }: { children: ReactNode }) {
         .then((r) => {
           if (!alive) return;
           setUnread(r.unread);
+          if (!wasAway.current) return;
+          wasAway.current = false;
           setAway(false);
+          window.dispatchEvent(new Event(REFRESH)); // back again: so are the figures
         })
-        .catch((e: unknown) => alive && setAway(e instanceof ApiError && e.status === 0));
+        .catch((e: unknown) => {
+          if (!alive) return;
+          // Signed out from another device: nothing of the owner's stays on this screen.
+          if (e instanceof ApiError && e.status === 401) router.replace("/login");
+          else {
+            wasAway.current = e instanceof ApiError && e.status === 0;
+            setAway(wasAway.current);
+          }
+        });
     void load();
-    const timer = window.setInterval(load, 60_000);
+    let tick = 0;
+    const timer = window.setInterval(() => (++tick % 6 === 0 || wasAway.current) && void load(), 10_000);
     window.addEventListener(NOTIFICATIONS_CHANGED, load);
+    window.addEventListener(REFRESH, load);
     return () => {
       alive = false;
       window.clearInterval(timer);
       window.removeEventListener(NOTIFICATIONS_CHANGED, load);
+      window.removeEventListener(REFRESH, load);
     };
-  }, [me, fresh]);
+  }, [me, router]);
 
   const signIn = useCallback(() => {
     get<Me>("/api/auth/me")
@@ -294,7 +314,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [signIn]);
 
   async function logout() {
-    await post("/api/auth/logout").catch(() => undefined);
+    setNotOut(false);
+    try {
+      await post("/api/auth/logout");
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401)) {
+        setOpen(false);
+        setNotOut(true); // still signed in: the sign-in page would say otherwise
+        return;
+      }
+    }
     setMe(null);
     router.replace("/login");
   }
@@ -396,13 +425,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             Ο υπολογιστής με το GoldSeeker δεν απαντά. Ό,τι βλέπεις μπορεί να είναι παλιό.
           </div>
         )}
-        <main
-          key={fresh}
-          onInput={() => {
-            writing.current = true;
-          }}
-          className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-6 lg:px-8 lg:pb-6"
-        >
+        {notOut && (
+          <div role="alert" className="no-print flex animate-fade flex-wrap items-center gap-x-4 gap-y-1 border-b border-loss/40 bg-loss/10 px-4 py-2 text-sm text-ink-100 lg:px-8">
+            <span className="min-w-0 flex-1">Δεν έγινε έξοδος: το GoldSeeker δεν απάντησε. Η σύνδεση σε αυτή τη συσκευή είναι ακόμα ανοιχτή.</span>
+            <button type="button" onClick={() => void logout()} className="py-1 font-medium text-gold-300">Δοκίμασε ξανά</button>
+          </div>
+        )}
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-6 lg:px-8 lg:pb-6">
           {me.remote && <InstallHint />}
           {children}
         </main>

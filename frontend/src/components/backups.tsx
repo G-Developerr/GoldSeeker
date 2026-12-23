@@ -6,6 +6,7 @@ import { api, post, put } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import type { BackupRunRow, BackupsOverview } from "@/lib/types";
+import { LoadFailed } from "./data-state";
 import { Alert, Badge, Button, Card, Field, Input, Select } from "./ui";
 
 const SCHEDULE_LABEL: Record<string, string> = { daily: "Κάθε μέρα", weekly: "Κάθε εβδομάδα", off: "Κλειστά (μόνο χειροκίνητα)" };
@@ -29,7 +30,8 @@ function RunBadge({ r }: { r: BackupRunRow }) {
 type Target = { kind: "file"; name: string } | { kind: "upload"; token: string; label: string };
 
 export function BackupsCard() {
-  const { data, error, reload, setData } = useApi<BackupsOverview>("/api/system/backups");
+  const page = useApi<BackupsOverview>("/api/system/backups");
+  const { data, loading, reload, setData } = page;
   const router = useRouter();
   const act = useAction();
   const [msg, setMsg] = useState<string | null>(null);
@@ -39,8 +41,7 @@ export function BackupsCard() {
   const [keyPw, setKeyPw] = useState("");
   const [key, setKey] = useState<{ key: string; key_id: string; keys: number } | null>(null);
 
-  if (error) return <Card title="Κρυπτογραφημένα backups"><Alert tone="critical">{error}</Alert></Card>;
-  if (!data) return <Card title="Κρυπτογραφημένα backups"><p className="text-sm text-ink-400">Φόρτωση…</p></Card>;
+  if (!data) return <Card title="Κρυπτογραφημένα backups">{loading ? <p className="text-sm text-ink-400">Φόρτωση…</p> : <LoadFailed of={page} />}</Card>;
 
   const form = cfg ?? { schedule: data.config.schedule, keep: String(data.config.keep), dir: data.config.dir };
   const last = data.last_backup;
@@ -60,7 +61,7 @@ export function BackupsCard() {
     if (r) {
       setData(r);
       setMsg(`Έγινε backup: ${r.files[0]?.name ?? ""}`);
-    }
+    } else await reload(); // the history says what went wrong
   }
 
   async function drillNow(name?: string) {
@@ -109,7 +110,7 @@ export function BackupsCard() {
     a.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
     a.download = `goldseeker-recovery-key-${key.key_id}.txt`;
     a.click();
-    URL.revokeObjectURL(a.href);
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000); // Safari reads it after the click
   }
 
   return (

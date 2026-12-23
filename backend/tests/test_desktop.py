@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -10,7 +12,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app import desktop
+from app import desktop, upgrade
 from app.core.crypto import Cipher
 from app.main import mount_frontend
 
@@ -108,8 +110,86 @@ def test_migrations_build_a_fresh_database(tmp_path: Path) -> None:
     url = f"sqlite:///{(tmp_path / 'gs.db').as_posix()}"
     desktop.migrate(url)
     desktop.migrate(url)  # idempotent on restart
-    import sqlite3
-
     with sqlite3.connect(tmp_path / "gs.db") as con:
         tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
     assert {"users", "research_cycles", "signal_ledger"} <= tables
+    assert upgrade.copies(tmp_path) == []  # nothing to protect on a first start
+
+
+EARLIER = "0011"  # 0011_weekly_reviews
+
+
+def _old_database(folder: Path) -> tuple[Path, str]:
+    """A database of an earlier version, with one row of the owner's in it."""
+    from alembic import command
+
+    db = folder / desktop.DB_FILE
+    url = f"sqlite:///{db.as_posix()}"
+    command.upgrade(desktop.alembic_config(url), EARLIER)
+    with contextlib.closing(sqlite3.connect(db)) as con:
+        con.execute("INSERT INTO audit_log (action, detail, created_at)"
+                    " VALUES ('test.mark', '{}', '2026-01-01 00:00:00')")
+        con.commit()
+    return db, url
+
+
+def _marks(db: Path) -> int:
+    with contextlib.closing(sqlite3.connect(db)) as con:
+        return con.execute("SELECT count(*) FROM audit_log WHERE action = 'test.mark'").fetchone()[0]
+
+
+def test_a_copy_is_kept_before_the_layout_changes(tmp_path: Path) -> None:
+    db, url = _old_database(tmp_path)
+    desktop.migrate(url)
+    kept = upgrade.copies(tmp_path)
+    assert len(kept) == 1 and upgrade._revision(kept[0]) == EARLIER
+    assert _marks(kept[0]) == _marks(db) == 1
+    if sys.platform != "win32":
+        assert kept[0].stat().st_mode & 0o077 == 0
+    desktop.migrate(url)  # the next start changes nothing and copies nothing
+    assert upgrade.copies(tmp_path) == kept
+    upgrade.forget_copies(tmp_path)
+    assert upgrade.copies(tmp_path) == []
+
+
+def test_a_failed_upgrade_puts_the_database_back(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from alembic import command
+
+    db, url = _old_database(tmp_path)
+
+    def half_done(*_: object) -> None:
+        with contextlib.closing(sqlite3.connect(db)) as con:
+            con.execute("DELETE FROM audit_log")
+            con.execute("UPDATE alembic_version SET version_num = 'half'")
+            con.commit()
+        raise RuntimeError("no such table")
+
+    with monkeypatch.context() as m:
+        m.setattr(command, "upgrade", half_done)
+        with pytest.raises(upgrade.StartError, match="δεν χάθηκε τίποτα"):
+            desktop.migrate(url)
+    assert upgrade._revision(db) == EARLIER and _marks(db) == 1
+    desktop.migrate(url)  # and a repaired version still can
+    assert _marks(db) == 1
+
+
+def test_no_copy_no_upgrade(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    db, url = _old_database(tmp_path)
+
+    def full(*_: object) -> None:
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(upgrade, "_copy", full)
+    with pytest.raises(upgrade.StartError, match="χώρος"):
+        desktop.migrate(url)
+    assert upgrade._revision(db) == EARLIER and not list((tmp_path / upgrade.FOLDER).iterdir())
+
+
+def test_a_newer_database_is_left_alone(tmp_path: Path) -> None:
+    db, url = _old_database(tmp_path)
+    with contextlib.closing(sqlite3.connect(db)) as con:
+        con.execute("UPDATE alembic_version SET version_num = '0099_later'")
+        con.commit()
+    with pytest.raises(upgrade.StartError, match="νεότερη έκδοση"):
+        desktop.migrate(url)
+    assert upgrade._revision(db) == "0099_later" and _marks(db) == 1

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Trouble } from "@/components/data-state";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, cx } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { athens } from "@/lib/format";
@@ -63,15 +64,14 @@ function Item({ n, onRead }: { n: NotificationItem; onRead: (id: number) => void
 
 function Inbox() {
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const { data, error, loading, reload, setData } = useApi<{ items: NotificationItem[]; unread: number }>(
-    `/api/notifications?limit=150${unreadOnly ? "&unread_only=true" : ""}`,
-  );
+  const page = useApi<{ items: NotificationItem[]; unread: number }>(`/api/notifications?limit=150${unreadOnly ? "&unread_only=true" : ""}`);
+  const { data, loading, reload, setData } = page;
   const act = useAction();
 
   async function read(id: number) {
     const ok = await act.run(() => post(`/api/notifications/${id}/read`));
     if (ok === undefined || !data) return;
-    setData({ items: data.items.map((x) => (x.id === id ? { ...x, read: true } : x)), unread: Math.max(0, data.unread - 1) });
+    setData((d) => d && { items: d.items.map((x) => (x.id === id ? { ...x, read: true } : x)), unread: Math.max(0, d.unread - 1) });
     changed();
   }
 
@@ -100,8 +100,7 @@ function Inbox() {
       }
     >
       {act.error && <Alert tone="warning">{act.error}</Alert>}
-      {error && <Alert tone="critical">{error}</Alert>}
-      {loading && !data && <Spinner />}
+      {loading && !data ? <Spinner /> : <Trouble of={page} />}
       {data && data.items.length === 0 && (
         <p className="text-sm text-ink-300">
           {unreadOnly ? "Καμία αδιάβαστη ειδοποίηση." : "Καμία ειδοποίηση ακόμα. Θα εμφανιστούν εδώ μετά από κάθε κύκλο έρευνας, όταν κάτι χρειάζεται την προσοχή σου."}
@@ -392,13 +391,14 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
 }
 
 export default function NotificationsPage() {
-  const { data, error, setData } = useApi<NotificationSettings>("/api/notifications/settings");
+  const page = useApi<NotificationSettings>("/api/notifications/settings");
+  const { data, setData } = page;
   return (
     <div>
       <PageHeader title="Ειδοποιήσεις" subtitle="Ό,τι χρειάζεται την προσοχή σου: νέες ευκαιρίες, όρια τιμής, κρίσιμες ειδήσεις, όρια ρίσκου, αιτήματα του Κανόνα #1." />
       <div className="space-y-6">
         <Inbox />
-        {error && <Alert tone="critical">{error}</Alert>}
+        <Trouble of={page} />
         {data && (
           <>
             <Preferences s={data} onSaved={setData} />

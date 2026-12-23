@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { type FormEvent, Suspense, useState } from "react";
+import { type FormEvent, Suspense, useRef, useState } from "react";
 import { Glossary } from "@/components/glossary";
 import { NumberChoice } from "@/components/number-choice";
 import { Alert, Button, Card, cx, Field, Input, PageHeader, Select, Spinner, Stat } from "@/components/ui";
-import { post } from "@/lib/api";
-import { athens, money, percent, price, quantity } from "@/lib/format";
+import { ApiError, post } from "@/lib/api";
+import { athens, money, percent, price, quantity, sign } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { readAmount, twoReadings } from "@/lib/numbers";
 import type { AssetRow, Precheck } from "@/lib/types";
@@ -30,7 +30,7 @@ export default function Page() {
   );
 }
 
-const tone = (v: string | number | null) => (v === null || Number(v) === 0 ? "default" : Number(v) > 0 ? "gain" : "loss");
+const tone = (v: string | number | null) => ({ "1": "gain", "0": "default", "-1": "loss" } as const)[sign(v)];
 
 /** Red on top, green at the bottom, like in the street. The title next to it says the same in words. */
 function TrafficLight({ on }: { on: Precheck["verdict"] }) {
@@ -50,6 +50,7 @@ function CheckPage() {
   const [amount, setAmount] = useState("");
   const [r, setR] = useState<Precheck | null>(null);
   const act = useAction();
+  const turn = useRef(0);
   const coin = picked ?? asked;
   const assets = [...(market.data?.assets ?? [])].sort((a, b) => a.symbol.localeCompare(b.symbol));
 
@@ -60,11 +61,21 @@ function CheckPage() {
     const value = readAmount(amount);
     if (!value) return act.setError("Γράψε ένα ποσό σε ευρώ, π.χ. 50.");
     if (/\.\d{3,}$/.test(value)) return act.setError("Το ποσό παίρνει έως δύο δεκαδικά, π.χ. 50,25.");
-    await act.run(async () => setR(await post<Precheck>("/api/check", { coingecko_id: coin, amount_eur: value })));
+    const mine = ++turn.current;
+    await act.run(async () => {
+      try {
+        const answer = await post<Precheck>("/api/check", { coingecko_id: coin, amount_eur: value });
+        if (mine === turn.current) setR(answer);
+      } catch (err) {
+        // About a coin or amount that is no longer on the screen: not worth a message, unless signed out.
+        if (mine === turn.current || (err instanceof ApiError && err.status === 401)) throw err;
+      }
+    });
   }
   // An answer never stays on the screen next to a different coin or amount.
   const change = (f: () => void) => {
     f();
+    turn.current++;
     setR(null);
     act.setError(null);
   };
@@ -102,7 +113,7 @@ function CheckPage() {
       </Card>
 
       {market.error && <div className="mb-6"><Alert tone="warning">Δεν φορτώθηκε η λίστα νομισμάτων: {market.error}</Alert></div>}
-      <div aria-live="polite">{r && <Answer r={r} />}</div>
+      <div aria-live="polite">{r && r.coingecko_id === coin && <Answer r={r} />}</div>
       <p className="mt-6 text-xs text-ink-400">Ο έλεγχος δεν αποθηκεύει τίποτα, δεν στέλνει το ποσό πουθενά και δεν κάνει ποτέ αγορά. Η απόφαση είναι πάντα δική σου.</p>
       <Glossary terms={["stop", "ema200", "veto", "spread", "drawdown"]} />
     </>
