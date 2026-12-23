@@ -479,6 +479,7 @@ export interface Fundamentals {
     supply_change_30d_pct: number | null;
     supply_history_days: number;
   };
+  supply: SupplyYear | null;
   red_flags: RedFlag[];
   errors: string[];
 }
@@ -618,6 +619,7 @@ export interface Sizing {
   capital_eur: Money | null;
   fund_extra_eur: Money | null;
   correlated_with?: { symbol: string; correlation: number | null }[];
+  volatility: { yearly_pct: number | null; btc_yearly_pct: number | null; times: number | null } | null;
 }
 
 export interface ValidationCheck {
@@ -1745,6 +1747,7 @@ export interface DigestItem {
   text: string;
   link: string;
   cta: string;
+  new: boolean;
 }
 
 export interface DigestNews {
@@ -1769,6 +1772,10 @@ export interface DigestCoin {
   price_eur: number | null;
   price_at: string | null;
   price_stale: boolean;
+  change_1h_pct: number | null;
+  big_1h_pct: number | null;
+  checked_at: string | null;
+  score_now: number | null;
   change_24h_pct: number | null;
   change_7d_pct: number | null;
   change_30d_pct: number | null;
@@ -1785,7 +1792,7 @@ export interface DigestCoin {
   rsi_14: number | null;
   funding: { crowded: "buyers" | "sellers" | "even" | null; exchanges: { name: string; funding_8h_pct: number | null }[] } | null;
   vetoes_el: string[];
-  red_flags: { label: string; severity: string }[];
+  red_flags: { code: string; label: string; severity: string }[];
   news: DigestNews[];
   news_count: number;
   series: number[];
@@ -1854,4 +1861,87 @@ export interface Digest {
   scan: { id: number; at: string; compared_at: string | null; universe: number; analysed: number } | null;
   system: { status: "ok" | "unknown" | "warning" | "critical"; problems: number; backup_at: string | null; unread: number; safety: AccountSafety };
   status_labels: Record<string, string>;
+}
+
+// ---------------- 0.29 ----------------
+
+/** What a year of the source's own counts says about new coins in circulation. */
+export interface SupplyYear {
+  day: string;
+  days: number;
+  recount: boolean;
+  change_7d_pct: number | null;
+  change_30d_pct: number | null;
+  change_1y_pct: number | null;
+  jumps: { day: string; pct: number }[];
+  every_days: number | null;
+  next_day: string | null;
+  next_pct: number | null;
+}
+
+export interface TruthRow {
+  id: number;
+  symbol: string;
+  coingecko_id: string;
+  at: string;
+  price_eur: number;
+  score: number | null;
+  state: "waiting" | "open" | "closed" | "unknown";
+  return_pct: number | null;
+  btc_pct: number | null;
+  worst_pct: number | null;
+  best_pct: number | null;
+  days: number | null;
+  until: string | null;
+  why: string | null;
+}
+
+export interface Truth {
+  rows: TruthRow[];
+  totals: {
+    closed: number;
+    won: number;
+    lost: number;
+    open: number;
+    unknown: number;
+    avg_win_pct: number | null;
+    avg_loss_pct: number | null;
+    avg_pct: number | null;
+    best_pct: number | null;
+    worst_pct: number | null;
+    beat_btc: number;
+    with_btc: number;
+    avg_btc_pct: number | null;
+  };
+  verdict: string;
+  published: number;
+  repeats: number;
+  past: { year: string; trades: number; won: number; avg_win_pct: number; avg_loss_pct: number; avg_pct: number; best_pct: number; worst_pct: number }[];
+  measured_at: string | null;
+  failed: boolean;
+  min_sample: number;
+}
+
+type RaceLine = { return_pct: number; drawdown_pct: number };
+
+export interface Race {
+  data: {
+    start: string;
+    end: string;
+    days: number;
+    points: { day: string; slow: number; rule: number; btc: number }[];
+    slow: RaceLine & { trades: number; held: Record<string, number>; invested_pct: number };
+    rule: RaceLine & { trades: number; open: number; btc_above: boolean | null; coins: number };
+    btc: RaceLine;
+    rule_trades: { symbol: string; entry: string; exit: string | null; score: number; return_pct: number; reason: string | null }[];
+    missing: string[];
+  } | null;
+  verdict: string;
+  study: { period: string; slow: RaceLine; rule: RaceLine; btc: RaceLine }[];
+  refreshing: boolean;
+  start: string;
+  retrieved_at: string | null;
+  failed: boolean;
+  early_days: number;
+  old: boolean;
 }

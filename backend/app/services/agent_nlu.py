@@ -443,7 +443,7 @@ CUES: dict[str, list[tuple[str, float]]] = {
 }  # fmt: skip
 
 ALL_INTENTS = tuple(CUES)
-PRIVATE_INTENTS = frozenset({"portfolio", "paper", "dca", "weekly", "journal", "statement", "today", "check", "spending", "wallets"})
+PRIVATE_INTENTS = frozenset({"portfolio", "paper", "dca", "weekly", "journal", "statement", "today", "check", "spending", "wallets", "supply"})
 # These mean nothing without a coin: a follow-up borrows the coin of the previous question.
 NEEDS_COIN = frozenset({"asset", "price", "levels", "fundamentals", "compare", "check"})
 COIN_FRIENDLY = NEEDS_COIN | {"why", "risk", "news", "scenario", "forecast", "watchlist", "journal"}
@@ -828,6 +828,21 @@ def wants_ecosystems(tokens: Sequence[Token]) -> bool:
     return says(tokens, "οικοσυστημα|οικοσυστηματα|οικοσυστηματων|κλαδοσ|κλαδο|κλαδοι|κλαδουσ|κλαδων|τομεασ|τομεα|τομεισ|sector|sectors|ecosystem|ecosystems|narrative|narratives") or says(tokens, "δικτυα|δικτυο|blockchains|chains μεγαλωνει|μεγαλωνουν|αναπτυσσεται|αναπτυσσονται|ανεβαινει|ανεβαινουν|ανεβει|ανεβηκε|ανεβηκαν|μεγαλωσε|μεγαλωσαν|μικραινει|μικραινουν|πεφτει|πεφτουν|κερδιζει|κερδιζουν|μεγαλυτερα|πρωτα") or says(tokens, "παει|πανε το|τα δικτυο|δικτυα")
 
 
+def wants_race(tokens: Sequence[Token]) -> bool:
+    """«πώς πάει η αργή τάση;», «ποιος κανόνας πάει καλύτερα;»: the two rules side by side."""
+    return says(tokens, "αργη|αργησ ταση|τασησ", "αργοσ|αργο|αργου κανονασ|κανονα", "slow trend", "δυο|2 κανονεσ|κανονων|κανονοι", "ποιοσ κανονασ", "δευτεροσ|δευτερο|δευτερου κανονασ|κανονα")
+
+
+def wants_truth(tokens: Sequence[Token]) -> bool:
+    """«πίνακας αλήθειας», «πόσα σήματα έχασαν;»: every signal with its result."""
+    return says(tokens, "πινακασ|πινακα αληθειασ|αληθεια", "ποσα σηματα εχασαν|κερδισαν|χασανε|εχασεσ|κερδισεσ|βγηκαν", "ζημιεσ|χασουρεσ|αποτυχιεσ σηματων|σηματα", "σηματα|σηματων εχασαν|χασανε|κερδισαν")
+
+
+def wants_supply(tokens: Sequence[Token]) -> bool:
+    """«πότε ξεκλειδώνουν νομίσματα;», «μπήκαν νέα νομίσματα στο ARB;»: new coins in circulation, not what an unlock is."""
+    return says(tokens, "unlock*", "ξεκλειδωμ*|ξεκλειδων*", "πληθωρισμ*", "νεα|καινουργια|καινουρια νομισματα|κερματα|token|tokens κυκλοφορια", "μπηκαν|μπαινουν|βγηκαν νεα|καινουργια|καινουρια νομισματα|κερματα|tokens") and not explains(tokens)
+
+
 FUTURES = "funding|φαντινγκ|futures|φιουτσερσ|perpetual|perpetuals|perps", "open interest", "ανοιχτεσ|ανοιχτων θεσεισ|θεσεων", "ποντα*|στοιχηματ* ανοδο|πτωση"
 READING_AIDS = "fibonacci|fibo|fib|φιμπονατσι|φιμπο", "volume profile", "ογκοσ|ογκο|προφιλ ανα τιμη|τιμεσ", "προφιλ ογκου"
 EXCHANGES = "binance|μπαινανσ|kraken|κρακεν|revolut|ρεβολουτ"
@@ -976,6 +991,9 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         return Plan(intents=["concept"], coins=symbols, topic=words, tokens=tokens)
     if decided is None and amount is None and pct is None and says(tokens, *FUTURES):
         return Plan(intents=["concept" if explains(tokens) else "funding"], coins=symbols, topic=words, tokens=tokens)
+    for wanted, topic in ((wants_race, "race"), (wants_truth, "truth"), (wants_supply, "supply")):
+        if decided is None and amount is None and pct is None and wanted(tokens):
+            return Plan(intents=[topic], coins=symbols, topic=words, tokens=tokens)
     if decided is None and amount is None and pct is None and wants_ecosystems(tokens):
         return Plan(intents=["ecosystems"], coins=symbols, topic=words, tokens=tokens)
     if decided is None and len(symbols) == 1 and says(tokens, "πιθανοτητα|πιθανοτητεσ|πιθανοτητων|chance|chances|probability"):

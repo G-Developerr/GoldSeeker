@@ -53,7 +53,7 @@ from app.services import (
 )
 from app.services import opportunity_fund as fund
 from app.services.venues import seed_venues
-from tests.market_fakes import Coin, FakeMarket
+from tests.market_fakes import Coin, FakeMarket, supply_chart
 
 # ---------------------------------------------------------------- helpers
 
@@ -417,6 +417,8 @@ def test_the_week_says_what_it_knows(db: Session) -> None:
 
 def _phase3(repos: list[str], github: Any) -> fundamentals.Phase3Factory:
     def h(r: httpx.Request) -> httpx.Response:
+        if r.url.path.endswith("/market_chart"):
+            return httpx.Response(200, json=supply_chart())
         if r.url.host == "api.coingecko.com":
             return httpx.Response(200, json={"id": "foo", "links": {"repos_url": {"github": repos}}, "market_data": {}})
         if r.url.host == "api.llama.fi":

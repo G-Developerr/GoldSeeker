@@ -25,7 +25,7 @@ from app.providers.coingecko import CoinGecko, MarketRow
 from app.providers.defillama import DefiEntity, DefiLlama, Hack
 from app.providers.github import GitHub, parse_repo
 from app.providers.registry import record_status
-from app.services import news
+from app.services import news, supply
 
 FRESH_FOR = timedelta(hours=24)
 RETRY_FAILED_AFTER = timedelta(minutes=30)
@@ -33,7 +33,6 @@ LLAMA_INDEX_TTL_S = 12 * 3600
 
 # Red-flag thresholds (documented in docs/RESEARCH.md).
 FDV_DILUTION_WARN = 3.0  # FDV more than 3x market cap: most coins not yet in circulation
-SUPPLY_INFLATION_WARN_PCT = 3.0  # circulating supply +3% in 30 days
 TVL_DROP_WARN_PCT = -30.0
 TVL_DROP_CRITICAL_PCT = -50.0
 CODE_STALE_DAYS = 180
@@ -164,6 +163,12 @@ def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamen
     except ProviderError:
         detail = None
         errors.append("CoinGecko")
+    data["supply"] = old.get("supply")
+    if detail is not None:  # the same source did not answer just now: it is not asked twice
+        try:
+            data["supply"] = supply.read(p.coingecko.supply_history(coingecko_id))
+        except ProviderError:
+            errors.append("CoinGecko Supply")
     try:
         entity = llama_index(p.defillama).get(coingecko_id)
         if entity is not None:
@@ -241,7 +246,7 @@ def collect(db: Session, coingecko_id: str, p: Phase3Providers) -> AssetFundamen
 
 def _fresh(row: AssetFundamentals) -> bool:
     now = utcnow()
-    if "hacks_unknown" not in (row.data or {}):  # written by a version that did not ask about breaches
+    if not {"hacks_unknown", "supply"} <= set(row.data or {}):  # an older version did not ask about them
         return False
     if row.errors:
         attempted = (row.data or {}).get("attempted_at")
@@ -290,8 +295,10 @@ def red_flags(view: dict[str, Any], news_risk: list[str]) -> list[dict[str, str]
             f"Κυκλοφορεί μόνο το {100 / t['fdv_to_mcap']:.0f}% της συνολικής προσφοράς: "
             "πιθανή μελλοντική πίεση πώλησης",
         )
-    if t["supply_change_30d_pct"] is not None and t["supply_change_30d_pct"] >= SUPPLY_INFLATION_WARN_PCT:
-        add("inflation", f"Η κυκλοφορούσα προσφορά αυξήθηκε {t['supply_change_30d_pct']:.1f}% σε 30 ημέρες")
+    if view["supply"]:
+        flags += supply.flags(view["supply"], utcnow().date())
+    elif t["supply_change_30d_pct"] is not None and t["supply_change_30d_pct"] >= supply.GROWTH_PCT:
+        add("inflation", supply.grew(t["supply_change_30d_pct"]))
     d = view["defi"]
     if d and d["tvl_change_30d_pct"] is not None:
         if d["tvl_change_30d_pct"] <= TVL_DROP_CRITICAL_PCT:
@@ -355,7 +362,10 @@ def view(db: Session, row: AssetFundamentals) -> dict[str, Any]:
     circulating, total, max_supply = (detail.get(k) for k in ("circulating", "total", "max_supply"))
     mcap = detail.get("market_cap_eur") or (latest.market_cap_eur if latest else None)
     fdv = detail.get("fdv_eur")
-    change_30d, days = supply_change(db, row.coingecko_id)
+    grown = data.get("supply")
+    # The source's own year first; without it, what this computer counted day by day.
+    own = supply_change(db, row.coingecko_id)
+    change_30d, days = (grown["change_30d_pct"], grown["days"]) if grown else own
     out: dict[str, Any] = {
         "coingecko_id": row.coingecko_id,
         "retrieved_at": row.retrieved_at,
@@ -380,6 +390,7 @@ def view(db: Session, row: AssetFundamentals) -> dict[str, Any]:
             "supply_change_30d_pct": change_30d,
             "supply_history_days": days,
         },
+        "supply": grown,
         "errors": list(row.errors or []),
     }
     risk = [code for code, _ in news.recent_risk(db, latest.symbol, latest.name)] if latest else []

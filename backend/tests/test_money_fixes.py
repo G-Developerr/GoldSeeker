@@ -31,7 +31,7 @@ from app.services import opportunity_fund as fund
 from app.services import paper, portfolio, risk, scenarios, sizing, spend_guard, validator
 from app.services import venues as venue_svc
 from app.services.venues import seed_venues
-from tests.test_phase4 import _buy, _ctx, _profile, _user
+from tests.test_phase4 import _buy, _calm, _ctx, _profile, _user
 from tests.test_phase6 import FakePrices, _asset
 
 
@@ -187,6 +187,7 @@ def test_risk_counts_what_is_already_held(db: Session) -> None:
     u = _user(db)
     _profile(db, u)
     _quote(db, "aaa", 100)
+    _calm(db, "aaa", "bbb")
     first = _size(db, u)
     assert D(first["amount_eur"]) > 40
     qty = str(D(first["amount_eur"]) / 100)

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Alert, Badge, Button, Input, Spinner, cx } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
-import { money, percent } from "@/lib/format";
+import { money, number1, percent } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { signTone } from "./learning";
 import { VERDICT_TONE } from "@/lib/labels";
@@ -104,6 +104,11 @@ export function SizingView({ s }: { s: Sizing }) {
             </li>
           ))}
         </ul>
+      )}
+      {s.volatility?.times && s.volatility.times > 1 && (
+        <p className="text-xs text-ink-300">
+          Κινείται {number1(s.volatility.times)} φορές πιο απότομα από το Bitcoin (90 ημέρες), γι’ αυτό το ποσό είναι τόσες φορές μικρότερο.
+        </p>
       )}
       {s.blockers_el.map((b) => (
         <p key={b} className="text-xs text-warn">

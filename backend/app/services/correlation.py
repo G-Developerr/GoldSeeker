@@ -18,6 +18,7 @@ from app.models import AssetPriceHistory
 
 MIN_OVERLAP = 60
 HIGH_CORRELATION = 0.8
+VOL_DAYS = 90
 
 
 def contiguous_closes(days: list[tuple[date, float]]) -> list[float]:
@@ -66,3 +67,14 @@ def correlation(a: dict[date, float] | None, b: dict[date, float] | None) -> flo
         return None
     r = pearson([a[d] for d in days], [b[d] for d in days])
     return None if r is None else round(r, 3)
+
+
+def yearly_volatility(returns: dict[date, float] | None) -> float | None:
+    """How much the daily price moves around, over the last VOL_DAYS known days, as a share per year."""
+    if not returns:
+        return None
+    last = [returns[d] for d in sorted(returns)[-VOL_DAYS:]]
+    if len(last) < MIN_OVERLAP:
+        return None
+    mean = sum(last) / len(last)
+    return math.sqrt(sum((r - mean) ** 2 for r in last) / len(last) * 365)

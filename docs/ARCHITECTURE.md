@@ -248,6 +248,15 @@ hold up a scan. A network is "growing" only when value, volume and fees all rose
 `services/chart_studies.py`, `services/news_trust.py` and the futures card describe: nothing in scoring, sizing or
 protection reads them. `services/exchange_import.py` turns Binance and Kraken files into the rows of the Revolut X import.
 
+0.29: `services/pulse.py` reads the candles of the owner's coins every hour and keeps the picture in memory; a scan stays the
+record. With each five-minute price it looks for a big move (measured in that coin's own usual days) or a level of completed
+days that was left behind in two checks in a row. `automation.run_updates` speaks at midday and in the evening only when
+`digest.news_since` finds something that no earlier message of the day covered; only fingerprints of what was said are stored.
+`services/supply.py` divides a free year of daily market values by the prices, throws away jumps that are taken back, and
+estimates the next one only from a steady pace. `services/truth.py` follows every published signal as the rule would have, once;
+a finished result is never worked out again. `services/race.py` works out our rule and the slow trend (`services/slow_trend.py`)
+from the same fixed day every time, so it does not depend on the installation. Truth and race are read by pages and the assistant only.
+
 ## Time
 
 All timestamps are stored in UTC (`UTCDateTime` rejects naive datetimes) and

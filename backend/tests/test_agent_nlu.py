@@ -95,8 +95,8 @@ def test_follow_ups() -> None:
 def test_every_topic_has_a_skill_and_every_term_a_text() -> None:
     intents = set(nlu.ALL_INTENTS)
     assert intents == set(nlu._model()[0])
-    # "check", "devices", "flows", "upgrade", "report", "spending", "wallets", "ecosystems", "funding" and "import" are recognised by rules (nlu._decision and its neighbours), not by the model.
-    assert set(skills.SKILLS) == intents | {"check", "devices", "flows", "upgrade", "report", "spending", "wallets", "ecosystems", "funding", "import"}
+    # "check", "devices", "flows", "upgrade", "report", "spending", "wallets", "ecosystems", "funding", "import", "race", "truth" and "supply" are recognised by rules (nlu._decision and its neighbours), not by the model.
+    assert set(skills.SKILLS) == intents | {"check", "devices", "flows", "upgrade", "report", "spending", "wallets", "ecosystems", "funding", "import", "race", "truth", "supply"}
     assert set(skills.EXAMPLE) == set(skills.SKILLS) - {"other"}
     assert set(nlu.CONCEPTS) == set(skills.GLOSSARY)
 

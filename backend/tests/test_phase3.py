@@ -188,6 +188,8 @@ def _phase3(sol_detail: dict | None = None, github_fail: bool = False) -> fundam
     def cg(request: httpx.Request) -> httpx.Response:
         if request.url.path.endswith("/coins/sol"):
             return httpx.Response(200, json=detail)
+        if request.url.path.endswith("/coins/sol/market_chart"):  # no market value: not guessed
+            return httpx.Response(200, json={"prices": [[0, 1.0]], "market_caps": [[0, 0.0]]})
         return httpx.Response(404)
 
     def gh(request: httpx.Request) -> httpx.Response:

@@ -70,6 +70,8 @@ The rule in `backend/app/services/rule.py` was compared with the study's own sim
 
 Any later change needs a new pre-registered plan and data after 2026-12-20.
 
+The slow trend (0.29.0, below) runs next to this rule with virtual money only. It does not change it.
+
 ## Taker flow and trade size (0.22.0)
 
 Question: does an unusual week of buyers (or sellers) in a hurry, or of bigger trades, say anything about the next one?
@@ -122,3 +124,40 @@ joined **after** seeing that, at the validator's own minimum of 1.5. And the stu
 also looks at the 4-hour trend, so a live score can be up to 5 points higher than the one used here.
 
 Repeat it with `python tools/evidence_study.py FOLDER` from `backend/`.
+
+## Slow trend (0.29.0)
+
+Question: does a much slower rule lose less than ours without earning less? Idea: Donchian channels of nine lengths,
+held as an ensemble and made smaller when the market is wild (after Zarattini and others, "Catching Crypto Trends"; the paper
+itself could not be opened, so the exact rules here are ours). Four variants and the way to choose between them were written down
+before any result (the plan's sha256 starts with `90207a43`).
+
+* Rule (`backend/app/services/slow_trend.py`): for 5, 10, 20, 30, 60, 90, 150, 250 and 360 days, "in" when the close is the
+  highest of the period, "out" when it falls under a line at the middle of the channel that only moves up. Size = share of the nine that are in ×
+  25 % ÷ the coin's own yearly volatility over 90 days, never above 100 %. Next day's open, 0.19 % per side, no
+  trade for a change under a fifth of the target.
+* Data: Binance daily USDT candles, in dollars. Return / maximum drawdown.
+
+| | June 2018–2023 | 2024 to 2026-12-20 |
+|---|---|---|
+| Bitcoin only | +154.6 / 19.8 % | +20.4 / 16.6 % |
+| **Half Bitcoin, half Ethereum (chosen)** | **+141.8 / 15.1 %** | **+16.8 / 15.4 %** |
+| Twenty biggest coins | +50.3 / 13.6 % | +16.0 / 9.7 % |
+| Same size rule, always in | +202.0 / 41.6 % | +6.6 / 46.6 % |
+| The app's rule | +252.9 / 28.3 % | −0.8 / 33.1 % |
+| Bitcoin bought and held | +464.9 / 76.6 % | +9.8 / 65.4 % |
+
+How to read it: it holds only 14–18 % of the money on average, so it loses little because it risks little. In the first
+period it earned less than our rule. Bitcoin and Ethereum are known survivors, and 2024–2026 had already been seen while other
+rules were studied, so it is not a clean test. That is why nothing changes hands: both rules run on paper from 2026-12-21
+(`services/race.py`), the first day no study had seen, and nobody is called ahead before 90 days.
+
+The comparison in the app counts in euro and uses the 38 study coins that still trade. That matters: over 2024–2026 the same
+arithmetic gives our rule +10.4 % instead of −0.8 %, mainly because collapsed coins are missing, and the slow trend +22.8 % instead of +16.8 %, because the
+dollar rose while it was invested. From 2026-12-21 on, a coin that stops trading is named on the page.
+
+## Big moves and levels (0.29.0)
+
+The bars of the hourly check (`services/pulse.py`) were set by how many messages they give, not by profit. Over nine
+months of 2026, hourly prices of 12 coins, a move of 1.5 usual days in an hour (at least 4 %) or 2.5 in a day (at least 8 %) happens
+2 to 5 times a month per coin (3.5 on average); half a usual day beyond a level, 2 to 6 times. No claim is made about what follows.

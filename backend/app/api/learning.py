@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import RowId, current_user, owner_user
 from app.core.db import get_db
 from app.models import BacktestRun, User
-from app.services import backtest, benchmark, outcomes, paper
+from app.services import backtest, benchmark, outcomes, paper, race, truth
 
 router = APIRouter(prefix="/api/learning", tags=["learning"])
 
@@ -71,6 +71,18 @@ def get_signals(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return outcomes.signals_with_outcomes(db, limit, offset, episodes)
+
+
+@router.get("/truth")
+def get_truth(_: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Every published signal as the rule would have lived it, losses included."""
+    return truth.view(db)
+
+
+@router.get("/race")
+def get_race(_: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Our rule and the slow trend side by side since 21/12/2026, with virtual money."""
+    return race.view(db)
 
 
 # ---- paper trading -----------------------------------------------------------------------------

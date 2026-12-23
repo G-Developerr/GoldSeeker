@@ -149,5 +149,5 @@ original before the originals are removed, in the same transaction; the scan's p
 
 | Table | Purpose |
 |---|---|
-| `market_pictures` | The latest networks, sectors, ETH/BTC, futures and token contracts, one row per kind, replaced at each refresh. Market data only. `retrieved_at` stays when a refresh fails, so old figures keep their own time |
+| `market_pictures` | The latest networks, sectors, ETH/BTC, futures and token contracts, one row per kind, replaced at each refresh; since 0.29 also `race` (two rules on virtual money) and `truth` (result of each published signal). Market data only. `retrieved_at` stays when a refresh fails, so old figures keep their own time |
 | `wallets` | Watched addresses, one row each; the address, its name and what it held are encrypted (`EncryptedJSON`). Never a private key |

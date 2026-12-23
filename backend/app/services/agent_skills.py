@@ -53,17 +53,22 @@ from app.services import (
     history,
     journal,
     landscape,
+    live_prices,
     news,
     outcomes,
+    own_coins,
     paper,
     precheck,
+    race,
     scenarios,
     scheduler,
     scoring,
     selftest,
     sizing,
     statement,
+    supply,
     today,
+    truth,
     venues,
     wallets,
     watchlist,
@@ -1512,6 +1517,63 @@ def accuracy(ctx: Ctx) -> Section:
     return Section("\n".join(lines), links, ["Πώς δουλεύει ο κανόνας;", "Πώς πάει το paper trading;"], ["Ημερολόγιο σημάτων", "Μελέτη 0.9"])
 
 
+def truth_table(ctx: Ctx) -> Section:
+    """Every published signal as the rule would have lived it, losses first."""
+    v = truth.view(ctx.db)
+    t, links = v["totals"], [("Πίνακας Αλήθειας", "/truth"), ("Ακρίβεια Σημάτων", "/learning")]
+    lines = [v["verdict"]]
+    if t["closed"]:
+        lines.append(f"Μέσο κέρδος {pct(t['avg_win_pct'])}, μέση ζημιά {pct(t['avg_loss_pct'])}, μετά τα έξοδα." if t["won"] and t["lost"] else f"Κατά μέσο όρο {pct(t['avg_pct'])}, μετά τα έξοδα.")
+        if t["with_btc"]:
+            lines.append(f"Καλύτερα από το Bitcoin τις ίδιες ώρες: {t['beat_btc']} από {t['with_btc']}.")
+        worst = sorted((r for r in v["rows"] if r["state"] == "closed"), key=lambda r: r["return_pct"])[:3]
+        lines.append("Τα χειρότερα: " + ", ".join(f"{r['symbol']} {pct(r['return_pct'])}" for r in worst) + ".")
+    if t["open"] or t["unknown"]:
+        lines.append(f"Ανοιχτά: {t['open']}. Δεν μετρήθηκαν: {t['unknown']}.")
+    past = v["past"]
+    lines.append(f"Σε παλιές τιμές ο ίδιος κανόνας έκανε {sum(p['trades'] for p in past)} κινήσεις το 2024–2026 και κέρδισαν οι {sum(p['won'] for p in past)}: περίπου 3 στις 10.")
+    return Section("\n".join(lines), links, ["Ποιος κανόνας πάει καλύτερα;", "Πόσο ακριβή είναι τα σήματα;"], ["Μητρώο σημάτων", "Binance"])
+
+
+def two_rules(ctx: Ctx) -> Section:
+    v = race.view(ctx.db)
+    d, lines = v["data"], [v["verdict"]]
+    if d:
+        lines += [f"• {name}: {pct(d[k]['return_pct'])}, μέγιστη πτώση {plain_pct(d[k]['drawdown_pct'])}" for k, name in (("slow", "Αργή τάση"), ("rule", "Ο κανόνας μας"), ("btc", "Μόνο Bitcoin"))]
+        held = ", ".join(f"{w:.0f}% {c}" for c, w in d["slow"]["held"].items())
+        lines.append(f"Η αργή τάση έχει τώρα {held or 'μόνο μετρητά'}. Ο κανόνας μας έχει {count(d['rule']['open'], 'ανοιχτή θέση', 'ανοιχτές θέσεις') if d['rule']['open'] else 'μόνο μετρητά'}.")
+    lines.append("Και οι δύο τρέχουν μόνο με εικονικά χρήματα. Από εδώ δεν βγαίνει σήμα ή ποσό για σένα.")
+    return Section("\n".join(lines), [("Δύο κανόνες", "/race")], ["Πώς δουλεύει ο κανόνας;", "Πόσα σήματα έχασαν;"], ["Binance"])
+
+
+def new_supply(ctx: Ctx) -> Section:
+    """New coins in circulation: of the coins asked for, otherwise of the owner's own."""
+    asked = [(a.coingecko_id, a.symbol) for a in ctx.assets[:3]]
+    mine = [(c.coingecko_id, (live_prices.pair_of(ctx.db, c.coingecko_id) or ("", c.symbol))[1]) for c in own_coins.of_user(ctx.db, ctx.user) if c.coingecko_id]
+    said, quiet, unknown = [], [], []
+    for coin, symbol in asked or mine:
+        row = ctx.live.fundamentals(ctx.db, coin) if asked else ctx.db.get(AssetFundamentals, coin)
+        grown = (row.data or {}).get("supply") if row else None
+        if not grown:
+            unknown.append(symbol)
+            continue
+        found = [f"{f['label']}." for f in supply.flags(grown, utcnow().date())]
+        year = "" if grown["recount"] or grown["change_1y_pct"] is None else f" Σε έναν χρόνο: {pct(grown['change_1y_pct'])}."
+        if found or asked:
+            said.append(f"• {symbol}: {' '.join(found) or 'Τίποτα ασυνήθιστο στην κυκλοφορία.'}{year}")
+        else:
+            quiet.append(symbol)
+    if not asked and not mine:
+        return Section("Δεν έχεις ακόμα δικά σου νομίσματα για να κοιτάξω. Ρώτα με για ένα, π.χ. «μπήκαν νέα νομίσματα στο ARB;».", [("Παρακολούθηση", "/watchlist")])
+    lines = ["Νέα νομίσματα στην κυκλοφορία:", *said]
+    if quiet:
+        lines.append(f"Τίποτα ασυνήθιστο: {', '.join(quiet)}.")
+    if unknown:
+        lines.append(f"Δεν έχω στοιχεία ακόμα: {', '.join(unknown)}.")
+    lines.append("Επίσημο ημερολόγιο ξεκλειδωμάτων δεν υπάρχει δωρεάν. Τα βγάζω από τα ημερήσια στοιχεία του CoinGecko, και οι μελλοντικές ημερομηνίες είναι εκτίμηση.")
+    return Section("\n".join(lines), [asset_link(a) for a in ctx.assets[:3]] or [("Ημερήσια Σύνοψη", "/")], ["Τι είναι το unlock;"], ["CoinGecko"], not asked)
+
+
 def rule_info(ctx: Ctx) -> Section:
     lines = [
         "Ο κανόνας της εφαρμογής:",
@@ -1785,6 +1847,7 @@ def schedule(ctx: Ctx) -> Section:
     now = utcnow()
     nxt = scheduler.next_run_at(ctx.db)
     lines.append("Επόμενη σάρωση: " + (when(nxt) if nxt > now else "σε λίγα λεπτά") + " (κάθε 3 ώρες" + (", και με κλειστό παράθυρο)." if background.current else ", όσο η εφαρμογή τρέχει)."))
+    lines.append("Τα δικά σου νομίσματα: τιμές κάθε 5 λεπτά, επίπεδα και τεχνική εικόνα κάθε ώρα. Μεσημέρι και βράδυ γράφω μόνο αν άλλαξε κάτι σημαντικό.")
     lines.append(f"Επόμενη ημερήσια σύνοψη: {when(daily_report.next_due_at(ctx.db, now))}.")
     lines.append(f"Επόμενη εβδομαδιαία ανασκόπηση: {when(weekly.next_due(ctx.db, now))}.")
     last = news.last_fetch(ctx.db)
@@ -2112,7 +2175,7 @@ SKILLS: dict[str, Callable[[Ctx], Section]] = {
     "asset": asset, "price": price, "levels": levels, "why": why, "risk": risk, "fundamentals": fundamentals, "compare": compare, "screen": screen,
     "candidates": candidates, "market": market, "flows": who_pushes, "btc_trend": btc_trend, "changes": changes, "news": news_search, "limits": limits, "portfolio": portfolio,
     "paper": paper_account, "dca": monthly_buy, "weekly": week, "journal": decisions, "statement": for_accountant, "today": my_day, "check": buy_check, "watchlist": watch, "accuracy": accuracy, "rule": rule_info, "scenario": scenario, "fees": fees, "concept": concept,
-    "schedule": schedule, "health": health_info, "devices": other_devices, "upgrade": upgrade_info, "report": app_request, "spending": spending, "wallets": my_wallets, "ecosystems": ecosystems, "funding": funding, "import": import_help, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
+    "schedule": schedule, "health": health_info, "devices": other_devices, "upgrade": upgrade_info, "report": app_request, "spending": spending, "wallets": my_wallets, "ecosystems": ecosystems, "funding": funding, "import": import_help, "race": two_rules, "truth": truth_table, "supply": new_supply, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
 }  # fmt: skip
 # One clear question per topic, offered when the assistant is not sure what was meant.
 EXAMPLE = {
@@ -2124,7 +2187,7 @@ EXAMPLE = {
     "journal": "Ποιες αποφάσεις μου βγήκαν σωστές;", "statement": "Βγάλε κατάσταση για τον λογιστή", "today": "Τι να κάνω σήμερα;",
     "watchlist": "Δείξε τη λίστα παρακολούθησης", "accuracy": "Πόσο ακριβή είναι τα σήματα;", "rule": "Πώς δουλεύει ο κανόνας;",
     "scenario": "Αν βάλω 100€ και ανέβει 10%;", "fees": "Τι χρεώσεις έχει η πλατφόρμα μου;", "concept": "Τι είναι το RSI;", "schedule": "Πότε είναι η επόμενη σάρωση;",
-    "health": "Δουλεύουν όλα κανονικά;", "devices": "Πώς το ανοίγω στο κινητό;", "upgrade": "Πώς βάζω νέα έκδοση;", "report": "Τι έγινε με τα αιτήματά μου;", "spending": "Πόσα ξόδεψα τον τελευταίο μήνα;", "wallets": "Τι έχουν τα πορτοφόλια μου;", "ecosystems": "Ποια δίκτυα μεγαλώνουν;", "funding": "Τι funding έχει το {coin};", "import": "Πώς βάζω τις συναλλαγές μου από αρχείο;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
+    "health": "Δουλεύουν όλα κανονικά;", "devices": "Πώς το ανοίγω στο κινητό;", "upgrade": "Πώς βάζω νέα έκδοση;", "report": "Τι έγινε με τα αιτήματά μου;", "spending": "Πόσα ξόδεψα τον τελευταίο μήνα;", "wallets": "Τι έχουν τα πορτοφόλια μου;", "ecosystems": "Ποια δίκτυα μεγαλώνουν;", "funding": "Τι funding έχει το {coin};", "import": "Πώς βάζω τις συναλλαγές μου από αρχείο;", "race": "Ποιος κανόνας πάει καλύτερα;", "truth": "Πόσα σήματα έχασαν;", "supply": "Μπήκαν νέα νομίσματα στην κυκλοφορία;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
 }  # fmt: skip
 ABOUT_COIN = nlu.COIN_FRIENDLY - {"news", "scenario", "watchlist", "journal"}
 

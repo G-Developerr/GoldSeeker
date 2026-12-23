@@ -113,7 +113,9 @@ tracking will use public addresses or read-only API keys only.
   the portfolio (covered by `tests/test_phase5.py`). Channel credentials are encrypted, never
   returned by the API and never written to the audit log. Telegram and email use the owner's own
   bot or mailbox and cost nothing, so they are not Rule #1 providers. Headlines quoted in a message
-  are sent as plain text (no markup is interpreted).
+  are sent as plain text (no markup is interpreted). The messages of 0.29 (a big move, a broken level, midday and
+  evening) follow the same rule: they name the coin and a percentage, never what the owner holds or what it is worth. To avoid
+  saying a thing twice the app keeps only short codes of what it already said.
 * Notifications on a phone (`services/push.py`, 0.19.0) are off until the owner turns them on, on that device.
   The device's maker (Apple, Google, Mozilla, Microsoft) carries them, encrypted for that one device
   (RFC 8291): it sees that something was sent and when, not what. The text is the same as for Telegram, without

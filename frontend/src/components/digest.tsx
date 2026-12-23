@@ -39,7 +39,10 @@ function Level({ level, items }: { level: DigestItem["level"]; items: DigestItem
           <li key={`${i.area}${i.title}`}>
             <Link href={i.link} className={cx("group flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg border-l-2 px-3 hover:bg-ink-800", LEVEL[level].edge, strong ? "bg-ink-850 py-2.5" : "py-1.5")}>
               <span className="min-w-0 flex-1 basis-60 break-words">
-                <span className={cx("block text-sm", strong ? "font-semibold text-ink-100" : "text-ink-200")}>{i.title}</span>
+                <span className={cx("block text-sm", strong ? "font-semibold text-ink-100" : "text-ink-200")}>
+                  {i.title}
+                  {i.new && <span className="ml-2 rounded-sm bg-gold-500/15 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-gold-300">Νέο</span>}
+                </span>
                 {i.text && <span className="mt-0.5 block text-xs text-ink-300">{i.text}</span>}
               </span>
               <span className="shrink-0 text-xs text-gold-300 group-hover:underline">{i.cta} →</span>
@@ -119,7 +122,9 @@ function CoinCard({ c }: { c: DigestCoin }) {
       </span>
       <span className="shrink-0 text-right">
         <span className="block font-semibold tabular-nums">{price(c.price_eur)}</span>
-        <span className="block text-xs"><Pct v={c.change_24h_pct} /> <span className="text-ink-400">24ω</span></span>
+        <span className="block text-xs">{c.change_1h_pct !== null && <><Pct v={c.change_1h_pct} /> <span className="mr-2 text-ink-400">1ω</span></>}
+          <Pct v={c.change_24h_pct} /> <span className="text-ink-400">24ω</span>
+        </span>
       </span>
     </>
   );
@@ -154,12 +159,15 @@ function CoinCard({ c }: { c: DigestCoin }) {
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         {c.status && <StatusBadge s={c.status} />}
         <Score label="Τεχνικό" v={c.technical_score} before={c.score_before} />
+        {c.score_now !== null && <Score label="Τώρα" v={c.score_now} />}
         {c.composite_score !== null && <Score label="Συνολικό" v={c.composite_score} />}
         {c.funding?.crowded && c.funding.crowded !== "even" && <Badge tone="warn">{c.funding.crowded === "buyers" ? "Πολλοί ποντάρουν στην άνοδο" : "Πολλοί ποντάρουν στην πτώση"}</Badge>}
       </div>
       {(c.vetoes_el.length > 0 || c.red_flags.length > 0) && (
         <p className="mt-2 text-xs text-warn">{[...c.vetoes_el, ...c.red_flags.map((f) => f.label)].join(" · ")}</p>
       )}
+
+      {c.checked_at && <p className="mt-2 text-[11px] text-ink-400">Επίπεδα και εικόνα από τον ωριαίο έλεγχο, {athens(c.checked_at)}</p>}
 
       <div className="mt-auto pt-3">
         {c.news.length > 0 ? (
@@ -199,7 +207,7 @@ export function MyCoins({ d }: { d: Digest }) {
     <section aria-label="Τα νομίσματά σου" className="space-y-6">
       <div>
         <h2 className="text-base font-semibold text-ink-100">Τα αγορασμένα σου</h2>
-        <p className="mb-3 text-xs text-ink-400">Τιμές κάθε 5 λεπτά, πλήρης ανάλυση κάθε 3 ώρες, ό,τι κι αν λένε τα φίλτρα της έρευνας.</p>
+        <p className="mb-3 text-xs text-ink-400">Τιμές κάθε 5 λεπτά, επίπεδα και τεχνική εικόνα κάθε ώρα, πλήρης ανάλυση κάθε 3 ώρες. Σε μεγάλη κίνηση ή σπάσιμο επιπέδου έρχεται ειδοποίηση.</p>
         {held.length > 0 ? (
           <div className={grid}>{held.map((c) => <CoinCard key={c.coingecko_id ?? c.symbol} c={c} />)}</div>
         ) : (

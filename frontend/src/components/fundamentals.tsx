@@ -1,7 +1,7 @@
 "use client";
 
 import { athens, change, number1, shortDay } from "@/lib/format";
-import type { Fundamentals, NewsItem, RedFlag } from "@/lib/types";
+import type { Fundamentals, NewsItem, RedFlag, SupplyYear } from "@/lib/types";
 import { Alert, Badge, Card, cx } from "./ui";
 
 const usd = new Intl.NumberFormat("el-GR", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 });
@@ -13,6 +13,17 @@ const fmt = {
   eur: (v: number | null | undefined) => (v == null ? "—" : eurCompact.format(v)),
   qty: (v: number | null | undefined) => (v == null ? "—" : qty.format(v)),
 };
+
+function Supply({ s }: { s: SupplyYear }) {
+  const last = s.jumps.at(-1);
+  return (
+    <>
+      <Row k={s.days >= 360 ? "Νέα νομίσματα σε έναν χρόνο" : `Νέα νομίσματα σε ${s.days} ημέρες`} v={s.recount ? "Άλλαξε ο τρόπος μέτρησης" : change(s.change_1y_pct)} hint="Όσο πιο γρήγορα μεγαλώνει η προσφορά, τόσο περισσότερη ζήτηση χρειάζεται για να μείνει η τιμή ίδια" />
+      {last && <Row k="Τελευταία απότομη αύξηση" v={`${change(last.pct)} στις ${shortDay(last.day)}`} />}
+      {s.next_day && <Row k="Επόμενη, αν κρατήσει ο ρυθμός" v={`γύρω στις ${shortDay(s.next_day)}, περίπου ${change(s.next_pct)}`} hint={`Εκτίμηση: μέχρι τώρα γίνεται κάθε ${s.every_days} ημέρες. Δεν είναι ανακοίνωση`} />}
+    </>
+  );
+}
 
 export function RedFlags({ flags }: { flags: RedFlag[] }) {
   if (flags.length === 0) return null;
@@ -92,10 +103,11 @@ export function FundamentalsView({ f }: { f: Fundamentals }) {
                     ? "Λείπει μέτρηση πριν από ~30 ημ."
                     : `Χρειάζεται ιστορικό (${t.supply_history_days}/30 ημ.)`
               }
-              hint="Από δικές μας ημερήσιες μετρήσεις"
+              hint={f.supply ? "Από έναν χρόνο ημερήσιων στοιχείων του CoinGecko" : "Από δικές μας ημερήσιες μετρήσεις"}
             />
+            {f.supply && <Supply s={f.supply} />}
           </dl>
-          <p className="mt-2 text-[11px] text-ink-400">Τα ξεκλειδώματα (unlocks) δεν έχουν δωρεάν αξιόπιστη πηγή: δεν τα μαντεύουμε.</p>
+          <p className="mt-2 text-[11px] text-ink-400">Επίσημο ημερολόγιο ξεκλειδωμάτων (unlocks) δεν υπάρχει δωρεάν. Δείχνουμε τι μπήκε ήδη στην κυκλοφορία και, όταν ο ρυθμός είναι σταθερός, πότε μάλλον ακολουθεί.</p>
         </Card>
         <Card title="DeFi δραστηριότητα" subtitle="DeFiLlama · ποσά σε δολάρια">
           {f.defi ? (
