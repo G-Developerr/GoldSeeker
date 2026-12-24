@@ -7,6 +7,7 @@ import { ApiError, get, post } from "@/lib/api";
 import { count } from "@/lib/format";
 import { ACCOUNT_CHANGED, NOTIFICATIONS_CHANGED, REFRESH, toLogin } from "@/lib/hooks";
 import { badge, renew } from "@/lib/push";
+import { useArrivals } from "@/lib/arrivals";
 import { useSpotlight } from "@/lib/spotlight";
 import type { AgentStatus, Me } from "@/lib/types";
 import { AGENT_RENAMED, AgentAvatar } from "./agent";
@@ -106,7 +107,7 @@ function Logo() {
 }
 
 /** The named assistant in the sidebar: always one click away. */
-function AgentCard({ name, onNavigate }: { name: string; onNavigate?: () => void }) {
+function AgentCard({ name, scanning, onNavigate }: { name: string; scanning: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   const active = pathname === "/agent";
   return (
@@ -118,10 +119,10 @@ function AgentCard({ name, onNavigate }: { name: string; onNavigate?: () => void
         active ? "border-gold-500/60 bg-gold-500/10" : "border-ink-700 bg-ink-850/60 hover:border-gold-500/50",
       )}
     >
-      <AgentAvatar size={34} pulse />
+      <AgentAvatar size={34} pulse thinking={scanning} />
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-ink-100">{name}</span>
-        <span className="block truncate text-[11px] text-ink-400">Ο βοηθός σου · Μίλα μου</span>
+        <span className="block truncate text-[11px] text-ink-400">{scanning ? "Ψάχνω την αγορά…" : "Ο βοηθός σου · Μίλα μου"}</span>
       </span>
     </Link>
   );
@@ -207,6 +208,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [agentName, setAgentName] = useState("Τζίνι");
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [scanning, setScanning] = useState(false);
   const [rings, setRings] = useState(0); // the bell swings when something new came, not when something was read
   const heard = useRef<number | null>(null);
   const [searching, setSearching] = useState(false);
@@ -218,6 +220,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const menu = useRef<HTMLElement>(null);
   useSpotlight();
+  useArrivals();
 
   useEffect(() => {
     loadedAt.current = Date.now(); // a page that has just opened loads its own figures
@@ -286,10 +289,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!me) return;
     let alive = true;
     const load = () =>
-      get<{ unread: number }>("/api/notifications/unread-count")
+      get<{ unread: number; scanning: boolean }>("/api/notifications/unread-count")
         .then((r) => {
           if (!alive) return;
           setUnread(r.unread);
+          setScanning(r.scanning);
           if (heard.current !== null && r.unread > heard.current) setRings((n) => n + 1);
           heard.current = r.unread;
           badge(r.unread);
@@ -395,7 +399,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       >
         <Logo />
-        <AgentCard name={agentName} onNavigate={() => setOpen(false)} />
+        <AgentCard name={agentName} scanning={scanning} onNavigate={() => setOpen(false)} />
         <div className="mt-5 px-2">
           <Suspense fallback={null}>
             <NavLinks onNavigate={() => setOpen(false)} badges={{ "/notifications": unread }} />

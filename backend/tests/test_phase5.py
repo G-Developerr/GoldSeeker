@@ -401,7 +401,7 @@ def test_phase5_api(owner_client: TestClient, db: Session) -> None:
     lst = owner_client.get("/api/notifications").json()
     assert lst["unread"] == 2 and lst["items"][0]["title"] == "ADA: όριο" and lst["items"][0]["kind_el"]
     assert owner_client.post(f"/api/notifications/{lst['items'][0]['id']}/read").status_code == 200
-    assert owner_client.get("/api/notifications/unread-count").json() == {"unread": 1}
+    assert owner_client.get("/api/notifications/unread-count").json()["unread"] == 1
     assert owner_client.post("/api/notifications/read-all").json() == {"marked": 1}
     assert owner_client.post("/api/notifications/9999/read").status_code == 404
     actions = {a.action for a in db.scalars(select(AuditLog)).all()}

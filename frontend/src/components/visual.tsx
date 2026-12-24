@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { type ReactNode, useEffect, useRef } from "react";
 
 /** Progress as a ring with the number in the middle. */
 export function Ring({ pct, size = 84, label, children }: { pct: number; size?: number; label: string; children?: ReactNode }) {
@@ -32,16 +34,50 @@ export function Segments({ value, target }: { value: number; target: number }) {
 
 /** Wide sparkline with a soft fill, for the cards. Shape only. */
 export function Area({ points, tone = "gold" }: { points: number[]; tone?: "gold" | "gain" | "loss" }) {
-  if (points.length < 2) return <span className="block h-9" />;
+  const box = useRef<HTMLSpanElement>(null);
+  const drawn = useRef(false);
   const [w, h] = [200, 36];
+  const shape = points.join();
+  // A light draws the line when it comes into sight, over the real points: it stays on the edge of what is drawn.
+  useEffect(() => {
+    const el = box.current;
+    const ys = shape.split(",").map(Number);
+    if (!el || drawn.current || ys.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const [lo, hi] = [Math.min(...ys), Math.max(...ys)];
+    const play = () => {
+      drawn.current = true; // once: a new price does not draw it all again
+      const time = { duration: 1000, easing: "cubic-bezier(0.3, 0, 0.2, 1)" };
+      const [line, light] = el.children;
+      line.animate([{ clipPath: "inset(-10% 100% -10% 0)" }, { clipPath: "inset(-10% 0% -10% 0)" }], time);
+      const step = Math.max(1, Math.ceil(ys.length / 48));
+      const at = ys.map((y, i) => [i, y]).filter(([i]) => i % step === 0 || i === ys.length - 1);
+      light.animate(
+        at.map(([i, y]) => ({ offset: i / (ys.length - 1), opacity: i === ys.length - 1 ? 0 : 1, transform: `translate(${((i / (ys.length - 1)) * 100).toFixed(2)}%, ${(((36 - 3 - ((y - lo) / (hi - lo || 1)) * 30) / 36) * 100).toFixed(2)}%)` })),
+        time,
+      );
+    };
+    const watch = new IntersectionObserver((seen) => {
+      if (!seen.some((x) => x.isIntersecting)) return;
+      watch.disconnect();
+      play();
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [shape]);
+  if (points.length < 2) return <span className="block h-9" />;
   const min = Math.min(...points);
   const span = Math.max(...points) - min || 1;
   const xy = points.map((p, i) => `${((i / (points.length - 1)) * w).toFixed(1)},${(h - 3 - ((p - min) / span) * (h - 6)).toFixed(1)}`).join(" ");
   const color = `var(--color-${tone === "gold" ? "gold-500" : tone})`;
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="animate-reveal block h-9 w-full" aria-hidden>
-      <polygon points={`0,${h} ${xy} ${w},${h}`} fill={color} opacity="0.12" />
-      <polyline points={xy} fill="none" stroke={color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-    </svg>
+    <span ref={box} className="relative block h-9 overflow-hidden" aria-hidden>
+      <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="block h-full w-full">
+        <polygon points={`0,${h} ${xy} ${w},${h}`} fill={color} opacity="0.12" />
+        <polyline points={xy} fill="none" stroke={color} strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+      </svg>
+      <span className="pointer-events-none absolute inset-0 opacity-0">
+        <span className="absolute -left-2.5 -top-2.5 h-5 w-5 rounded-full" style={{ background: `radial-gradient(circle, #fff 0 12%, ${color} 20%, transparent 65%)` }} />
+      </span>
+    </span>
   );
 }

@@ -529,28 +529,29 @@ def last(ctx: Ctx) -> Section:
 
 
 def day(ctx: Ctx) -> Section:
-    """What the last 24 hours did to what is held now."""
-    every = _summary(ctx)["holdings"]
-    held = [h for h in every if h["value_eur"] is not None and not h["price_stale"]]
-    if not held:
-        return _empty(ctx, " ".join(["Δεν έχω πρόσφατη τιμή για όσα έχεις.", *_aged(every)]) if every else "")
-    at = (ctx.cycle.finished_at or ctx.cycle.started_at) if ctx.cycle else None
-    if at is None or utcnow() - at > timedelta(hours=6):
-        return Section(f"Δεν ξέρω τι έγινε στις τελευταίες 24 ώρες: η τελευταία σάρωση έγινε {ctx.scan_age}. Θα το ξέρω μετά την επόμενη." if at else "Δεν έχει γίνει ακόμα σάρωση, οπότε δεν έχω τη μεταβολή 24ώρου.", [FOLIO], ["Πώς πάει το χαρτοφυλάκιό μου;"], MINE, True)
-    change = {a.coingecko_id: a.change_24h_pct for a in ctx.rows}
-    known = [(h, change[h["coingecko_id"]]) for h in held if change.get(h["coingecko_id"]) is not None and change[h["coingecko_id"]] > -100]
-    if not known:
-        return Section("Δεν έχω τη μεταβολή 24ώρου για τα νομίσματά σου. Θα την έχω στην επόμενη σάρωση.", [FOLIO], [], MINE, True)
-    moved = {h["symbol"]: float(h["value_eur"]) * (1 - 1 / (1 + c / 100)) for h, c in known}
-    total, worth = sum(moved.values()), sum(float(h["value_eur"]) for h, _ in known)
-    before = worth - total
-    first = f"Στις τελευταίες 24 ώρες, όσα έχεις τώρα άλλαξαν {signed(total)} ({pct(total / before * 100 if before else 0)})."
-    lines = [first, *(f"• {k}: {signed(v)}" for k, v in sorted(moved.items(), key=lambda kv: -abs(kv[1]))[:6])]
-    missing = [h["symbol"] for h in every if h["symbol"] not in moved]
-    if missing:
-        lines.append(f"Χωρίς: {', '.join(missing)}. Δεν έχω πρόσφατη μεταβολή ή τιμή.")
-    lines.append(f"Οι μεταβολές είναι από τη σάρωση {ctx.scan_age}. Μία μέρα δεν λέει τίποτα για την πορεία: κοίτα το σύνολο.")
-    return Section("\n".join(lines), [FOLIO, ("Κέρδη / Ζημιές", "/pnl")], ["Πώς πάει το χαρτοφυλάκιό μου;", "Τι άλλαξε από χθες;"], [*MINE, "Σάρωση"], True)
+    """What the last 24 hours did to the owner's money: the same figure as in the digest, so the two never disagree."""
+    page = digest.build(ctx.db, ctx.user)
+    d = page["day"]
+    if d is None:
+        return _empty(ctx)
+    links = [("Ημερήσια Σύνοψη", "/overview"), ("Κέρδη / Ζημιές", "/pnl")]
+    ask = ["Πώς πάει το χαρτοφυλάκιό μου;", "Τι άλλαξε από χθες;"]
+    gone = f"{', '.join(d['missing'])}: λείπει η πρόσφατη τιμή ή η μεταβολή 24ώρου."
+    if d["eur"] is None:
+        return Section(f"Δεν ξέρω τι έγινε στις τελευταίες 24 ώρες. {gone} Θα το ξέρω μετά την επόμενη σάρωση.", links, ask, MINE, True)
+    lines = [f"Στις τελευταίες 24 ώρες τα χρήματά σου άλλαξαν {signed(d['eur'])}" + (f" ({pct(d['pct'])})." if d["pct"] is not None else ".")]
+    btc = next((c["change_24h_pct"] for c in (page["market"] or {}).get("coins", []) if c["coingecko_id"] == "bitcoin" and not c["stale"]), None)
+    if btc is not None:
+        lines.append(f"Το Bitcoin στο ίδιο διάστημα: {pct(btc)}.")
+    lines += [f"• {c['symbol']}: {signed(c['eur'])}" for c in d["coins"][:6]]
+    if len(d["coins"]) > 6:
+        lines.append(f"Και άλλα {len(d['coins']) - 6} με μικρότερη κίνηση." if len(d["coins"]) > 7 else "Και άλλο ένα με μικρότερη κίνηση.")
+    if d["missing"]:
+        lines.append(f"Δεν μετράει το {gone}" if len(d["missing"]) == 1 else f"Δεν μετράνε τα {gone}")
+    if any(c["traded"] for c in d["coins"]):
+        lines.append("Όσα έβαλες ή πήρες στο 24ωρο δεν μετράνε σαν κέρδος ή ζημιά.")
+    lines.append("Μία μέρα δεν λέει τίποτα για την πορεία: κοίτα το σύνολο.")
+    return Section("\n".join(lines), links, ask, [*MINE, "Σάρωση"], True)
 
 
 def _kept_since(txs: list[port.Tx], symbol: str, at: datetime) -> Decimal:
@@ -858,8 +859,11 @@ def _backup(ctx: Ctx) -> Section:
 def brief(ctx: Ctx) -> Section:
     """«Τι νέα;»: the day in a few lines."""
     page = digest.build(ctx.db, ctx.user)
-    must = [t for t in page["top"] if t["level"] in ("urgent", "important")]
+    must = [t for t in page["folded"] if t["level"] in ("urgent", "important")]
     lines = [page["verdict"]["text"], *page["brief"]]
+    d = page["day"]
+    if d and d["eur"] is not None:
+        lines.append(f"Τα χρήματά σου στις 24 ώρες: {signed(d['eur'])}" + (f" ({pct(d['pct'])})" if d["pct"] is not None else "") + (f", χωρίς {', '.join(d['missing'])}." if d["missing"] else "."))
     if must:
         lines += ["Πρώτα αυτά:", *(f"• {t['title'].rstrip('.')}." for t in must[:4])]
     heads = [n for n in page["news"][:3]]

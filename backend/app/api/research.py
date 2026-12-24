@@ -140,7 +140,7 @@ def run_now(
 @router.get("/research/schedule")
 def schedule(_: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     s = get_settings()
-    running = db.scalar(select(ResearchCycle).where(ResearchCycle.status == "running"))
+    running = research.running(db)
     return {
         "enabled": s.research_scheduler_enabled,
         "interval_hours": s.research_interval_hours,

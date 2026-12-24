@@ -114,6 +114,10 @@ def release_interrupted(db: Session) -> None:
     db.commit()
 
 
+def running(db: Session) -> ResearchCycle | None:
+    return db.scalar(select(ResearchCycle).where(ResearchCycle.status == "running").limit(1))
+
+
 def start_cycle(db: Session, trigger: str) -> ResearchCycle:
     """Create a running cycle, refusing to overlap with another one."""
     release_stale(db)

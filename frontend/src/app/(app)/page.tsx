@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Changes, Report, dayLabel } from "@/components/daily-report";
 import { DataState, Settling, Trouble } from "@/components/data-state";
-import { Ahead, Candidates, Market, Money, MyCoins, News, Safety, System, Top } from "@/components/digest";
+import { Accuracy, Ahead, Candidates, Market, Money, MyCoins, News, Safety, System } from "@/components/digest";
+import { Glance, Parts, Top } from "@/components/digest-top";
 import { ScanLive } from "@/components/scan-live";
 import { Badge, Card, PageHeader, Select, Spinner } from "@/components/ui";
 import { athens } from "@/lib/format";
@@ -40,32 +41,32 @@ export default function DigestPage() {
           <ScanLive onFinished={now.reload} />
           <DataState of={now}>
             {(d) => (
-              <div className="space-y-8">
-                <Top d={d} />
-                <MyCoins d={d} />
-                <div className="grid items-start gap-6 lg:grid-cols-2">
-                  <div className="min-w-0 space-y-6">
-                    <Money m={d.money} />
-                    <Candidates d={d} />
+              <>
+                <Parts />
+                <div className="mt-6 space-y-8">
+                  <Top d={d} />
+                  <Glance d={d} />
+                  <div id="coins" className="scroll-mt-32"><MyCoins d={d} /></div>
+                  {/* Two columns that fill by themselves, so that a short card leaves no hole next to a tall one. */}
+                  <div className="gap-6 lg:columns-2 [&>*]:mb-6 [&>*]:scroll-mt-32 [&>*]:break-inside-avoid">
+                    <div id="money"><Money m={d.money} /></div>
+                    <div id="ahead"><Ahead a={d.ahead} /></div>
+                    <div><Candidates d={d} /></div>
                     <Card title="Τι άλλαξε στην έρευνα" subtitle={kept.data?.report ? `Στη σύνοψη της ημέρας ${dayLabel(kept.data.report.day, true)}, σε σχέση με την προηγούμενη` : undefined}>
                       <DataState of={kept}>
                         {(k) => (k.report ? <Changes diff={k.report.diff} labels={k.report.status_labels} /> : <p className="text-sm text-ink-300">Θα φανεί με την πρώτη σύνοψη: {athens(k.next_at)}</p>)}
                       </DataState>
                     </Card>
-                  </div>
-                  <div className="min-w-0 space-y-6">
-                    <Ahead a={d.ahead} />
-                    {d.market ? <Market m={d.market} /> : <Card title="Η αγορά"><p className="text-sm text-ink-300">Θα φανεί μετά την πρώτη ολοκληρωμένη σάρωση.</p></Card>}
-                    <News d={d} />
+                    <Accuracy a={d.accuracy} />
+                    <div id="market">{d.market ? <Market m={d.market} /> : <Card title="Η αγορά"><p className="text-sm text-ink-300">Θα φανεί μετά την πρώτη ολοκληρωμένη σάρωση.</p></Card>}</div>
+                    <div id="news"><News d={d} /></div>
+                    <div id="system"><System d={d} next={s ? (s.enabled ? athens(s.next_run_at) : "Μόνο με το χέρι") : "—"} /></div>
+                    <Card title="Ο λογαριασμός σου" actions={<Badge tone={d.system.safety.done === d.system.safety.of ? "gain" : "warn"}>{`${d.system.safety.done} από ${d.system.safety.of}`}</Badge>}>
+                      <Safety s={d.system.safety} />
+                    </Card>
                   </div>
                 </div>
-                <div className="grid items-start gap-6 lg:grid-cols-2">
-                  <Card title="Ο λογαριασμός σου" actions={<Badge tone={d.system.safety.done === d.system.safety.of ? "gain" : "warn"}>{`${d.system.safety.done} από ${d.system.safety.of}`}</Badge>}>
-                    <Safety s={d.system.safety} />
-                  </Card>
-                  <System d={d} next={s ? (s.enabled ? athens(s.next_run_at) : "Μόνο με το χέρι") : "—"} />
-                </div>
-              </div>
+              </>
             )}
           </DataState>
         </div>

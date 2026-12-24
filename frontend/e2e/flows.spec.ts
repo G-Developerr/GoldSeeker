@@ -151,6 +151,19 @@ test("the first page has the owner's coins, money, market and account in one pla
   await expect(page.locator("main h1")).toHaveText("Ημερήσια Σύνοψη");
 });
 
+test("the digest shows the day in euro and its bar goes to every part", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Τα πιο σημαντικά" })).toContainText("Τα χρήματά σου σε 24 ώρες");
+  const glance = page.getByRole("region", { name: "Με μια ματιά" });
+  await expect(glance.getByRole("link")).toHaveCount(8);
+  const bar = page.getByRole("navigation", { name: "Μέρη της σύνοψης" });
+  for (const name of ["Αγορά", "Χρήματα", "Νομίσματα", "Τι έρχεται", "Ειδήσεις", "Σύστημα"]) {
+    await bar.getByRole("link", { name }).click();
+    await expect(bar.getByRole("link", { name })).toHaveAttribute("aria-current", "location");
+  }
+  await expect(bar).toBeInViewport();
+});
+
 test("the bar at the top fits every width", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("main h1")).toBeVisible();

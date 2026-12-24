@@ -209,6 +209,7 @@ STUDY = [
     {"period": "2018 έως 2023", "slow": {"return_pct": 141.8, "drawdown_pct": 15.1}, "rule": {"return_pct": 252.9, "drawdown_pct": 28.3}, "btc": {"return_pct": 464.9, "drawdown_pct": 76.6}},
     {"period": "2024 έως 20/12/2026", "slow": {"return_pct": 16.8, "drawdown_pct": 15.4}, "rule": {"return_pct": -0.8, "drawdown_pct": 33.1}, "btc": {"return_pct": 9.8, "drawdown_pct": 65.4}},
 ]  # fmt: skip
+SHORT = {"rule": "Ο κανόνας μας", "slow": "Αργή τάση", "btc": "Bitcoin που κρατάς"}
 NAMES = {"slow": "η αργή τάση", "rule": "ο κανόνας μας", "btc": "το Bitcoin που απλώς το κρατάς"}
 
 

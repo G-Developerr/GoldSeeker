@@ -41,6 +41,7 @@ from app.services import (
     actuals,
     cooling,
     daily_report,
+    day_result,
     events,
     fundamentals,
     guard,
@@ -54,6 +55,7 @@ from app.services import (
     own_coins,
     portfolio,
     pulse,
+    race,
     reminders,
     revolut_link,
     risk,
@@ -62,6 +64,7 @@ from app.services import (
     supply,
     tax,
     today,
+    truth,
     watchlist,
 )
 from app.services.app_settings import get_setting, set_setting
@@ -107,6 +110,27 @@ def _rows(db: Session, cycle: ResearchCycle | None, ids: list[str]) -> dict[str,
     if cycle is None or not ids:
         return {}
     return {a.coingecko_id: a for a in db.scalars(select(AssetAssessment).where(AssetAssessment.cycle_id == cycle.id, AssetAssessment.coingecko_id.in_(ids)))}
+
+
+def _day_pct(a: AssetAssessment | None, price: float | None, at: datetime | None, now: datetime) -> float | None:
+    """The change of 24 hours for this price. The research measured it for its own price: when a newer price is shown,
+    the start is taken from the research and the end is the newer price. From an old scan nothing can be said."""
+    if a is None or a.change_24h_pct is None or a.change_24h_pct <= -100:
+        return None
+    if at == a.price_retrieved_at or price is None or not a.price_eur:
+        return a.change_24h_pct
+    if a.price_retrieved_at is None or now - a.price_retrieved_at > OLD_PRICE:
+        return None
+    return (price / (a.price_eur / (1 + a.change_24h_pct / 100)) - 1) * 100
+
+
+def _now(a: AssetAssessment, now: datetime) -> dict[str, Any]:
+    """Price and move of a researched coin as they are now, the same way for the owner's coins and for the market."""
+    price, at = live_prices.of(a)
+    stale = price is None or at is None or now - at > OLD_PRICE
+    r = pulse.of(a.coingecko_id, now)
+    moved = pulse.moves(r, price, now)["24h"] if r and price and not stale else None
+    return {"price_eur": price, "price_at": at, "stale": stale, "change_24h_pct": moved if moved is not None else _day_pct(a, price, at, now)}
 
 
 # ---------------------------------------------------------------- news
@@ -184,7 +208,7 @@ def _coins(db: Session, user: User, now: datetime, cycle: ResearchCycle | None, 
             "price_eur": price, "price_at": at, "price_stale": stale,
             "change_1h_pct": moved["1h"], "big_1h_pct": pulse.bars(r)[0] if r else None, "checked_at": r.at if r else None,
             "score_now": hour["score"] if hour and hour["sufficient_data"] else None,
-            "change_24h_pct": moved["24h"] if moved["24h"] is not None else a.change_24h_pct if a else None, "change_7d_pct": a.change_7d_pct if a else None, "change_30d_pct": t.get("change_30d_pct"),
+            "change_24h_pct": moved["24h"] if moved["24h"] is not None else _day_pct(a, price, at, now), "change_7d_pct": a.change_7d_pct if a else None, "change_30d_pct": t.get("change_30d_pct"),
             "status": a.status if a else None, "status_before": b.status if b else None,
             "technical_score": a.technical_score if a else None, "score_before": b.technical_score if b else None,
             "composite_score": a.composite_score if a else None, "candidate": bool(a and a.stage == "candidate"),
@@ -300,6 +324,54 @@ def _plain(v: float) -> str:
 OWNED = {"real": "το έχεις αγορασμένο", "wallet": "σε πορτοφόλι σου", "paper": "εικονική θέση", "watch": "το παρακολουθείς"}
 
 
+# The same thing said of many coins is one thing: "6 coins are under their stop", with the six inside it.
+FOLD = 3
+KINDS = {
+    "stop": ("κάτω από το κινούμενο stop τους", "/guard", "Φύλακας"),
+    "near_stop": ("πολύ κοντά στο κινούμενο stop τους", "/guard", "Φύλακας"),
+    "level": ("κάτω από το επίπεδο ακύρωσης", "/portfolio", "Χαρτοφυλάκιο"),
+    "near_level": ("πολύ κοντά στο επίπεδο ακύρωσης", "/portfolio", "Χαρτοφυλάκιο"),
+    "up": (f"ανέβηκαν πάνω από {BIG_MOVE:.0f}% σε 24 ώρες", "/market", "Αγορά"),
+    "down": (f"έπεσαν πάνω από {BIG_MOVE:.0f}% σε 24 ώρες", "/market", "Αγορά"),
+}
+
+
+def _kind(c: dict[str, Any]) -> str | None:
+    """Which of these is the only serious thing about the coin. With a second one it keeps its own line."""
+    if len(c["strong"]) != 1:
+        return None
+    text, day = c["strong"][0], c["change_24h_pct"]
+    if "κινούμενο stop" in text:
+        return "near_stop" if text.startswith("πολύ κοντά") else None if "ξαναγύρισε" in text else "stop"
+    if "επίπεδο ακύρωσης" in text:
+        return "near_level" if text.startswith("πολύ κοντά") else "level"
+    if text.endswith("σε 24 ώρες") and day is not None and abs(day) >= BIG_MOVE:
+        return "up" if day > 0 else "down"
+    return None
+
+
+def fold(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Coins that say the same at the same level become one item that holds them in `parts`."""
+    same: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for i in items:
+        if i.get("kind"):
+            same.setdefault((i["level"], i["kind"]), []).append(i)
+    out, done = [], set()
+    for i in items:
+        key = (i["level"], i.get("kind") or "")
+        parts = same.get(key, [])
+        if len(parts) < FOLD:
+            out.append(i)
+        elif key not in done:
+            done.add(key)
+            text, link, cta = KINDS[key[1]]
+            if link == "/portfolio" and not any(p["held"] for p in parts):
+                link, cta = "/watchlist", "Παρακολούθηση"
+            out.append({**_item(i["level"], "coin", f"{len(parts)} νομίσματα {text}: {', '.join(p['coin'] for p in parts)}", "", link, cta),
+                        "coin": None, "kind": key[1], "says": [s for p in parts for s in p["says"]], "new": any(p.get("new") for p in parts), "parts": parts})
+    return out
+
+
 def _coin_items(coins: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for c in coins:
@@ -310,7 +382,7 @@ def _coin_items(coins: list[dict[str, Any]]) -> list[dict[str, Any]]:
         details += [f["label"] for f in c["red_flags"] if f["code"] in supply.CODES]
         details.append(c["text"].rstrip("."))
         shown = c["reasons"][:3]
-        out.append({"says": [f"{c['symbol']}: {r}" for r in shown if r in c["strong"]], **_item(c["level"], "coin", f"{c['symbol']}: {', '.join(shown)}",
+        out.append({"coin": c["symbol"], "held": "real" in c["kinds"] or "wallet" in c["kinds"], "kind": _kind(c), "says": [f"{c['symbol']}: {r}" for r in shown if r in c["strong"]], **_item(c["level"], "coin", f"{c['symbol']}: {', '.join(shown)}",
                          f"{OWNED[c['kinds'][0]][:1].upper()}{OWNED[c['kinds'][0]][1:]}. {'. '.join(details)}.",
                          f"/asset?id={c['coingecko_id']}" if c["coingecko_id"] and c["has_page"] else "/portfolio", "Δες το νόμισμα")})
     return out
@@ -399,8 +471,7 @@ def _system(checks: list[dict[str, Any]], warnings: list[str], db: Session) -> l
 NEAR_TREND = 3.0  # percent between Bitcoin and its EMA200
 
 
-def _guard_items(db: Session, user: User, now: datetime) -> list[dict[str, Any]]:
-    v = guard.view(db, user, now)
+def _guard_items(v: dict[str, Any]) -> list[dict[str, Any]]:
     out = []
     if v["waiting"]:
         out.append(_item("info", "money", "Τα stop σου ελέγχονται τώρα", "Σε ένα λεπτό θα φαίνεται εδώ αν έσπασε κάποιο.", "/guard", "Φύλακας"))
@@ -442,8 +513,19 @@ def _market_items(db: Session, cycle: ResearchCycle, before: ResearchCycle | Non
 # ---------------------------------------------------------------- the blocks of the page
 
 
-def _money(db: Session, user: User) -> dict[str, Any]:
+def _standing(coins: list[dict[str, Any]]) -> str:
+    """How many of the coins have a stop that still stands: for the rest the sum counts today's price."""
+    asked = [c["state"] in ("ok", "near", "stale") for c in coins if c["state"] != "stable"]
+    return "all" if asked and all(asked) else "some" if any(asked) else "none"
+
+
+def _money(db: Session, user: User, now: datetime, stops: dict[str, Any]) -> dict[str, Any]:
     ov = risk.overview(db, user)
+    folio = portfolio.summary(db, user, record_snapshot=False)
+    t, plan = tax.build(db, user, now=now), monthly_plan.view(db, user, now)["plan"]
+    year = athens_local(now).year
+    fees = [x.fee_eur for x in portfolio.transactions(db, user) if athens_local(x.executed_at).year == year]
+    fall = next((f for f in stops["falls"] if f["btc_pct"] == -20), None)
     act = actuals.overview(db, user)
     last = next((m for m in act["months"] if m["month"] == act["last"]), None)
     return {
@@ -453,10 +535,17 @@ def _money(db: Session, user: User) -> dict[str, Any]:
         "expenses": {"month": act["last"], "written": last is not None, "complete": bool(last and last["complete"]),
                      "spent": last["spent"] if last else None, "planned": last["planned_spent"] if last else None, "over_plan": last["over_plan"] if last else None},
         "app_spent_eur": str(spend_guard.total_spent_this_month(db)),
+        "month": {"realized_eur": folio["month"]["realized_eur"], "invested_eur": str(portfolio.shown(sum((Decimal(folio["month"][k] or 0) for k in ("invested_eur", "fund_used_eur")), Decimal(0))))} if folio["_raw"]["recorded"] else None,
+        "fees_year_eur": str(portfolio.shown(sum(fees, Decimal(0)))) if fees else None, "year": year,
+        "at_stops": {**stops["at_stops"], "waiting": stops["waiting"], "stands": _standing(stops["coins"])},
+        "no_buys": {"why": stops["frozen"], "until": stops["pause_until"]} if stops["frozen"] or stops["pause_until"] else None,
+        "btc_fall": fall, "drawdown_pct": stops["drawdown_pct"], "freeze_pct": stops["freeze_pct"],
+        "tax": {k: t[k] for k in ("year", "started", "state", "counts_eur", "room_eur", "tax_eur", "share_pct", "missing_papers", "buys")} | {"free_eur": str(tax.FREE)},
+        "plan": {"active": plan["active"], "monthly_eur": plan["monthly_eur"], "next_at": plan["next_at"], "done": plan["now"]["done"], "waiting": monthly_plan.waiting(db, user, now), "fits_eur": plan["now"]["fits_eur"]} if plan else None,
     }  # fmt: skip
 
 
-def _market(db: Session, cycle: ResearchCycle, own: set[str]) -> dict[str, Any]:
+def _market(db: Session, cycle: ResearchCycle, own: set[str], now: datetime) -> dict[str, Any]:
     m = cycle.market or {}
     every = list(db.scalars(select(AssetAssessment).where(AssetAssessment.cycle_id == cycle.id, AssetAssessment.stage != "filtered")))
     by = {a.coingecko_id: a for a in every}
@@ -467,12 +556,15 @@ def _market(db: Session, cycle: ResearchCycle, own: set[str]) -> dict[str, Any]:
     named = lambda s: {"label": view["sector_names"].get(s["key"], s["key"]), "change_7d_pct": s["change_7d_pct"]}  # noqa: E731
     ratio = view["eth_btc"]["data"]
     lines = {s.coingecko_id: s.points for s in db.scalars(select(AssetSparkline).where(AssetSparkline.coingecko_id.in_(today.MARKET_COINS)))}
+    done = cycle.finished_at or cycle.started_at
     return {
-        "regime": m.get("regime"), "breadth_pct": m.get("breadth_pct"), "btc_trend": (m.get("btc_trend") or {}).get("state"),
+        "old": now - done > OLD_PRICE, "at": done,
+        "regime": m.get("regime"), "breadth_pct": m.get("breadth_pct"), "btc_trend": (m.get("btc_trend") or {}).get("state"), "btc_gap_pct": (m.get("btc_trend") or {}).get("gap_pct"),
         "total_cap_eur": m.get("total_market_cap_eur"), "total_change_24h_pct": m.get("market_cap_change_24h_pct"), "btc_dominance_pct": m.get("btc_dominance_pct"),
         "buyers_pct": (m.get("flow") or {}).get("buyers_pct"),
-        "coins": [{"coingecko_id": c, "symbol": by[c].symbol, "price_eur": by[c].price_eur, "change_24h_pct": by[c].change_24h_pct,
+        "coins": [{"coingecko_id": c, "symbol": by[c].symbol, **_now(by[c], now),
                    "change_7d_pct": by[c].change_7d_pct, "series": lines.get(c, [])} for c in today.MARKET_COINS if c in by],
+        "futures": {c: f["crowded"] for c in today.MARKET_COINS if c in by and (usd := landscape.price_usd(db, by[c])) and (f := landscape.funding_of(db, by[c].symbol, usd))},
         "beat_btc": view["breadth"], "sectors_up": [named(s) for s in sectors[:3]], "sectors_down": [named(s) for s in sectors[::-1][:3]] if len(sectors) >= 6 else [],
         "eth_btc_30d_pct": ratio["change_30d_pct"] if ratio else None, "eth_btc_above": ratio["above_ema200"] if ratio else None,
         "up": [small(a) for a in moved[::-1][:MOVERS] if (a.change_24h_pct or 0) > 0], "down": [small(a) for a in moved[:MOVERS] if (a.change_24h_pct or 0) < 0],
@@ -529,7 +621,7 @@ def _brief(coins: list[dict[str, Any]], money: dict[str, Any], cycle: ResearchCy
 
 
 def _verdict(top: list[dict[str, Any]]) -> dict[str, str]:
-    urgent, important = (sum(i["level"] == x for i in top) for x in ("urgent", "important"))
+    urgent, important = (sum(i["level"] == x for i in fold(top)) for x in ("urgent", "important"))
     if urgent:
         return {"tone": "urgent", "text": f"{_n(urgent, 'πράγμα θέλει', 'πράγματα θέλουν')} την προσοχή σου τώρα."}
     if important:
@@ -552,6 +644,35 @@ def _ahead(db: Session, user: User, now: datetime) -> dict[str, Any]:
     }
 
 
+def _day(db: Session, user: User, now: datetime, coins: list[dict[str, Any]], cycle: ResearchCycle | None) -> dict[str, Any] | None:
+    """The day of the real coins in euro, next to Bitcoin's own."""
+    txs = portfolio.transactions(db, user)
+    if not txs:
+        return None
+    shown = {c["coingecko_id"] or c["symbol"]: c for c in coins}
+    others = _rows(db, cycle, [t.coingecko_id for t in txs if t.coingecko_id and t.coingecko_id not in shown])
+
+    def quote(symbol: str, coin: str | None) -> tuple[float | None, float | None]:
+        if c := shown.get(coin or symbol):
+            return (None, None) if c["price_stale"] else (c["price_eur"], c["change_24h_pct"])
+        a = others.get(coin or "")
+        n = _now(a, now) if a is not None else None
+        return (n["price_eur"], n["change_24h_pct"]) if n and not n["stale"] else (None, None)
+
+    return day_result.of(txs, quote, now)
+
+
+def _accuracy(db: Session) -> dict[str, Any]:
+    """How the app's own signals and rules have done so far: also on the days when it is not flattering."""
+    t, r = truth.view(db), race.view(db)
+    d = r["data"]
+    return {
+        "signals": {**{k: t["totals"][k] for k in ("closed", "won", "lost", "open", "avg_pct", "avg_btc_pct")}, "verdict": t["verdict"], "min_sample": t["min_sample"]},
+        "race": {"verdict": r["verdict"], "days": d["days"] if d else None, "early": d is None or d["days"] < r["early_days"],
+                 "rows": [{"key": k, "label": n, "return_pct": d[k]["return_pct"], "drawdown_pct": d[k]["drawdown_pct"]} for k, n in race.SHORT.items()] if d else []},
+    }  # fmt: skip
+
+
 def build(db: Session, user: User, now: datetime | None = None) -> dict[str, Any]:
     now = now or utcnow()
     cycle = today.latest_cycle(db)
@@ -563,10 +684,11 @@ def build(db: Session, user: User, now: datetime | None = None) -> dict[str, Any
     status = health.report(db, now)
     candidates = list(db.scalars(select(AssetAssessment).where(AssetAssessment.cycle_id == cycle.id, AssetAssessment.stage == "candidate").order_by(AssetAssessment.rank_in_cycle))) if cycle else []
     old = set(db.scalars(select(AssetAssessment.coingecko_id).where(AssetAssessment.cycle_id == before.id, AssetAssessment.stage == "candidate"))) if before else set()
-    money = _money(db, user)
-    market = _market(db, cycle, {c["coingecko_id"] for c in coins}) if cycle else None
+    stops = guard.view(db, user, now)
+    money = _money(db, user, now, stops)
+    market = _market(db, cycle, {c["coingecko_id"] for c in coins}, now) if cycle else None
 
-    top = _coin_items(coins) + _guard_items(db, user, now) + _records(db, user, now, safety) + _system(status["checks"], (cycle.data_warnings or []) if cycle else [], db)
+    top = _coin_items(coins) + _guard_items(stops) + _records(db, user, now, safety) + _system(status["checks"], (cycle.data_warnings or []) if cycle else [], db)
     if cycle:
         top += _market_items(db, cycle, before, candidates, old if before else {a.coingecko_id for a in candidates})
     folio = money["portfolio"]
@@ -582,7 +704,8 @@ def build(db: Session, user: User, now: datetime | None = None) -> dict[str, Any
     unread = db.scalar(select(func.count()).select_from(Notification).where(Notification.user_id == user.id, Notification.read_at.is_(None))) or 0
     return {
         "generated_at": now,
-        "verdict": _verdict(top), "brief": _brief(coins, money, cycle, market, len(candidates)), "top": top, "coins": coins,
+        "verdict": _verdict(top), "brief": _brief(coins, money, cycle, market, len(candidates)), "top": top, "folded": fold(top), "coins": coins,
+        "day": _day(db, user, now, coins, cycle), "accuracy": _accuracy(db),
         "money": money, "market": market, "candidates": [daily_report._cand(a) for a in candidates],  # noqa: SLF001
         "news": _market_news(recent, trust, shown), "news_at": news.last_fetch(db),
         "scan": {"id": cycle.id, "at": cycle.finished_at or cycle.started_at, "compared_at": before.started_at if before else None,
@@ -651,7 +774,7 @@ def keep_morning(db: Session, user: User, now: datetime | None = None, sent: boo
     told: the next one says it."""
     now = now or utcnow()
     top = build(db, user, now)["top"]
-    _keep(db, user, now, _all_marks(top), _covered(top, _tellable(top)[:MORNING_LINES] if sent else []))
+    _keep(db, user, now, _all_marks(top), _covered(top, fold(_tellable(top))[:MORNING_LINES] if sent else []))
 
 
 def remember(db: Session, user: User, area: str, *texts: str, now: datetime | None = None) -> None:
@@ -675,8 +798,9 @@ def fresh(db: Session, user: User, now: datetime | None = None) -> tuple[list[st
             return [], 0
     known = set(kept["known"]) if kept else set()  # no morning message today: this one says everything
     new = [i for i in _tellable(top) if not _marks(i) <= known]
-    _keep(db, user, now, set(kept["morning"]) if kept else _all_marks(top), known | _covered(top, new[:UPDATE_LINES]))
-    return _lines(new, UPDATE_LINES), len(new)
+    told = fold(new)
+    _keep(db, user, now, set(kept["morning"]) if kept else _all_marks(top), known | _covered(top, told[:UPDATE_LINES]))
+    return _lines(told, UPDATE_LINES), len(new)
 
 
 def news_since(db: Session, user: User, now: datetime | None = None) -> list[str]:
@@ -685,4 +809,4 @@ def news_since(db: Session, user: User, now: datetime | None = None) -> list[str
 
 def message(db: Session, user: User, now: datetime | None = None) -> list[str]:
     """Lines for the morning message."""
-    return _lines(_tellable(build(db, user, now)["top"]), MORNING_LINES)
+    return _lines(fold(_tellable(build(db, user, now)["top"])), MORNING_LINES)
