@@ -148,6 +148,11 @@ tracking will use public addresses or read-only API keys only.
   names matching the backup pattern are served (no path traversal). A backup made by an older
   version is upgraded with the app's own migrations in a temporary folder that is deleted right
   after (encrypted columns stay ciphertext there); one from a newer version is refused.
+* The update button (0.36, `services/updates.py`): only the owner, only from this computer, only from one fixed repository
+  through api.github.com without following redirects. The size and SHA-256 are checked before the file runs, and only a
+  newer version is accepted. The checksum comes from the same place as the file, so it protects from a broken download,
+  not from somebody who controls that GitHub account: 2FA there matters. The read-only key is stored encrypted and never
+  shown (covered by `tests/test_updates.py`).
 * Before a new version changes the database layout, the desktop app (0.17) copies the file to `before-update` in the
   data folder: owner-only permissions, financial columns still ciphertext, the last two kept. "Delete financial
   data" deletes these copies too (`app/upgrade.py`, `tests/test_desktop.py`).

@@ -76,6 +76,7 @@ from app.services import (
     supply,
     today,
     truth,
+    updates,
     venues,
     wallets,
     watchlist,
@@ -2177,12 +2178,28 @@ def app_request(ctx: Ctx) -> Section:
 
 
 def upgrade_info(ctx: Ctx) -> Section:
-    """Which version runs and how a newer one goes over it. Nothing looks for a newer one."""
+    """Which version runs, whether a newer one was seen, and how it goes in."""
     from app.api.system import APP_VERSION
 
-    text = f"Τρέχει η έκδοση {APP_VERSION}. Δεν ψάχνω μόνος μου για νεότερη, οπότε δεν ξέρω αν υπάρχει.\nΓια να βάλεις νεότερη:\n1. Κάνε «Backup τώρα» στην Ασφάλεια.\n"
+    v = updates.view(ctx.db)
+    text = f"Τρέχει η έκδοση {APP_VERSION}. "
+    if v["new"]:
+        text += f"Υπάρχει νεότερη, η {v['new']['version']}."
+        if v["new"]["notes"]:
+            text += "\nΤι φέρνει:\n" + "\n".join(f"• {n}" for n in v["new"]["notes"][:5])
+    elif v["error"]:
+        text += f"Δεν ξέρω αν υπάρχει νεότερη. {v['error']}"
+    elif v["checked_at"]:
+        text += f"Κοίταξα {ago(datetime.fromisoformat(v['checked_at']))} και δεν υπάρχει νεότερη."
+    else:
+        text += "Δεν έχω κοιτάξει ακόμα αν υπάρχει νεότερη."
+    if v["can_install"]:
+        text += ("\n\nΌταν υπάρχει νέα, πατάς «Ενημέρωση» στην Υγεία Συστήματος, στον υπολογιστή. Κατεβαίνει, ελέγχεται, μπαίνει "
+                 "και με ξανανοίγει. Χωρίς να το πατήσεις δεν αλλάζει τίποτα, και τα δεδομένα σου μένουν όπως είναι.")
+        return Section(text, [("Ενημέρωση", "/health#upgrade"), ("Backups", "/security#backups")], ["Δουλεύουν όλα κανονικά;"], ["Οδηγίες της εφαρμογής"])
+    text += "\n\nΓια να βάλεις νεότερη:\n1. Κάνε «Backup τώρα» στην Ασφάλεια.\n"
     text += {
-        "windows": "2. Άνοιξε το νέο GoldSeeker-Setup και πάτα Next, Install. Κλείνει μόνο του το παλιό.\n",
+        "windows": "2. Άνοιξε το νέο GoldSeeker-Setup και πάτα Επόμενο και Εγκατάσταση. Κλείνει μόνο του το παλιό.\n",
         "mac": "2. Κλείσε με εντελώς από την Υγεία Συστήματος, και σύρε το νέο GoldSeeker στις Εφαρμογές με «Αντικατάσταση».\n",
     }.get(background.system_name(), "2. Κλείσε με εντελώς από την Υγεία Συστήματος, και αποσυμπίεσε το νέο στη θέση του παλιού.\n")
     text += ("3. Άνοιξέ με και δες τον αριθμό έκδοσης στην Υγεία Συστήματος.\n"
