@@ -44,6 +44,7 @@ function Coin({ c }: { c: GuardCoin }) {
                   : c.room_pct !== null ? `Η τιμή έχει ${percent(c.room_pct)} περιθώριο μέχρι το stop.` : "Η τελευταία τιμή είναι παλιά, δεν μετριέται το περιθώριο."}
           </p>
           <p className="mt-2 text-[11px] text-ink-400">{c.start === "again" && c.leg ? `Το προηγούμενο stop είχε σπάσει και το κράτησες. Η τιμή ξαναγύρισε πάνω του, οπότε ξεκίνησε καινούριο στις ${shortDay(c.leg)}.` : c.start === "research" ? "Ξεκίνησε από το επίπεδο ακύρωσης που είχε η έρευνα όταν αγόρασες." : "Δεν υπήρχε έρευνα όταν αγόρασες: ξεκίνησε 3 συνηθισμένες ημερήσιες κινήσεις κάτω από την τιμή σου."}</p>
+          {(c.broken_at || c.state === "broken") && <Link href={`/check?sell=${encodeURIComponent(c.symbol)}`} className="mt-2 inline-block text-xs text-gold-300 hover:underline pointer-coarse:py-2">Τι μένει αν το πουλήσεις →</Link>}
         </>
       ) : (
         <p className="mt-3 text-sm text-ink-300">{c.state === "stable" ? "Ακολουθεί το δολάριο ή το ευρώ, άρα δεν χρειάζεται stop. Αλλάζει μόνο με την ισοτιμία." : "Θα υπολογιστεί στον επόμενο ωριαίο έλεγχο. Αν μείνει έτσι, το νόμισμα δεν έχει αρκετό ιστορικό στη Binance."}</p>

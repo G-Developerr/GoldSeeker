@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Changes, Report, dayLabel } from "@/components/daily-report";
 import { DataState, Settling, Trouble } from "@/components/data-state";
-import { Candidates, Market, Money, MyCoins, News, Safety, System, Top } from "@/components/digest";
+import { Ahead, Candidates, Market, Money, MyCoins, News, Safety, System, Top } from "@/components/digest";
 import { ScanLive } from "@/components/scan-live";
 import { Badge, Card, PageHeader, Select, Spinner } from "@/components/ui";
 import { athens } from "@/lib/format";
@@ -54,6 +54,7 @@ export default function DigestPage() {
                     </Card>
                   </div>
                   <div className="min-w-0 space-y-6">
+                    <Ahead a={d.ahead} />
                     {d.market ? <Market m={d.market} /> : <Card title="Η αγορά"><p className="text-sm text-ink-300">Θα φανεί μετά την πρώτη ολοκληρωμένη σάρωση.</p></Card>}
                     <News d={d} />
                   </div>

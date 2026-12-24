@@ -309,6 +309,7 @@ function HoldingCards({ holdings }: { holdings: PortfolioSummary["holdings"] }) 
             ) : (
               <div className="py-3">{body}</div>
             )}
+            <Link href={`/check?sell=${encodeURIComponent(h.symbol)}`} className="-mt-1 mb-2 inline-block py-1.5 text-xs text-gold-300 hover:underline">Αν το πουλήσεις →</Link>
           </li>
         );
       })}
@@ -347,15 +348,16 @@ export default function PortfolioPage() {
         subtitle="Τι έχεις, με τι κόστος και πόσο αξίζει, μετά τις χρεώσεις. Τα ποσά αποθηκεύονται κρυπτογραφημένα και δεν στέλνονται ποτέ σε AI."
         actions={
           <span className="flex flex-wrap gap-x-4 text-sm">
-            <Link href="/check" className="text-gold-300 hover:underline">Πριν αγοράσεις →</Link>
-            <Link href="/pnl" className="text-gold-300 hover:underline">Κέρδη / Ζημιές →</Link>
+            <Link href="/check" className="text-gold-300 hover:underline pointer-coarse:py-1.5">Πριν αγοράσεις →</Link>
+            <Link href="/check?sell=" className="text-gold-300 hover:underline pointer-coarse:py-1.5">Πριν πουλήσεις →</Link>
+            <Link href="/pnl" className="text-gold-300 hover:underline pointer-coarse:py-1.5">Κέρδη / Ζημιές →</Link>
           </span>
         }
       />
       <div className="mb-6 grid gap-3 grid-cols-2 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Τρέχουσα αξία" value={money(s.totals.value_eur)} hint={s.totals.value_eur === null ? "Λείπει τιμή για κάποιο νόμισμα" : "Οι τιμές ανανεώνονται κάθε 5 λεπτά"} />
         <Stat label="Κόστος ανοιχτών θέσεων" value={money(s.totals.cost_eur)} hint="Με τις χρεώσεις αγοράς" />
-        <Stat label="Μη πραγματοποιημένο" value={money(s.totals.unrealized_eur)} tone={tone(s.totals.unrealized_eur)} hint="Μετά την εκτιμώμενη χρέωση πώλησης" />
+        <Stat label="Μη πραγματοποιημένο" value={money(s.totals.unrealized_eur)} tone={tone(s.totals.unrealized_eur)} hint="Μετά τη χρέωση πώλησης, με εντολή limit όπου υπάρχει" />
         <Stat
           label="Πτώση από την κορυφή"
           value={s.drawdown.pct === null ? "—" : percent(s.drawdown.pct)}
@@ -396,6 +398,7 @@ export default function PortfolioPage() {
                         ) : (
                           h.symbol
                         )}
+                        <Link href={`/check?sell=${encodeURIComponent(h.symbol)}`} className="block text-[11px] font-normal text-gold-300 hover:underline pointer-coarse:py-2">Αν το πουλήσεις →</Link>
                       </td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{quantity(h.quantity)}</td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{price(h.avg_cost_eur)}</td>

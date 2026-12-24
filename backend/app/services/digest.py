@@ -39,6 +39,7 @@ from app.services import (
     account_safety,
     actuals,
     daily_report,
+    events,
     fundamentals,
     guard,
     health,
@@ -50,6 +51,7 @@ from app.services import (
     own_coins,
     portfolio,
     pulse,
+    reminders,
     risk,
     scoring,
     spend_guard,
@@ -326,6 +328,9 @@ def _records(db: Session, user: User, now: datetime, safety: dict[str, Any]) -> 
         moved = w.data.get("changed_at")
         if moved and now - datetime.fromisoformat(moved) <= 2 * DAY:
             out.append(_item("important", "wallet", f"Κίνηση στο πορτοφόλι «{w.data['label']}»", "Άλλαξε το υπόλοιπό του τις τελευταίες δύο ημέρες. Αν δεν το περίμενες, δες το αμέσως.", "/wallets", "Δες το"))
+    for r in reminders.items(db, user):
+        if reminders.waiting(r):
+            out.append(_item("important", "reminder", f"Υπενθύμιση: {r.data['text']}", "", "/notifications#reminders", "Έγινε ή αργότερα"))
     if safety["locked_until"]:
         out.append(_item("urgent", "security", "Η είσοδος κλειδώθηκε από λάθος κωδικούς", account_safety.NOT_YOU, "/security", "Ασφάλεια"))
     elif safety["failed_7d"] >= account_safety.MANY:
@@ -498,6 +503,21 @@ def _verdict(top: list[dict[str, Any]]) -> dict[str, str]:
     return {"tone": "calm", "text": "Όλα ήρεμα. Τίποτα επείγον για εσένα τώρα."}
 
 
+AHEAD_DAYS = 7
+
+
+def _ahead(db: Session, user: User, now: datetime) -> dict[str, Any]:
+    """What is planned for the coming week: announcements and the owner's own reminders."""
+    until = now + timedelta(days=AHEAD_DAYS)
+    after = events.upcoming(now, 60)
+    week = [events.out(e, now) for e in after if e.at <= until]
+    mine = [{**reminders.out(r), "when": f"{events.day_word(r.due_at, now)} στις {athens_local(r.due_at):%H:%M}"} for r in reminders.items(db, user) if now < r.due_at <= until and not reminders.waiting(r)]
+    return {
+        "days": AHEAD_DAYS, "events": week, "reminders": mine, "known": events.whole(now, AHEAD_DAYS),
+        "next": events.out(after[0], now) if after and not week else None,
+    }
+
+
 def build(db: Session, user: User, now: datetime | None = None) -> dict[str, Any]:
     now = now or utcnow()
     cycle = today.latest_cycle(db)
@@ -535,6 +555,7 @@ def build(db: Session, user: User, now: datetime | None = None) -> dict[str, Any
                  "universe": cycle.universe_size, "analysed": cycle.analysed} if cycle else None,
         "system": {"status": status["status"], "problems": sum(c["status"] in ("warning", "critical") for c in status["checks"]),
                    "backup_at": next((c["at"] for c in status["checks"] if c["key"] == "backup"), None), "unread": unread, "safety": safety},
+        "ahead": _ahead(db, user, now),
         "status_labels": daily_report.STATUS_EL,
     }  # fmt: skip
 
@@ -559,8 +580,8 @@ def _marks(item: dict[str, Any]) -> set[str]:
 
 def _tellable(top: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """What may leave the app: titles only, so no amount or result of the owner's, and nothing about the
-    account's locks."""
-    return [i for i in top if i["level"] in STRONG and i["area"] not in ("security", "money") and "€" not in i["title"]]
+    account's locks. A reminder was told at its own minute."""
+    return [i for i in top if i["level"] in STRONG and i["area"] not in ("security", "money", "reminder") and "€" not in i["title"]]
 
 
 def _kept(db: Session, user: User, now: datetime) -> dict[str, Any] | None:

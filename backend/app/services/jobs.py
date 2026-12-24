@@ -43,6 +43,7 @@ JOBS: dict[str, tuple[str, timedelta | None]] = {
     "race": ("Σύγκριση των δύο κανόνων", timedelta(days=1)),
     "truth": ("Πίνακας αλήθειας", None),
     "paper": ("Paper trading: stop και στόχοι", timedelta(minutes=5)),
+    "reminders": ("Υπενθυμίσεις", None),
     "journal": ("Ημερολόγιο: μέτρηση αποφάσεων", None),
     "weekly": ("Εβδομαδιαία ανασκόπηση", timedelta(days=7)),
     "backup": ("Κρυπτογραφημένο backup", timedelta(days=1)),

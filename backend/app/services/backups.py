@@ -706,6 +706,9 @@ def restore(
                 _finish(db, failed, ok=False, error=f"{type(e).__name__}: η βάση έμεινε όπως ήταν")
             raise BackupError("Η επαναφορά απέτυχε· η βάση έμεινε όπως ήταν.") from e
     db.expire_all()
+    from app.services import agent  # it reads the owner's money, which reads half of the app
+
+    agent.hide_own_money(db)  # a file of an older version may hold private words as plain text
     if get_setting(db, "backups", None) != where:
         set_setting(db, "backups", where or {})
         db.commit()

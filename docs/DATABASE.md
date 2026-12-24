@@ -151,3 +151,12 @@ original before the originals are removed, in the same transaction; the scan's p
 |---|---|
 | `market_pictures` | The latest networks, sectors, ETH/BTC, futures and token contracts, one row per kind, replaced at each refresh; since 0.29 also `race` (two rules on virtual money) and `truth` (result of each published signal). Market data only. `retrieved_at` stays when a refresh fails, so old figures keep their own time |
 | `wallets` | Watched addresses, one row each; the address, its name and what it held are encrypted (`EncryptedJSON`). Never a private key |
+
+## 0.32.0 (migration 0016)
+
+| Table | Purpose |
+|---|---|
+| `reminders` | The owner's reminders: when, how often, and `data` (`EncryptedJSON`: the words, whether they may leave the app). `told_at` and the next `due_at` are written after the notification: if that fails, the next minute tries again, and the key of the notification keeps it from being told twice |
+
+`agent_messages.secret_meta` (`EncryptedJSON`) takes the links and next questions of private answers; the plain ones of earlier versions
+are moved there when the app starts.

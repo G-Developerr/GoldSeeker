@@ -260,7 +260,7 @@ def test_another_platform_is_not_answered_with_mine(db: Session, u: User) -> Non
     ("έχασα τον κωδικό μου, τι κάνω;", "tell", "lost_password"), ("να κλείσω το πρόγραμμα;", "health", None), ("να κρατάω ημερολόγιο;", "journal", None), ("να κρατήσω μετρητά;", "tell", "cash"),
     ("είμαι μέσα στα όριά μου, τι μπορώ να αγοράσω;", "limits", None), ("να το κρατήσω;", "own", "keep"), ("να κλείσω τη θέση;", "own", "keep"), ("πουλάω ή κρατάω;", "own", "keep"),
     ("αν πουλήσω τώρα πόσο φόρο πληρώνω;", "statement", None), ("πόσα κερδίζω τον μήνα;", "portfolio", None), ("ποιο είναι το καλύτερο νόμισμα να έχω;", "candidates", None),
-    ("πώς ξεκινάω το backtest;", "tell", "where:/backtesting"), ("πόσα έβαλα χθες;", "own", "put"), ("πόσα έβαλα τον Νοέμβριο;", "own", "put"), ("πόσα έβαλα στην άκρη αυτόν τον μήνα;", "portfolio", None), ("πόσα λεφτά έβαλα αυτόν τον μήνα;", "own", "put"), ("να κλείσω το προγραμμα;", "health", None), ("πώς αρχίζω paper trading;", "paper", None), ("ποιο νόμισμα έχει πληθωρισμό;", "supply", None),
+    ("πώς ξεκινάω το backtest;", "tell", "where:/backtesting"), ("πόσα έβαλα χθες;", "own", "put"), ("πόσα έβαλα τον Νοέμβριο;", "own", "put"), ("πόσα έβαλα στην άκρη αυτόν τον μήνα;", "own", "saved"), ("πόσα λεφτά έβαλα αυτόν τον μήνα;", "own", "put"), ("να κλείσω το προγραμμα;", "health", None), ("πώς αρχίζω paper trading;", "paper", None), ("ποιο νόμισμα έχει πληθωρισμό;", "supply", None),
 ])  # fmt: skip
 def test_which_question(q: str, intent: str, about: str | None) -> None:
     p = ask(q)

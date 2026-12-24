@@ -5,13 +5,13 @@ import { useSearchParams } from "next/navigation";
 import { type FormEvent, Suspense, useRef, useState } from "react";
 import { EvidenceCard } from "@/components/evidence";
 import { Glossary } from "@/components/glossary";
-import { NumberChoice } from "@/components/number-choice";
+import { BeforeSelling } from "@/components/presell";
 import { Skeleton } from "@/components/motion";
 import { Alert, Button, Card, cx, Field, Input, PageHeader, Select, Stat } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
 import { athens, money, percent, price, quantity, sign } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import { readAmount, twoReadings } from "@/lib/numbers";
+import { readAmount } from "@/lib/numbers";
 import type { AssetRow, Precheck } from "@/lib/types";
 
 const QUICK = ["25", "50", "100"];
@@ -27,8 +27,36 @@ const GROUPS = [
 export default function Page() {
   return (
     <Suspense fallback={<Skeleton />}>
-      <CheckPage />
+      <Before />
     </Suspense>
+  );
+}
+
+const SIDES = [
+  { sell: false, label: "Αγορά", href: "/check" },
+  { sell: true, label: "Πώληση", href: "/check?sell=" },
+];
+
+/** One page, two questions: what a purchase risks, what a sale leaves. */
+function Before() {
+  const asked = useSearchParams();
+  const symbol = asked.get("sell");
+  const selling = symbol !== null;
+  return (
+    <>
+      <PageHeader
+        title={selling ? "Πριν πουλήσεις" : "Πριν αγοράσεις"}
+        subtitle={selling ? "Διάλεξε τι και πόσο. Σου λέω τι θα πάρεις μετά τις χρεώσεις, τι κερδίζεις ή χάνεις και τι σου μένει." : "Διάλεξε νόμισμα και ποσό. Τα βλέπω δίπλα στα όριά σου, στην έρευνα και στις χρεώσεις, και σου λέω τι βρήκα."}
+      />
+      <nav aria-label="Αγορά ή πώληση" className="mb-6 inline-grid grid-cols-2 gap-1 rounded-lg border border-ink-700 bg-ink-900 p-1">
+        {SIDES.map((s) => (
+          <Link key={s.label} href={s.href} onClick={(e) => s.sell === selling && e.preventDefault()} aria-current={s.sell === selling ? "page" : undefined} className={cx("rounded-md px-6 py-1.5 text-center text-sm pointer-coarse:py-2.5", s.sell === selling ? "bg-gold-500/15 font-medium text-gold-300" : "text-ink-300 hover:text-ink-100")}>
+            {s.label}
+          </Link>
+        ))}
+      </nav>
+      {selling ? <BeforeSelling key={symbol} asked={symbol.toUpperCase()} /> : <CheckPage />}
+    </>
   );
 }
 
@@ -59,7 +87,6 @@ function CheckPage() {
   async function check(e: FormEvent) {
     e.preventDefault();
     if (!coin) return act.setError("Διάλεξε νόμισμα.");
-    if (twoReadings(amount)) return act.setError("Διάλεξε πρώτα ποιο ποσό εννοείς.");
     const value = readAmount(amount);
     if (!value) return act.setError("Γράψε ένα ποσό σε ευρώ, π.χ. 50.");
     if (/\.\d{3,}$/.test(value)) return act.setError("Το ποσό παίρνει έως δύο δεκαδικά, π.χ. 50,25.");
@@ -84,7 +111,6 @@ function CheckPage() {
 
   return (
     <>
-      <PageHeader title="Πριν αγοράσεις" subtitle="Διάλεξε νόμισμα και ποσό. Τα βλέπω δίπλα στα όριά σου, στην έρευνα και στις χρεώσεις, και σου λέω τι βρήκα." />
       <Card className="mb-6">
         <form onSubmit={check} className="grid gap-4 sm:grid-cols-[2fr_1fr_auto] sm:items-start">
           <Field label="Νόμισμα" hint={market.data && assets.length === 0 ? "Τρέξε πρώτα μια έρευνα από το Κέντρο Έρευνας." : undefined}>
@@ -100,7 +126,6 @@ function CheckPage() {
             <Field label="Ποσό (€)">
               <Input inputMode="decimal" value={amount} placeholder="π.χ. 50" onChange={(e) => change(() => setAmount(e.target.value))} />
             </Field>
-            <NumberChoice value={amount} onPick={(v) => change(() => setAmount(v))} />
             <div className="mt-2 flex gap-2">
               {QUICK.map((q) => (
                 <button key={q} type="button" onClick={() => change(() => setAmount(q))} className="rounded-full border border-ink-600 px-3 py-1 text-xs text-ink-200 hover:border-gold-600">

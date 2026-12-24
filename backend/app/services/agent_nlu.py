@@ -451,7 +451,7 @@ COIN_FRIENDLY = NEEDS_COIN | {"why", "risk", "news", "scenario", "forecast", "wa
 # Words that sound like coins but are ordinary words or terms in these questions.
 NOT_COINS = frozenset(
     "kathena kathenas take profit".split()) | frozenset(
-    "rsi ema macd atr stop loss trailing score top api claude ollama gpt ai bot app pc etf sec fed usd eur euro news paper trading "
+    "options rsi ema macd atr stop loss trailing score top api claude ollama gpt ai bot app pc etf sec fed usd eur euro news paper trading "
     "backtest portfolio watchlist budget max min live ok okay market cap tvl fdv supply risk buy sell hold long short crypto coin coins token "
     "tokens altcoin altcoins alts meme defi nft web wallet revolut binance kraken coinbase exchange fee fees spread slippage staking dca "
     "drawdown profit factor win rate support resistance target entry hack scam rug pump dump moon bull bear run signal signals report update "
@@ -543,6 +543,7 @@ class Plan:
     sure: float = 1.0  # probability of the main topic
     maybe: list[str] = field(default_factory=list)  # other likely topics, to offer as follow-ups
     tokens: list[Token] = field(default_factory=list, repr=False)
+    wish: str = field(default="", repr=False)  # the owner's words of a reminder, whole
 
     @property
     def private(self) -> bool:
@@ -933,14 +934,52 @@ def howto(text: str) -> str | None:
 
 
 _MINUS = re.compile(r"(?<![\w.,])[-−–]\s?\d[\d.,]*\s?(?:€|ευρ)", re.IGNORECASE)
-_REACH = ("φτασει", "φτανει", "παει", "πηγαινει", "πιασει", "ανεβει", "πεσει", "κατεβει", "χτυπησει", "γινει", "περασει")
+_REACH = ("φτασει", "φτανει", "παει", "πηγαινει", "πιασει", "ανεβει", "πεσει", "κατεβει", "χτυπησει", "γινει", "περασει", "πουλησω", "πουλουσα")
 _AT = ("τα", "στα", "στισ", "τισ", "στο", "sta", "ta", "εωσ", "μεχρι")
+
+
+_PARTS_OF = {"μισ": 50.0, "τριτ": 100 / 3, "τεταρτ": 25.0, "πεμπτ": 20.0}
+
+
+def shares(text: str) -> str:
+    """«αν πουλήσω τα 3/4 του SOL» -> «αν πουλήσω το 75% του SOL», so that a part is never read as a price or a date."""
+    raw = " ".join(text.split())
+    flat = "".join((fold(c) or " ")[0] for c in raw)
+    m = re.search(r"(?<!\w)(?:αν|εαν)\s+(?:\w+\s+){0,3}?(?:πουλησω|πουλουσα|πουλαγα|πουλαω|πουλησουμε|ρευστοποιησω)(?!\w)", flat)
+    if m is None:
+        return text
+    head, raw, flat = raw[: m.end()], raw[m.end():], flat[m.end():]
+
+    def pc(v: float) -> str:
+        return f"το {v:.10f}".rstrip("0").rstrip(".").replace(".", ",") + "%"
+
+    if (f := re.search(r"(?<![\w/])(?:(?:το|τα)\s+)?(\d{1,2})/(\d{1,2})(?![\w/])", flat)) and 0 < int(f[1]) < int(f[2]) <= 10:
+        if not f[0].startswith("τ") and re.match(r"\s+[a-z]{2,}(?!\w)", flat[f.end():]):  # «1/2 SOL»: half a coin
+            return head + raw[: f.start()] + f"{int(f[1]) / int(f[2]):.8f}".rstrip("0").replace(".", ",") + raw[f.end():]
+        return head + raw[: f.start()] + pc(int(f[1]) / int(f[2]) * 100) + raw[f.end():]
+    if f := re.search(r"(?<!\w)(?:(?:το|τα)\s+)?(?:(ενα|δυο|τρια|τεσσερα)\s+)?(τριτ|τεταρτ|πεμπτ)(?:ο|α)(?!\w)", flat):
+        times = {"δυο": 2, "τρια": 3, "τεσσερα": 4}.get(f[1] or "", 1)
+        if times * _PARTS_OF[f[2]] < 100:
+            return head + raw[: f.start()] + pc(times * _PARTS_OF[f[2]]) + raw[f.end():]
+    if f := re.search(r"(?<!\w)(?:το|τα|τισ|τη|την)\s+μισ(?:ο|α|εσ|η)(?!\w)", flat):
+        return head + raw[: f.start()] + pc(50) + raw[f.end():]
+    if f := re.search(r"(?<!\w)ενα\s+(?:απο\s+(?:τα|αυτα\s+τα)\s+\d+\s+)?(?=[a-z]{2,}(?!\w))", flat):
+        return head + raw[: f.start()] + "1 " + raw[f.end():]
+    return text
+
+
+_MONTH_NAMES = ("ιανουαρι", "φεβρουαρι", "μαρτι", "απριλι", "μαιο", "ιουνι", "ιουλι", "αυγουστ", "σεπτεμβρι", "οκτωβρι", "νοεμβρι", "δεκεμβρι")
+
+
+def _not_a_price(after: Token | None) -> bool:
+    """«στις 5 Ιανουαρίου», «τα 2 SOL»: the figure before it is a day or a quantity."""
+    return after is not None and (after.folded.startswith(_MONTH_NAMES) or (after.latin and len(after.raw) > 1 and after.raw.isupper() and after.raw not in ("USD", "USDT", "USDC", "EUR")))
 
 
 def reached(tokens: Sequence[Token]) -> int | None:
     """Where the price stands that a coin would reach: «αν φτάσει τα 500», «αν πάει το SOL στα 400»."""
     for i, t in enumerate(tokens):
-        if t.number is not None and t.unit != "%" and i >= 2 and tokens[i - 1].folded in _AT and any(x.folded in _REACH for x in tokens[max(0, i - 5) : i - 1]):
+        if t.number is not None and t.unit != "%" and i >= 2 and tokens[i - 1].folded in _AT and any(x.folded in _REACH for x in tokens[max(0, i - 5) : i - 1]) and not _not_a_price(tokens[i + 1] if i + 1 < len(tokens) else None):
             return i
     return None
 
@@ -1052,6 +1091,8 @@ def _worded(tokens: Sequence[Token], symbols: Sequence[str], n: int, amount: flo
     """The wishes of agent_rules: (topic, which part of it). `n`: coins named, known or not."""
     from app.services import agent_rules as rules  # it reads the words with the helpers of this file
 
+    if (new := rules.newer(tokens, n, reached(tokens) is not None)) is not None:
+        return new
     if amount is None and pct is None and not n and rules.practice(tokens):
         return "own", "practice"
     if not n and amount is None and len(tokens) <= 6 and says(tokens, "τι|ποια|ποιο αγορασαν|πουλησαν|αγοραζουν|πουλανε|πουλαν|μαζευουν"):
@@ -1145,7 +1186,7 @@ def _single(text: str, coins: Sequence[Coin]) -> Plan:
         aim = None
         if part == "at" and (i := reached(tokens)) is not None:
             aim = tokens[i].number
-        return Plan(intents=[intent], coins=symbols, unknown=unknown, about=part, amount_eur=amount, percent=pct, number=plain, target_eur=aim, tokens=tokens)
+        return Plan(intents=[intent], coins=symbols, unknown=unknown, about=part, amount_eur=amount, percent=pct, number=plain, target_eur=aim, quantity=quantity, tokens=tokens)
     if amount is None and len(symbols) < 2 and not unknown and (wants_guard(tokens) or pct is not None and if_it_falls(tokens, symbols)):
         return Plan(intents=["guard"], coins=symbols, percent=pct, tokens=tokens)
     if not coinish and (ago := wants_did(tokens)) is not None:
@@ -1428,6 +1469,17 @@ def _record(previous: Sequence[str], coins: Sequence[Coin]) -> Plan:
 
 def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin] = ()) -> Plan:
     """`previous`: the owner's earlier questions, oldest first."""
+    from app.services import reminders  # it reads the words with `fold` of this file
+
+    if (rest := reminders.recall(question)) is not None:
+        return understand(rest, previous, coins)
+    if (alert := reminders.of_a_price(question)) is not None:
+        return understand(alert, previous, coins)
+    if (rest := reminders.by_name(question)) is not None and (known := understand(rest, (), coins)).intents[0] not in ("other", "intro", "asset"):
+        return known
+    if (wish := reminders.wished(question, previous)) is not None:
+        return Plan(intents=["tell"], about="remind", wish=wish, tokens=tokenize(question))
+    question = shares(question)
     single = _single(question, coins)
     before = list(single.intents)
     plan = _several(question, single, coins)
@@ -1477,6 +1529,11 @@ def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin
         if last.intents[0] in ("limits", "concept"):
             last.followup = True
             return last
+    if main == "own" and plan.about == "sale" and not has_coin:
+        topic, coin = back()  # «κι αν πουλήσω τα μισά;» right after a coin
+        if coin is not None and coin is topic and len(coin.coins) == 1 and not says(plan.tokens, "ολα|ολεσ|απο ολα"):
+            plan.coins, plan.followup = list(coin.coins), True
+        return plan
     if main == "own" and not has_coin and words <= 9 and (plan.about == "even" or (plan.about in ("keep", "since") and says(plan.tokens, "το|αυτο|του"))):
         topic, coin = back()
         pointing = topic is not None and topic.intents[0] == "own" and not topic.coins  # «το αγόρασα πότε;» was about it too
@@ -1559,7 +1616,7 @@ def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin
         main, plan.intents = friendly[0], friendly  # «έχει γίνει ποτέ χακ;»
     lost = (main == "other" and (plan.sure < CLEAR or continues or words == 1)) or (plan.sure < SURE and main not in COIN_FRIENDLY and (continues or _points_back(plan.tokens)))
     needs = main in NEEDS_COIN
-    own_list = main in ("watchlist", "journal", "forecast") and says(plan.tokens, "ποια|ποιεσ|αυτα|κατι|αγαπημενα|αποφασεισ|παρακολουθω|σιγουρο|εγραψα")
+    own_list = main in ("watchlist", "journal", "forecast") and says(plan.tokens, "ποια|ποιεσ|αυτα|κατι|αγαπημενα|αποφασεισ|παρακολουθω|σιγουρο|εγραψα|λαθοσ|λαθη")
     whole_market = own_list or has(plan.tokens, "αγορα", "ολα", "market") or (main == "news" and not says(plan.tokens, "σχετικο|αυτο") and (bool(plan.topic) or (_greek_chat(plan.tokens) and any(t.latin for t in plan.tokens))))
     may = main in COIN_FRIENDLY and not whole_market and (words <= 5 or continues or _points_back(plan.tokens))
     if needs or may or (lost and words <= 7 and (words <= 4 or continues or _points_back(plan.tokens))) or (main == "screen" and words <= 3):

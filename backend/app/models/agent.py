@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import JSON, Boolean, Integer, Numeric, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.db import Base, EncryptedText, UTCDateTime, utcnow
+from app.core.db import Base, EncryptedJSON, EncryptedText, UTCDateTime, utcnow
 
 
 class AgentMessage(Base):
@@ -33,8 +33,14 @@ class AgentMessage(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     private: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     secret: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
-    # {"links": [{label, href}], "ask": [follow-up questions], "sources": [labels]}: no private data
+    # {"links": [{label, href}], "ask": [follow-up questions], "sources": [labels]}. Of a private answer
+    # they can name the owner's coins, so they are kept in `secret_meta` instead.
     meta: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    secret_meta: Mapped[dict[str, Any] | None] = mapped_column(EncryptedJSON, nullable=True)
+
+    @property
+    def extra(self) -> dict[str, Any]:
+        return self.secret_meta or self.meta or {}
 
     @property
     def text(self) -> str:

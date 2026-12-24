@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Settling, Trouble } from "@/components/data-state";
 import { PushCard } from "@/components/push-card";
+import { Reminders } from "@/components/reminders";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, cx } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { athens, count } from "@/lib/format";
@@ -398,6 +399,7 @@ export default function NotificationsPage() {
     <div>
       <PageHeader title="Ειδοποιήσεις" subtitle="Ό,τι χρειάζεται την προσοχή σου: νέες ευκαιρίες, όρια τιμής, κρίσιμες ειδήσεις, όρια ρίσκου, αιτήματα του Κανόνα #1." />
       <div className="space-y-6">
+        <Reminders />
         <Inbox />
         <Trouble of={page} />
         {data && (

@@ -531,9 +531,14 @@ def test_a_recovery_phrase_is_seen_however_it_is_written(owner_client: TestClien
 @pytest.mark.parametrize("text", [
     "Bitcoin ETF inflows continue for the third week and Solana validators confirm outage under review",
     "σύγκρινε BTC ETH SOL ADA DOT LINK AVAX", "το RSI, το EMA και το MACD στο Bitcoin", "0x" + "ab" * 20,
+    "θύμισέ μου να διαβάσω https://www.coindesk.com/markets/2026/12/24/bitcoin-etf-inflows-continue-for-third-week-while-solana-validators-confirm-outage αύριο",
 ])  # fmt: skip
 def test_ordinary_writing_is_not_a_key(text: str) -> None:
     assert not wallets.secret_in(text)
+
+
+def test_a_key_inside_a_link_is_still_a_key() -> None:
+    assert wallets.secret_in("https://x.test/?key=" + "5" * 63 + "a")
 
 
 def test_a_staked_coin_that_grows_by_itself_is_not_a_movement() -> None:

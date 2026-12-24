@@ -18,6 +18,82 @@ FEES = "χρεωσεισ|χρεωση|προμηθειεσ|προμηθεια|π
 PLATFORM = "revolut*|ρεβολουτ|πλατφορμα*|binance|kraken|coinbase|ανταλλακτηριο*|exchange"
 
 
+MINE_ = "μου|μασ|εχω|εκανα|εχουμε"
+ANNOUNCED = "fed|φεντ|fomc|εκτ|ecb|cpi|πληθωρισμοσ|πληθωρισμο|πληθωρισμου|επιτοκια|επιτοκιο|επιτοκιων|options"
+SELL = "πουλησω|πουλουσα|πουλαγα|πουλησουμε|πουλαω|ρευστοποιησω"
+
+
+HAPPENED = frozenset("ανεβει πεσει γινει κανει δωσει αλλαξει ανακοινωθει χασει κερδισει ενδιαφερον βγει κινηθει παει μεινει περιπτωση ανεβουν πεσουν αγορασει πουλησει".split())
+PAST = "πριν|περσι|περυσι|περσινο|χθεσ|χτεσ|τοτε|περασμενο|περασμενη|προηγουμενο|προηγουμενη|κορυφη|ψηλα"
+SHORTLY = frozenset("κανε δωσε πεσ θελω φτιαξε μου μασ μια ενα τη την το των ολων ολα τα περιληψη συνοψη συντομα συντομη μικρη γρηγορη γρηγορα λιγο παρακαλω τωρα σημερα ημερασ μερασ δωσ".split())
+MOVES = ("ανεβει", "πεσει", "κατεβει", "ανεβαινει", "πεφτει", "κερδοσ", "κερδη", "ζημια", "πανω", "κατω", "ανοδο", "πτωση", "χαμηλοτερα", "ψηλοτερα", "συν", "μειον")
+
+
+def of_a_move(t: Sequence[Token]) -> bool:
+    """«αν πουλήσω όταν ανέβει 20%», «με 10% κέρδος»: the percent is what the price does, not the part that is sold."""
+    return any(x.unit == "%" and (any(y.folded in MOVES for y in t[max(0, i - 3) : i]) or (i + 1 < len(t) and t[i + 1].folded in MOVES)) for i, x in enumerate(t))
+
+
+def newer(t: Sequence[Token], coins: int, target: bool) -> tuple[str, str | None] | None:
+    """The wishes of 0.32: a sale before it is made, what is coming, the owner's best month, what was said."""
+    if says(t, "υπενθυμισεισ|υπενθυμισεων") or says(t, "υπενθυμιση") and says(t, "ποια|ποτε|που|πωσ|σβησε|σβησω|ακυρωσε|αλλαξε|εχω|εβαλα|δεν|μη|μην"):
+        return "tell", "reminders"
+    # «πόσα θα πάρω αν πουλήσω τα μισά;», «αν πουλήσω 20€ από το BTC;»
+    if not target and says(t, f"αν|εαν {SELL}") and not says(t, "δεν|φορο|φορουσ|φοροσ|φορολογ*|εικονικ*|paper|τρωει|χρεωση|χρεωσεισ|χρεωνει|προμηθεια|προμηθειεσ|κοστιζει|fee|fees") and (
+        coins == 1 or coins and not says(t, "παρω|αγορασω|βαλω|για") or says(t, "μισα|μισο|μισεσ") or any(x.number and x.unit for x in t) or bool(t and t[-1].number)
+    ) and not of_a_move(t):  # fmt: skip
+        return "own", "sale"
+    if target and coins == 1 and says(t, f"αν|εαν {SELL}", f"αν|εαν το|τα {SELL}"):
+        return "own", "at"  # «αν πουλήσω το SOL στα 200;»
+    # --- what is coming
+    if not coins and says(t, "ποτε|επομενη|επομενο|επομενεσ|ημερομηνια|ημερομηνιεσ|ημερολογιο", "ποια|τι ωρα|ημερα|μερα") and says(t, ANNOUNCED):
+        return "tell", "events"
+    if not coins and (
+        says(t, "τι|ποια|εχει ερχεται|ερχονται|εχουμε|περιμενουμε|υπαρχει|εχει") and says(t, "αυτη|αυτην|την|τη|επομενη|αλλη εβδομαδα|βδομαδα", "επομενεσ|ερχομενεσ μερεσ|ημερεσ") and not any(x.folded in HAPPENED for x in t) and not says(t, "τελευταια|περασμενη|προηγουμενη") and not says(t, "βρηκεσ|νομισμα|νομισματα|σηματα|αγορα|κερδ*|ειδησεισ|αγορασω|πηγε|εγινε|αλλαξε")
+        or says(t, "τι") and says(t, "προσεξω|προσεχω|προσεξουμε") and says(t, "εβδομαδα|βδομαδα|μερεσ|ημερεσ|αυριο")
+        or says(t, "ημερολογιο|προγραμμα γεγονοτων|ανακοινωσεων", "σημαντικα|μεγαλα γεγονοτα|ανακοινωσεισ", "οικονομικο ημερολογιο")
+    ):  # fmt: skip
+        return "tell", "ahead"
+    # --- the owner's own past
+    if not coins and says(t, "ποιοσ|ποιοι|ποιον|ποιουσ") and says(t, "μηνασ|μηνα|μηνεσ") and says(t, "καλυτεροσ|καλυτερο|χειροτεροσ|χειροτερο", "πιο κερδοφοροσ|κερδοφορο|καλοσ|κακοσ") and says(t, MINE_):
+        return "own", "months"
+    if not coins and says(t, "καλυτερη|χειροτερη|μεγαλυτερη|καλυτερεσ|χειροτερεσ πωληση|πωλησεισ") and says(t, MINE_):
+        return "own", "best_sale"
+    if not coins and says(t, "ποσεσ φορεσ", "ποσα") and says(t, "stop|στοπ|stops") and says(t, "εσπασε|εσπασαν|χτυπησε|χτυπησαν|σπασει|χτυπησει|εχουν|χτυπηθηκε|χτυπηθηκαν") and says(t, MINE_):
+        return "tell", "broke"
+    if not coins and says(t, "ποιο|ποια") and says(t, "εχω|κραταω") and says(t, "καιρο|παλιοτερο|παλιο", "πιο παλια"):
+        return "own", "since"
+    if says(t, "ποσα|ποσο") and says(t, "στην|στη ακρη|μπαντα", "αποταμιευσα|εξοικονομησα") and says(t, "εβαλα|αποταμιευσα|εξοικονομησα", "εχω βαλει"):
+        return "own", "saved"
+    # --- the trend of the market
+    if says(t, "ποσεσ|ποσο|απο μερεσ|ημερεσ|καιρο|ποτε") and says(t, "κατω|πανω απο|σε", "πτωτικη|καθοδικη ταση") and says(t, "ema|ema200|εμα|ταση", "μεσο ορο"):
+        return "tell", "trend_days"
+    if not coins and says(t, "ποτε|αν|ποσο|θα αλλαξει|γυρισει|αναστραφει") and says(t, "ταση|κλιμα") and not says(t, "πεσ|ειδοποιησε|ενημερωσε|αργη"):
+        return "btc_trend", None
+    if not coins and says(t, "πεσ|ειδοποιησε|ενημερωσε|στειλε|γραψε μου|με") and says(t, "οταν|αν|μολισ") and says(t, "αλλαξει|γυρισει|αναστραφει") and says(t, "ταση|κλιμα|αγορα"):
+        return "tell", "trend_told"
+    # «ποια νομίσματα αντέχουν στην πτώση;», «ποιο έπεσε λιγότερο από το bitcoin;»
+    if coins <= 1 and says(t, "ποια|ποιο|ποιεσ|νομισματα|δειξε") and not says(t, "μου|εχω|κραταω") and (
+        says(t, "αντεχουν|αντεχει|αντεξαν|αντεξε|αντιστεκονται|κρατησαν|κρατιουνται")
+        or says(t, "λιγοτερο|καλυτερα|περισσοτερο|πιο|νικησαν|νικανε|κερδισαν|ξεπερασαν") and says(t, "απο|το bitcoin|btc|μπιτκοιν") and says(t, "επεσε|επεσαν|πεφτει|πεφτουν|πηγε|πηγαν|πανε|παει|ανεβηκε|ανεβηκαν|νικησαν|νικανε|ξεπερασαν")
+    ):  # fmt: skip
+        return "tell", "stronger"
+    if says(t, "hack|hacks|χακ|χακαρισμα|κλοπη|κλοπεσ") and says(t, "σημερα|χθεσ|χτεσ|εβδομαδα|βδομαδα") and not says(t, "μου|εγω"):
+        return "news", None
+    if not coins and says(t, "ομαδα|ομαδεσ|ιδρυτησ|ιδρυτεσ|ιδρυτη") and says(t, "καλυτερη|καλυτερεσ|καλη|ποια|ποιοι|ποιοσ|εχει|δυνατη|αξιοπιστη"):
+        return "tell", "team"
+    # --- the conversation itself
+    if not coins and (says(t, "τι|ποια σου|με ειπα|ρωτησα|ελεγα|εγραψα|ζητησα|ρωτησεσ|ειπεσ", "τι ειπαμε|λεγαμε|συζητησαμε|ρωτησα") or says(t, "τελευταια|προηγουμενη|τελευταιεσ ερωτηση|ερωτησεισ|κουβεντα|συζητηση")):
+        return "tell", "talk"
+    if says(t, "περιληψη|συνοψη|συντομα") and all(x.folded in SHORTLY for x in t):
+        return "tell", "brief"
+    if says(t, "με|σε μια|1 προταση|γραμμη|κουβεντα|λεξη") and says(t, "πωσ|τι|που") and says(t, "παω|παμε|ειμαι|ειμαστε|κανω"):
+        return "tell", "one_line"
+    if says(t, "σημειωσε|σημειωστε|καταγραψε|κρατα|γραψε οτι|σημειωση", "κρατα|γραψε|βαλε μια|τη|την σημειωση"):
+        return "tell", "note"
+    return None
+
+
 def own(t: Sequence[Token], coins: int, target: bool) -> str | None:
     """A question about what the owner bought: which part of it."""
     if says(t, VIRTUAL, "api|ai|claude|γκρουπ|τεχνητη|νοημοσυνη"):

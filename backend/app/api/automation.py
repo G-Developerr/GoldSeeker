@@ -3,19 +3,21 @@
 
 from __future__ import annotations
 
-from datetime import date
-from typing import Any
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import date, datetime
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import RowId, current_user, owner_user
 from app.api.learning import get_price_factory
 from app.core.db import get_db, utcnow
-from app.models import DailyReport, User
-from app.services import audit, channels, daily_report, digest, notifications, paper, weekly
+from app.models import AgentMessage, DailyReport, User
+from app.services import audit, channels, daily_report, digest, notifications, paper, reminders, weekly
 
 router = APIRouter(prefix="/api", tags=["automation"])
 
@@ -129,6 +131,98 @@ def read_one(notification_id: RowId, user: User = Depends(current_user), db: Ses
 @router.post("/notifications/read-all")
 def read_all(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     return {"marked": notifications.mark_all_read(db, user)}
+
+
+# ---- reminders ----------------------------------------------------------------------------------
+
+class ReminderIn(BaseModel):
+    due_at: AwareDatetime
+    text: str = Field(min_length=1, max_length=reminders.TEXT_MAX)
+    repeat: Literal["none", "day", "week", "month"] = "none"
+    outside: bool = False
+    message_id: int | None = Field(default=None, ge=1, le=2_147_483_647)  # the answer it was prepared under
+
+
+class WishIn(BaseModel):
+    text: str | None = Field(default=None, min_length=1, max_length=500)
+    # Instead of words: an answer of the assistant. The question before it holds the wish.
+    message_id: int | None = Field(default=None, ge=1, le=2_147_483_647)
+
+
+@contextmanager
+def _greek_errors() -> Iterator[None]:
+    try:
+        yield
+    except LookupError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+    except reminders.ReminderError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+
+
+@router.get("/reminders")
+def list_reminders(user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return {"items": [reminders.out(r) for r in reminders.items(db, user)]}
+
+
+def _prepared(db: Session, message_id: int) -> tuple[AgentMessage, str, datetime] | None:
+    """The answer, the wish it was prepared from and when that was said: «αύριο» is the day after it."""
+    answer = db.get(AgentMessage, message_id)
+    asked = db.scalars(select(AgentMessage).where(AgentMessage.id < message_id, AgentMessage.role == "user").order_by(AgentMessage.id.desc()).limit(2)).all()
+    wish = reminders.wished(asked[0].text, [m.text for m in asked[1:]]) if answer is not None and asked else None
+    return (answer, wish, asked[0].created_at) if answer is not None and wish is not None else None
+
+
+@router.post("/reminders/read")
+def read_wish(body: WishIn, _: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """«αύριο στις 6 να δω το ETH» as a day, an hour and words. Nothing is kept."""
+    said, at, saved = body.text or "", utcnow(), False
+    if body.message_id is not None:
+        found = _prepared(db, body.message_id)
+        if found is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Δεν βρέθηκε η υπενθύμιση")
+        said, at, saved = found[1], found[2], bool(found[0].extra.get("reminded"))
+    w = reminders.read(said, at)
+    return {"due_at": w.due, "text": w.text, "repeat": w.repeat, "past": w.past or (w.due is not None and w.due <= utcnow()), "saved": saved}
+
+
+@router.post("/reminders")
+def add_reminder(body: ReminderIn, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    found = _prepared(db, body.message_id) if body.message_id is not None else None
+    w = reminders.read(found[1], found[2]) if found else None
+    with _greek_errors():
+        # «κάθε μήνα στις 31», saved as it was prepared, stays the 31st when its first month is shorter.
+        row = reminders.add(db, user, body.due_at, body.text, body.repeat, body.outside, day=w.day if w and w.repeat == body.repeat == "month" and w.due == body.due_at else None)
+    answer = found[0] if found else None
+    if answer is not None and answer.extra.get("remind"):
+        answer.secret_meta = {**answer.extra, "reminded": True}  # its form is not offered again
+        db.commit()
+    return reminders.out(row)
+
+
+@router.put("/reminders/{reminder_id}")
+def change_reminder(reminder_id: RowId, body: ReminderIn, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    with _greek_errors():
+        return reminders.out(reminders.change(db, user, reminder_id, due=body.due_at, text=body.text, repeat=body.repeat, outside=body.outside))
+
+
+@router.post("/reminders/{reminder_id}/tomorrow")
+def reminder_tomorrow(reminder_id: RowId, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    with _greek_errors():
+        return reminders.out(reminders.later(db, user, reminder_id))
+
+
+@router.post("/reminders/{reminder_id}/done")
+def reminder_done(reminder_id: RowId, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    with _greek_errors():
+        reminders.done(db, user, reminder_id)
+    return {"ok": True}
+
+
+@router.delete("/reminders/{reminder_id}")
+def delete_reminder(reminder_id: RowId, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    with _greek_errors():
+        reminders.remove(db, user, reminder_id)
+    return {"ok": True}
 
 
 class QuietIn(BaseModel):
