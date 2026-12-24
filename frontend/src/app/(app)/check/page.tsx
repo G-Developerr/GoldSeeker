@@ -7,6 +7,7 @@ import { EvidenceCard } from "@/components/evidence";
 import { Glossary } from "@/components/glossary";
 import { BeforeSelling } from "@/components/presell";
 import { Skeleton } from "@/components/motion";
+import { WaitCard, WaitHistory } from "@/components/waits";
 import { Alert, Button, Card, cx, Field, Input, PageHeader, Select, Stat } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
 import { athens, money, percent, price, quantity, sign } from "@/lib/format";
@@ -84,8 +85,7 @@ function CheckPage() {
   const coin = picked ?? asked;
   const assets = [...(market.data?.assets ?? [])].sort((a, b) => a.symbol.localeCompare(b.symbol));
 
-  async function check(e: FormEvent) {
-    e.preventDefault();
+  async function check() {
     if (!coin) return act.setError("Διάλεξε νόμισμα.");
     const value = readAmount(amount);
     if (!value) return act.setError("Γράψε ένα ποσό σε ευρώ, π.χ. 50.");
@@ -112,7 +112,7 @@ function CheckPage() {
   return (
     <>
       <Card className="mb-6">
-        <form onSubmit={check} className="grid gap-4 sm:grid-cols-[2fr_1fr_auto] sm:items-start">
+        <form onSubmit={(e: FormEvent) => { e.preventDefault(); void check(); }} className="grid gap-4 sm:grid-cols-[2fr_1fr_auto] sm:items-start">
           <Field label="Νόμισμα" hint={market.data && assets.length === 0 ? "Τρέξε πρώτα μια έρευνα από το Κέντρο Έρευνας." : undefined}>
             <Select value={coin} onChange={(e) => change(() => setPicked(e.target.value))}>
               <option value="">Διάλεξε νόμισμα</option>
@@ -140,14 +140,15 @@ function CheckPage() {
       </Card>
 
       {market.error && <div className="mb-6"><Alert tone="warning">Δεν φορτώθηκε η λίστα νομισμάτων: {market.error}</Alert></div>}
-      <div aria-live="polite">{r && r.coingecko_id === coin && <Answer r={r} />}</div>
-      <p className="mt-6 text-xs text-ink-400">Ο έλεγχος δεν αποθηκεύει τίποτα, δεν στέλνει το ποσό πουθενά και δεν κάνει ποτέ αγορά. Η απόφαση είναι πάντα δική σου.</p>
+      <div aria-live="polite">{r && r.coingecko_id === coin && <Answer r={r} again={check} />}</div>
+      <p className="mt-6 text-xs text-ink-400">Ο έλεγχος δεν αποθηκεύει το ποσό, δεν το στέλνει πουθενά και δεν κάνει ποτέ αγορά. Η απόφαση είναι πάντα δική σου.</p>
+      <WaitHistory />
       <Glossary terms={["stop", "ema200", "veto", "spread", "drawdown"]} />
     </>
   );
 }
 
-function Answer({ r }: { r: Precheck }) {
+function Answer({ r, again }: { r: Precheck; again: () => Promise<void> }) {
   const n = r.numbers;
   const coin = encodeURIComponent(r.coingecko_id);
   return (
@@ -173,6 +174,8 @@ function Answer({ r }: { r: Precheck }) {
           hint={n.known ? `Βγαίνεις στα ίσα με άνοδο ${percent(n.breakeven_move_pct)}${n.spread_included ? "" : ", χωρίς το spread"}` : "Συμπλήρωσε τις χρεώσεις στις Πλατφόρμες Αγοράς"}
         />
       </div>
+
+      <WaitCard r={r} onChanged={again} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         {GROUPS.map((g) => {

@@ -24,7 +24,7 @@ from app.api.deps import auth_rate_limit, secret_rate_limit  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.crypto import reset_cipher  # noqa: E402
 from app.core.db import Base, configure_engine, session_factory  # noqa: E402
-from app.services import automation, events, guard, live_prices, pulse  # noqa: E402
+from app.services import automation, events, guard, live_prices, pulse, revolut_link  # noqa: E402
 
 OWNER = {"username": "owner", "password": "Correct-Horse-9-Battery"}
 CSRF = {"X-GoldSeeker-CSRF": "1"}
@@ -48,6 +48,8 @@ def _fresh_db() -> Iterator[None]:
     live_prices.reset()
     pulse.reset()
     guard.reset()
+    revolut_link.reset()
+    automation._last_patience = None
     automation._last_prices = automation._last_pulse = automation._last_guard = None
     import shutil
     from pathlib import Path

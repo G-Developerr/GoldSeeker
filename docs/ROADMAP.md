@@ -369,6 +369,16 @@ Not built, no free and reliable source: token unlock calendars, labelled wallets
 
 To do before the end of 2027: the calendar's dates for 2028.
 
+## Between phases — Tax, Revolut X, waiting, monthly plan (0.33.0) ✅
+- [x] The Greek tax on crypto gains from 2027 as an estimate: distance from the 500 € line, what one sale changes (`services/tax.py`)
+- [x] A folder of encrypted papers that prove purchases, downloaded as one file (`services/proofs.py`)
+- [x] Revolut X, read only: signed GET requests to five addresses, no code that orders (`providers/revolut_x.py`, `services/revolut_link.py`)
+- [x] A day of waiting before buying a coin that has already run up, and what the price did meanwhile (`services/cooling.py`)
+- [x] A monthly plan in Bitcoin and Ethereum inside every limit, with a reminder (`services/monthly_plan.py`)
+- [x] Both ideas measured on past data first, with the plan written before the numbers (`docs/SIGNAL_STUDY.md`)
+
+Open: a try with a real Revolut X account.
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

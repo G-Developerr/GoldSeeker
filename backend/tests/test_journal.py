@@ -429,7 +429,7 @@ def test_statement_csv_and_api(owner_client: TestClient, db: Session) -> None:
 
 @pytest.mark.parametrize(("question", "intent"), [
     ("εβγαλε αποτελεσμα η αποφαση που πηρα για το SOL;", "journal"), ("Πόσο συχνά κάνω τη σωστή επιλογή;", "journal"), ("anoikse to imerologio", "journal"),
-    ("ο λογιστης μου θελει τα κερδη απο τα κρυπτο", "statement"), ("πληρωνω φορο αν κρατησω απλα τα eth", "statement"),
+    ("ο λογιστης μου θελει τα κερδη απο τα κρυπτο", "statement"), ("πληρωνω φορο αν κρατησω απλα τα eth", "tell"),
     ("ποσο κερδιζω", "portfolio"), ("πως αποφασιζεις ποτε να αγορασω", "rule"), ("τι προμηθειες εχει η revolut", "fees"), ("γιατι επεσε το sol", "why"),
 ])  # fmt: skip
 def test_assistant_knows_the_questions(question: str, intent: str) -> None:
@@ -452,6 +452,6 @@ def test_assistant_answers_from_the_records(owner_client: TestClient, db: Sessio
     a = _ask(owner_client, "Τι είχα γράψει όταν αγόρασα SOL;")
     assert "έπεσε πολύ γρήγορα" in a["content"] and "είχε πέσει πολύ" in a["content"] and "Κρίνεται" in a["content"]
     s = _ask(owner_client, "Βγάλε κατάσταση για τον λογιστή")["content"]
-    assert "1 αγορά 100,50 €" in s and "δεν το ξέρω" in s
+    assert "1 αγορά 100,50 €" in s and "1/1/2027" in s
     raw = " ".join(r for (r,) in db.execute(text("SELECT content FROM agent_messages")).all())
     assert "έπεσε πολύ γρήγορα" not in raw and "100,50" not in raw  # private answers are kept encrypted

@@ -18,7 +18,7 @@ from app.core.db import utcnow
 from app.core.format import coin_price, eur
 from app.core.timeutil import athens_local
 from app.models import User
-from app.services import guard, sizing
+from app.services import guard, sizing, tax
 from app.services import portfolio as port
 
 ZERO = Decimal("0")
@@ -115,6 +115,8 @@ def check(
         say("info", "Υπολογίζω άμεση πώληση (εντολή market). Με εντολή limit η χρέωση είναι συνήθως μικρότερη, αλλά μπορεί να μην εκτελεστεί.")
     if not everything and ZERO < left_value < SMALL_LEFT:
         say("info", f"Θα μείνουν μόνο {eur(left_value)}. Σε τόσο μικρό ποσό η επόμενη χρέωση ζυγίζει περισσότερο.")
+    t = tax.of_sale(db, user, symbol, q, net, now)
+    points += tax.words(t)
     return {
         "symbol": symbol, "coingecko_id": p.coingecko_id, "price_eur": float(price), "price_at": h["price_retrieved_at"], "price_stale": bool(h["price_stale"]),
         "everything": everything, "share_pct": float(round(q / p.quantity * 100, 1)), "quantity": port._fmt_qty(q.quantize(Decimal("1e-12"))),  # noqa: SLF001
@@ -123,5 +125,5 @@ def check(
         "result_pct": float(round(result / cost * 100, 1)) if result is not None and cost > 0 else None,
         "left": {"quantity": port._fmt_qty(left_q.quantize(Decimal("1e-12"))), "value_eur": str(left_value), "cost_eur": str(port.shown(p.cost - cost))},  # noqa: SLF001
         "month_eur": str(port.shown(month)), "month_after_eur": str(port.shown(month_after)) if month_after is not None else None,
-        "venue_name": venue.name if venue else None, "points": points,
+        "venue_name": venue.name if venue else None, "tax": t, "points": points,
     }  # fmt: skip

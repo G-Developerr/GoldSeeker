@@ -15,7 +15,8 @@ than the euro.
   quantity within a minute; each recorded transaction can match one row only, so two equal fills in
   the same file are both kept.
 - Nothing is stored between preview and import: the browser sends the file again with the chosen
-  lines. The file may carry the holder's name and address, so its text is never logged or saved.
+  lines. The file may carry the holder's name and address, so its text is never logged. It is kept,
+  encrypted, only when the owner asks for it as proof of the purchases (services/proofs.py).
 """
 
 from __future__ import annotations
@@ -86,7 +87,8 @@ REASON_EL = {
     "missing_fee": "Λείπει η χρέωση: γράψε την κίνηση με το χέρι",
     "foreign_currency": "Τα ποσά δεν είναι σε ευρώ: γράψε την κίνηση με το χέρι, με το ποσό σε ευρώ",
     "unknown_currency": "Δεν φαίνεται το νόμισμα των ποσών",
-    "no_rate": "Δεν βρέθηκε ισοτιμία σε ευρώ για εκείνη την ώρα: γράψε την κίνηση με το χέρι",
+    "no_rate": "Δεν βρέθηκε ισοτιμία σε ευρώ για εκείνη την ώρα. Δοκίμασε ξανά αργότερα ή γράψε την κίνηση με το χέρι",
+    "no_fee_given": "Το Revolut X δεν έδωσε τη χρέωση. Δες την εκεί και γράψε την κίνηση με το χέρι",
     "margin": "Συναλλαγή με μόχλευση (margin): δεν μπαίνει στο χαρτοφυλάκιο",
     "inconsistent": "Ποσότητα × τιμή δεν συμφωνεί με την αξία",
     "oversell": "Πουλάς περισσότερα από όσα ξέρει η εφαρμογή (ίσως ήρθαν από μεταφορά ή staking): καταχώρισε πρώτα πώς τα απέκτησες",
@@ -114,6 +116,7 @@ class Row:
     venue: str = VENUE_KEY
     group: int | None = None  # movements of one trade: they go in together
     exchanged: bool = False  # paid with a coin, not with euro
+    ref: str | None = None  # the exchange's own number of the order, when it gave one
 
     def fail(self, reason: str, status: str = "error") -> Row:
         self.status, self.reason = status, reason
@@ -389,7 +392,7 @@ def _duplicates(rows: list[Row], existing: list[port.Tx]) -> None:
             if r.status != "new" or r.quantity is None or r.executed_at is None:
                 continue
             for t in left:
-                if t.symbol != r.symbol or t.kind != r.kind:
+                if t.symbol != r.symbol or t.kind != r.kind or (r.ref and t.ref):  # two known orders: compared by number
                     continue
                 apart, diff = abs(t.executed_at - r.executed_at), abs(t.quantity - r.quantity)
                 if exact and apart < timedelta(minutes=1) and diff <= port.QTY_EPS:
@@ -400,6 +403,41 @@ def _duplicates(rows: list[Row], existing: list[port.Tx]) -> None:
                     continue
                 left.remove(t)
                 break
+    _sums(rows, left)
+
+
+def _sums(rows: list[Row], left: list[port.Tx]) -> None:
+    """One order of the exchange written here as its parts, or several orders written here as one purchase."""
+    near = timedelta(hours=12)
+    for r in rows:
+        if r.status != "new" or not r.ref or r.quantity is None or r.executed_at is None:
+            continue
+        at = r.executed_at
+        parts = sorted((t for t in left if t.symbol == r.symbol and t.kind == r.kind and not t.ref and abs(t.executed_at - at) <= near), key=lambda t: (t.executed_at, t.id))
+        if hit := _run([t.quantity for t in parts], r.quantity):
+            r.fail("possible_duplicate", "possible_duplicate")
+            for t in parts[slice(*hit)]:
+                left.remove(t)
+    for t in left:
+        if t.ref:
+            continue
+        mine = sorted((r for r in rows if r.status == "new" and r.ref and r.quantity and r.executed_at and r.symbol == t.symbol and r.kind == t.kind and abs(t.executed_at - r.executed_at) <= near), key=_order)
+        if hit := _run([r.quantity for r in mine if r.quantity], t.quantity):
+            for r in mine[slice(*hit)]:
+                r.fail("possible_duplicate", "possible_duplicate")
+
+
+def _run(parts: list[Decimal], whole: Decimal) -> tuple[int, int] | None:
+    """Two or more neighbours that together make the whole, within one percent."""
+    for a in range(len(parts)):
+        total = parts[a]
+        for b in range(a + 1, len(parts)):
+            total += parts[b]
+            if abs(total - whole) <= whole / 100:
+                return a, b + 1
+            if total > whole:
+                break
+    return None
 
 
 def _oversells(rows: list[Row], existing: list[port.Tx]) -> None:
@@ -445,8 +483,17 @@ def read(raw: bytes, binance: Callable[[], Binance] = Binance) -> list[Row]:
 
 
 def analyse(db: Session, user: User, raw: bytes, binance: Callable[[], Binance] = Binance) -> list[Row]:
-    rows = read(raw, binance)
+    return against(db, user, read(raw, binance))
+
+
+def against(db: Session, user: User, rows: list[Row]) -> list[Row]:
+    """The movements next to the portfolio: which are already there, which cannot stand."""
     existing = port.transactions(db, user)
+    if any(r.ref for r in rows):
+        known = {t.ref for t in existing if t.ref}
+        for r in rows:
+            if r.status == "new" and r.ref in known:
+                r.fail("duplicate", "duplicate")
     _duplicates(rows, existing)
     _oversells(rows, existing)
     _link_assets(db, rows, existing)
@@ -462,7 +509,7 @@ def out(rows: list[Row]) -> dict[str, Any]:
         "source": VENUE_EL[rows[0].venue] if rows else None,
         "rows": [
             {
-                "line": r.line, "group": r.group, "exchanged": r.exchanged, "type": r.type_text, "symbol": r.symbol, "name": r.name, "kind": r.kind, "status": r.status,
+                "line": r.line, "ref": r.ref, "group": r.group, "exchanged": r.exchanged, "type": r.type_text, "symbol": r.symbol, "name": r.name, "kind": r.kind, "status": r.status,
                 "reason": REASON_EL.get(r.reason or ""), "executed_at": r.executed_at,
                 "quantity": port._fmt_qty(r.quantity) if r.quantity is not None else None,
                 "price_eur": f"{r.price_eur:f}" if r.price_eur is not None else None,
@@ -474,18 +521,23 @@ def out(rows: list[Row]) -> dict[str, Any]:
     }
 
 
-def commit(db: Session, user: User, raw: bytes, lines: set[int], binance: Callable[[], Binance] = Binance) -> int:
-    """Import the chosen lines, all or nothing, each with the other movements of its trade. Returns how many were added."""
+def commit(db: Session, user: User, raw: bytes, lines: set[int], binance: Callable[[], Binance] = Binance) -> list[PortfolioTransaction]:
+    """Import the chosen lines, all or nothing, each with the other movements of its trade. Returns what was added."""
+    return store(db, user, read(raw, binance) if lines else [], lines)
+
+
+def store(db: Session, user: User, rows: list[Row], lines: set[int]) -> list[PortfolioTransaction]:
+    """`rows` as they were read, before any comparison with the portfolio."""
     if not lines:
         raise ImportFileError("Διάλεξε τουλάχιστον μία κίνηση")
     with money_lock:  # a double click must not import the same rows twice
-        return _commit_locked(db, user, raw, lines, binance)
+        return _store_locked(db, user, rows, lines)
 
 
-def _commit_locked(db: Session, user: User, raw: bytes, lines: set[int], binance: Callable[[], Binance]) -> int:
+def _store_locked(db: Session, user: User, rows: list[Row], lines: set[int]) -> list[PortfolioTransaction]:
     from app.services import exchange_import
 
-    rows = analyse(db, user, raw, binance)
+    against(db, user, rows)
     chosen = [r for r in rows if r.line in lines and r.status in ("new", "possible_duplicate")]
     if len(chosen) != len(lines):
         raise ImportFileError("Κάποιες κινήσεις δεν εισάγονται πια (άλλαξε το αρχείο ή το χαρτοφυλάκιο). Διάλεξε ξανά το αρχείο.")
@@ -510,11 +562,11 @@ def _commit_locked(db: Session, user: User, raw: bytes, lines: set[int], binance
         added.append(PortfolioTransaction(
             user_id=user.id, kind=r.kind or "", symbol=r.symbol, coingecko_id=r.coingecko_id, venue_key=venue, executed_at=r.executed_at,
             data={"quantity": str(r.quantity), "price_eur": str(r.price_eur), "fee_eur": str(r.fee_eur), "note": f"Εισαγωγή από {VENUE_EL[source]}", "from_fund": False,
-                  **({"exchanged": True} if r.kind == "buy" and r.exchanged else {})},
+                  **({"exchanged": True} if r.kind == "buy" and r.exchanged else {}), **({"ref": r.ref} if r.ref else {})},
         ))
         db.add(added[-1])
         db.flush()  # ids follow the time order
     journal.relink(db, user, added)
     audit.record(db, "portfolio.imported", user_id=user.id, source=source, rows=len(chosen))
     db.commit()
-    return len(chosen)
+    return added

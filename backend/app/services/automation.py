@@ -35,6 +35,7 @@ from app.services import (
     autopaper,
     backups,
     channels,
+    cooling,
     daily_report,
     digest,
     guard,
@@ -43,6 +44,7 @@ from app.services import (
     journal,
     landscape,
     live_prices,
+    monthly_plan,
     news_trust,
     notifications,
     outcomes,
@@ -52,6 +54,7 @@ from app.services import (
     push,
     race,
     reminders,
+    revolut_link,
     supply,
     truth,
     wallets,
@@ -825,6 +828,38 @@ def run_wallets(
     return done or jobs.SKIPPED
 
 
+PATIENCE_EVERY = timedelta(minutes=15)
+_last_patience: datetime | None = None
+
+
+def run_patience(
+    db: Session, now: datetime | None = None, source: outcomes.SourceFactory = outcomes.default_source,
+    factory: channels.ChannelFactory = channels.default_factory,
+) -> object:
+    """A wait that ended is told at once; what the price did meanwhile is read a little later. The plan's day, too."""
+    global _last_patience
+    now = now or utcnow()
+    n = cooling.tell(db, now, factory) + monthly_plan.run(db, now, factory)
+    if cooling.due(db, now) and (_last_patience is None or not timedelta(0) <= now - _last_patience < PATIENCE_EVERY):
+        _last_patience = now
+        fetch, close = source()
+        try:
+            n += cooling.measure(db, fetch, now)
+        finally:
+            close()
+    return n or jobs.SKIPPED
+
+
+def run_revolut(
+    db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory,
+    link: revolut_link.Factory = revolut_link.default_factory,
+) -> object:
+    """New movements of the connected Revolut X account, every hour. Read only."""
+    for user in _owners(db):
+        return revolut_link.run(db, user, link, now=now, channel=factory)
+    return jobs.SKIPPED
+
+
 def _flush_all(db: Session, factory: channels.ChannelFactory, now: datetime | None) -> None:
     _safe(push.last_words, db)
     for user in _owners(db):
@@ -847,6 +882,8 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "pulse", run_pulse, now, paper.default_prices, sensitive=True)
         jobs.run(db, "prices", run_prices, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "paper", run_paper, now, paper.default_prices, factory, sensitive=True)
+        jobs.run(db, "patience", run_patience, now, outcomes.default_source, factory, sensitive=True)
+        jobs.run(db, "revolut", run_revolut, now, factory, sensitive=True)
         jobs.run(db, "journal", run_journal, now, outcomes.default_source, factory, sensitive=True)
         jobs.run(db, "weekly", run_weekly, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "backup", run_backups, now, factory, sensitive=True)

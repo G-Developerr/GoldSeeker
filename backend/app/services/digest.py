@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import re
 from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, select
@@ -38,6 +39,7 @@ from app.providers.rss import FEED_LABEL
 from app.services import (
     account_safety,
     actuals,
+    cooling,
     daily_report,
     events,
     fundamentals,
@@ -46,16 +48,19 @@ from app.services import (
     journal,
     landscape,
     live_prices,
+    monthly_plan,
     news,
     news_trust,
     own_coins,
     portfolio,
     pulse,
     reminders,
+    revolut_link,
     risk,
     scoring,
     spend_guard,
     supply,
+    tax,
     today,
     watchlist,
 )
@@ -331,6 +336,7 @@ def _records(db: Session, user: User, now: datetime, safety: dict[str, Any]) -> 
     for r in reminders.items(db, user):
         if reminders.waiting(r):
             out.append(_item("important", "reminder", f"Υπενθύμιση: {r.data['text']}", "", "/notifications#reminders", "Έγινε ή αργότερα"))
+    out += _care(db, user, now)
     if safety["locked_until"]:
         out.append(_item("urgent", "security", "Η είσοδος κλειδώθηκε από λάθος κωδικούς", account_safety.NOT_YOU, "/security", "Ασφάλεια"))
     elif safety["failed_7d"] >= account_safety.MANY:
@@ -342,6 +348,34 @@ def _records(db: Session, user: User, now: datetime, safety: dict[str, Any]) -> 
     review = db.scalar(select(WeeklyReview.created_at).where(WeeklyReview.user_id == user.id).order_by(WeeklyReview.id.desc()).limit(1))
     if review and now - review <= 2 * DAY:
         out.append(_item("info", "step", "Η ανασκόπηση της εβδομάδας είναι έτοιμη", "", "/weekly", "Διάβασέ τη"))
+    return out
+
+
+def _care(db: Session, user: User, now: datetime) -> list[dict[str, Any]]:
+    """The exchange, the plan of the month, the waits and the tax of the year."""
+    out = []
+    x = revolut_link.view(db)
+    if x["error"]:
+        out.append(_item("important", "step", "Η σύνδεση με το Revolut X δεν δουλεύει", x["error"], "/portfolio#revolut", "Δες τι φταίει"))
+    elif x["attention"]:
+        out.append(_item("todo", "step", f"{_n(x['attention'], 'κίνηση', 'κινήσεις')} από το Revolut X {'θέλει' if x['attention'] == 1 else 'θέλουν'} τη ματιά σου", "Δεν μπορεί να μπει στο Χαρτοφυλάκιο όπως είναι. Δες γιατί." if x["attention"] == 1 else "Δεν μπορούν να μπουν στο Χαρτοφυλάκιο όπως είναι. Δες γιατί.", "/portfolio#revolut", "Δες γιατί"))
+    if not x["error"] and x["waiting"]:
+        out.append(_item("todo", "step", f"{_n(x['waiting'], 'κίνηση', 'κινήσεις')} από το Revolut X {'περιμένει' if x['waiting'] == 1 else 'περιμένουν'} το ναι σου", "Διάλεξε ποιες μπαίνουν στο Χαρτοφυλάκιο.", "/portfolio#revolut", "Δες τες"))
+    if monthly_plan.waiting(db, user, now):
+        out.append(_item("todo", "step", "Το μηνιαίο σου πλάνο περιμένει", "Δες πόσο χωράει σήμερα στα όριά σου. Η αγορά γίνεται μόνο από εσένα.", "/plan", "Άνοιγμα"))
+    for w in cooling.view(db, user, now)["items"]:
+        link = f"/check?coin={w['coingecko_id']}"
+        if w["status"] == "waiting":
+            out.append(_item("info", "step", f"{w['symbol']}: περιμένεις 24 ώρες πριν αποφασίσεις", f"Έως {athens_local(w['until']):%d/%m, %H:%M}.", link, "Δες το"))
+        elif w["side"] and now - w["until"] <= DAY:
+            what = {"cheaper": "χαμηλότερη", "dearer": "υψηλότερη", "same": "ίδια"}[w["side"]]
+            out.append(_item("info", "step", f"{w['symbol']}: πέρασαν οι 24 ώρες, η τιμή είναι {what}", f"Μεταβολή όσο περίμενες: {_pct(w['change_pct'])}.", link, "Δες το"))
+    t = tax.build(db, user, now=now)
+    if t["started"] and t["state"] != "under":
+        over = t["state"] == "over"
+        older = f" (μετά από {eur(t['used_losses_eur'])} παλιές ζημιές)" if Decimal(t["used_losses_eur"]) > 0 else ""
+        out.append(_item("todo" if over else "important", "money", f"Το κέρδος του {t['year']} {'πέρασε' if over else 'πλησιάζει'} τα {eur(tax.FREE)}",
+                         f"Μετράνε {eur(t['counts_eur'])}{older}. " + (f"Εκτίμηση φόρου ως τώρα: {eur(t['tax_eur'])}." if over else f"Απομένουν {eur(t['room_eur'])} πριν φορολογηθεί ολόκληρο."), "/tax", "Δες τον υπολογισμό"))
     return out
 
 

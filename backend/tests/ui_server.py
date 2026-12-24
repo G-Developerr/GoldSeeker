@@ -47,7 +47,33 @@ LLAMA: dict[str, object] = {
     "/lite/protocols2": {"protocols": [{"defillamaId": "7", "name": "Sol", "geckoId": "sol", "tvl": 5e9, "tvlPrevWeek": 4.9e9, "tvlPrevMonth": 4e9}]},
     "/v2/chains": [], "/hacks": [HACK],
 }  # fmt: skip
-FAKE = FakeMarket([*default_coins(), *(Coin(f"C{i:02}", "pullback" if i % 3 else "uptrend") for i in range(30))])
+FAKE = FakeMarket([*default_coins(), *(Coin(f"C{i:02}", "pullback" if i % 3 else "uptrend") for i in range(30)), Coin("RUNR", change_24h=19.0)])
+
+
+ORDER_ID = "00000000-0000-4000-8000-000000000001"
+ODD_ID = "11111111-0000-4000-8000-0000000000dd"
+ORDER_AT = int(time.time() * 1000) - 2 * 86_400_000
+
+
+def _exchange(request: httpx.Request) -> httpx.Response:
+    """Revolut X as its documentation describes it: one purchase, one order without its fee and one balance."""
+    path = request.url.path.removeprefix("/api/1.0")
+    if path == "/balances":
+        return httpx.Response(200, json=[{"currency": "ADA", "available": "40", "reserved": "0", "total": "40"}])
+    order = {"id": ORDER_ID, "client_order_id": ORDER_ID, "symbol": "ADA/EUR", "side": "buy", "type": "limit", "quantity": "40", "filled_quantity": "40",
+             "leaves_quantity": "0", "filled_amount": "20", "average_fill_price": "0.5", "status": "filled", "created_date": ORDER_AT, "updated_date": ORDER_AT,
+             "filled_date": ORDER_AT}  # fmt: skip
+    odd = order | {"id": ODD_ID, "symbol": "DOT/EUR", "filled_quantity": "3", "filled_amount": "12", "average_fill_price": "4"}
+    if path == "/orders/active":
+        return httpx.Response(200, json={"data": [], "metadata": {"timestamp": 1}})
+    if path == "/orders/historical":
+        inside = int(request.url.params["start_date"]) <= ORDER_AT < int(request.url.params["end_date"])
+        return httpx.Response(200, json={"data": [order, odd] if inside else [], "metadata": {"timestamp": 1}})
+    if path == f"/orders/{ORDER_ID}":
+        return httpx.Response(200, json={"data": order | {"total_fee": "0.02", "fee_currency": "EUR"}})
+    if path == f"/orders/{ODD_ID}":
+        return httpx.Response(200, json={"data": odd})
+    return httpx.Response(404, json={"message": "not found"})
 
 
 def _market(request: httpx.Request) -> httpx.Response:
@@ -62,6 +88,8 @@ def _market(request: httpx.Request) -> httpx.Response:
             {"tokenInfo": {"address": "0x" + "f" * 40, "decimals": "18"}, "rawBalance": "9" + "0" * 24}]})  # fmt: skip
     if host == "api.coingecko.com" and request.url.path.endswith("/coins/list"):
         return httpx.Response(200, json=[{"id": "c01", "platforms": {"ethereum": TOKEN}}])
+    if host == "revx.revolut.com":
+        return _exchange(request)
     return FAKE.handler(request)
 
 
@@ -212,7 +240,11 @@ def main() -> None:
 
     from app.core.config import get_settings
     from app.main import create_app
+    from app.providers import revolut_x
+    from app.services import monthly_plan
 
+    monthly_plan.COINS = (("BTC", "btc"), ("ETH", "eth"))  # the made-up market's own ids
+    revolut_x.PER_SECOND, revolut_x.PER_MINUTE = 1000.0, 10**6  # nobody to be polite to here
     desktop.migrate(get_settings().database_url)
     with TestClient(create_app(), base_url=f"http://127.0.0.1:{PORT}", headers={"X-GoldSeeker-CSRF": "1"}) as c:
         _seed(c.request)

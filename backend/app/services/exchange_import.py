@@ -62,7 +62,7 @@ class Trade:
 Rates = Callable[[str, list[datetime]], dict[datetime, Decimal]]
 
 
-def _number(text: str) -> Decimal | None:
+def number(text: str) -> Decimal | None:
     """English numbers only, as both exchanges write them: 1,234.5"""
     t = text.strip()
     if not re.fullmatch(r"-?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?([eE]-?\d{1,2})?", t):
@@ -82,7 +82,7 @@ def _time(text: str) -> datetime | None:
 
 
 def _amount(text: str, coin: str) -> Decimal | None:
-    return _number(text.strip()[: -len(coin)]) if text.strip().upper().endswith(coin) else None
+    return number(text.strip()[: -len(coin)]) if text.strip().upper().endswith(coin) else None
 
 
 def _split_by_units(pair: str, executed: str, amount: str) -> tuple[str, str] | None:
@@ -123,10 +123,10 @@ def _binance_row(line: int, c: dict[str, str]) -> Trade | str:
     base, quote = split
     m = re.fullmatch(r"([\d.,]+(?:E-?\d+)?)\s*([A-Z0-9]*[A-Z][A-Z0-9]*)", c["fee"].strip().upper())
     coin = next((k for k in (base, quote, "BNB") if c["fee"].strip().upper().endswith(k)), m[2] if m else "")
-    fee = _amount(c["fee"], coin) if coin else _number(c["fee"])
+    fee = _amount(c["fee"], coin) if coin else number(c["fee"])
     if not c["fee"].strip() or (not coin and fee != 0):
         return "missing_fee"
-    return _trade(line, c["side"], base, quote, _amount(c["executed"], base), _number(c["price"]), _amount(c["amount"], quote), fee, coin or quote, c["date(utc)"])
+    return trade(line, c["side"], base, quote, _amount(c["executed"], base), number(c["price"]), _amount(c["amount"], quote), fee, coin or quote, c["date(utc)"])
 
 
 def _binance_old_row(line: int, c: dict[str, str]) -> Trade | str:
@@ -135,22 +135,22 @@ def _binance_old_row(line: int, c: dict[str, str]) -> Trade | str:
         return "bad_symbol"
     if not c["fee"].strip() or not c["fee coin"].strip():
         return "missing_fee"
-    return _trade(line, c["type"], *split, _number(c["amount"]), _number(c["price"]), _number(c["total"]), _number(c["fee"]), c["fee coin"].strip().upper(), c["date(utc)"])
+    return trade(line, c["type"], *split, number(c["amount"]), number(c["price"]), number(c["total"]), number(c["fee"]), c["fee coin"].strip().upper(), c["date(utc)"])
 
 
 def _kraken_row(line: int, c: dict[str, str]) -> Trade | str:
     split = _kraken_pair(c["pair"].upper())
     if split is None:
         return "bad_symbol"
-    if (margin := _number(c.get("margin") or "0")) is None or margin != 0:
+    if (margin := number(c.get("margin") or "0")) is None or margin != 0:
         return "margin"
     if not c["fee"].strip():
         return "missing_fee"
-    return _trade(line, c["type"], *split, _number(c["vol"]), _number(c["price"]), _number(c["cost"]), _number(c["fee"]), split[1], c["time"])
+    return trade(line, c["type"], *split, number(c["vol"]), number(c["price"]), number(c["cost"]), number(c["fee"]), split[1], c["time"])
 
 
-def _trade(
-    line: int, side: str, base: str, quote: str, qty: Decimal | None, price: Decimal | None, total: Decimal | None, fee: Decimal | None, fee_coin: str, when: str,
+def trade(
+    line: int, side: str, base: str, quote: str, qty: Decimal | None, price: Decimal | None, total: Decimal | None, fee: Decimal | None, fee_coin: str, when: str | datetime,
 ) -> Trade | str:  # fmt: skip
     side = side.strip().lower()
     if side not in ("buy", "sell"):
@@ -163,7 +163,7 @@ def _trade(
         return "bad_number"
     if qty > Decimal("1e15") or not Decimal("1e-15") <= price <= Decimal("1e9"):
         return "bad_number"
-    at = _time(when)
+    at = _time(when) if isinstance(when, str) else when
     if at is None or at.year < 2009:
         return "bad_date"
     if at > utcnow() + timedelta(minutes=5):
@@ -178,7 +178,7 @@ def _trade(
 # ---------------------------------------------------------------- euro rates
 
 
-def market_rates(binance: Binance) -> Rates:
+def market_rates(binance: Binance, most: int = MAX_RATE_REQUESTS) -> Rates:
     """Price of a coin in euro in the hour of each trade, from Binance's public history."""
     asked = 0
 
@@ -188,7 +188,7 @@ def market_rates(binance: Binance) -> Rates:
         found: dict[datetime, Decimal] = {}
         left = sorted({t.replace(minute=0, second=0, microsecond=0) for t in times})
         while left:
-            if asked >= MAX_RATE_REQUESTS:
+            if asked >= most:
                 raise ImportFileError("Οι συναλλαγές χρειάζονται πάρα πολλές ισοτιμίες. Κάνε εξαγωγή για μικρότερο διάστημα.")
             asked += 1
             try:
@@ -296,8 +296,14 @@ def parse(text: str, rates: Rates) -> list[Row] | None:
     except csv.Error as e:
         raise ImportFileError("Το CSV είναι κατεστραμμένο ή δεν διαβάζεται") from e
 
+    said = [(n, (c.get("pair") or c.get("market") or "").upper()[:24], (c.get("side") or c.get("type") or "")[:10], t) for n, c, t in results]
+    return rows_of(said, venue, rates)
+
+
+def rows_of(trades: list[tuple[int, str, str, Trade | str]], venue: str, rates: Rates) -> list[Row]:
+    """(line, pair, side as written, the trade or why it was refused) as movements in euro."""
     wanted: dict[str, list[datetime]] = defaultdict(list)
-    for *_, t in results:
+    for *_, t in trades:
         if isinstance(t, Trade):
             for coin in {t.quote, t.fee_coin} - {t.base, "EUR"} - STATE:
                 if coin == t.quote or t.fee:
@@ -305,9 +311,7 @@ def parse(text: str, rates: Rates) -> list[Row] | None:
     found = {coin: rates(coin, times) for coin, times in wanted.items()}
 
     out: list[Row] = []
-    for n, c, t in results:
-        pair = (c.get("pair") or c.get("market") or "").upper()[:24]
-        kind = (c.get("side") or c.get("type") or "")[:10]
+    for n, pair, kind, t in trades:
         if isinstance(t, str):
             out.append(Row(n, f"{kind} {pair}".strip(), pair, venue=venue).fail(t, "skipped" if t == "fiat" else "error"))
         else:
