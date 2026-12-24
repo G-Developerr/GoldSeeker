@@ -165,7 +165,7 @@ def test_a_decision_to_buy_is_checked(q: str) -> None:
 @pytest.mark.parametrize(("q", "want"), [
     ("Πόσα να βάλω στο SOL;", "limits"), ("Πού να μπω στο SOL;", "levels"), ("Που να βάλω stop στο ETH;", "levels"), ("Τι να αγοράσω;", "candidates"),
     ("Αν βάλω 100 στο SOL και πέσει 10%;", "scenario"), ("Αν βάλω 100 ευρώ στο SOL τι κερδίζω;", "scenario"), ("Να αγοράσω BTC ή ETH;", "compare"),
-    ("Να πουλήσω το SOL;", "portfolio"), ("Βάλε το SOL στη λίστα μου", "watchlist"), ("Γιατί να αγοράσω ETH;", "asset"), ("Αγόρασε μου 1 BTC", "order"),
+    ("Να πουλήσω το SOL;", "own"), ("Βάλε το SOL στη λίστα μου", "watchlist"), ("Γιατί να αγοράσω ETH;", "asset"), ("Αγόρασε μου 1 BTC", "order"),
 ])  # fmt: skip
 def test_other_questions_keep_their_topic(q: str, want: str) -> None:
     assert nlu.understand(q, [], COINS).intents[0] == want

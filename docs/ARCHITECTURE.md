@@ -26,6 +26,9 @@ personal finance platform. Guiding principles, in priority order:
                ├─ services/scheduler        3-hour cycle, DB lock, stale-cycle recovery (Phase 2)
                ├─ services/agent_nlu        understands questions offline: topic, coins, numbers, follow-ups (0.10)
                ├─ services/agent_skills     read-only lookups that write the assistant's answers (0.10)
+               ├─ services/agent_rules      everyday questions by their words: what the owner has, the app, platforms (0.31)
+               ├─ services/agent_answers    their answers, from the owner's records and the stored research (0.31)
+               ├─ services/agent_pages      which page does what; labels equal the menu (0.31)
                └─ ai/*                      optional local LLM narrative; agents B–H (Phase 3–4)
 ```
 

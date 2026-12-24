@@ -736,6 +736,8 @@ export interface Holding {
   unrealized_eur: Money | null;
   unrealized_pct: number | null;
   realized_eur: Money;
+  break_even_eur: number | null; // the price that gives back what it cost, after the fee of the sale
+  to_even_pct: number | null; // how far the price is from it
   weight_pct?: number | null;
 }
 
@@ -1954,15 +1956,16 @@ export interface Race {
 export interface GuardCoin {
   symbol: string;
   coingecko_id: string | null;
-  state: "ok" | "near" | "broken" | "unknown";
+  state: "ok" | "near" | "broken" | "stale" | "stable" | "unknown";
   price_eur: number | null;
   price_stale: boolean;
   value_eur: string | null;
   unrealized_pct: number | null;
   stop_eur: number | null;
   first_eur: number | null;
-  start: "research" | "atr" | null;
+  start: "research" | "atr" | "again" | null;
   since: string | null;
+  leg: string | null; // when this stop began, if an earlier one broke
   raised_at: string | null;
   broken_at: string | null;
   room_pct: number | null;
@@ -1982,4 +1985,5 @@ export interface Guard {
   losses_in_a_row: number;
   pause_until: string | null;
   checked_at: string | null;
+  waiting: boolean; // just opened or just bought: not looked at yet
 }

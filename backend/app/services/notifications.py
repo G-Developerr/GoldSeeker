@@ -332,9 +332,10 @@ def mark_all_read(db: Session, user: User) -> int:
 
 
 def prune(db: Session, now: datetime | None = None) -> None:
-    """Read notifications older than 180 days are removed (the audit log keeps what matters)."""
+    """Read notifications older than 180 days are removed (the audit log keeps what matters).
+    Those of the stops stay: they are how the app knows that a purchase was already told."""
     cutoff = (now or utcnow()) - RETENTION
-    db.query(Notification).filter(Notification.created_at < cutoff, Notification.read_at.is_not(None)).delete()
+    db.query(Notification).filter(Notification.created_at < cutoff, Notification.read_at.is_not(None), Notification.dedup_key.not_like("guard:%")).delete()
     db.commit()
 
 

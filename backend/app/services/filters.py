@@ -47,6 +47,10 @@ DERIVATIVE_SYMBOL = re.compile(
 STABLE_NAME = re.compile(r"\b(usd|dollar|euro|stables?|stablecoin)\b", re.I)
 
 
+def is_stable(symbol: str) -> bool:
+    return symbol.upper() in STABLECOINS
+
+
 @dataclass(frozen=True)
 class FilterConfig:
     min_market_cap_eur: float = 50_000_000

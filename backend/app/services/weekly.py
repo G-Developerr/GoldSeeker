@@ -251,6 +251,8 @@ def _paper(db: Session, user: User, cmp: Pair, start: datetime, end: datetime) -
         lines.append(f"Αποτέλεσμα εβδομάδας: {_signed(gain)} ({_pct(data['gain_pct'])}). Η σταθερή αγορά BTC/ETH στο ίδιο διάστημα: {_signed(other)}.")
     if week:
         lines.append(_trades_line(week))
+        if pilot := sum(t.kind == "buy" and t.reason == "auto" for t in week):
+            lines.append(f"Από τις αγορές, {'η 1 ήταν' if pilot == 1 else f'οι {pilot} ήταν'} του αυτόματου πιλότου.")
         done = [x for x in port.replay([paper._tx(t) for t in rows]).realized if start <= x.at < end]  # noqa: SLF001
         if done:
             lines.append(f"Έκλεισαν {_n(len(done), 'πώληση', 'πωλήσεις')} με σύνολο {_signed(sum((x.pnl for x in done), ZERO))}.")
@@ -290,6 +292,8 @@ def _portfolio(db: Session, user: User, cmp: Pair, start: datetime, end: datetim
         buys = sum((t.cash for t in week if t.kind == "buy"), ZERO)
         sells = sum((t.cash for t in week if t.kind == "sell"), ZERO)
         lines.append("Κατέγραψες " + " και ".join(p for p in (f"αγορές {eur(port.money(buys))}" if buys else "", f"πωλήσεις {eur(port.money(sells))}" if sells else "") if p) + ".")
+        if fees := sum((t.fee_eur for t in week), ZERO):
+            lines.append(f"Σε χρεώσεις έφυγαν {eur(port.money(fees))}.")
         done = [x for x in port.replay(txs).realized if start <= x.at < end]
         if done:
             lines.append(f"Κλειδωμένο αποτέλεσμα από πωλήσεις: {_signed(sum((x.pnl for x in done), ZERO))}.")

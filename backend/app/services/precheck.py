@@ -128,7 +128,7 @@ def check(db: Session, user: User, coingecko_id: str, amount: Decimal, now: date
             critical = news.RISK_SEVERITY.get(code) == "critical" and a.coingecko_id not in today.MARKET_COINS
             say("stop" if critical else "warn", f"Είδηση κινδύνου ({news.RISK_LABEL.get(code, code)}): «{item.title}». Διάβασε αν αφορά το ίδιο το νόμισμα.")
             seen.add(code)
-    pause = guard.pause_until(portfolio.replay(portfolio.transactions(db, user)), now)
+    pause = guard.pause_until(portfolio.transactions(db, user), now)
     if pause:
         say("warn", f"Οι τελευταίες πωλήσεις σου έκλεισαν με ζημιά, {guard.LOSSES_IN_A_ROW} ή περισσότερες στη σειρά. Περίμενε έως τις {athens_local(pause):%d/%m, %H:%M} πριν βάλεις νέα χρήματα.")
     over = guard.view(db, user, now)["at_stops"]["over"]

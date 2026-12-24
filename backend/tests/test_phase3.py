@@ -224,7 +224,7 @@ def test_fundamentals_api_and_red_flags(owner_client: TestClient, db: Session) -
     assert c.get("/api/research/assets/sol/fundamentals").status_code == 404  # no research yet
     assert c.post("/api/research/run").status_code == 200
     # A risk headline about SOL in the last 72 hours becomes a red flag.
-    db.add(NewsItem(source="coindesk", url="https://n.example/1", title="Solana exploit", symbols=["SOL"],
+    db.add(NewsItem(source="coindesk", url="https://n.example/1", title="SOL exploit", symbols=["SOL"],
                     flags=["hack"], published_at=utcnow(), fetched_at=utcnow()))
     db.commit()
     f = c.get("/api/research/assets/sol/fundamentals").json()

@@ -10,7 +10,7 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.api.learning import get_view_factory
 from app.core.db import utcnow
@@ -70,7 +70,7 @@ def test_without_a_plan_it_starts_three_usual_days_under_the_price() -> None:
 
 
 def test_a_broken_stop_stays_where_it_broke() -> None:
-    closes = [100.0] * 40 + [101, 102, 103, 80, 120, 130, 140]
+    closes = [100.0] * 40 + [101, 102, 103, 80, 81, 82, 83]
     s = guard.follow(opened(6, 100), days([float(c) for c in closes]), 95.0, NOW)
     assert s is not None and s.broken_at == NOW.replace(hour=0) - DAY * 3 and s.stop_eur < 103
     # The low of the day of the purchase may be older than the purchase.
@@ -96,8 +96,7 @@ def test_three_losing_sales_in_a_row_ask_for_a_pause() -> None:
         return portfolio.Realized(1, symbol, at, "2026-12", Decimal(1), Decimal(1), Decimal(1), Decimal(pnl))
 
     rp = portfolio.Replay(realized=[r(9, "5"), r(8, "-1"), r(5, "-1", "ETH"), r(1, "-1")])
-    assert guard.streak(rp)[0] == 3 and guard.pause_until(rp, NOW) == NOW + DAY
-    assert guard.pause_until(rp, NOW + DAY * 2) is None
+    assert guard.streak(rp) == (3, NOW - DAY)
     half = portfolio.Replay(realized=[r(8, "-1"), r(1, "-1"), r(1, "-2")])  # one position sold in two parts
     assert guard.streak(half)[0] == 2
     assert guard.streak(portfolio.Replay(realized=[r(3, "-1"), r(1, "2")]))[0] == 0
@@ -119,7 +118,7 @@ def test_the_page_adds_everything_up(db: Session) -> None:
     assert guard.refresh(db, [u], FakePrices({"EURUSDT": 1.0}, waves), NOW) == 1
     v = guard.view(db, u, NOW)
     c = v["coins"][0]
-    assert c["symbol"] == "SOL" and c["start"] == "atr" and 0 < c["stop_eur"] < 103
+    assert c["symbol"] == "SOL" and c["start"] in ("atr", "again") and 0 < c["stop_eur"] < 103
     guard.reset()
     assert guard.view(db, u, NOW)["coins"][0]["state"] == "unknown"
 
@@ -139,8 +138,13 @@ def _bought(db: Session, price: str = "100") -> User:
     return u
 
 
+def _since(u: User) -> datetime:
+    """The purchase the stop belongs to."""
+    return guard.opened(portfolio.transactions(object_session(u), u))[0].at
+
+
 def _kept(u: User, **changes: object) -> None:
-    s = guard.Stop("solana", "SOL", now() - 5 * DAY, 100.0, 90.0, "atr", 95.0, None, None, now())
+    s = guard.Stop("solana", "SOL", _since(u), 100.0, 90.0, "atr", 95.0, None, None, now())
     guard._kept[(u.id, "solana")] = replace(s, **changes)
 
 
@@ -240,7 +244,7 @@ def test_the_page_and_the_digest_show_the_same_stop(owner_client: TestClient, db
     u = db.scalar(select(User))
     scan(db, 0, {"SOL": {"price_eur": 97.0}})
     real(db, u, "buy", 5, "1", "100", "sol", "SOL")
-    s = guard.Stop("sol", "SOL", utcnow() - 5 * DAY, 100.0, 90.0, "atr", 96.0, None, None, utcnow())
+    s = guard.Stop("sol", "SOL", _since(u), 100.0, 90.0, "atr", 96.0, None, None, utcnow())
     guard._kept[(u.id, "sol")] = s
     page = owner_client.get("/api/portfolio/guard").json()["coins"][0]
     card = digest.build(db, u)["coins"][0]

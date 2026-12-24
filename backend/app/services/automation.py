@@ -119,9 +119,10 @@ def check_opportunities(db: Session, user: User, cycle: ResearchCycle, factory: 
 
 
 def _held(db: Session, user: User) -> set[str]:
+    """What `check_holdings` watches: the leftovers of a sale are not in it."""
     from app.services import portfolio
 
-    return {p.coingecko_id for p in portfolio.replay(portfolio.transactions(db, user)).positions.values() if p.quantity > 0 and p.coingecko_id}
+    return {h["coingecko_id"] for h in portfolio.summary(db, user, record_snapshot=False)["holdings"] if h["coingecko_id"]}
 
 
 def check_watchlist(db: Session, user: User, factory: channels.ChannelFactory, now: datetime | None = None) -> None:
@@ -174,6 +175,7 @@ def check_holdings(db: Session, user: User, factory: channels.ChannelFactory) ->
     from app.services import portfolio
 
     held = portfolio.summary(db, user, record_snapshot=False)["holdings"]
+    stops = guard.stops(db, user, utcnow())
     for h in held:
         cg = h.get("coingecko_id")
         if not cg or h.get("price_eur") is None or h.get("price_stale"):
@@ -187,8 +189,8 @@ def check_holdings(db: Session, user: User, factory: channels.ChannelFactory) ->
         ).first()
         fresh = bool(now_in and live_prices.newest(cg, now_in[2]))
         inv = watchlist.reference(db, cg, now_in[0], now_in[1], fresh) if now_in else None
-        own = guard.of(user.id, cg, utcnow())
-        if own and (not inv or own.stop_eur >= inv):
+        own = stops.get(cg)
+        if own and own.broken_at is None and (not inv or own.stop_eur >= inv):
             continue  # the stop of the purchase itself is higher: `check_guard` tells when it goes
         if inv and h["price_eur"] <= inv:
             title = f"{h['symbol']}: {watchlist.ALERT_TITLE['invalidated']}"
@@ -617,10 +619,10 @@ def run_guard(
 
     global _last_guard
     now = now or utcnow()
-    if _last_guard and timedelta(0) <= now - _last_guard < guard.EVERY:
-        return jobs.SKIPPED
     owners = _owners(db)
-    if not any(guard.opened(portfolio.transactions(db, u)) or guard.pause_until(portfolio.replay(portfolio.transactions(db, u)), now) for u in owners):
+    if _last_guard and timedelta(0) <= now - _last_guard < guard.EVERY and not any(guard.waiting(db, u) for u in owners):
+        return jobs.SKIPPED
+    if not any(guard.opened(txs := portfolio.transactions(db, u)) or guard.pause_until(txs, now) for u in owners):
         return jobs.SKIPPED
     _last_guard = now - guard.EVERY + GUARD_RETRY  # until it is known to have worked
     src, close = prices()
@@ -833,12 +835,14 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
     signal outcomes and decisions that came due, paper-trading stops, backups and the restore drill.
     Each step is recorded for the System Health page and can never stop the others."""
     with session_factory()() as db:
+        # First of all: the stops live in memory, and the morning digest must not say «nothing urgent» before
+        # they have been read.
+        jobs.run(db, "guard", run_guard, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "daily_report", ensure_daily_report, now, factory)
         jobs.run(db, "notifications", _flush_all, factory, now)
         jobs.run(db, "security", run_security, now, factory)
         jobs.run(db, "outcomes", run_outcomes, now)
         jobs.run(db, "pulse", run_pulse, now, paper.default_prices, sensitive=True)
-        jobs.run(db, "guard", run_guard, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "prices", run_prices, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "paper", run_paper, now, paper.default_prices, factory, sensitive=True)
         jobs.run(db, "journal", run_journal, now, outcomes.default_source, factory, sensitive=True)

@@ -350,6 +350,15 @@ Not built, no free and reliable source: token unlock calendars, labelled wallets
 - [x] The assistant knows orders, budgets, "how do I", past days, and keeps what is said about income encrypted
 - [x] More motion in the style of the app, transform and opacity only (`app/motion.css`, `components/motion.tsx`)
 
+## Between phases — The assistant answers about what the owner has (0.31.0) ✅
+- [x] Everyday questions about the owner's coins, risks, fees, dates and break-even (`services/agent_rules.py`, `agent_answers.py`, `agent_pages.py`)
+- [x] Why a coin is not a candidate, from the stored evaluation; the rule's own words, never an order
+- [x] An unknown price or fee and an old price are said, not hidden; one test for each finding of an independent review (`tests/test_agent_review_031.py`)
+- [x] Ready questions by topic on the chat page, each one tested against the assistant (`lib/questions.ts`)
+- [x] The guard starts a new stop after a broken one, never lower; break-even price on the portfolio page
+- [x] The stops are read before the morning digest is written; a theft elsewhere is no longer shown as the coin's own
+- [x] Weekly review: fees of the week and what the pilot bought
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

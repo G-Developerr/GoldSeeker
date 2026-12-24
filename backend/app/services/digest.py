@@ -139,6 +139,7 @@ def _coins(db: Session, user: User, now: datetime, cycle: ResearchCycle | None, 
     watched = {w["coingecko_id"]: w for w in watchlist.items(db, user, now)}
     summary = portfolio.summary(db, user, record_snapshot=False)
     holding = {h["coingecko_id"] or f"?{h['symbol']}": h for h in summary["holdings"]}
+    stops = guard.stops(db, user, now)
     lines = {s.coingecko_id: s.points for s in db.scalars(select(AssetSparkline).where(AssetSparkline.coingecko_id.in_(ids)))} if ids else {}
     out = []
     for c in mine:
@@ -168,7 +169,8 @@ def _coins(db: Session, user: User, now: datetime, cycle: ResearchCycle | None, 
         if hour:
             t = {**t, "support_eur": hour["support_eur"], "resistance_eur": hour["resistance_eur"], "rsi_14": hour["rsi_14"], "change_30d_pct": hour["change_30d_pct"]}
         usd = landscape.price_usd(db, a) if a else None
-        own = guard.of(user.id, c.coingecko_id, now) if h else None
+        own = stops.get(c.coingecko_id) if h else None
+        broken = own is not None and (own.broken_at is not None or (not stale and price is not None and price <= own.stop_eur))
         ev = scoring.explain(a.evaluation) if a else None
         coin: dict[str, Any] = {
             "coingecko_id": c.coingecko_id, "symbol": symbol, "name": name, "kinds": c.kinds, "has_page": a is not None,
@@ -180,7 +182,8 @@ def _coins(db: Session, user: User, now: datetime, cycle: ResearchCycle | None, 
             "technical_score": a.technical_score if a else None, "score_before": b.technical_score if b else None,
             "composite_score": a.composite_score if a else None, "candidate": bool(a and a.stage == "candidate"),
             "support_eur": t.get("support_eur"), "resistance_eur": t.get("resistance_eur"), "invalidation_eur": level or t.get("invalidation_eur"),
-            "stop_eur": own.stop_eur if own else None, "stop_broken": bool(own and guard.past_stop(own, None if stale else price)),
+            "stop_eur": own.stop_eur if own else None, "stop_broken": broken,
+            "stop_broken_at": own.broken_at if own else None,
             "above_ema200": hour["above_ema200"] if hour and hour["above_ema200"] is not None else t["price"] > t["ema_200"] if t.get("price") and t.get("ema_200") else None, "rsi_14": t.get("rsi_14"),
             "funding": landscape.funding_of(db, symbol, usd) if usd else None,
             "vetoes_el": (ev or {}).get("vetoes_el", []), "red_flags": [{"code": f["code"], "label": f["label"], "severity": f["severity"]} for f in flags],
@@ -215,7 +218,13 @@ def _judge(c: dict[str, Any]) -> list[tuple[str, str]]:
     price, inv = c["price_eur"], c["invalidation_eur"]
     stop = c["stop_eur"]
     if c["stop_broken"]:
-        add("urgent", "έπεσε κάτω από το κινούμενο stop")
+        at = c["stop_broken_at"]
+        old = at is not None and utcnow() - at >= guard.NEWS_FOR  # news once, then a reminder
+        back = price is not None and not c["price_stale"] and price > stop  # it broke, was kept, and the price came back
+        if back and at is not None:
+            add("important", f"έσπασε το κινούμενο stop στις {athens_local(at):%d/%m} και η τιμή ξαναγύρισε πάνω του")
+        else:
+            add("important" if old else "urgent", f"κάτω από το κινούμενο stop από τις {athens_local(at):%d/%m}" if old else "έπεσε κάτω από το κινούμενο stop")
     elif stop and price is not None and not c["price_stale"] and price <= stop * (1 + guard.NEAR / 100):
         add("important", "πολύ κοντά στο κινούμενο stop")
     elif price is not None and not c["price_stale"] and inv and not (stop and stop >= inv):
@@ -354,6 +363,8 @@ NEAR_TREND = 3.0  # percent between Bitcoin and its EMA200
 def _guard_items(db: Session, user: User, now: datetime) -> list[dict[str, Any]]:
     v = guard.view(db, user, now)
     out = []
+    if v["waiting"]:
+        out.append(_item("info", "money", "Τα stop σου ελέγχονται τώρα", "Σε ένα λεπτό θα φαίνεται εδώ αν έσπασε κάποιο.", "/guard", "Φύλακας"))
     if v["at_stops"]["over"]:
         out.append(_item("important", "money", "Τα stop μαζί ξεπερνούν το όριο ζημιάς του μήνα",
                          "Αν χτυπούσαν όλα την ίδια ημέρα, θα έχανες περισσότερα από το όριό σου. Μην προσθέσεις τίποτα πριν μικρύνει.", "/guard", "Φύλακας"))

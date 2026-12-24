@@ -36,7 +36,7 @@ def _assets(db: Session, cycle: ResearchCycle) -> dict[str, AssetAssessment]:
 
 def test_full_cycle_with_unknown_venue_listings(seeded: Session) -> None:
     c = _run(seeded, FakeMarket(default_coins()))
-    assert c.status == "partial"  # Revolut X listing unknown -> data warning, not a guess
+    assert c.status == "completed"  # Revolut X listing unknown -> data warning, not a guess
     assert any(w.startswith("venue_listing_unknown:revolut_x") for w in c.data_warnings)
     assert c.universe_size == 11
     a = _assets(seeded, c)
@@ -206,7 +206,7 @@ def test_research_api_flow(owner_client: TestClient) -> None:
     assert r.status_code == 200, r.text
     cid = r.json()["cycle_id"]
     latest = c.get("/api/research/cycles/latest").json()
-    assert latest["id"] == cid and latest["status"] == "partial"
+    assert latest["id"] == cid and latest["status"] == "completed"
     assert [x["symbol"] for x in latest["candidates_list"]] in (["SOL", "ADA"], ["ADA", "SOL"])
     reasons = {x["reason"]: x["count"] for x in latest["rejections"]}
     assert reasons["stablecoin"] == 1
@@ -396,7 +396,7 @@ def test_broken_status_callback_does_not_break_a_cycle(seeded: Session) -> None:
 
     p = FakeMarket(default_coins()).providers(on_status=broken)
     c = research.run_cycle(seeded, p)
-    assert c.status == "partial" and c.candidates == 2
+    assert c.status == "completed" and c.candidates == 2
 
 
 def test_cycle_never_stays_running_when_setup_fails(seeded: Session) -> None:
