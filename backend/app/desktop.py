@@ -301,7 +301,8 @@ def _enable_password_saving(window) -> None:  # type: ignore[no-untyped-def]
         log.info("Password saving not available in this window", exc_info=True)
 
 
-def open_window(webview, url: str, storage_dir: Path, engine_port: int | None = None) -> None:  # type: ignore[no-untyped-def]
+def open_window(  # type: ignore[no-untyped-def]
+        webview, url: str, storage_dir: Path, engine_port: int | None = None, note: str = "") -> None:
     """Blocks until the owner closes the GoldSeeker window.
 
     With `engine_port` the window belongs to a separate background engine, and closes itself
@@ -311,7 +312,7 @@ def open_window(webview, url: str, storage_dir: Path, engine_port: int | None = 
     webview.settings["ALLOW_DOWNLOADS"] = True  # privacy export
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
     window = webview.create_window(
-        f"GoldSeeker {APP_VERSION}",
+        f"GoldSeeker {APP_VERSION}{note}",
         url,
         width=1360,
         height=880,
@@ -503,6 +504,21 @@ def _is_older(version: object, than: str) -> bool:
     return parts(version) < parts(than)
 
 
+def _start_engine(data_dir: Path, patience_s: float = 10.0) -> subprocess.Popen[bytes] | None:
+    """None when Windows answers "access denied": an antivirus that has never seen this version still reads
+    the program, although it already let this window open."""
+    deadline = time.monotonic() + patience_s
+    while True:
+        try:
+            return background.start_engine(data_dir)
+        except PermissionError:
+            if time.monotonic() > deadline:
+                log.warning("The background engine is not allowed to start yet: working in this window",
+                            exc_info=True)
+                return None
+            time.sleep(1)
+
+
 def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ignore[no-untyped-def]
     """The window (or the browser) onto the background engine, which is started if needed."""
     from app.api.system import APP_VERSION
@@ -539,7 +555,10 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
         if not is_goldseeker(port):
             return _port_taken(port)
     else:
-        engine = background.start_engine(data_dir)
+        engine = _start_engine(data_dir)
+        if engine is None:
+            return run_here(data_dir, port, url, webview,
+                            note=" · Κράτα το ανοιχτό: το antivirus ελέγχει ακόμα το κομμάτι του παρασκηνίου")
         deadline = time.monotonic() + 90
         while not is_goldseeker(port):
             if engine.poll():  # it has already shown the reason
@@ -592,26 +611,33 @@ def _run(data_dir: Path) -> int:
             return 0
         return _port_taken(port)
 
+    if not headless:
+        return run_here(data_dir, port, url, webview)
+
     configure_environment(data_dir, port, web_dir())
     migrate(os.environ["GOLDSEEKER_DATABASE_URL"])
     log.info("Starting GoldSeeker on %s (data: %s)", url, data_dir)
+    import uvicorn
 
-    if headless:
-        import uvicorn
+    from app.main import app
 
-        from app.main import app
+    print(f"GoldSeeker: {url}  (δεδομένα: {data_dir})")
+    uvicorn.run(app, host=HOST, port=port, log_config=None, log_level="warning", access_log=False)
+    return 0
 
-        print(f"GoldSeeker: {url}  (δεδομένα: {data_dir})")
-        uvicorn.run(app, host=HOST, port=port, log_config=None, log_level="warning", access_log=False)
-        return 0
 
+def run_here(data_dir: Path, port: int, url: str, webview, note: str = "") -> int:  # type: ignore[no-untyped-def]
+    """Everything in this one process: it works for as long as the window is open."""
+    configure_environment(data_dir, port, web_dir())
+    migrate(os.environ["GOLDSEEKER_DATABASE_URL"])
+    log.info("Starting GoldSeeker on %s (data: %s)", url, data_dir)
     server, thread = run_server_in_background(port)
     if not wait_until_ready(port):
         raise RuntimeError("The local server did not start within 60 seconds")
     try:
         if webview is not None:
             try:
-                open_window(webview, url, data_dir / "window")
+                open_window(webview, url, data_dir / "window", note=note)
             except Exception:  # noqa: BLE001 - e.g. Edge WebView2 missing: use the browser
                 log.warning("Native window failed; falling back to the browser", exc_info=True)
                 _browser_session(url)

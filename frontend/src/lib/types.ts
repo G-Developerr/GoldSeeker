@@ -1290,6 +1290,19 @@ export interface RemoteState {
 }
 
 /** The desktop app's background engine; `supported` is false on a server install. */
+/** «Ενημέρωση»: a newer version of the app itself (GET /api/updates). */
+export interface Updates {
+  current: string;
+  supported: boolean;
+  can_install: boolean;
+  new: { version: string; size: number; notes: string[] } | null;
+  checked_at: string | null;
+  error: string | null;
+  needs_key: boolean;
+  has_key: boolean;
+  work: { stage: "idle" | "downloading" | "opening" | "failed"; done: number; total: number; error: string | null };
+}
+
 export interface DesktopState {
   supported: boolean;
   background: boolean;

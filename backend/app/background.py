@@ -47,6 +47,7 @@ WINDOW_PID = "window.pid"
 CONTROL_HEADER = "x-goldseeker-control"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+BORN_WITH = dict(os.environ)  # before app/desktop.py adds its own settings
 DEFAULTS = {"background": True, "autostart": True, "told": False}
 TOLD_NO_ICON = ("Δουλεύω και με κλειστό παράθυρο. Για να με κλείσεις εντελώς: "
                 "Υγεία Συστήματος, μέσα στην εφαρμογή.")

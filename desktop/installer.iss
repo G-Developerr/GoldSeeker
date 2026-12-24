@@ -7,6 +7,10 @@
 #ifndef SourceDir
   #define SourceDir "..\dist\GoldSeeker"
 #endif
+; How long to wait for an antivirus that reads the new program, in seconds.
+#ifndef AntivirusWait
+  #define AntivirusWait "300"
+#endif
 #ifndef OutputDir
   #define OutputDir "..\dist"
 #endif
@@ -76,6 +80,10 @@ WizardUninstalling=Απεγκατάσταση
 StatusUninstalling=Αφαιρείται το %1...
 UninstalledAll=Το %1 αφαιρέθηκε. Τα δεδομένα σου έμειναν.
 
+; An antivirus that has never seen this version keeps its files closed while it reads them.
+LdrCannotExecTemp=Το antivirus δεν αφήνει ακόμα να ανοίξει η εγκατάσταση, γιατί ελέγχει το αρχείο. Δεν άλλαξε τίποτα.%n%nΠερίμενε να τελειώσει ο έλεγχος και άνοιξε ξανά αυτό το αρχείο.
+ErrorExecutingProgram=Δεν άνοιξε ακόμα:%n%1%n%nΑν το antivirus το ελέγχει, περίμενε να τελειώσει και άνοιξέ το από το εικονίδιό του.
+
 [CustomMessages]
 CreateDesktopIcon=Εικονίδιο στην &επιφάνεια εργασίας
 AdditionalIcons=Εικονίδια:
@@ -104,6 +112,14 @@ Filename: "{app}\GoldSeeker.exe"; Description: "{cm:LaunchProgram,GoldSeeker}"; 
 Filename: "{app}\GoldSeeker.exe"; Parameters: "--quit"; RunOnceId: "StopEngine"
 
 [Code]
+var
+  Changing, Opens: Boolean;
+
+function Reopen: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:REOPEN|0}') = '1');
+end;
+
 // Windows does not let a file change while a program uses it.
 function InUse(const Name: String): Boolean;
 var
@@ -177,6 +193,58 @@ begin
     end;
     CloseOld;
   end;
+end;
+
+// The first start of a new version is when an antivirus reads it, and until it has finished Windows answers
+// "access denied". `--quit` with nothing running does nothing, so it is the way to find out.
+function OpensNow: Boolean;
+var
+  I, Code: Integer;
+begin
+  Result := False;
+  for I := 0 to {#AntivirusWait} do begin
+    Result := Exec(ExpandConstant('{app}\GoldSeeker.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    if Result then
+      Exit;
+    if I = 0 then
+      Log('The new version does not open yet: ' + SysErrorMessage(Code));
+    WizardForm.StatusLabel.Caption := 'Το antivirus ελέγχει τη νέα έκδοση. Περίμενε λίγο...';
+    WizardForm.Refresh;
+    Sleep(1000);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+begin
+  if CurStep = ssInstall then
+    Changing := True;
+  if CurStep = ssPostInstall then begin
+    Opens := OpensNow;
+    if not Opens then
+      SuppressibleMsgBox('Η νέα έκδοση μπήκε, αλλά το antivirus την ελέγχει ακόμα.' + #13#10#13#10 +
+        'Όταν τελειώσει, άνοιξε το GoldSeeker από το εικονίδιό του. Δεν χρειάζεται να ξανακάνεις εγκατάσταση.',
+        mbInformation, MB_OK, IDOK)
+    else if Reopen then  // the «Ενημέρωση» button of the app (services/updates.py): it was open
+      Exec(ExpandConstant('{app}\GoldSeeker.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and not Opens and (WizardForm.RunList.Items.Count > 0) then
+    WizardForm.RunList.Checked[0] := False;
+end;
+
+// Started by the button and stopped before any file changed: the version that was running comes back.
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if Changing or (ExpandConstant('{param:REOPEN|0}') <> '1') then
+    Exit;
+  Exec(ExpandConstant('{localappdata}\Programs\GoldSeeker\GoldSeeker.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 // Your data (%LOCALAPPDATA%\GoldSeeker) is NOT removed on uninstall.

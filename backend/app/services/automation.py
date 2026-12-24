@@ -57,6 +57,7 @@ from app.services import (
     revolut_link,
     supply,
     truth,
+    updates,
     wallets,
     watchlist,
     weekly,
@@ -889,6 +890,7 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "backup", run_backups, now, factory, sensitive=True)
         jobs.run(db, "drill", run_drill, now, factory, sensitive=True)
         jobs.run(db, "improvements", improvements.tick, now, factory)
+        jobs.run(db, "new_version", updates.tick, now, factory)
         jobs.run(db, "compact", run_compaction, now)
         jobs.run(db, "wallets", run_wallets, now, factory, sensitive=True)
         jobs.run(db, "updates", run_updates, now, factory, sensitive=True)

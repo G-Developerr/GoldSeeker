@@ -150,6 +150,38 @@ def test_window_of_a_new_version_replaces_the_old_engine(tmp_path: Path, monkeyp
     assert calls == ["stop", "start", "http://x/"]
 
 
+def test_an_antivirus_that_holds_the_program_does_not_stop_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The window was let through, a second start of the same file was "access denied" (0.35.1 closed with an error)."""
+    asked: list[Path] = []
+
+    def denied(d: Path) -> None:
+        asked.append(d)
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(background, "start_engine", denied)
+    monkeypatch.setattr(desktop, "port_in_use", lambda _: False)
+    monkeypatch.setattr(desktop.time, "sleep", lambda s: None)
+    monkeypatch.setattr(desktop, "_start_engine", lambda d, _s=desktop._start_engine: _s(d, 0.05))
+    here: list[str] = []
+    monkeypatch.setattr(desktop, "run_here", lambda d, port, url, w, note="": here.append(note) or 0)
+    assert desktop.run_window(tmp_path, 8765, "http://x/", object()) == 0
+    assert len(asked) > 1 and len(here) == 1 and "antivirus" in here[0]
+
+
+def test_it_starts_as_soon_as_the_antivirus_lets_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    answers: list[object] = [PermissionError(), PermissionError(), "engine"]
+
+    def start(_: Path) -> object:
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    monkeypatch.setattr(background, "start_engine", start)
+    monkeypatch.setattr(desktop.time, "sleep", lambda s: None)
+    assert desktop._start_engine(tmp_path) == "engine"
+
+
 def _open_window(tmp_path: Path, version: str) -> background.FileLock:
     lock = background.FileLock(tmp_path / background.WINDOW_LOCK)
     assert lock.acquire()

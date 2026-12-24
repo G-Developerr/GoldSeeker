@@ -141,7 +141,10 @@ A restore needs the backup, its passphrase **and** the same
 
 ## Upgrading
 
-Desktop: the steps per system are in the app (System Health, "Οδηγός αναβάθμισης"). When a new version changes
+Desktop: the steps per system are in the app (System Health). On Windows the app finds a newer version in the
+repository `GoldSeeker-Updates` and puts it in when the owner presses «Ενημέρωση»; while that repository is private it
+needs a fine-grained token with read-only Contents on it alone. A finished version is put there with
+`tools/publish_update.py`, after its pull request was merged. When a new version changes
 the database layout, the app first copies the database to `before-update` in the data folder (last two kept, the
 financial data in it still encrypted), and puts it back if the change fails. A database from a newer version is not
 touched: install that version again. "Delete financial data" also deletes these copies.

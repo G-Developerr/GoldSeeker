@@ -16,6 +16,7 @@ import { useInstalled } from "./install-card";
 import { NAV } from "./nav";
 import { NavIcon, Palette } from "./palette";
 import { Button, cx, Spinner } from "./ui";
+import { UpdateBanner } from "./updates";
 
 const FOLDED = "goldseeker:nav-folded";
 
@@ -480,6 +481,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-6 lg:px-8 lg:pb-6">
+          <UpdateBanner remote={!!me.remote} />
           {me.remote && <InstallHint />}
           {children}
         </main>
