@@ -62,6 +62,8 @@ class Settings(BaseSettings):
 
     # Where the owner's requests go as issues, only when they press send (services/improvements.py).
     improvements_repo: str = "G-Developerr/GoldSeeker"
+    # Where the finished installers are (services/updates.py). Nothing else is ever read from there.
+    updates_repo: str = "G-Developerr/GoldSeeker-Updates"
 
     # --- Local AI (free). Empty model = AI narratives disabled. ---
     ollama_url: str = "http://localhost:11434"

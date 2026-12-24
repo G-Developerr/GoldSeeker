@@ -48,6 +48,7 @@ JOBS: dict[str, tuple[str, timedelta | None]] = {
     "weekly": ("Εβδομαδιαία ανασκόπηση", timedelta(days=7)),
     "backup": ("Κρυπτογραφημένο backup", timedelta(days=1)),
     "improvements": ("Αιτήματα βελτίωσης: απαντήσεις και σφάλματα", None),
+    "new_version": ("Έλεγχος για νέα έκδοση", None),
     "wallets": ("Πορτοφόλια: έλεγχος υπολοίπων", None),
     "revolut": ("Revolut X: νέες κινήσεις (μόνο ανάγνωση)", None),
     "patience": ("Αναμονή 24 ωρών και μηνιαίο πλάνο", None),

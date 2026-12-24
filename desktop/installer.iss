@@ -99,11 +99,21 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\GoldSeeker.exe"; Description: "{cm:LaunchProgram,GoldSeeker}"; Flags: nowait postinstall skipifsilent
+; The «Ενημέρωση» button of the app (services/updates.py): it was open, so it opens again.
+Filename: "{app}\GoldSeeker.exe"; Flags: nowait; Check: Reopen
 
 [UninstallRun]
 Filename: "{app}\GoldSeeker.exe"; Parameters: "--quit"; RunOnceId: "StopEngine"
 
 [Code]
+var
+  Changing: Boolean;
+
+function Reopen: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:REOPEN|0}') = '1');
+end;
+
 // Windows does not let a file change while a program uses it.
 function InUse(const Name: String): Boolean;
 var
@@ -177,6 +187,22 @@ begin
     end;
     CloseOld;
   end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    Changing := True;
+end;
+
+// Started by the button and stopped before any file changed: the version that was running comes back.
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if Changing or (ExpandConstant('{param:REOPEN|0}') <> '1') then
+    Exit;
+  Exec(ExpandConstant('{localappdata}\Programs\GoldSeeker\GoldSeeker.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 // Your data (%LOCALAPPDATA%\GoldSeeker) is NOT removed on uninstall.

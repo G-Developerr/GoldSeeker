@@ -11,7 +11,7 @@ type System = DesktopState["system"];
 const INSTALL: Record<System, ReactNode[]> = {
   windows: [
     <>Κατέβασε το νέο <b>GoldSeeker-Setup</b> και άνοιξέ το με διπλό κλικ. Αν βγει μπλε παράθυρο των Windows, πάτα «Περισσότερες πληροφορίες» και μετά «Εκτέλεση οπωσδήποτε».</>,
-    <>Πάτα Next και Install. Κλείνει μόνο του το παλιό και βάζει το νέο στη θέση του. Μην κάνεις πρώτα απεγκατάσταση, δεν χρειάζεται.</>,
+    <>Πάτα Επόμενο και Εγκατάσταση. Κλείνει μόνο του το παλιό και βάζει το νέο στη θέση του. Μην κάνεις πρώτα απεγκατάσταση, δεν χρειάζεται.</>,
   ],
   mac: [
     <>Κλείσε το GoldSeeker εντελώς, από το κουμπί πιο πάνω σε αυτή τη σελίδα.</>,
@@ -25,7 +25,7 @@ const INSTALL: Record<System, ReactNode[]> = {
   ],
 };
 
-/** How to put a newer version over this one. Nothing here checks for updates or downloads anything. */
+/** How to put a newer version over this one by hand; the button is in updates.tsx. */
 export function UpgradeGuide({ version }: { version: string }) {
   const desktop = useApi<DesktopState>("/api/desktop").data;
   const [picked, setPicked] = useState<System | null>(null);
@@ -38,9 +38,9 @@ export function UpgradeGuide({ version }: { version: string }) {
     <>Άνοιξε το GoldSeeker και έλα σε αυτή τη σελίδα. Στην κορυφή της πρέπει να γράφει τη νέα έκδοση (τώρα είναι η {version}).</>,
   ];
   return (
-    <div id="upgrade" className="mb-6 scroll-mt-24">
+    <div className="mb-6">
       <Card
-        title="Οδηγός αναβάθμισης"
+        title="Αναβάθμιση με το χέρι"
         subtitle="Πώς βάζεις νεότερη έκδοση χωρίς να χάσεις τίποτα. Ο λογαριασμός, οι κινήσεις και οι ρυθμίσεις σου μένουν."
         actions={
           <Select className="w-32" value={system} onChange={(e) => setPicked(e.target.value as System)} aria-label="Σύστημα υπολογιστή">
@@ -68,7 +68,7 @@ export function UpgradeGuide({ version }: { version: string }) {
           </ul>
         </details>
         <p className="mt-3 text-xs text-ink-400">
-          Η εφαρμογή δεν ψάχνει και δεν κατεβάζει μόνη της νέες εκδόσεις. Στο κινητό και στο τάμπλετ δεν κάνεις τίποτα: παίρνουν τη νέα έκδοση από τον υπολογιστή.
+          Στο κινητό και στο τάμπλετ δεν κάνεις τίποτα: παίρνουν τη νέα έκδοση από τον υπολογιστή.
           {desktop && !desktop.supported && " Αν το τρέχεις σε server με Docker, τα βήματα είναι στο αρχείο docs/DEPLOYMENT.md."}
         </p>
       </Card>

@@ -83,6 +83,16 @@ def stuck_version_is_replaced(setup: Path) -> None:
     print("ok: a version that does not close is replaced", flush=True)
 
 
+def the_button_opens_it_again(setup: Path) -> None:
+    """What «Ενημέρωση» does: the engine itself starts the installer and is closed by it; the new one opens."""
+    engine = subprocess.Popen([str(EXE), "--background"], env=ENV)
+    wait("the engine before the update answers", answers)
+    done = subprocess.run([str(setup), "/SILENT", "/NORESTART", "/REOPEN=1"], env=ENV, timeout=300, check=False)
+    assert done.returncode == 0 and engine.poll() is not None, done.returncode
+    wait("the updated app opened by itself", answers)
+    subprocess.run([str(EXE), "--quit"], timeout=60, check=True)
+
+
 def main() -> int:
     if os.environ.get("CI") != "true":
         raise SystemExit("CI only: this installs and removes the real GoldSeeker")
@@ -103,6 +113,7 @@ def main() -> int:
 
         quit_frees_the_program()
         stuck_version_is_replaced(setup)
+        the_button_opens_it_again(setup)
         subprocess.Popen([str(EXE), "--background"], env=ENV)
         wait("the updated app answers", answers)
         subprocess.run([str(APP / "unins000.exe"), *SILENT, f"/LOG={UNINSTALL_LOG}"], timeout=120, check=True)

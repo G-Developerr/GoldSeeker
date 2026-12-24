@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { BackgroundCard } from "@/components/background-card";
 import { LoadFailed, Stale } from "@/components/data-state";
 import { SelfTestCard } from "@/components/self-test";
+import { UpdateCard } from "@/components/updates";
 import { UpgradeGuide } from "@/components/upgrade-guide";
 import { Badge, Card, cx, PageHeader, Spinner, Stat } from "@/components/ui";
 import { athens, spent } from "@/lib/format";
@@ -163,7 +164,10 @@ export default function HealthPage() {
         </div>
       </Card>
 
-      <UpgradeGuide version={data.version} />
+      <div id="upgrade" className="scroll-mt-24">
+        <UpdateCard />
+        <UpgradeGuide version={data.version} />
+      </div>
 
       <Card title="Σφάλματα των τελευταίων 7 ημερών" subtitle="Χωρίς ποσά ή προσωπικά στοιχεία: στις εργασίες με χρήματα κρατιέται μόνο το είδος του σφάλματος.">
         {data.failures.length === 0 ? (
