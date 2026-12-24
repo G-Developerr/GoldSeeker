@@ -42,6 +42,7 @@ if TYPE_CHECKING:
     from alembic.config import Config
 
 DEFAULT_PORT = 8765
+PORTS_TO_TRY = 20
 HOST = "127.0.0.1"
 KEY_FILE = "encryption.key"
 DB_FILE = "goldseeker.db"
@@ -201,6 +202,41 @@ def running_version(port: int) -> str | None:
 
 def is_goldseeker(port: int) -> bool:
     return running_version(port) is not None
+
+
+def _settles_as_goldseeker(port: int, patience_s: float) -> bool:
+    """A busy GoldSeeker can take a while to answer. False: the port is free, or something else has it."""
+    deadline = time.monotonic() + patience_s
+    while port_in_use(port):
+        if is_goldseeker(port):
+            return True
+        if time.monotonic() > deadline:
+            return False
+        time.sleep(0.5)
+    return False
+
+
+def _can_listen(port: int) -> bool:
+    """Windows also keeps ranges of ports for itself, where nothing answers and listening is refused."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        if sys.platform != "win32":  # there it would mean "take it even if another program has it"
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((HOST, port))
+        except OSError:
+            return False
+    return True
+
+
+def free_port(wanted: int) -> int:
+    """The wanted port, or the next one no other program has. The window finds it in control.json."""
+    for port in range(wanted, min(wanted + PORTS_TO_TRY, 65536)):
+        if not port_in_use(port) and _can_listen(port):
+            if port != wanted:
+                log.warning("Port %s belongs to another program: using %s", wanted, port)
+            return port
+    raise StartError(f"Άλλα προγράμματα χρησιμοποιούν τις θύρες από {wanted} και πάνω. "
+                     "Κάνε επανεκκίνηση του υπολογιστή και άνοιξε ξανά το GoldSeeker.")
 
 
 def wait_until_ready(port: int, timeout_s: float = 60.0) -> bool:
@@ -416,15 +452,6 @@ def main() -> int:
         return 1
 
 
-def _port_taken(port: int) -> int:
-    show_message(
-        f"Η θύρα {port} χρησιμοποιείται από άλλο πρόγραμμα.\n"
-        "Κλείσε το άλλο πρόγραμμα ή όρισε άλλη θύρα με τη μεταβλητή GOLDSEEKER_PORT.",
-        error=True,
-    )
-    return 1
-
-
 def flush_database(db_file: Path) -> None:
     """Everything saved goes into the file itself. Otherwise the newest part stays in `goldseeker.db-wal`,
     and an owner who copies the database by hand leaves it behind."""
@@ -441,8 +468,9 @@ def run_engine(data_dir: Path, port: int) -> int:
     if not lock.acquire():
         log.info("The background engine is already running")
         return 0
-    if port_in_use(port):
-        return 0 if is_goldseeker(port) else _port_taken(port)
+    if _settles_as_goldseeker(port, 3):
+        return 0
+    port = free_port(port)
     configure_environment(data_dir, port, web_dir())
     migrate(os.environ["GOLDSEEKER_DATABASE_URL"])
 
@@ -491,6 +519,10 @@ def run_engine(data_dir: Path, port: int) -> int:
 def _open_from_tray() -> None:
     subprocess.Popen(  # noqa: S603 - this same program
         background.self_command(), env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}, close_fds=True)
+
+
+STUCK = ("Ένα GoldSeeker που άνοιξε νωρίτερα έχει κολλήσει και δεν κλείνει. "
+         "Κάνε επανεκκίνηση του υπολογιστή και άνοιξε ξανά το GoldSeeker. Τα δεδομένα σου είναι εντάξει.")
 
 
 def _is_older(version: object, than: str) -> bool:
@@ -542,8 +574,9 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
     (data_dir / background.WINDOW_PID).write_text(str(os.getpid()), encoding="ascii")
 
     control = background.read_control(data_dir)
-    if control is not None and control.get("version") != APP_VERSION and not background.stop_engine(data_dir):
-        log.warning("The engine of version %s did not stop", control.get("version"))
+    if (control is not None and control.get("version") != APP_VERSION and not background.stop_engine(data_dir)
+            and not background.end_stuck_engine(data_dir)):
+        raise StartError(STUCK)
     running = background.read_control(data_dir)
     if (running is not None and running["port"] != port and running.get("version") == APP_VERSION
             and is_goldseeker(running["port"])):
@@ -551,16 +584,23 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
         log.info("The engine already works on port %s", running["port"])
         port = running["port"]
         url = f"http://{HOST}:{port}/"
-    if port_in_use(port):
-        if not is_goldseeker(port):
-            return _port_taken(port)
-    else:
+    ours = not background.lock_is_free(data_dir / background.ENGINE_LOCK)
+    if not _settles_as_goldseeker(port, 15 if ours else 3):
+        if port_in_use(port) and not background.lock_is_free(data_dir / background.ENGINE_LOCK):
+            # Our own engine, and it does not answer: a second one would only leave again.
+            if not background.end_stuck_engine(data_dir):
+                raise StartError(STUCK)
         engine = _start_engine(data_dir)
         if engine is None:
-            return run_here(data_dir, port, url, webview,
+            return run_here(data_dir, port, webview,
                             note=" · Κράτα το ανοιχτό: το antivirus ελέγχει ακόμα το κομμάτι του παρασκηνίου")
         deadline = time.monotonic() + 90
-        while not is_goldseeker(port):
+        while True:
+            started = background.read_control(data_dir)
+            here = started["port"] if started is not None and started.get("version") == APP_VERSION else port
+            if is_goldseeker(here):
+                port, url = here, f"http://{HOST}:{here}/"
+                break
             if engine.poll():  # it has already shown the reason
                 return 1
             if time.monotonic() > deadline:
@@ -601,19 +641,19 @@ def _run(data_dir: Path) -> int:
     if background.supported() and not headless and in_background:
         return run_window(data_dir, port, url, webview)
 
-    if port_in_use(port):
-        if is_goldseeker(port):  # already running: just show it again
-            log.info("GoldSeeker is already running on %s", url)
-            if webview is not None:
-                open_window(webview, url, data_dir / "window")
-            elif not headless:
-                open_browser(url)
-            return 0
-        return _port_taken(port)
+    if _settles_as_goldseeker(port, 10):  # already running: just show it again
+        log.info("GoldSeeker is already running on %s", url)
+        if webview is not None:
+            open_window(webview, url, data_dir / "window")
+        elif not headless:
+            open_browser(url)
+        return 0
 
     if not headless:
-        return run_here(data_dir, port, url, webview)
+        return run_here(data_dir, port, webview)
 
+    port = free_port(port)
+    url = f"http://{HOST}:{port}/"
     configure_environment(data_dir, port, web_dir())
     migrate(os.environ["GOLDSEEKER_DATABASE_URL"])
     log.info("Starting GoldSeeker on %s (data: %s)", url, data_dir)
@@ -626,8 +666,10 @@ def _run(data_dir: Path) -> int:
     return 0
 
 
-def run_here(data_dir: Path, port: int, url: str, webview, note: str = "") -> int:  # type: ignore[no-untyped-def]
+def run_here(data_dir: Path, port: int, webview, note: str = "") -> int:  # type: ignore[no-untyped-def]
     """Everything in this one process: it works for as long as the window is open."""
+    port = free_port(port)
+    url = f"http://{HOST}:{port}/"
     configure_environment(data_dir, port, web_dir())
     migrate(os.environ["GOLDSEEKER_DATABASE_URL"])
     log.info("Starting GoldSeeker on %s (data: %s)", url, data_dir)

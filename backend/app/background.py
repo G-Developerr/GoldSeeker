@@ -375,6 +375,22 @@ def stop_engine(data_dir: Path, timeout_s: float = 30.0) -> bool:
     return _wait(stopped, timeout_s)
 
 
+def end_stuck_engine(data_dir: Path) -> bool:
+    """The last resort for an engine that holds its lock and its port but answers nothing, not even `stop`.
+    The installed Windows app only, as its installer does. The database is made for this: nothing half-done
+    is kept."""
+    if sys.platform == "win32" and _installed():
+        log.warning("Ending an engine that does not answer")
+        taskkill = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "taskkill.exe"
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(  # noqa: S603 - the system's own program
+                [str(taskkill), "/F", "/FI", f"IMAGENAME eq {Path(sys.executable).name}",
+                 "/FI", f"PID ne {os.getpid()}"],
+                check=False, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return _wait(lambda: lock_is_free(data_dir / ENGINE_LOCK), 10)
+
+
 # This computer talks to itself: a proxy of the system must neither be asked nor see the token.
 LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
