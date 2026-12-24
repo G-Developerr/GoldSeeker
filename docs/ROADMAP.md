@@ -404,6 +404,7 @@ Open: a try with a real Revolut X account.
 - [x] Upgrade guide (0.17.0)
 - [x] «Ενημέρωση»: the app finds a newer version and puts it in when the owner presses the button (0.36.0, `services/updates.py`)
 - [x] A stuck engine is replaced, and a port that belongs to another program is left to it (0.36.1)
+- [x] A limit that the financial profile itself fills says so, and where to look (0.36.2)
 - [x] The installer waits for an antivirus that reads the new program, and the app opens in one process while it does (0.36.0)
 
 Open: code signing (paid: only with the owner's OK), the button on Mac and Linux.

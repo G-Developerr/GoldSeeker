@@ -167,11 +167,13 @@ def _user(db: Session) -> User:
     return u
 
 
-def _profile(db: Session, u: User, savings: str = "5000", approved_at: datetime | None = None) -> None:
+def _profile(db: Session, u: User, savings: str = "5000", approved_at: datetime | None = None,
+             crypto: str = "0") -> None:
     p = FinancialProfile(
         income=[IncomeItem(label="Work", monthly_amount=D("2000"))],
         expenses=[ExpenseItem(label="Living", monthly_amount=D("1000"), essential=True)],
         emergency_savings=D(savings),
+        crypto_holdings_value=D(crypto),
         objectives=Objectives(),
     )
     d = profile.save_draft(db, u, p)
