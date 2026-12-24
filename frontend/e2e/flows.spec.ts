@@ -240,3 +240,62 @@ test("a reminder is said to the assistant, saved, moved and erased", async ({ pa
   await row.getByRole("button", { name: "Διαγραφή" }).click();
   await expect(row).toHaveCount(0);
 });
+
+test("a coin that ran up offers a day of waiting", async ({ page }) => {
+  await page.goto("/check?coin=runr");
+  await page.getByRole("button", { name: "25 €", exact: true }).click();
+  await page.getByRole("button", { name: "Έλεγξέ το" }).click();
+  await page.getByRole("button", { name: "Περιμένω 24 ώρες" }).click();
+  await expect(page.getByRole("heading", { name: "Περιμένεις πριν αποφασίσεις" })).toBeVisible();
+  await expect(page.locator("main")).toContainText("όχι τρόπος να βρεις καλύτερη τιμή"); // no promise
+  await page.getByRole("button", { name: "Σταματάω την αναμονή" }).click();
+  await expect(page.getByRole("button", { name: "Περιμένω 24 ώρες" })).toBeVisible();
+  await page.getByRole("button", { name: "Διαγραφή αναμονής RUNR" }).click();
+  await expect(page.getByRole("heading", { name: "Οι αναμονές σου" })).toHaveCount(0);
+});
+
+test("a monthly plan is made, paused and erased", async ({ page }) => {
+  await page.goto("/plan");
+  await page.getByRole("button", { name: "Αποθήκευση πλάνου" }).click();
+  await expect(page.getByText("Γράψε ένα ποσό σε ευρώ, π.χ. 50.")).toBeVisible();
+  await page.getByLabel("Κάθε μήνα (€)").fill("60,50");
+  await page.getByRole("button", { name: "Αποθήκευση πλάνου" }).click();
+  await expect(page.locator("main")).toContainText("Πλάνο 60,50");
+  await page.getByRole("button", { name: "Παύση" }).click();
+  await expect(page.getByText("Σε παύση")).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Διαγραφή" }).click();
+  await expect(page.getByRole("heading", { name: "Φτιάξε το πλάνο σου" })).toBeVisible();
+});
+
+test("a paper goes in the folder, proves a purchase and leaves", async ({ page }) => {
+  await page.goto("/tax");
+  await page.getByLabel(/Πρόσθεσε αρχεία/).setInputFiles({ name: "απόδειξη.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%made up\n%%EOF") });
+  const row = page.locator("main li").filter({ hasText: "απόδειξη.pdf" });
+  await row.getByRole("button", { name: "Όσες δεν έχουν χαρτί" }).click();
+  await row.getByRole("button", { name: /^Αποθήκευση/ }).click();
+  await expect(page.getByText("Όλες οι αγορές σου έχουν αποδεικτικό.")).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await row.getByRole("button", { name: "Διαγραφή" }).click();
+  await expect(row).toHaveCount(0);
+});
+
+test("the exchange is read, never ordered from", async ({ page }) => {
+  await page.goto("/portfolio#revolut");
+  const card = page.locator("#revolut");
+  await card.getByRole("button", { name: "Ξεκίνα τη σύνδεση" }).click();
+  await expect(card.getByLabel("Δημόσιο κλειδί")).toHaveValue(/BEGIN PUBLIC KEY/);
+  await card.getByLabel(/API key/).fill("a".repeat(64));
+  await card.getByRole("button", { name: "Σύνδεση" }).click();
+  await expect(card.getByText("Συνδεδεμένο")).toBeVisible();
+  await card.getByRole("button", { name: "Δες τι νέο υπάρχει" }).click();
+  await expect(card.locator("tbody tr")).toHaveCount(2);
+  await expect(card).toContainText("ADA");
+  await expect(card).toContainText("δεν έδωσε τη χρέωση"); // said, not swallowed
+  await card.getByRole("button", { name: "Άφησέ την έξω" }).click();
+  await expect(card.locator("tbody tr")).toHaveCount(1);
+  await expect(card.getByRole("button", { name: "Εισαγωγή (1)" })).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await card.getByRole("button", { name: "Αποσύνδεση" }).click();
+  await expect(card.getByRole("button", { name: "Ξεκίνα τη σύνδεση" })).toBeVisible();
+});

@@ -1,25 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Badge, Button, Card, Field, Input, cx } from "@/components/ui";
+import { ImportTable, linesOf, newLines } from "@/components/import-table";
+import { Alert, Button, Card, Field, Input } from "@/components/ui";
 import { api } from "@/lib/api";
-import { athens, money, price, quantity } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
-import type { ImportPreview, ImportRow } from "@/lib/types";
+import type { ImportPreview } from "@/lib/types";
 
 const PATH = "/api/portfolio/import/revolut-x";
-const STATUS: Record<ImportRow["status"], { label: string; tone: "gain" | "gold" | "default" | "loss" }> = {
-  new: { label: "Νέα", tone: "gain" },
-  possible_duplicate: { label: "Ίσως υπάρχει", tone: "gold" },
-  duplicate: { label: "Υπάρχει ήδη", tone: "default" },
-  skipped: { label: "Δεν αφορά", tone: "default" },
-  error: { label: "Θέλει προσοχή", tone: "loss" },
-};
-const ORDER: ImportRow["status"][] = ["new", "possible_duplicate", "error", "duplicate", "skipped"];
-const selectable = (r: ImportRow) => r.status === "new" || r.status === "possible_duplicate";
-
-const send = <T,>(path: string, file: File) =>
-  api<T>(path, { method: "POST", body: file, headers: { "content-type": "application/octet-stream" } });
+const send = <T,>(path: string, file: File, extra: Record<string, string> = {}) =>
+  api<T>(path, { method: "POST", body: file, headers: { "content-type": "application/octet-stream", ...extra } });
 
 /** Two steps: the file is read and shown, then the chosen lines are imported. Nothing is kept in between. */
 export function RevolutImport({ onSaved }: { onSaved: () => Promise<void> | void }) {
@@ -28,6 +18,7 @@ export function RevolutImport({ onSaved }: { onSaved: () => Promise<void> | void
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [chosen, setChosen] = useState<Set<number>>(new Set());
+  const [keep, setKeep] = useState(true);
   const [done, setDone] = useState<string | null>(null);
 
   function reset() {
@@ -45,7 +36,7 @@ export function RevolutImport({ onSaved }: { onSaved: () => Promise<void> | void
     const r = await act.run(() => send<ImportPreview>(`${PATH}/preview`, f));
     if (r) {
       setPreview(r);
-      setChosen(new Set(r.rows.filter((x) => x.status === "new").map((x) => x.line)));
+      setChosen(newLines(r));
     } else {
       reset(); // so the same file can be chosen again after fixing it
     }
@@ -53,38 +44,17 @@ export function RevolutImport({ onSaved }: { onSaved: () => Promise<void> | void
 
   async function save() {
     if (!file) return;
-    // One line of each trade is enough: its other movements follow. A long file must still fit in the address.
-    const sent = new Set<number>();
-    const lines = (preview?.rows ?? [])
-      .filter((r) => {
-        if (!chosen.has(r.line)) return false;
-        if (r.group === null || r.status !== "new") return true;
-        return sent.has(r.group) ? false : Boolean(sent.add(r.group));
-      })
-      .map((r) => r.line)
-      .join(",");
-    const r = await act.run(() => send<{ imported: number }>(`${PATH}?lines=${lines}`, file));
+    const lines = linesOf(preview, chosen).join(",");
+    const r = await act.run(() => send<{ imported: number; kept: boolean; not_kept: string | null }>(`${PATH}?lines=${lines}`, file, keep ? { "x-keep-name": encodeURIComponent(file.name) } : {}));
     if (r) {
       reset();
-      setDone(r.imported === 1 ? "Μπήκε 1 κίνηση στο χαρτοφυλάκιο." : `Μπήκαν ${r.imported} κινήσεις στο χαρτοφυλάκιο.`);
+      setDone(
+        (r.imported === 1 ? "Μπήκε 1 κίνηση στο χαρτοφυλάκιο." : `Μπήκαν ${r.imported} κινήσεις στο χαρτοφυλάκιο.`) +
+          (r.kept ? " Το αρχείο φυλάχτηκε στα αποδεικτικά." : r.not_kept ? ` Το αρχείο δεν φυλάχτηκε: ${r.not_kept}` : ""),
+      );
       await onSaved();
     }
   }
-
-  // The movements of one trade go in or stay out together.
-  const toggle = (row: ImportRow) =>
-    setChosen((s) => {
-      const n = new Set(s);
-      const on = !s.has(row.line);
-      for (const r of preview?.rows ?? []) {
-        if (r.line === row.line || (row.group !== null && r.group === row.group && r.status === "new")) {
-          if (on) n.add(r.line);
-          else n.delete(r.line);
-        }
-      }
-      return n;
-    });
-  const rows = preview ? [...preview.rows].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || a.line - b.line) : [];
 
   return (
     <Card title="Εισαγωγή από αρχείο" subtitle="Revolut X, Binance ή Kraken: φέρνει τις αγορές και τις πωλήσεις σου, για να μην τις γράφεις μία μία.">
@@ -103,7 +73,7 @@ export function RevolutImport({ onSaved }: { onSaved: () => Promise<void> | void
           <b className="font-medium text-ink-200">Kraken:</b> στο History → Export διάλεξε Trades (όχι Ledgers), μορφή CSV, και άνοιξε το αρχείο .zip που θα κατέβει.
         </p>
         <p className="mt-2 text-ink-400">
-          Το αρχείο διαβάζεται μόνο στον υπολογιστή σου και δεν αποθηκεύεται. Οι ώρες του Revolut X θεωρούνται ώρα Ελλάδας, των άλλων δύο UTC.
+          Το αρχείο διαβάζεται μόνο στον υπολογιστή σου. Φυλάγεται μόνο αν το ζητήσεις, ως αποδεικτικό. Οι ώρες του Revolut X θεωρούνται ώρα Ελλάδας, των άλλων δύο UTC.
         </p>
       </details>
       <Field label="Αρχείο CSV">
@@ -113,58 +83,11 @@ export function RevolutImport({ onSaved }: { onSaved: () => Promise<void> | void
       {done && <div className="mt-3"><Alert tone="success">{done}</Alert></div>}
       {preview && (
         <div className="mt-4 space-y-3">
-          <div className="flex flex-wrap gap-2">
-            {ORDER.filter((s) => preview.counts[s]).map((s) => (
-              <Badge key={s} tone={STATUS[s].tone}>{STATUS[s].label}: {preview.counts[s]}</Badge>
-            ))}
-            {preview.source && <Badge>{preview.source}</Badge>}
-          </div>
-          {rows.some((r) => r.exchanged) && (
-            <p className="text-sm text-ink-300">Όταν πλήρωσες με άλλο νόμισμα (π.χ. USDT), η συναλλαγή γράφεται ως δύο κινήσεις: το ένα έφυγε, το άλλο ήρθε. Οι τιμές σε ευρώ είναι με την ισοτιμία εκείνης της ώρας.</p>
-          )}
-          {rows.length === 0 && <p className="text-sm text-ink-400">Το αρχείο δεν έχει κινήσεις.</p>}
-          {rows.length > 0 && (
-            <div className="max-h-96 overflow-auto">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-ink-900 text-xs text-ink-400">
-                  <tr className="text-left">
-                    <th className="py-1.5 pr-2" />
-                    <th className="py-1.5 pr-3 font-medium">Ημερομηνία</th>
-                    <th className="py-1.5 pr-3 font-medium">Κίνηση</th>
-                    <th className="py-1.5 pr-3 text-right font-medium">Ποσότητα</th>
-                    <th className="py-1.5 pr-3 text-right font-medium">Τιμή</th>
-                    <th className="py-1.5 pr-3 text-right font-medium">Χρέωση</th>
-                    <th className="py-1.5 pr-3 text-right font-medium">Σύνολο</th>
-                    <th className="py-1.5 font-medium">Κατάσταση</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.line} className={cx("border-t border-ink-800", !selectable(r) && "text-ink-400")}>
-                      <td className="py-1.5 pr-2">
-                        {selectable(r) && (
-                          <input type="checkbox" aria-label={`Γραμμή ${r.line % 1_000_000}: ${r.symbol}`} checked={chosen.has(r.line)} onChange={() => toggle(r)} />
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap py-1.5 pr-3">{r.executed_at ? athens(r.executed_at) : `γραμμή ${r.line % 1_000_000}`}</td>
-                      <td className="py-1.5 pr-3">
-                        {r.kind ? (r.kind === "buy" ? "Αγορά" : "Πώληση") : r.type} <span className="font-medium">{r.symbol}</span>
-                        {r.name && <span className="ml-1 text-xs text-ink-400">{r.name}</span>}
-                      </td>
-                      <td className="py-1.5 pr-3 text-right tabular-nums">{quantity(r.quantity)}</td>
-                      <td className="py-1.5 pr-3 text-right tabular-nums">{r.price_eur ? price(Number(r.price_eur)) : "—"}</td>
-                      <td className="py-1.5 pr-3 text-right tabular-nums">{money(r.fee_eur)}</td>
-                      <td className="py-1.5 pr-3 text-right tabular-nums">{money(r.total_eur)}</td>
-                      <td className="py-1.5">
-                        <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>
-                        {r.reason && <div className="mt-0.5 text-xs text-ink-400">{r.reason}</div>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <ImportTable preview={preview} chosen={chosen} setChosen={setChosen} empty="Το αρχείο δεν έχει κινήσεις." />
+          <label className="flex items-start gap-2 text-sm text-ink-200">
+            <input type="checkbox" className="mt-1" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+            <span>Κράτα και το αρχείο, κρυπτογραφημένο, ως αποδεικτικό αυτών των αγορών για την εφορία.</span>
+          </label>
           <div className="flex flex-wrap items-center gap-3">
             <Button onClick={save} disabled={act.busy || chosen.size === 0}>Εισαγωγή ({chosen.size})</Button>
             <Button variant="ghost" onClick={reset} disabled={act.busy}>Άκυρο</Button>

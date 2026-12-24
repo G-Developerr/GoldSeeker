@@ -90,6 +90,7 @@ class Tx:
     note: str | None
     from_fund: bool
     exchanged: bool = False  # bought with a coin sold at the same moment: no new money went in
+    ref: str | None = None  # the exchange's own number of the order it came from
 
     @property
     def gross(self) -> Decimal:
@@ -116,6 +117,7 @@ def _tx(r: PortfolioTransaction) -> Tx:
         note=d.get("note"),
         from_fund=bool(d.get("from_fund")),
         exchanged=bool(d.get("exchanged")),
+        ref=d.get("ref"),
     )
 
 
@@ -247,6 +249,7 @@ def add_transaction(
     venue_key: str | None = None,
     note: str | None = None,
     from_fund: bool = False,
+    exchanged: bool = False,
 ) -> PortfolioTransaction:
     from app.services import opportunity_fund as fund
 
@@ -260,25 +263,50 @@ def add_transaction(
         raise PortfolioError("Η ημερομηνία δεν μπορεί να είναι στο μέλλον")
     if from_fund and kind != "buy":
         raise PortfolioError("Από το Ταμείο Ευκαιριών γίνονται μόνο αγορές")
+    if exchanged and (kind != "buy" or from_fund):
+        raise PortfolioError("Μόνο μια αγορά χωρίς το Ταμείο Ευκαιριών πληρώνεται με άλλο νόμισμα")
     if venue_key is not None and db.scalar(select(Venue.key).where(Venue.key == venue_key)) is None:
         raise PortfolioError("Άγνωστη πλατφόρμα")
     symbol = symbol.upper()
     with money_lock:
         return _add_locked(
-            db, user, fund, kind, symbol, coingecko_id, venue_key, executed_at, quantity, price_eur, fee_eur, note, from_fund
+            db, user, fund, kind, symbol, coingecko_id, venue_key, executed_at, quantity, price_eur, fee_eur, note, from_fund, exchanged
         )
+
+
+def _paid_with(existing: list[Tx], new: Tx) -> datetime:
+    """A purchase paid with another coin needs the sale of that coin in the same minute, and each sale pays once.
+    Returns the exact moment of the sale: the two are one trade."""
+    minute = new.executed_at.replace(second=0, microsecond=0)
+    at_once = [t for t in existing if t.executed_at.replace(second=0, microsecond=0) == minute]
+    used = [t.executed_at for t in at_once if t.exchanged]
+    sold = [t for t in at_once if t.kind == "sell" and t.symbol != new.symbol and t.executed_at not in used]
+    if not sold:
+        raise PortfolioError(
+            "Γράψε πρώτα την πώληση του νομίσματος που έδωσες, με την ίδια ημερομηνία και ώρα, και μετά αυτή την αγορά"
+        )
+    paid = min(sold, key=lambda t: abs(t.cash - new.cash))
+    if abs(paid.cash - new.cash) > new.cash / 20:
+        # Otherwise the rest would be new money that no limit counts.
+        raise PortfolioError(
+            "Η αξία της αγοράς πρέπει να είναι περίπου όση και της πώλησης που την πλήρωσε. "
+            "Αν έβαλες και άλλα χρήματα, γράψε τα σε δεύτερη αγορά"
+        )
+    return paid.executed_at
 
 
 def _add_locked(
     db: Session, user: User, fund: Any, kind: str, symbol: str, coingecko_id: str | None, venue_key: str | None,
-    executed_at: datetime, quantity: Decimal, price_eur: Decimal, fee_eur: Decimal, note: str | None, from_fund: bool,
+    executed_at: datetime, quantity: Decimal, price_eur: Decimal, fee_eur: Decimal, note: str | None, from_fund: bool, exchanged: bool,
 ) -> PortfolioTransaction:  # fmt: skip
     from app.services import journal  # local: journal reads the portfolio
 
     existing = transactions(db, user)
     # Same id order as the database will give: a sell in the same minute as its buy comes after it.
     next_id = max((t.id for t in existing), default=0) + 1
-    new = Tx(next_id, kind, symbol, coingecko_id, venue_key, executed_at, quantity, price_eur, fee_eur, note, from_fund)
+    new = Tx(next_id, kind, symbol, coingecko_id, venue_key, executed_at, quantity, price_eur, fee_eur, note, from_fund, exchanged)
+    if exchanged:
+        executed_at = new.executed_at = _paid_with(existing, new)
     replay([*existing, new])  # validates every later sell too
     check_same_coin([*existing, new], symbol)
 
@@ -310,6 +338,7 @@ def _add_locked(
             "fee_eur": str(fee_eur),
             "note": (note or "").strip()[:300] or None,
             "from_fund": from_fund,
+            **({"exchanged": True} if exchanged else {}),
         },
     )
     before_change(db, user, executed_at, existing, [*existing, new])
@@ -428,6 +457,8 @@ def delete_transaction(db: Session, user: User, tx_id: int) -> None:
 
 
 def _delete_locked(db: Session, user: User, tx_id: int) -> None:
+    from app.services import proofs, revolut_link
+
     row = db.get(PortfolioTransaction, tx_id)
     if row is None or row.user_id != user.id:
         raise LookupError("Δεν βρέθηκε η κίνηση")
@@ -441,6 +472,9 @@ def _delete_locked(db: Session, user: User, tx_id: int) -> None:
             "Δεν διαγράφεται: μια μεταγενέστερη κίνηση στηρίζεται πάνω της. Διάγραψε πρώτα εκείνη."
         ) from e
     before_change(db, user, row.executed_at, existing, remaining)
+    proofs.forget(db, user, tx_id)
+    if row.data.get("ref"):  # deleted here: the connection must not put it back by itself
+        revolut_link.leave_out(db, {row.data["ref"]})
     db.delete(row)
     audit.record(db, "portfolio.transaction_deleted", user_id=user.id, symbol=row.symbol)
     db.commit()
@@ -812,4 +846,5 @@ def tx_out(t: Tx) -> dict[str, Any]:
         "total_eur": str(shown(t.cash)),
         "note": t.note,
         "from_fund": t.from_fund,
+        "exchanged": t.exchanged,
     }

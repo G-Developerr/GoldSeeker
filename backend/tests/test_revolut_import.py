@@ -131,7 +131,7 @@ def test_import_then_again_finds_only_duplicates(db: Session) -> None:
     rs = ri.analyse(db, u, raw)
     assert {r.coingecko_id for r in rs[:3]} == {"bitcoin"}
     lines = {r.line for r in rs if r.status == "new"}
-    assert ri.commit(db, u, raw, lines) == 3
+    assert len(ri.commit(db, u, raw, lines)) == 3
     txs = portfolio.transactions(db, u)
     assert [t.kind for t in txs] == ["buy", "buy", "sell"] and {t.venue_key for t in txs} == {"revolut_x"}
     assert portfolio.replay(txs).positions["BTC"].quantity == D("0.0015")
@@ -177,7 +177,7 @@ def test_import_api(owner_client: TestClient, db: Session) -> None:
     assert owner_client.get("/api/portfolio/transactions").json() == []  # a preview saves nothing
     lines = ",".join(str(x["line"]) for x in d["rows"] if x["status"] == "new")
     r = owner_client.post(f"/api/portfolio/import/revolut-x?lines={lines}", content=ENGLISH.encode())
-    assert r.status_code == 200 and r.json() == {"imported": 3}
+    assert r.status_code == 200 and r.json()["imported"] == 3
     assert len(owner_client.get("/api/portfolio/transactions").json()) == 3
     assert owner_client.post("/api/portfolio/import/revolut-x?lines=x", content=b"a").status_code == 422
     assert owner_client.post("/api/portfolio/import/revolut-x/preview", content=b"x" * (ri.MAX_BYTES + 10)).status_code == 413

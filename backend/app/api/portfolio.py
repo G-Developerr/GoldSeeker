@@ -4,8 +4,9 @@ from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
+from urllib.parse import unquote
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -15,7 +16,7 @@ from app.core.db import get_db
 from app.core.locks import money_lock
 from app.models import User
 from app.providers.binance import Binance
-from app.services import guard, revolut_import
+from app.services import guard, proofs, revolut_import
 from app.services import opportunity_fund as fund_svc
 from app.services import portfolio as svc
 from app.services import profile as profile_svc
@@ -37,6 +38,7 @@ class TxIn(BaseModel):
     executed_at: datetime
     note: str | None = Field(default=None, max_length=300)
     from_fund: bool = False
+    exchanged: bool = False
 
 
 class ApprovalIn(BaseModel):
@@ -117,13 +119,23 @@ def import_commit(
     raw: bytes = Depends(_statement),
     db: Session = Depends(get_db),
     binance: Callable[[], Binance] = Depends(get_binance),
+    keep: str | None = Header(default=None, alias="X-Keep-Name", max_length=1200),
 ) -> dict:
-    """The same file again, with the line numbers the owner chose."""
+    """The same file again, with the line numbers the owner chose. With a name, it is also kept as proof."""
+    chosen = {int(x) for x in lines.split(",")}
     try:
-        chosen = {int(x) for x in lines.split(",")}
-        return {"imported": revolut_import.commit(db, user, raw, chosen, binance)}
+        added = revolut_import.commit(db, user, raw, chosen, binance)
     except (revolut_import.ImportFileError, svc.PortfolioError) as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
+    kept, why = False, None
+    if keep is not None:
+        try:
+            proofs.add(db, user, unquote(keep), raw, [t.id for t in added if t.kind == "buy"])
+            kept = True
+        except proofs.ProofError as e:  # the movements are in: only the paper was refused
+            db.rollback()
+            why = str(e)
+    return {"imported": len(added), "kept": kept, "not_kept": why}
 
 
 @router.get("/export.csv")

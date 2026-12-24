@@ -7,6 +7,7 @@ import { DataState, LoadFailed, Stale } from "@/components/data-state";
 import { JournalNudge } from "@/components/journal";
 import { NumberChoice } from "@/components/number-choice";
 import { RevolutImport } from "@/components/revolut-import";
+import { RevolutLinkCard } from "@/components/revolut-link";
 import { SaveLink } from "@/components/save-link";
 import { Flash, Skeleton } from "@/components/motion";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Stat, cx } from "@/components/ui";
@@ -22,7 +23,7 @@ function tone(v: string | null | undefined): "gain" | "loss" | "default" {
 }
 
 const OTHER = "other";
-const BLANK = { quantity: "", price_eur: "", total_eur: "", fee_eur: "", note: "", from_fund: false };
+const BLANK = { quantity: "", price_eur: "", total_eur: "", fee_eur: "", note: "", from_fund: false, exchanged: false };
 
 /** What the boxes say, or the message about the first one that is missing or unclear. */
 function readTx(f: { kind: string; by: string; quantity: string; price_eur: string; total_eur: string; fee_eur: string }): { quantity: string; price: string; fee: string; total: number } | string {
@@ -93,6 +94,7 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
         executed_at: executedAt,
         note: f.note || null,
         from_fund: f.kind === "buy" && f.from_fund,
+        exchanged: f.kind === "buy" && f.exchanged,
       }),
     );
     if (ok !== undefined) {
@@ -171,12 +173,21 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
           <Input value={f.note} maxLength={300} onChange={(e) => set("note", e.target.value)} />
         </Field>
         {f.kind === "buy" && (
-          <label className="flex items-center gap-2 self-end pb-2 text-sm text-ink-300">
-            <input type="checkbox" checked={f.from_fund} onChange={(e) => set("from_fund", e.target.checked)} />
-            Από το Ταμείο Ευκαιριών (με έγκρισή σου)
-          </label>
+          <div className="space-y-2 self-end pb-2 text-sm text-ink-300">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={f.from_fund} disabled={f.exchanged} onChange={(e) => set("from_fund", e.target.checked)} />
+              Από το Ταμείο Ευκαιριών (με έγκρισή σου)
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={f.exchanged} disabled={f.from_fund} onChange={(e) => set("exchanged", e.target.checked)} />
+              Το πλήρωσα με άλλο νόμισμα
+            </label>
+          </div>
         )}
       </div>
+      {f.kind === "buy" && f.exchanged && (
+        <p className="mt-3 text-sm text-ink-300">Γράψε πρώτα την πώληση του νομίσματος που έδωσες, με την ίδια ημερομηνία και ώρα. Μετά αυτή την αγορά, με την αξία της σε ευρώ εκείνη τη στιγμή.</p>
+      )}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button onClick={save} disabled={act.busy}>
           Καταχώριση
@@ -432,6 +443,10 @@ export default function PortfolioPage() {
       </div>
 
       <div className="mb-6">
+        <RevolutLinkCard onSaved={refreshAll} />
+      </div>
+
+      <div className="mb-6">
         <RevolutImport onSaved={refreshAll} />
       </div>
 
@@ -490,6 +505,7 @@ export default function PortfolioPage() {
                     <td className="py-1.5 pr-3">
                       <Badge tone={t.kind === "buy" ? "gain" : "warn"}>{t.kind === "buy" ? "Αγορά" : "Πώληση"}</Badge> <span className="font-medium">{t.symbol}</span>
                       {t.from_fund && <span className="ml-1 text-xs text-gold-300">· Ταμείο</span>}
+                      {t.exchanged && <span className="ml-1 text-xs text-ink-400">· Ανταλλαγή</span>}
                       {t.note && <div className="text-xs text-ink-400">{t.note}</div>}
                     </td>
                     <td className="py-1.5 pr-3 text-right tabular-nums">{quantity(t.quantity)}</td>

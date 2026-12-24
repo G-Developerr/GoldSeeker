@@ -34,8 +34,37 @@ def of_a_move(t: Sequence[Token]) -> bool:
     return any(x.unit == "%" and (any(y.folded in MOVES for y in t[max(0, i - 3) : i]) or (i + 1 < len(t) and t[i + 1].folded in MOVES)) for i, x in enumerate(t))
 
 
+TAXES = "φορο|φοροσ|φορουσ|φοροι|φορου|φορολογ*|αφορολογητ*|tax"
+
+
+def care(t: Sequence[Token], coins: int) -> str | None:
+    """The topics of 0.33: tax, papers, the plan, the wait, the connection with the exchange."""
+    # The accountant's statement keeps its own answer.
+    if says(t, TAXES) and not says(t, "λογιστ*|κατασταση|εξαγωγη|excel|csv|τιμολογιο|μισθο|μισθοσ|ενοικιο"):
+        if says(t, "ανταλλαγη|ανταλλαξω|ανταλλαγεσ|ανταλλασσω|swap|μετατροπη|μετατρεψω|αλλαξω|αλλαζω") or coins >= 2 and says(t, "με|σε"):
+            return "swap_tax"
+        if says(t, "αποδεικτικ*|αποδειξ*|χαρτια|εγγραφα|δικαιολογητικα|παραστατικα"):
+            return "papers"
+        return "tax"
+    if says(t, "αποδεικτικ*|αποδειξη|αποδειξεισ|παραστατικα|δικαιολογητικα") and says(t, "αγορ*|χρειαζ*|κραταω|κρατησω|ανεβα*|βαλω|βαζω|φακελο*|μου|πρεπει|λειπουν|λειπει") and not coins:
+        return "papers"
+    if says(t, "χαρτια|εγγραφα|δικαιολογητικα|παραστατικα") and says(t, "εφορι*|λογιστη|λογιστησ") and not coins:
+        return "papers"
+    if says(t, "500", "πεντακοσια") and says(t, "αφορολογητ*|οριο|απεχω|απεχουμε|περασω|ξεπερασω") and not coins and says(t, "απεχω|απεχουμε|αφορολογητ*|ποσο απο"):
+        return "tax"
+    if not coins and (says(t, "μηνιαιο|μηνιαιου|μηνιατικο πλανο|πλανου") or any(x.folded in ("δοσεισ", "δοσεων", "δοση") for x in t) and not says(t, "δανειο|δανειου|δανεια|τραπεζα") or says(t, "πλανο|πλανου") and says(t, "μου|μηνα|επομενη|φετοσ") and says(t, "αγορα|αγορεσ|αγοραζω|αγορασω|μηνα")):
+        return "plan"
+    if says(t, "24|εικοσιτεσσερισ ωρεσ|ωρων|ωρο", "εικοσιτετραωρο") and says(t, "περιμεν*|αναμον*") or says(t, "αναμονη|αναμονεσ|αναμονων") and says(t, "μου|εκανα|εχω|αξιζ*|βοηθησ*|ωφελησ*|κερδισα") or says(t, "που", "περιμενα") and says(t, "αξιζε|ωφελησε|κερδισα|βγηκε|βοηθησε|καλα") :
+        return "patience"
+    if says(t, "revolut*|ρεβολουτ") and says(t, "συνδ*|api|κλειδι|συγχρονι*|αυτοματα|διαβασεισ|διαβαζεισ") and not says(t, "ασφαλ*|τιμη|φθην*"):
+        return "revolut_link"
+    return None
+
+
 def newer(t: Sequence[Token], coins: int, target: bool) -> tuple[str, str | None] | None:
-    """The wishes of 0.32: a sale before it is made, what is coming, the owner's best month, what was said."""
+    """The wishes of 0.32 and 0.33: a sale before it is made, what is coming, the owner's best month, what was said."""
+    if (part := care(t, coins)) is not None:
+        return "tell", part
     if says(t, "υπενθυμισεισ|υπενθυμισεων") or says(t, "υπενθυμιση") and says(t, "ποια|ποτε|που|πωσ|σβησε|σβησω|ακυρωσε|αλλαξε|εχω|εβαλα|δεν|μη|μην"):
         return "tell", "reminders"
     # «πόσα θα πάρω αν πουλήσω τα μισά;», «αν πουλήσω 20€ από το BTC;»

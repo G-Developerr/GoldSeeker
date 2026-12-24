@@ -160,3 +160,14 @@ original before the originals are removed, in the same transaction; the scan's p
 
 `agent_messages.secret_meta` (`EncryptedJSON`) takes the links and next questions of private answers; the plain ones of earlier versions
 are moved there when the app starts.
+
+## 0.33.0 (migration 0017)
+
+| Table | Purpose |
+|---|---|
+| `waits` | A day of waiting before a purchase; `data` (`EncryptedJSON`): amount, price at the start, the change after a day. A change nobody could measure ends as `unknown` |
+| `monthly_plans` | One row per owner; `data` (`EncryptedJSON`): amount, share of Bitcoin, day. `told_month` keeps the reminder to one a month |
+| `proof_documents` | Papers of purchases. `content` (`EncryptedText`) is the file, read only when it is asked for; `data` (`EncryptedJSON`): name, kind, the transactions it covers |
+
+The key pair of Revolut X is in `provider_secrets` (encrypted). `ref` in a transaction's encrypted data is the exchange's order, so that
+the same order is not counted twice.

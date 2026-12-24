@@ -419,7 +419,7 @@ def test_import_keeps_both_sides_and_counts_new_money_once(owner_client: TestCli
     p = owner_client.post("/api/portfolio/import/revolut-x/preview", content=body).json()
     assert p["source"] == "Binance" and [(r["symbol"], r["status"], r["price_eur"]) for r in p["rows"]] == [("SOL", "new", "80"), ("USDT", "new", "0.8")]
     r = owner_client.post("/api/portfolio/import/revolut-x?lines=2", content=body)
-    assert r.json() == {"imported": 2}, r.text  # one line chosen, its other half goes with it
+    assert r.json()["imported"] == 2, r.text  # one line chosen, its other half goes with it
     user = db.scalars(select(User)).one()
     held = portfolio.replay(portfolio.transactions(db, user)).positions
     assert held["SOL"].quantity == D("0.999") and held["SOL"].cost == D("80.00000") and held["USDT"].quantity == D("100")
@@ -435,7 +435,7 @@ def test_coin_paid_with_unknown_usdt_counts_as_new_money(owner_client: TestClien
     body = (BINANCE + f"{day} 00:00:00,SOLUSDT,BUY,100,1SOL,100USDT,0USDT\n").encode()
     p = owner_client.post("/api/portfolio/import/revolut-x/preview", content=body).json()
     assert [r["status"] for r in p["rows"]] == ["new", "error"]
-    assert owner_client.post("/api/portfolio/import/revolut-x?lines=2", content=body).json() == {"imported": 1}
+    assert owner_client.post("/api/portfolio/import/revolut-x?lines=2", content=body).json()["imported"] == 1
     s = portfolio.summary(db, db.scalars(select(User)).one())
     assert D(str(s["month"]["invested_eur"])) == D("80")
 

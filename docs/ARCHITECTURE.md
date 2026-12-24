@@ -29,6 +29,7 @@ personal finance platform. Guiding principles, in priority order:
                ├─ services/agent_rules      everyday questions by their words: what the owner has, the app, platforms (0.31)
                ├─ services/agent_answers    their answers, from the owner's records and the stored research (0.31)
                ├─ services/agent_ahead      sales before they are made, reminders, the calendar, the owner's past (0.32)
+               ├─ services/agent_care       tax, papers, waiting, the monthly plan, Revolut X (0.33)
                ├─ services/agent_pages      which page does what; labels equal the menu (0.31)
                └─ ai/*                      optional local LLM narrative; agents B–H (Phase 3–4)
 ```
@@ -272,6 +273,12 @@ marked `exchanged` in the transaction's encrypted data, so the drawdown unit doe
 `services/said_time.py` reads a day and an hour out of Greek (or Greeklish) words; what it does not understand gives no time, and the owner picks it. `services/reminders.py` tells a reminder from the minute's tick, once; the
 assistant only prepares one, the owner saves it. `services/events.py` holds dates copied from the official calendars, with the day
 they were read, up to the end of 2027; past that it says that it does not know. Nothing in scoring or sizing reads it.
+
+0.33: `services/tax.py` estimates the Greek tax of a year from the owner's own movements: average cost, the calendar year of the sale in
+Athens, 10 % of the whole gain when it is above 500 € after older losses, and a second figure in which purchases without a paper cost nothing. Rates and the choice
+about swaps are constants at the top of the file. `services/proofs.py` holds the papers. `services/revolut_link.py` reads Revolut X
+once an hour through `providers/revolut_x.py` and hands what it finds to the same check as the CSV files. What cannot go in yet is kept by its order number and asked for again. `services/cooling.py` suggests a day
+of waiting and measures it afterwards. `services/monthly_plan.py` takes every amount from `sizing.size`: a limit can only cut it.
 
 `backend/app/upgrade.py` updates a second file, which takes the place
 of the database only when it is finished, so an update cut off half way leaves everything as it was.

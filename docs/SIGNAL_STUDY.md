@@ -176,3 +176,30 @@ It shows how much the price moves, not where it goes. So the app warns before a 
 and changes nothing in the rule, the score or the amounts. The same was not measured for US inflation, the ECB or the options, and
 the app says so. Dates (`services/events.py`) were read on 2026-12-24 through search results of the official pages, which this
 environment cannot open directly: federalreserve.gov, bls.gov, ecb.europa.eu, support.deribit.com. They can change.
+
+## Waiting a day, and buying in instalments (0.33.0)
+
+The plan was written before the numbers (sha256 starts `cc131629`). Neither result touches the rule, the score or the amounts.
+
+**A. Does waiting help after a coin has run up?** Daily candles in dollars of 40 coins (two of them collapsed), 2018-06-01 to 2026-12-20. Event: up at least
+15 % in a day or 30 % in a week, with no other in the 7 days before. 1,119 events.
+
+| After | Cheaper | Median | Mean | Other days: cheaper, median, mean |
+|---|---|---|---|---|
+| 1 day | 58.1 % (54 to 63 %) | -1.30 % | -0.20 % | 49.6 %, 0.00 %, +0.11 % |
+| 3 days | 53.8 % | -1.05 % | +0.48 % | |
+| 30 days | 51.3 % | -1.21 % | +15.52 % | 55.0 %, -2.72 %, +4.56 % |
+
+The range is a bootstrap by week (95 %). 2018 to 2023: 57.8 %; 2024 to 2026: 59.0 %. The best missed day was +85 %. So one day of waiting is offered as a
+brake on haste, and the app says that it is not a way to a better price.
+
+**B. Twelve monthly purchases or all at once?** Half Bitcoin, half Ethereum, 12 months, 0.19 % cost, 2,759 start days from 2018-06-01 to 2025-12-20.
+
+| | Median | Worst | Ends with a loss | Median drawdown |
+|---|---|---|---|---|
+| All at once | +31.5 % | -76.5 % | 33 % | 55.2 % |
+| 12 monthly | +22.4 % | -60.2 % | 30 % | 35.7 % |
+| 52 weekly | +21.7 % | -59.7 % | 30 % | 34.0 % |
+
+Instalments did better in 37 % of the starts, and in 81 % of those where buying at once lost. Four weekly parts instead of one purchase a month gave no
+more coins (median -0.99 % Bitcoin, -0.59 % Ethereum). The start days overlap: independent samples are far fewer than 2,759.

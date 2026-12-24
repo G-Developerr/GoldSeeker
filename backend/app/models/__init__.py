@@ -16,6 +16,7 @@ from app.models.market import (
     SignalLedgerEntry,
     VenueListing,
 )
+from app.models.patience import MonthlyPlan, ProofDocument, Wait
 from app.models.portfolio import (
     AssetPriceHistory,
     FundApproval,
@@ -66,6 +67,9 @@ __all__ = [
     "FinancialProfileVersion",
     "MarketPicture",
     "MonthlyActual",
+    "MonthlyPlan",
+    "ProofDocument",
+    "Wait",
     "ProviderBudget",
     "Reminder",
     "SpendLedgerEntry",

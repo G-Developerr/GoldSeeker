@@ -171,6 +171,14 @@ tracking will use public addresses or read-only API keys only.
   the app says that a reminder is due, without its words. The owner can let the words out, one reminder at a time, and words with a
   number in them stay inside even then (covered by `tests/test_evolution_032.py`).
 * The links and next questions under a private answer can name a coin the owner holds, so they are encrypted since 0.32.
+* Revolut X (0.33): the app makes an Ed25519 pair, keeps the private key encrypted on this computer and shows only the public one.
+  `providers/revolut_x.py` can send GET to five addresses (balances, waiting orders, finished orders, one order, its fills) and nothing else: there is no code
+  that places or cancels an order, whatever rights the key has. Redirects are not followed, the signature goes to one host. Neither
+  key is shown again, exported, logged or sent to an AI provider. What arrives is checked as numbers, and by default waits for the owner's yes.
+* The papers of the tax folder (0.33) are encrypted, stay on this computer and in its backups, and are never read, executed or sent.
+  Only PDF, PNG, JPEG, XLSX and CSV by their content, 3 MB each, 20 MB in all; they are given back only as a download.
+* The 24-hour wait and the monthly plan (0.33) order nothing and raise no limit. Their notifications carry no amounts. The tax
+  estimate is written by the app and is never sent to an AI provider, and neither is a tax question that has the owner's numbers in it.
 * The personal data export contains everything the owner entered, decrypted: portfolio, paper trades,
   journal and assistant messages included. It is served only to the signed-in owner; keep the file private.
 

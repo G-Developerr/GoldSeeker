@@ -791,6 +791,7 @@ export interface PortfolioTx {
   total_eur: Money;
   note: string | null;
   from_fund: boolean;
+  exchanged: boolean; // paid with another coin
 }
 
 export interface FundApproval {
@@ -1407,6 +1408,7 @@ export interface MonthlyReport {
 
 export type ImportRow = {
   line: number;
+  ref: string | null; // the exchange's own number
   group: number | null; // movements of one trade go in together
   exchanged: boolean;
   type: string;
@@ -1634,6 +1636,7 @@ export interface Precheck {
       };
   can_journal: boolean;
   evidence: Evidence | null;
+  wait: { suggest: boolean; active: WaitRow | null; study: WaitStudy };
 }
 
 export interface Fibonacci {
@@ -2053,5 +2056,129 @@ export interface Presell {
   month_eur: Money | null;
   month_after_eur: Money | null;
   venue_name: string | null;
+  tax: SaleTax | null;
   points: { level: "warn" | "info" | "unknown"; text: string }[];
 }
+
+/** What one sale does to the tax of its year; before 2027 only that the rule has not started. */
+export type SaleTax =
+  | { started: false; start_year: number }
+  | {
+      started: true;
+      start_year: number;
+      year: number;
+      gain_eur: Money;
+      before_eur: Money;
+      after_eur: Money;
+      free_eur: Money;
+      tax_before_eur: Money;
+      tax_after_eur: Money;
+      extra_eur: Money;
+      crosses: boolean;
+      room_eur: Money;
+      most_quantity: string | null;
+      most_pct: number | null;
+    };
+
+export interface TaxYear {
+  year: number;
+  years: number[];
+  started: boolean;
+  in_progress: boolean;
+  sales: { id: number; at: string; symbol: string; quantity: string; received_eur: Money; cost_eur: Money; gain_eur: Money | null; swap: boolean }[];
+  gain_eur: Money;
+  counts_eur: Money;
+  state: "under" | "near" | "over";
+  room_eur: Money;
+  tax_eur: Money;
+  used_losses_eur: Money;
+  older_losses_eur: Money;
+  carry_eur: Money;
+  share_pct: number;
+  without_papers: { gain_eur: Money; tax_eur: Money; differs: boolean };
+  buys: number;
+  missing_papers: number;
+  rule: { rate_pct: number; free_eur: Money; worse_until_eur: Money; carry_years: number; start_year: number; amnesty: string; law: string; swaps_taxed: boolean };
+}
+
+export interface Papers {
+  documents: { id: number; name: string; kind: string; size: number; created_at: string; tx_ids: number[] }[];
+  buys: { id: number; at: string; symbol: string; quantity: string; cost_eur: Money; venue: string | null; covered: boolean }[];
+  used_bytes: number;
+  all_bytes: number;
+  file_bytes: number;
+}
+
+export interface WaitRow {
+  id: number;
+  coingecko_id: string;
+  symbol: string;
+  started_at: string;
+  until: string;
+  status: "waiting" | "measuring" | "done" | "unknown" | "stopped";
+  amount_eur: Money | null;
+  price_eur: number | null;
+  change_pct: number | null;
+  side: "cheaper" | "dearer" | "same" | null;
+}
+
+export interface WaitStudy {
+  events: number;
+  coins: number;
+  cheaper_pct: number;
+  low_pct: number;
+  high_pct: number;
+  median_pct: number;
+  mean_pct: number;
+  worst_missed_pct: number;
+}
+
+export interface Waits {
+  items: WaitRow[];
+  measured: number;
+  cheaper: number;
+  dearer: number;
+  stopped: number;
+  mean_pct: number | null;
+  study: WaitStudy;
+}
+
+interface PlanPast {
+  median_pct: number;
+  worst_pct: number;
+  loss_share_pct: number;
+}
+
+export interface MonthlyPlan {
+  study: { starts: number; beats_pct: number; when_bad_pct: number; once: PlanPast; monthly: PlanPast };
+  cap_eur: Money | null;
+  real_money: boolean;
+  last_day: number;
+  plan: {
+    monthly_eur: Money;
+    btc_pct: number;
+    day: number;
+    active: boolean;
+    next_at: string | null;
+    now: {
+      month: string;
+      stopped: string[];
+      done: boolean;
+      fits_eur: Money;
+      parts: { symbol: string; coingecko_id: string; planned_eur: Money; bought_eur: Money; done: boolean; fits_eur: Money; why: string[]; price_eur: number | null; price_at: string | null; quantity: number | null; small: boolean }[];
+    };
+    history: { month: string; bought_eur: Money }[];
+  } | null;
+}
+
+export interface RevolutLink {
+  linked: boolean;
+  public_key: string | null;
+  auto: boolean;
+  last_ok_at: string | null;
+  error: string | null;
+  waiting: number;
+  attention: number; // cannot go in as they are
+}
+
+export type RevolutRead = ImportPreview & RevolutLink & { differences: { symbol: string; there: string; here: string }[] };

@@ -1549,11 +1549,11 @@ def my_day(ctx: Ctx) -> Section:
 
 
 def for_accountant(ctx: Ctx) -> Section:
-    """The year's figures from the owner's records. The app never says what is taxed or how much."""
-    links = [("Ετήσια κατάσταση", "/statement"), ("Χαρτοφυλάκιο", "/portfolio")]
+    """The year's figures from the owner's records, for the accountant."""
+    links = [("Ετήσια κατάσταση", "/statement"), ("Φόρος & αποδεικτικά", "/tax"), ("Χαρτοφυλάκιο", "/portfolio")]
     src = ["Οι κινήσεις που έχεις καταχωρίσει (μόνο σε αυτόν τον υπολογιστή)"]
-    ask = ["Πώς πάει το χαρτοφυλάκιό μου;"]
-    advice = "Τι φορολογείται και πώς δηλώνεται δεν το ξέρω και δεν θα το μαντέψω: αυτό το λέει ο λογιστής σου."
+    ask = ["Πόσο φόρο θα πληρώσω;", "Τι αποδεικτικά χρειάζομαι;"]
+    advice = "Για πωλήσεις από 1/1/2027 η σελίδα «Φόρος & αποδεικτικά» κάνει εκτίμηση του φόρου. Τι δηλώνεται και πού, το λέει ο λογιστής σου."
     this = athens_local(utcnow()).year
     named = [int(t.raw) for t in ctx.plan.tokens if t.raw.isdecimal() and 2009 <= int(t.raw) <= this]
     year = named[0] if named else this - 1 if nlu.has(ctx.plan.tokens, "περσι|περσιν*|προηγουμεν*|περασμεν*") else this

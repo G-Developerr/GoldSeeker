@@ -7,10 +7,10 @@ import { athens, money, percent, price, quantity, sign } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import { scrollStyle } from "@/lib/device";
 import { readAmount } from "@/lib/numbers";
-import type { Presell, Sellable } from "@/lib/types";
+import type { Presell, SaleTax, Sellable } from "@/lib/types";
 import { Trouble } from "./data-state";
 import { Skeleton } from "./motion";
-import { Alert, Button, Card, cx, Field, Input, Select, Stat } from "./ui";
+import { Alert, Button, Card, cx, Field, Input, ProgressBar, Select, Stat } from "./ui";
 
 const SHARES = [25, 50, 75, 100];
 const DOT = { warn: "bg-warn", info: "bg-gold-500", unknown: "bg-ink-400" };
@@ -112,6 +112,27 @@ export function BeforeSelling({ asked }: { asked: string }) {
   );
 }
 
+/** How far the year's gain is from the line above which all of it is taxed, before and after this sale. */
+function SaleTaxCard({ t }: { t: Extract<SaleTax, { started: true }> }) {
+  const free = Number(t.free_eur);
+  return (
+    <Card title={`Φόρος του ${t.year}`} subtitle="Εκτίμηση από τις κινήσεις σου, όχι φορολογική συμβουλή" actions={<Link href="/tax" className="text-sm text-gold-300 hover:underline">Αναλυτικά →</Link>}>
+      <div className="grid gap-4 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
+        <div>
+          <p className="mb-1.5 text-xs text-ink-400">Κέρδος ως τώρα: <span className="tabular-nums text-ink-200">{money(t.before_eur)}</span></p>
+          <ProgressBar value={Math.max(0, Number(t.before_eur))} max={free} label="Κέρδος πριν από την πώληση" />
+        </div>
+        <span className="hidden text-ink-400 sm:block" aria-hidden>→</span>
+        <div>
+          <p className="mb-1.5 text-xs text-ink-400">Μετά την πώληση: <span className={cx("tabular-nums", t.crosses ? "text-warn" : "text-ink-200")}>{money(t.after_eur)}</span> από {money(t.free_eur)}</p>
+          <ProgressBar value={Math.max(0, Number(t.after_eur))} max={free} label="Κέρδος μετά την πώληση" />
+        </div>
+      </div>
+      <p className="mt-3 text-sm text-ink-200">{Number(t.tax_after_eur) > 0 ? `Φόρος χρονιάς μετά την πώληση: περίπου ${money(t.tax_after_eur)}.` : "Μετά την πώληση δεν βγαίνει φόρος για τη χρονιά."}</p>
+    </Card>
+  );
+}
+
 function Outcome({ r }: { r: Presell }) {
   const unknown = r.net_eur === null;
   const box = useRef<HTMLDivElement>(null);
@@ -127,6 +148,7 @@ function Outcome({ r }: { r: Presell }) {
         <Stat label="Θα σου μείνουν" value={r.everything ? "Τίποτα" : money(r.left.value_eur)} hint={r.everything ? `Πουλάς όλο το ${r.symbol}` : `${quantity(r.left.quantity)} ${r.symbol}`} />
         <Stat label="Πωλήσεις του μήνα" value={r.month_after_eur === null ? "—" : signed(r.month_after_eur)} tone={r.month_after_eur === null ? "default" : tone(r.month_after_eur)} hint={r.month_eur === null ? "Δεν βγαίνει σύνολο" : `Τώρα είναι ${signed(r.month_eur)}`} />
       </div>
+      {r.tax?.started && <SaleTaxCard t={r.tax} />}
       <Card title="Τι να ξέρεις πριν το κάνεις" subtitle={`${quantity(r.quantity)} ${r.symbol} στα ${price(r.price_eur)}, τιμή ${r.price_stale ? "παλιά, " : ""}${athens(r.price_at)}${r.venue_name ? ` · χρεώσεις: ${r.venue_name}` : ""}`}>
         <ul className="space-y-2 text-sm text-ink-200">
           {r.points.map((p) => (

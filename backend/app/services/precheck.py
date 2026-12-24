@@ -25,6 +25,7 @@ from app.core.format import eur
 from app.core.timeutil import athens_local
 from app.models import AssetAssessment, DecisionEntry, ResearchCycle, User
 from app.services import (
+    cooling,
     events,
     evidence,
     guard,
@@ -39,7 +40,7 @@ from app.services import (
 from app.services.filters import REASON_EL
 
 ZERO = Decimal("0")
-RAN_UP_24H, RAN_UP_7D = 15.0, 30.0
+RAN_UP_24H, RAN_UP_7D = cooling.RAN_UP_24H, cooling.RAN_UP_7D
 BELOW_COST = Decimal("0.90")  # buying more of something 10 % under what it cost
 CHANGED_MIND = timedelta(days=14)
 
@@ -152,7 +153,7 @@ def check(db: Session, user: User, coingecko_id: str, amount: Decimal, now: date
     if ((cycle.market or {}).get("btc_trend") or {}).get("state") == "below":
         say("warn", "Το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών. Σε τέτοιες περιόδους τα περισσότερα νομίσματα πέφτουν μαζί του.")
     day, week = a.change_24h_pct, a.change_7d_pct
-    if (day or 0) >= RAN_UP_24H or (week or 0) >= RAN_UP_7D:
+    if cooling.ran_up(day, week):
         ran = f"{_pct(day or 0)} σε 24 ώρες" if (day or 0) >= RAN_UP_24H else f"{_pct(week or 0)} σε 7 ημέρες"
         say("warn", f"Ανέβηκε ήδη {ran}. Σκέψου αν το θέλεις επειδή αξίζει ή επειδή φοβάσαι μη χάσεις την άνοδο.")
 
@@ -160,6 +161,8 @@ def check(db: Session, user: User, coingecko_id: str, amount: Decimal, now: date
         say("warn", coming)
 
     # --- the owner's own history
+    if waiting := cooling.open_for(db, user, a.coingecko_id, now):
+        say("stop", cooling.words(waiting))
     held = next((p for p in ctx.portfolio["_raw"]["positions"] if p.symbol == a.symbol), None)
     if held is not None and price:
         avg = held.cost / held.quantity
@@ -199,6 +202,7 @@ def check(db: Session, user: User, coingecko_id: str, amount: Decimal, now: date
         "amount_eur": str(amount), "allowed_eur": size["amount_eur"], "stop_eur": stop, "target_eur": target,
         "quantity": float(f"{amount / Decimal(str(price)):.6g}") if price else None,
         "verdict": verdict, "title": title, "text": text, "points": sorted(points, key=lambda p: order.index(p["level"])), "numbers": numbers,
+        "wait": cooling.for_check(db, user, a.coingecko_id, day, week, now),
         "can_journal": a.candle_pair is not None,
         "evidence": evidence.similar(a, ((cycle.market or {}).get("btc_trend") or {}).get("state")),
     }
