@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app import background
+from app.core.files import patiently
 from app.upgrade import StartError
 
 if TYPE_CHECKING:
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
 
 DEFAULT_PORT = 8765
 PORTS_TO_TRY = 20
+SLOW_START_S = 240.0
 HOST = "127.0.0.1"
 KEY_FILE = "encryption.key"
 DB_FILE = "goldseeker.db"
@@ -103,7 +105,7 @@ def ensure_key(data_dir: Path) -> str:
     and data written from then on would hide the loss."""
     path = data_dir / KEY_FILE
     if path.exists():
-        raw = path.read_bytes()
+        raw = patiently(path.read_bytes)
         if not raw.strip():
             raise KeyFileError(f"Το αρχείο {path} είναι άδειο. {KEY_HELP}")
         if not (keys := keys_in(raw)):
@@ -239,7 +241,8 @@ def free_port(wanted: int) -> int:
                      "Κάνε επανεκκίνηση του υπολογιστή και άνοιξε ξανά το GoldSeeker.")
 
 
-def wait_until_ready(port: int, timeout_s: float = 60.0) -> bool:
+def wait_until_ready(port: int, timeout_s: float = SLOW_START_S) -> bool:
+    """The first start of a version is slow: an antivirus reads every file of it as it is loaded."""
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         if is_goldseeker(port):
@@ -421,6 +424,13 @@ def run_server_in_background(port: int):  # type: ignore[no-untyped-def]
     return server, thread
 
 
+def _log_file(data_dir: Path) -> list[logging.Handler]:
+    try:
+        return [patiently(lambda: logging.FileHandler(data_dir / "goldseeker.log", encoding="utf-8"))]
+    except OSError:  # the app is worth more than its log
+        return []
+
+
 def main() -> int:
     _fix_std_streams()
     data_dir = default_data_dir()
@@ -430,16 +440,14 @@ def main() -> int:
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        handlers=[
-            logging.FileHandler(data_dir / "goldseeker.log", encoding="utf-8"),
-            logging.StreamHandler(),
-        ],
+        handlers=[*_log_file(data_dir), logging.StreamHandler()],
     )
     for noisy in ("alembic", "httpx"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
     try:
         return _run(data_dir)
     except Exception as e:  # noqa: BLE001 - never vanish silently
+        _opened.set()
         log.exception("GoldSeeker stopped because of an error")
         reason = f"Το GoldSeeker σταμάτησε λόγω σφάλματος ({type(e).__name__})."
         if isinstance(e, StartError):
@@ -525,6 +533,52 @@ STUCK = ("Ένα GoldSeeker που άνοιξε νωρίτερα έχει κολ
          "Κάνε επανεκκίνηση του υπολογιστή και άνοιξε ξανά το GoldSeeker. Τα δεδομένα σου είναι εντάξει.")
 
 
+TOO_SLOW = ("Το GoldSeeker άργησε πολύ να ανοίξει. Αν το antivirus το ελέγχει ακόμα, άφησέ το να τελειώσει "
+            "και άνοιξέ το ξανά.")
+OPENING = ("Το GoldSeeker ανοίγει. Την πρώτη φορά μπορεί να πάρει λίγα λεπτά, γιατί το antivirus ελέγχει "
+           "τα αρχεία του.\n\nΔεν χρειάζεται να το ξαναπατήσεις.")
+
+
+_opened = threading.Event()
+
+
+def _say_if_slow(after_s: float = 15.0) -> None:
+    """Nothing on the screen looks like "it does not open". The message goes away by itself."""
+    _opened.clear()
+
+    def say() -> None:
+        if _opened.wait(after_s):
+            return
+        log.info("Still opening")
+        if sys.platform == "win32":
+            import ctypes
+
+            with contextlib.suppress(Exception):
+                ctypes.windll.user32.MessageBoxTimeoutW(None, OPENING, "GoldSeeker", 0x40, 0, 30_000)
+
+    if background.supported():
+        threading.Thread(target=say, name="goldseeker-slow", daemon=True).start()
+
+
+def _show_open_window(data_dir: Path, window_lock: background.FileLock, patience_s: float = 90.0) -> bool:
+    """True when the window that is already open came to the front. One that never appears is given up: every
+    later click on the icon would do nothing at all. Then the lock is this window's."""
+    deadline = time.monotonic() + patience_s
+    while True:
+        if background.focus_window(data_dir):
+            log.info("The window is already open: showing it")
+            return True
+        if window_lock.acquire():
+            return False
+        if time.monotonic() > deadline:
+            log.warning("A window that never appeared is in the way")
+            background.end_stuck_engine(data_dir)
+            if window_lock.acquire():
+                return False
+            raise StartError(STUCK)
+        time.sleep(1)
+
+
 def _is_older(version: object, than: str) -> bool:
     """«0.27.0» is older than «0.35.1». Anything unreadable counts as older."""
     def parts(v: object) -> tuple[int, ...]:
@@ -559,20 +613,25 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
     if webview is not None and not window_lock.acquire():
         control = background.read_control(data_dir)
         if control is None or not _is_older(control.get("version"), APP_VERSION):
-            log.info("The window is already open: showing it")
-            background.focus_window(data_dir)
-            return 0
+            if _show_open_window(data_dir, window_lock):
+                return 0
+            control = None  # that one is gone, and this window takes its place
         # Showing it would leave the owner looking at the old version after an update.
-        log.info("The window of version %s is open: replacing it", control.get("version"))
-        background.quit_all(data_dir)
-        if not window_lock.acquire():
+        if control is not None:
+            log.info("The window of version %s is open: replacing it", control.get("version"))
+            background.quit_all(data_dir)
+            if not window_lock.acquire():
+                background.end_stuck_engine(data_dir)
+        if not window_lock.held and not window_lock.acquire():
             raise StartError(
                 "Μια παλιότερη έκδοση του GoldSeeker είναι ακόμα ανοιχτή και δεν έκλεισε. "
                 "Κλείσε το παράθυρό της, πάτα δεξί κλικ στο εικονίδιό της δίπλα στο ρολόι, "
                 "«Κλείσιμο εντελώς», και άνοιξε ξανά το GoldSeeker."
             )
-    (data_dir / background.WINDOW_PID).write_text(str(os.getpid()), encoding="ascii")
+    with contextlib.suppress(OSError):  # only helps to find this window again
+        patiently(lambda: (data_dir / background.WINDOW_PID).write_text(str(os.getpid()), encoding="ascii"))
 
+    _say_if_slow()
     control = background.read_control(data_dir)
     if (control is not None and control.get("version") != APP_VERSION and not background.stop_engine(data_dir)
             and not background.end_stuck_engine(data_dir)):
@@ -592,9 +651,10 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
                 raise StartError(STUCK)
         engine = _start_engine(data_dir)
         if engine is None:
+            _opened.set()
             return run_here(data_dir, port, webview,
                             note=" · Κράτα το ανοιχτό: το antivirus ελέγχει ακόμα το κομμάτι του παρασκηνίου")
-        deadline = time.monotonic() + 90
+        deadline = time.monotonic() + SLOW_START_S + 20
         while True:
             started = background.read_control(data_dir)
             here = started["port"] if started is not None and started.get("version") == APP_VERSION else port
@@ -607,9 +667,10 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
                 log.info("GoldSeeker was closed while it was opening")
                 return 0
             if time.monotonic() > deadline:
-                raise RuntimeError("The background engine did not start within 90 seconds")
+                raise StartError(TOO_SLOW)
             time.sleep(0.3)
 
+    _opened.set()
     background.add_to_menu(resource_dir() / "icons" / "goldseeker.png")
     if webview is None:
         print(f"Το GoldSeeker δουλεύει στο παρασκήνιο: {url}")

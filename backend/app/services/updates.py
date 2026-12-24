@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 from app import background
 from app.core.config import get_settings
 from app.core.db import utcnow
+from app.core.files import take_place
 from app.models import ProviderSecret, User
 from app.providers.updates_repo import Latest, NeedsKey, UpdatesError, UpdatesRepo
 from app.services import app_settings, audit, channels, jobs, notifications
@@ -241,7 +242,7 @@ def fetch(api: UpdatesRepo, found: Latest, folder: Path) -> Path:
                 work.done = size
         if size != found.size or digest.hexdigest() != found.sha256:
             raise UpdatesError("Το αρχείο δεν κατέβηκε σωστά, και δεν το άνοιξα. Δοκίμασε ξανά.")
-        part.replace(target)
+        take_place(part, target)
     finally:
         with contextlib.suppress(OSError):
             part.unlink(missing_ok=True)

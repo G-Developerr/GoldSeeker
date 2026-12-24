@@ -34,7 +34,9 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-CloseApplications=yes
+; Windows would close whichever program has an old file open, an antivirus too. GoldSeeker itself: CloseOld.
+CloseApplications=no
+RestartApplications=no
 
 [Languages]
 ; Inno Setup has no Greek of its own: the texts that the owner meets are below.
@@ -150,6 +152,30 @@ begin
     InUse(Dir + '\_internal\cryptography\hazmat\bindings\_rust.pyd');
 end;
 
+// Every program file, not only the two that a running GoldSeeker always has: one that an antivirus still reads
+// is enough to stop an installation halfway.
+function AnyInUse(const Dir: String): Boolean;
+var
+  Found: TFindRec;
+  Ext: String;
+begin
+  Result := False;
+  if not FindFirst(Dir + '\*', Found) then
+    Exit;
+  try
+    repeat
+      Ext := Lowercase(ExtractFileExt(Found.Name));
+      if (Found.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then begin
+        if (Found.Name <> '.') and (Found.Name <> '..') then
+          Result := AnyInUse(Dir + '\' + Found.Name);
+      end else if (Ext = '.exe') or (Ext = '.dll') or (Ext = '.pyd') then
+        Result := InUse(Dir + '\' + Found.Name);
+    until Result or not FindNext(Found);
+  finally
+    FindClose(Found);
+  end;
+end;
+
 function OldIsOpen: Boolean;
 begin
   Result := IsOpen(Before);
@@ -203,7 +229,7 @@ var
   I: Integer;
 begin
   for I := 1 to 9 do
-    if not IsOpen(ProgramFolder(I)) then begin
+    if not AnyInUse(ProgramFolder(I)) then begin
       Log('The files in ' + Before + ' cannot be replaced. Using ' + ProgramFolder(I));
       WizardForm.DirEdit.Text := ProgramFolder(I);  // {app} from the next step on
       Exit;
@@ -216,7 +242,9 @@ begin
   Result := '';
   Before := ExpandConstant('{app}');
   CloseOld;
-  if OldIsOpen then
+  if AnyInUse(Before) then
+    Sleep(3000);
+  if AnyInUse(Before) then
     UseAnotherFolder;
 end;
 
@@ -227,7 +255,7 @@ var
 begin
   for I := 1 to 9 do
     if (CompareText(ProgramFolder(I), ExpandConstant('{app}')) <> 0) and
-       FileExists(ProgramFolder(I) + '\unins000.exe') and not IsOpen(ProgramFolder(I)) then
+       FileExists(ProgramFolder(I) + '\unins000.exe') and not AnyInUse(ProgramFolder(I)) then
       DelTree(ProgramFolder(I), True, True, True);
 end;
 

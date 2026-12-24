@@ -13,12 +13,12 @@ import contextlib
 import logging
 import os
 import sqlite3
-import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from app.core.db import sqlite_url
+from app.core.files import remove, take_place
 
 if TYPE_CHECKING:
     from alembic.config import Config
@@ -71,7 +71,7 @@ def _keep_copy(db_file: Path, revision: str) -> Path:
         part.unlink(missing_ok=True)
         os.close(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))  # the owner only
         _copy(db_file, part)
-        part.replace(done)
+        take_place(part, done)
     except (OSError, sqlite3.Error) as e:
         with contextlib.suppress(OSError):
             part.unlink(missing_ok=True)
@@ -88,9 +88,7 @@ def _alone(db_file: Path) -> None:
     with contextlib.closing(sqlite3.connect(db_file, timeout=30)) as con:
         con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     for end in ("-wal", "-shm"):
-        beside = db_file.with_name(db_file.name + end)
-        if beside.exists():
-            beside.unlink()
+        remove(db_file.with_name(db_file.name + end))
 
 
 def _drop(file: Path) -> None:
@@ -103,13 +101,7 @@ def _take_place(new: Path, db_file: Path) -> None:
     _alone(new)
     if db_file.exists():
         _alone(db_file)
-    for wait in (0.2, 0.5, 1, 2, 4):  # Windows: an antivirus may still be reading the new file
-        try:
-            new.replace(db_file)
-            return
-        except PermissionError:
-            time.sleep(wait)
-    new.replace(db_file)
+    take_place(new, db_file)
 
 
 def upgrade(db_file: Path, cfg: Config) -> None:
@@ -139,17 +131,19 @@ def upgrade(db_file: Path, cfg: Config) -> None:
         if kept is None and db_file.exists() and db_file.stat().st_size:
             # A first start that was cut off halfway: nothing was ever saved in it.
             _alone(db_file)
-            db_file.replace(db_file.with_name(db_file.name + ".unfinished"))
+            take_place(db_file, db_file.with_name(db_file.name + ".unfinished"))
         _take_place(work, db_file)
     except Exception as e:
         log.exception("The database could not be brought up to date")
         _drop(work)
         if kept is None:
             raise
-        kept.unlink(missing_ok=True)  # the database itself was not touched
+        with contextlib.suppress(OSError):
+            kept.unlink(missing_ok=True)  # the database itself was not touched
         raise StartError(
             "Η αναβάθμιση της βάσης δεν πέτυχε και την άφησα όπως ήταν: δεν χάθηκε τίποτα. "
             "Μέχρι να διορθωθεί, εγκατέστησε ξανά την προηγούμενη έκδοση."
         ) from e
     for old in copies(db_file.parent)[KEEP:]:
-        old.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):  # the next update tries again
+            old.unlink(missing_ok=True)

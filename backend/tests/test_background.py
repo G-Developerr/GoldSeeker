@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app import background, desktop
+from app.core import files
 from app.core.db import utcnow
 from app.models import User
 from app.services import notifications
@@ -264,6 +265,39 @@ def test_an_engine_that_is_stuck_is_replaced(
         stuck.release()
 
 
+def test_a_window_that_never_appeared_does_not_block_the_icon(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.api.system import APP_VERSION
+
+    lock = _open_window(tmp_path, APP_VERSION)
+    monkeypatch.setattr(background, "focus_window", lambda d: False)
+    monkeypatch.setattr(background, "end_stuck_engine", lambda d: lock.release() or True)
+    mine = background.FileLock(tmp_path / background.WINDOW_LOCK)
+    assert not desktop._show_open_window(tmp_path, mine, patience_s=0) and mine.held
+    mine.release()
+
+
+def test_a_file_that_is_read_for_a_moment_is_waited_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows: control.json could not be replaced while the window read it, and the engine ended with
+    a PermissionError."""
+    monkeypatch.setattr(files.time, "sleep", lambda s: None)
+    answers: list[object] = [PermissionError(), PermissionError(), 7]
+
+    def do() -> object:
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    assert files.patiently(do) == 7
+
+    def never() -> None:
+        raise PermissionError
+
+    with pytest.raises(PermissionError):
+        files.patiently(never)
+
+
 def test_closed_while_it_was_opening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The window used to wait 90 seconds, unseen, for an engine that had already closed."""
     class Ended:
@@ -318,7 +352,7 @@ def test_an_open_window_of_this_or_a_newer_version_is_shown(
 
     lock = _open_window(tmp_path, "999.0.0" if newer else APP_VERSION)
     shown: list[Path] = []
-    monkeypatch.setattr(background, "focus_window", shown.append)
+    monkeypatch.setattr(background, "focus_window", lambda d: shown.append(d) or True)
     monkeypatch.setattr(background, "quit_all", lambda d: pytest.fail("it was closed"))
     assert desktop.run_window(tmp_path, 8765, "http://x/", object()) == 0
     assert shown == [tmp_path]
