@@ -264,6 +264,20 @@ def test_an_engine_that_is_stuck_is_replaced(
         stuck.release()
 
 
+def test_closed_while_it_was_opening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The window used to wait 90 seconds, unseen, for an engine that had already closed."""
+    class Ended:
+        def poll(self) -> int:
+            return 0
+
+    monkeypatch.setattr(desktop, "_settles_as_goldseeker", lambda p, s: False)
+    monkeypatch.setattr(desktop, "port_in_use", lambda p: False)
+    monkeypatch.setattr(desktop, "is_goldseeker", lambda p: False)
+    monkeypatch.setattr(background, "start_engine", lambda d: Ended())
+    monkeypatch.setattr(desktop, "open_window", lambda *a, **k: pytest.fail("a window onto nothing"))
+    assert desktop.run_window(tmp_path, 8765, "http://x/", object()) == 0
+
+
 def test_only_the_installed_app_ends_programs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(background.subprocess, "run", lambda *a, **k: pytest.fail("a program was ended"))
     assert background.end_stuck_engine(tmp_path)  # nothing holds the lock

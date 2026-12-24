@@ -603,6 +603,9 @@ def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ig
                 break
             if engine.poll():  # it has already shown the reason
                 return 1
+            if engine.poll() == 0 and background.lock_is_free(data_dir / background.ENGINE_LOCK):
+                log.info("GoldSeeker was closed while it was opening")
+                return 0
             if time.monotonic() > deadline:
                 raise RuntimeError("The background engine did not start within 90 seconds")
             time.sleep(0.3)

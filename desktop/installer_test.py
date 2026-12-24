@@ -156,6 +156,7 @@ def files_that_cannot_be_replaced(setup: Path) -> None:
     assert beside.is_dir() and not APP.exists(), "the old files were left behind"
     subprocess.run([str(beside / "unins000.exe"), *SILENT], timeout=120, check=True)
     wait("the version beside it is removed", lambda: not (beside / "GoldSeeker.exe").exists(), 60)
+    time.sleep(5)  # the uninstaller still removes its own entry
     print("ok: files that cannot be replaced do not stop an update", flush=True)
     install(setup)
     assert EXE.exists()
