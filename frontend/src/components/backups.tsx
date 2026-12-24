@@ -1,5 +1,6 @@
 "use client";
 
+import { FilePick } from "./file-pick";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, post, put } from "@/lib/api";
@@ -190,13 +191,7 @@ export function BackupsCard() {
               Αντικαθιστά <b>όλα</b> τα δεδομένα με αυτά του backup. Πρώτα το αρχείο ελέγχεται ολόκληρο σε δοκιμαστική βάση και γίνεται backup της
               τωρινής κατάστασης. Μετά συνδέεσαι ξανά.
             </p>
-            <Field label="Ή ανέβασε αρχείο .gsbk (π.χ. από άλλο υπολογιστή)">
-              <Input type="file" accept=".gsbk" onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = ""; // so the same file can be chosen again
-                  if (file) void upload(file);
-                }} disabled={act.busy} />
-            </Field>
+            <FilePick label="Ή ανέβασε αρχείο .gsbk (π.χ. από άλλο υπολογιστή)" accept={[".gsbk"]} disabled={act.busy} onFiles={([file]) => void upload(file)} />
             {target && (
               <div className="space-y-2 rounded-lg bg-ink-850 p-3">
                 <div className="text-sm">

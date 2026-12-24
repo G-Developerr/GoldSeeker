@@ -123,6 +123,60 @@ def newer(t: Sequence[Token], coins: int, target: bool) -> tuple[str, str | None
     return None
 
 
+MONTH = "|".join(f"{m}ο|{m}οσ|{m}ου" for m in ("ιανουαρι", "φεβρουαρι", "μαρτι", "απριλι", "μαι", "ιουνι", "ιουλι", "αυγουστ", "σεπτεμβρι", "οκτωβρι", "νοεμβρι", "δεκεμβρι"))
+STRETCH = f"εβδομαδα|βδομαδα|εβδομαδασ|βδομαδασ|εβδομαδων|μηνων|ημερων|μερων|χρονου|χρονιασ|ετουσ|εβδομαδεσ|βδομαδεσ|μηνα|μηνασ|μηνεσ|φετοσ|χρονια|χρονο|ετοσ|περσι|περυσι|ημερεσ|μερεσ|χθεσ|χτεσ|{MONTH}"
+WENT = "εγινε|εκανε|εκαναν|πηγε|πηγαν|παει|πανε|ανεβηκε|ανεβηκαν|επεσε|επεσαν|αλλαξε|αλλαξαν|αλλαξει|κινηθηκε|κινηθηκαν"
+NOT_COURSE = f"θα|αν|εαν|εβαλα|βαλω|βαζω|επενδυσω|αγορασω|πληρωσα|ξοδεψα|εξοδα|μισθοσ|μισθο|εισοδημα|χρεωσεισ|χρεωση|προμηθειεσ|φορο|φορουσ|τραπεζα|στοχο|στοχοσ|οριο|αγορασα|πουλησα|αγορεσ|πωλησεισ|κινησεισ|σταθερη|κανονασ|κανονα|πιλοτοσ|σηματα|σημα|προτασεισ|τζινι|ειδησεισ|ειδηση|νεα|νεο|εφορια|εφορεια|δηλωση|φορολογ*|λογιστη|ελειπα|ελειψα|φταιει|{VIRTUAL}"
+
+
+def year_of(t: Sequence[Token]) -> int | None:
+    """«το 2025»."""
+    return next((int(x.number) for x in t if x.number and x.unit is None and float(x.number).is_integer() and 2009 <= x.number <= 2100), None)
+
+
+# What may stand around the days in «και τον προηγούμενο μήνα;» without asking for anything else.
+AROUND = set("και κι τον την το τη τισ τουσ τα του τησ στον στην στη στο αυτον αυτη αυτην αυτο αυτεσ προηγουμενο προηγουμενη προηγουμενοσ προηγουμενεσ περασμενο περασμενη περασμενοσ τελευταιο τελευταια τελευταιεσ τελευταιουσ απο για ολο ολη ολοκληρη πωσ ποσο ποσα πηγα πηγε πηγαν ηταν δυο τρεισ τρια τεσσερισ πεντε εξι".split())
+
+
+def only_days(t: Sequence[Token]) -> bool:
+    """Nothing but a stretch of time: a question that goes on with the one before."""
+    return bool(year_of(t) or says(t, STRETCH)) and all(x.number is not None or x.folded in AROUND or says([x], STRETCH) for x in t)
+
+
+THE_LAST = "προηγουμενο|προηγουμενη|περασμενο|περασμενη"
+
+
+def the_one_before(t: Sequence[Token], before: Sequence[Token]) -> list[Token] | None:
+    """«και τον προηγούμενο;» after a question about this month: the word it leaves out. None: nothing left out,
+    or the question before does not say which."""
+    from app.services.agent_nlu import tokenize
+
+    if not says(t, THE_LAST) or says(t, STRETCH) or not all(x.folded in AROUND for x in t) or says(before, THE_LAST):
+        return None
+    for cues, word in (("μηνα|μηνασ", "μήνα"), ("εβδομαδα|βδομαδα", "εβδομάδα"), ("φετοσ|φετινη|χρονια|χρονο|ετοσ", "χρόνο")):
+        if says(before, cues):
+            return [*t, *tokenize(word)]
+    return None
+
+
+def course(t: Sequence[Token], mine: bool) -> bool:
+    """What a stretch of time did to the owner's own coins."""
+    if says(t, NOT_COURSE, "να κανω|κανουμε", "πανω απο μηνα|μηνεσ|χρονο|εβδομαδα|μερεσ|ημερεσ"):
+        return False
+    money = says(t, "κρυπτονομισματα|κρυπτα|λεφτα|χρηματα|χαρτοφυλακιο|χαρτοφυλακιου|πορτοφολιο|portfolio|κρυπτο|νομισματα")
+    if mine and money and says(t, "πορεια|διαδρομη|εξελιξη") or mine and money and says(t, WENT) and says(t, "απο την|τη αρχη"):
+        return True
+    if not (says(t, STRETCH) or year_of(t)) or says(t, "ποσο καιρο|χρονο"):
+        return False
+    if mine and money and says(t, "τι|πωσ|ποσο|ποσα") and says(t, WENT):
+        return True
+    if says(t, "ποσο|ποσα|πωσ|τι") and (says(t, "κερδισα|εχασα|πηγα|εβγαλα|κερδισαμε|χασαμε|πηγαμε|βγαλαμε", "εχω|εχουμε κερδισει|χασει") or says(t, "ειμαι|εχω|ημουν") and says(t, "πανω|κατω|κερδοσ|κερδη|ζημια")):
+        return True
+    if says(t, "κερδη|κερδοσ") and says(t, "ζημιεσ|ζημια") and (mine or not any(x.latin for x in t)) and not says(t, "τι ειναι|σημαινει"):
+        return True
+    return says(t, "ποιο|ποια") and (says(t, "με|μασ εβαλε|εβαλαν|εριξε|εριξαν|ανεβασε|ανεβασαν") or mine and says(t, "εχασε|εχασαν|κερδισε|κερδισαν"))
+
+
 def own(t: Sequence[Token], coins: int, target: bool) -> str | None:
     """A question about what the owner bought: which part of it."""
     if says(t, VIRTUAL, "api|ai|claude|γκρουπ|τεχνητη|νοημοσυνη"):
@@ -177,6 +231,9 @@ def own(t: Sequence[Token], coins: int, target: bool) -> str | None:
             return "day"
         if says(t, "ποιο|ποια") and (says(t, "με εβαλε|εβαλαν|εριξε|εριξαν|ανεβασε|ανεβασαν") or mine and says(t, "εχασε|εχασαν|κερδισε|κερδισαν")):
             return "day"
+    # «πώς πήγαν τα λεφτά μου αυτόν τον μήνα;», «πόσα έχασα τις τελευταίες 30 ημέρες;», «ποιο με έβαλε μέσα φέτος;»
+    if not coins and course(t, mine):
+        return "course"
     # «πόσα παίρνω αν τα πουλήσω όλα;»
     if not coins and not target and says(t, "αν|εαν") and says(t, "πουλησω|πουλουσα|πουλαγα|πουλησουμε|ρευστοποιησω|ξεπουλησω") and says(t, "ποσα|ποσο|τι|ολα") and not says(t, "δεν|φορο|φορουσ|φορολογ*|μισα|μισο|μισεσ|μεροσ|λιγα|καποια"):
         return "sell_all"

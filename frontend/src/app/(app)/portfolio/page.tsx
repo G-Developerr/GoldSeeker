@@ -3,6 +3,7 @@
 import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
+import { CourseCard } from "@/components/course";
 import { DataState, LoadFailed, Stale } from "@/components/data-state";
 import { JournalNudge } from "@/components/journal";
 import { NumberChoice } from "@/components/number-choice";
@@ -376,6 +377,8 @@ export default function PortfolioPage() {
           hint={s.drawdown.known ? "Από όσα έβαλες ή από το καλύτερο σημείο" : "Άγνωστη: λείπει ή είναι παλιά κάποια τιμή"}
         />
       </div>
+
+      <CourseCard holdings={s.holdings} refresh={txs.data?.length ? `${txs.data.length}-${txs.data[0].id}` : null} />
 
       <JournalNudge source="real" refresh={(txs.data ?? []).map((t) => t.id).join()} />
 

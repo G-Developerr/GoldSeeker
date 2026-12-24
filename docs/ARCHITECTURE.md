@@ -286,6 +286,12 @@ cash put in. A coin without a fresh price is named, never counted as zero. The d
 `GET /api/notifications/unread-count` also says whether a scan runs, for the assistant's eye. Movements live in `app/motion.css`,
 `components/motion.tsx` and `lib/arrivals.ts`: only transform, opacity and clip-path, and none of them when the device asks for less motion.
 
+0.35: `services/portfolio_path.py` rebuilds every day of the portfolio from the movements and Binance's daily closes; nothing is stored. A
+day with a price that is not known stays empty, unless the app wrote that day's value down itself. `services/btc_gate.py` reads the same
+`rule.btc_trend` as the research and only counts what happened before. `services/since_visit.py` keeps two times per user in the settings
+(this visit and the one before, openings within three hours are one) and no amount. In the news rules `hack_after` takes the place of
+`hack` when the words are about money that came back; a headline that also reports a new loss stays `hack`.
+
 `backend/app/upgrade.py` updates a second file, which takes the place
 of the database only when it is finished, so an update cut off half way leaves everything as it was.
 

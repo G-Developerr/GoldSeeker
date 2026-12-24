@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -33,6 +34,7 @@ from app.services import (
     news,
     outcomes,
     paper,
+    portfolio_path,
     scoring,
     truth,
     watchlist,
@@ -554,6 +556,130 @@ def day(ctx: Ctx) -> Section:
     return Section("\n".join(lines), links, ask, [*MINE, "Σάρωση"], True)
 
 
+COUNTED = {"δυο": 2, "δυ": 2, "τρεισ": 3, "τρια": 3, "τεσσερισ": 4, "τεσσερα": 4, "πεντε": 5, "εξι": 6, "επτα": 7, "εφτα": 7, "οκτω": 8, "οχτω": 8, "εννια": 9, "δεκα": 10, "δεκαπεντε": 15, "εικοσι": 20, "τριαντα": 30}
+MANY = (  # words, days in one, how to say it, and how many days the bare plural means
+    ("χρονια", 365, "Τα τελευταία {} χρόνια", None),
+    ("μηνεσ|μηνων", 30, "Τους τελευταίους {} μήνες", 90),
+    ("εβδομαδεσ|βδομαδεσ|εβδομαδων", 7, "Τις τελευταίες {} εβδομάδες", 30),
+    ("ημερεσ|μερεσ|ημερων|μερων", 1, "Τις τελευταίες {} ημέρες", 7),
+)
+BEFORE = "προηγουμενη|προηγουμενο|προηγουμενοσ|περασμενη|περασμενο|περασμενοσ"
+RECENT = "τελευταιεσ|τελευταιουσ|τελευταιων|αυτεσ|αυτουσ"
+
+
+@dataclass(frozen=True)
+class Span:
+    label: str
+    since: datetime | None  # None: from the first purchase
+    until: datetime | None = None  # None: now
+
+    @property
+    def first(self) -> date | None:
+        """The day whose close it starts from."""
+        if self.since is None:
+            return None
+        here = self.since.astimezone(ATHENS)
+        return here.date() - timedelta(days=1) if (here.hour, here.minute) == (0, 0) else self.since.astimezone(UTC).date()
+
+    @property
+    def last(self) -> date | None:
+        return None if self.until is None else self.until.astimezone(ATHENS).date() - timedelta(days=1)
+
+
+def _course_span(t: list[nlu.Token]) -> Span | None:
+    """The stretch of time that a question names, by the clock of Athens. None: it names one that is not
+    understood, and then no figure is given at all."""
+    says = nlu.says
+    now = utcnow().astimezone(ATHENS)
+    today_ = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    this_year, this_month = today_.replace(month=1, day=1), today_.replace(day=1)
+    if says(t, "πρωτη|πρωτεσ|πρωτουσ|πρωτο|μεχρι|εωσ|αναμεσα|μεταξυ") and not says(t, "μεχρι|εωσ σημερα|τωρα", "πρωτη αγορα|φορα|μερα|ημερα"):
+        return None
+    year = rules.year_of(t)
+    if year is None and says(t, "περσι|περυσι|περσινη|περσινο|περσινοσ", f"{BEFORE} χρονο|χρονια|ετοσ"):
+        year = now.year - 1
+    n = next((i for i, m in enumerate(sk.MONTHS, 1) if says(t, f"{m}|{m}σ|{m[:-1]}υ")), None)
+    if n is not None:
+        since = today_.replace(year=year or (now.year if n <= now.month else now.year - 1), month=n, day=1)
+        if since > now:
+            return None
+        said = f"{sk.SAID[n - 1]}{'' if since.year == now.year else f' του {since.year}'}"
+        if says(t, "απο τον|το|την " + sk.MONTHS[n - 1], "απο " + sk.MONTHS[n - 1]):
+            return Span(f"Από τον {said}", since)
+        end = (since + timedelta(days=32)).replace(day=1)
+        return Span(f"Τον {said}", since, end if end <= now else None)
+    if year is not None:
+        if year > now.year:
+            return None
+        since = this_year.replace(year=year)
+        return Span(f"Το {year}", since, None if year == now.year else since.replace(year=year + 1))
+    if says(t, "αρχη τησ|του|τη εβδομαδασ|βδομαδασ"):
+        return Span("Από τη Δευτέρα", today_ - timedelta(days=today_.weekday()))
+    if says(t, "αρχη του|τησ χρονου|χρονιασ|ετουσ", "φετοσ|φετινη|φετινο"):
+        return Span("Φέτος", this_year)
+    if says(t, "αρχη του|τον μηνα"):
+        return Span("Αυτόν τον μήνα", this_month)
+    if says(t, "τελευταιο|τελευταιοσ|τελευταιου μηνα|μηνασ"):
+        return Span("Τις τελευταίες 30 ημέρες", now - timedelta(days=30))
+    if says(t, "τελευταιο|τελευταιου|τελευταια χρονο|χρονου|χρονια|ετοσ") and not any(x.number or x.folded in COUNTED for x in t):
+        return Span("Τους τελευταίους 12 μήνες", now - timedelta(days=365))
+    many = next((x.number for x in t if x.number and x.unit is None and float(x.number).is_integer() and 1 < x.number <= 1500), None)
+    many = many or next((COUNTED[x.folded] for x in t if x.folded in COUNTED), None)
+    for cues, days, words, bare in MANY:
+        if not says(t, cues):
+            continue
+        if many:
+            return Span(words.format(int(many)), now - timedelta(days=int(many) * days))
+        return Span(f"Τις τελευταίες {bare} ημέρες", now - timedelta(days=bare)) if bare and says(t, RECENT, "εδω και", "λιγεσ|λιγουσ") else None
+    if span := sk._span(t, today_):  # noqa: SLF001 - yesterday, the previous week, the previous month
+        return Span(*span)
+    if says(t, "σημερα"):
+        return Span("Σήμερα", today_)
+    if says(t, "απο χθεσ|χτεσ"):
+        return Span("Από χθες", today_ - timedelta(days=1))
+    if says(t, "χρονια|χρονο|ετοσ"):
+        return Span("Φέτος", this_year)
+    if says(t, "μηνα|μηνασ"):
+        return Span("Αυτόν τον μήνα", this_month)
+    if says(t, "εβδομαδα|βδομαδα|εβδομαδασ|βδομαδασ"):
+        return Span("Τις τελευταίες 7 ημέρες", now - timedelta(days=7))
+    return None if says(t, rules.STRETCH) else Span("Συνολικά", None)
+
+
+def course(ctx: Ctx) -> Section:
+    """What a stretch of time did to the owner's coins: the same figures as the course in the portfolio page."""
+    p = portfolio_path.build(ctx.db, ctx.user, paper.BinancePrices(ctx.live.binance))
+    links, ask = [FOLIO, ("Κέρδη / Ζημιές", "/pnl")], ["Πώς πήγε το χαρτοφυλάκιό μου σήμερα;", "Νικάμε τη σταθερή μηνιαία αγορά BTC/ETH;"]
+    if p is None:
+        return _empty(ctx)
+    span = _course_span(list(ctx.plan.tokens))
+    if span is None:
+        return Section("Δεν κατάλαβα με σιγουριά ποιες ημέρες εννοείς, και δεν θέλω να σου πω λάθος ποσό. Ρώτα με έναν μήνα, ένα έτος ή «τις τελευταίες 30 ημέρες». Στο Χαρτοφυλάκιο, στο «Η πορεία σου», διαλέγεις διάστημα με ένα πάτημα.", links, ["Πώς πήγε το χαρτοφυλάκιό μου αυτόν τον μήνα;", "Πόσα έχασα τις τελευταίες 30 ημέρες;", "Πώς πήγαν τα λεφτά μου φέτος;"], MINE, True)
+    label, first, last_day, at, until = span.label, span.first, span.last, span.since, span.until
+    if last_day is not None and last_day < p.days[0]:
+        return Section(f"{label} δεν είχες ακόμα κρυπτονομίσματα: η πρώτη σου γραμμένη αγορά είναι στις {p.days[0]:%d/%m/%Y}.", links, ask, MINE, True)
+    d = portfolio_path.between(p, first, last_day)
+    if d["days"] < 1 and not d["from_start"]:
+        return Section(f"{label}: το διάστημα μόλις άρχισε και δεν έχει περάσει ούτε μία ολόκληρη ημέρα. Για τις τελευταίες 24 ώρες ρώτα «τι έκαναν τα λεφτά μου σήμερα;».", links, ["Τι έκαναν τα λεφτά μου σήμερα;", *ask[1:]], MINE, True)
+    if d["from_start"]:
+        label = f"{label}, από την πρώτη σου αγορά στις {p.days[0]:%d/%m/%Y}," if first is not None else f"Από την πρώτη σου αγορά, στις {p.days[0]:%d/%m/%Y},"
+    if d["eur"] is None:
+        gone = f"Λείπουν παλιές τιμές για: {', '.join(d['missing'])}." if d["missing"] else "Κάποια τιμή δεν είναι διαθέσιμη αυτή τη στιγμή."
+        lines = [f"{label} δεν μπορώ να υπολογίσω το σύνολο. {gone}"]
+    else:
+        lines = [f"{label} τα κρυπτονομίσματά σου έφεραν {signed(d['eur'])}" + (f" ({pct(d['pct'])})." if d["pct"] is not None else ".")]
+    lines += [f"• {c['symbol']}: {signed(c['eur'])}" for c in d["coins"][:8]]
+    if len(d["coins"]) > 8:
+        lines.append(f"Και άλλα {len(d['coins']) - 8}, στη σελίδα Χαρτοφυλάκιο." if len(d["coins"]) > 9 else "Και άλλο ένα, στη σελίδα Χαρτοφυλάκιο.")
+    if float(d["new_money_eur"]) >= 0.01:
+        lines.append(f"Στο ίδιο διάστημα έβαλες {eur(d['new_money_eur'])}: δεν μετράνε σαν κέρδος.")
+    sold = [e for e in _summary(ctx)["realized_events"] if (at is None or e["at"] >= at) and (until is None or e["at"] < until)]
+    if sold:
+        lines.append(f"Κλειδωμένο αποτέλεσμα από πωλήσεις: {signed(str(port.shown(sum((Decimal(e['pnl_eur']) for e in sold), Decimal(0)))))}. Τα υπόλοιπα αλλάζουν μαζί με τις τιμές.")
+    lines.append("Οι παλιές ημέρες μετριούνται με την τιμή κλεισίματος, χωρίς τη χρέωση που θα είχε μια πώληση.")
+    return Section("\n".join(lines), links, ask, [*MINE, "Binance (ημερήσιες τιμές)"], True)
+
+
 def _kept_since(txs: list[port.Tx], symbol: str, at: datetime) -> Decimal:
     """How much of what was held at that moment is still here: what was bought later never fell from there."""
     left = kept = Decimal(0)
@@ -592,7 +718,7 @@ def why_mine(ctx: Ctx) -> Section:
 
 OWN_PARTS: dict[str, Callable[[Ctx], Section]] = {
     "best": rank, "worst": rank, "best_buy": bought_well, "worst_buy": bought_well, "even": even, "at": at_price, "mix": mix, "since": since,
-    "fees": fees_paid, "put": put_in, "keep": keep, "practice": practice, "pilot": pilot, "versus": versus, "sell_all": sell_all, "count": how_many, "last": last, "day": day, "why": why_mine,
+    "fees": fees_paid, "put": put_in, "keep": keep, "practice": practice, "pilot": pilot, "versus": versus, "sell_all": sell_all, "count": how_many, "last": last, "day": day, "course": course, "why": why_mine,
 }  # fmt: skip
 
 

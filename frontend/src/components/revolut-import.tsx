@@ -1,8 +1,9 @@
 "use client";
 
+import { FilePick } from "./file-pick";
 import { useState } from "react";
 import { ImportTable, linesOf, newLines } from "@/components/import-table";
-import { Alert, Button, Card, Field, Input } from "@/components/ui";
+import { Alert, Button, Card } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAction } from "@/lib/hooks";
 import type { ImportPreview } from "@/lib/types";
@@ -14,7 +15,6 @@ const send = <T,>(path: string, file: File, extra: Record<string, string> = {}) 
 /** Two steps: the file is read and shown, then the chosen lines are imported. Nothing is kept in between. */
 export function RevolutImport({ onSaved }: { onSaved: () => Promise<void> | void }) {
   const act = useAction();
-  const [inputKey, setInputKey] = useState(0); // a new key empties the file input
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [chosen, setChosen] = useState<Set<number>>(new Set());
@@ -25,7 +25,6 @@ export function RevolutImport({ onSaved }: { onSaved: () => Promise<void> | void
     setFile(null);
     setPreview(null);
     setChosen(new Set());
-    setInputKey((k) => k + 1);
   }
 
   async function pick(f: File | undefined) {
@@ -76,9 +75,7 @@ export function RevolutImport({ onSaved }: { onSaved: () => Promise<void> | void
           Το αρχείο διαβάζεται μόνο στον υπολογιστή σου. Φυλάγεται μόνο αν το ζητήσεις, ως αποδεικτικό. Οι ώρες του Revolut X θεωρούνται ώρα Ελλάδας, των άλλων δύο UTC.
         </p>
       </details>
-      <Field label="Αρχείο CSV">
-        <Input key={inputKey} type="file" accept=".csv,.txt,text/csv" disabled={act.busy} onChange={(e) => void pick(e.target.files?.[0])} />
-      </Field>
+      <FilePick label="Αρχείο CSV" accept={[".csv", ".txt"]} disabled={act.busy} onFiles={([file]) => void pick(file)} />
       {act.error && <div className="mt-3"><Alert tone="critical">{act.error}</Alert></div>}
       {done && <div className="mt-3"><Alert tone="success">{done}</Alert></div>}
       {preview && (

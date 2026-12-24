@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -49,6 +49,7 @@ from app.providers.rss import FEED_LABEL
 from app.services import (
     actuals,
     benchmark,
+    btc_gate,
     daily_report,
     digest,
     evidence,
@@ -69,6 +70,7 @@ from app.services import (
     scheduler,
     scoring,
     selftest,
+    since_visit,
     sizing,
     statement,
     supply,
@@ -1074,6 +1076,21 @@ def _nearest(ctx: Ctx, n: int = 3) -> list[AssetAssessment]:
     return sorted(rows, key=lambda a: -(a.technical_score or 0))[:n]
 
 
+def _waited(ctx: Ctx) -> list[str]:
+    """How long the rule waits already, and how long it has waited before."""
+    g = btc_gate.view(paper.BinancePrices(ctx.live.binance)) if ctx.live.binance else None
+    if g is None or g["state"] != "below":
+        return []
+    b = g["before"]
+    line = f"Περιμένει από τις {date.fromisoformat(g['since']):%d/%m/%Y} ({count(g['days'], 'ημέρα', 'ημέρες')})."
+    if b["long"]:
+        line += (
+            f" Από το {b['from'][:4]} έχει ξαναμείνει κάτω {b['long_days']} ημέρες ή περισσότερο {count(b['long'], 'φορά', 'φορές')}: "
+            f"οι μισές κράτησαν ως {b['median']} ημέρες, η μεγαλύτερη {b['longest']}."
+        )
+    return [line]
+
+
 def btc_trend(ctx: Ctx) -> Section:
     if ctx.cycle is None:
         return _no_cycle()
@@ -1084,6 +1101,7 @@ def btc_trend(ctx: Ctx) -> Section:
         lines = [
             f"Δεν βγάζω νέα σήματα γιατί το Bitcoin έκλεισε {plain_pct(abs(t['gap_pct']))} κάτω από τον EMA200 (τον μέσο όρο 200 ημερών).",
             f"Θα ξαναρχίσουν μόλις κλείσει ημέρα πάνω του. Με τον σημερινό μέσο όρο θέλει περίπου {pct(need)}. Ο μέσος όρος όμως κατεβαίνει κι αυτός όσο περνούν οι μέρες, άρα στην πράξη θα χρειαστεί μικρότερη άνοδος.",
+            *_waited(ctx),
             "Πότε θα γίνει δεν το ξέρει κανείς. Θα σου έρθει ειδοποίηση την ημέρα που θα αλλάξει.",
             "Γιατί έτσι: στη μελέτη σε 45 νομίσματα ο κανόνας αυτός έχασε πολύ λιγότερα από τον παλιό (−0,8% αντί −32% στα 2024–2026).",
         ]
@@ -1095,7 +1113,7 @@ def btc_trend(ctx: Ctx) -> Section:
     near = [a for a in _nearest(ctx) if (a.technical_score or 0) >= 65]
     if near and state != "above":
         lines.append("Τεχνικά στέκουν καλύτερα τώρα: " + ", ".join(f"{a.symbol} ({a.technical_score})" for a in near) + ". Περιμένουν κι αυτά το Bitcoin.")
-    return Section("\n".join(lines), [("Κέντρο Έρευνας", "/research"), ("Backtesting Lab", "/backtesting")], ["Πώς δουλεύει ο κανόνας;", "Ποια έχουν το καλύτερο σκορ;"], ["Σάρωση", "Μελέτη 0.9"])
+    return Section("\n".join(lines), [("Κορυφαίες Ευκαιρίες", "/opportunities"), ("Backtesting Lab", "/backtesting")], ["Πώς δουλεύει ο κανόνας;", "Ποια έχουν το καλύτερο σκορ;"], ["Σάρωση", "Μελέτη 0.9"])
 
 
 def candidates(ctx: Ctx) -> Section:
@@ -1126,12 +1144,32 @@ def candidates(ctx: Ctx) -> Section:
     return Section("\n".join(lines), [("Κορυφαίες Ευκαιρίες", "/opportunities"), asset_link(rows[0])], [f"Είναι ασφαλές το {s};", f"Πόσα να βάλω στο {s};", f"Στηρίξεις και stop για το {s}"], ["Σάρωση"])
 
 
+AWAY = re.compile(r"\b(?:ελειπα|ελειψα|τελευταια φορα)\b")
+
+
+def _away(ctx: Ctx) -> list[str]:
+    """«Τι έγινε όσο έλειπα;»: the owner's own part, since they last opened the digest."""
+    if not AWAY.search(" ".join(t.folded for t in ctx.plan.tokens)) or (since := since_visit.last(ctx.db, ctx.user)) is None:
+        return []
+    f = since_visit.facts(ctx.db, ctx.user, paper.BinancePrices(ctx.live.binance), since, utcnow())
+    lines = [f"Από την τελευταία φορά που άνοιξες τη σύνοψη, {ago(since)}:"]
+    if m := f["mine"]:
+        lines.append(f"• Τα νομίσματά σου: {_signed(m['eur'])}" + (f" ({pct(m['pct'])})" if m["pct"] is not None else "") + (f". Το Bitcoin: {pct(f['btc_pct'])}." if f["btc_pct"] is not None else "."))
+        if m["missing"]:
+            lines[-1] += f" Χωρίς {', '.join(m['missing'])}: λείπει μια τιμή."
+    lines += [f"• {n['title']}" for n in f["messages"]]
+    if (more := f["told"] - len(f["messages"])) > 0:
+        lines.append(f"• Και {count(more, 'ειδοποίηση', 'ειδοποιήσεις')} ακόμα.")
+    return [*lines, ""] if len(lines) > 1 else []
+
+
 def changes(ctx: Ctx) -> Section:
     links = [("Ημερήσια Σύνοψη", "/")]
     r = daily_report.latest(ctx.db)
     if ctx.cycle is None:
         return _no_cycle()
     lines = []
+    away = _away(ctx)
     prev = ctx.db.scalar(
         select(ResearchCycle)
         .where(ResearchCycle.status.in_(("completed", "partial")), ResearchCycle.started_at <= ctx.cycle.started_at - timedelta(hours=20))
@@ -1179,7 +1217,7 @@ def changes(ctx: Ctx) -> Section:
         lines += ["Ειδήσεις κινδύνου του τελευταίου 24ώρου:"] + [_news_line(n) for n in fresh]
     if r is not None:
         lines.append(f"Η τελευταία ημερήσια σύνοψη είναι της {r.day:%d/%m}.")
-    return Section("\n".join(lines), links, ["Γιατί κινήθηκε έτσι η αγορά;", "Τι βρήκες σήμερα;"], ["Σαρώσεις", "Ειδήσεις RSS"])
+    return Section("\n".join(away + lines), links, ["Γιατί κινήθηκε έτσι η αγορά;", "Τι βρήκες σήμερα;"], ["Σαρώσεις", "Ειδήσεις RSS"], bool(away))
 
 
 # ---------------------------------------------------------------- news search

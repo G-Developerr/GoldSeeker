@@ -66,7 +66,7 @@ def test_plain_questions(q: str, about: str) -> None:
     ("ποια νομίσματα έπεσαν πάνω από 10% σήμερα;", "screen"), ("ποια σήματα έβγαλες αυτή την εβδομάδα;", "truth"), ("αν βάλω 100 ευρώ τον μήνα στο btc για 2 χρόνια;", "scenario"),
     ("θέλω να βάλω όλο μου τον μισθό στο solana", "borrowed"), ("τι είναι το seed phrase;", "concept"), ("τι θα πει αναμονή επιβεβαίωσης;", "concept"), ("ποια νομίσματα έχουν hack;", "news"),
     # and what must stay as it was
-    ("πόσα κέρδισα φέτος;", "portfolio"), ("πού είναι τα stop μου;", "guard"), ("πού να βάλω stop στο AVAX;", "levels"), ("πόσο συχνά ελέγχεις τα νομίσματά μου;", "schedule"), ("τι διαφορά έχουν τα layer 1 και layer 2;", "concept"),
+    ("πόσα κέρδισα φέτος;", "own"), ("πού είναι τα stop μου;", "guard"), ("πού να βάλω stop στο AVAX;", "levels"), ("πόσο συχνά ελέγχεις τα νομίσματά μου;", "schedule"), ("τι διαφορά έχουν τα layer 1 και layer 2;", "concept"),
     ("γιατί έπεσε το BTC;", "why"), ("ποια νομίσματα κρατάω", "portfolio"), ("τι μετράει το τεχνικό σκορ;", "concept"), ("φόβος ή απληστία επικρατεί;", "market"), ("πώς βάζω τη νέα έκδοση;", "upgrade"),
 ])  # fmt: skip
 def test_the_right_topic(q: str, topic: str) -> None:

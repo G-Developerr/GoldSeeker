@@ -3,6 +3,7 @@
 import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useState } from "react";
+import { GateCard } from "@/components/gate";
 import { StatusBadge } from "@/components/market";
 import { ScenarioPanel, ScoreBreakdown, SizingView, ValidationView, VerdictBadge, WatchButton, scoreTone } from "@/components/phase4";
 import { LoadFailed, Stale } from "@/components/data-state";
@@ -119,6 +120,8 @@ export default function OpportunitiesPage() {
           </p>
         </Card>
       )}
+
+      {data.cycle && ranked.length === 0 && <GateCard waiting={data.waiting ?? []} />}
 
       <div className="space-y-5">
         {ranked.map((it) => (

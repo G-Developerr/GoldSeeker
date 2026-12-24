@@ -5,6 +5,7 @@ import { Changes, Report, dayLabel } from "@/components/daily-report";
 import { DataState, Settling, Trouble } from "@/components/data-state";
 import { Accuracy, Ahead, Candidates, Market, Money, MyCoins, News, Safety, System } from "@/components/digest";
 import { Glance, Parts, Top } from "@/components/digest-top";
+import { Since } from "@/components/since-visit";
 import { ScanLive } from "@/components/scan-live";
 import { Badge, Card, PageHeader, Select, Spinner } from "@/components/ui";
 import { athens } from "@/lib/format";
@@ -45,6 +46,7 @@ export default function DigestPage() {
                 <Parts />
                 <div className="mt-6 space-y-8">
                   <Top d={d} />
+                  <Since />
                   <Glance d={d} />
                   <div id="coins" className="scroll-mt-32"><MyCoins d={d} /></div>
                   {/* Two columns that fill by themselves, so that a short card leaves no hole next to a tall one. */}

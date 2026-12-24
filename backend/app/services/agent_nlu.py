@@ -1497,6 +1497,8 @@ def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin
         if words <= 4 and says(plan.tokens, "στοχο|στοχοσ|στοχουσ|target") and not says(plan.tokens, "μου|εγω") and last.intents[0] in COIN_FRIENDLY and last.coins:
             plan.intents, plan.coins, plan.followup = ["levels"], list(last.coins), True
             return plan
+    from app.services import agent_rules as rules  # it reads the words with the helpers of this file
+
     continues = bool(_CONTINUES.match(f)) or says(plan.tokens, "δειξε|πεσ μου και") or (len(plan.tokens) <= 5 and says(plan.tokens, "πεσ|δεσ και|κι"))
     has_coin = bool(plan.coins or plan.unknown)
     main = plan.intents[0]
@@ -1514,16 +1516,34 @@ def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin
                 break
         return topic, coin
 
+    def asked_course() -> bool:
+        """The owner's own result was asked, perhaps followed by «και τον προηγούμενο μήνα;» once or twice."""
+        for q in list(previous)[-4:][::-1]:
+            p = _single(q, coins)
+            if p.intents[0] == "own" and p.about in ("day", "course"):
+                return True
+            if not rules.only_days(p.tokens):
+                return False
+        return False
+
     # «και το ETH;» after «πόσο πρέπει να ανέβει το SOL για να έρθω στα ίσα;», «πότε το αγόρασα;» after a coin
     if words <= 4 and has_coin and (continues or words <= 3) and main in ("asset", "other"):
         last = _single(previous[-1], coins)
         if last.intents[0] == "own" and last.about in ("even", "keep", "since"):
             plan.intents, plan.about, plan.followup = ["own"], last.about, True
             return plan
+    # «και τον προηγούμενο μήνα;» after «πώς πήγε το χαρτοφυλάκιό μου αυτόν τον μήνα;»
+    if not has_coin and words <= 6 and rules.only_days(plan.tokens):
+        if asked_course():
+            plan.intents, plan.about, plan.followup = ["own"], "course", True
+            return plan
+    if not has_coin and words <= 4 and previous and (full := rules.the_one_before(plan.tokens, _single(previous[-1], coins).tokens)) and asked_course():
+        plan.tokens, plan.intents, plan.about, plan.followup = full, ["own"], "course", True
+        return plan
     # «και γιατί;», «τι φταίει;» after the owner's own losses: what brought them, not the news of the day
     if not has_coin and says(plan.tokens, "γιατι", "φταιει|φταινε|εφταιξε") and all(t.folded in BARE_WHY for t in plan.tokens):
         last = _single(previous[-1], coins)
-        if last.intents[0] == "portfolio" or (last.intents[0] == "own" and last.about in ("worst", "best", "why", "day", "sell_all", "put", "versus")):
+        if last.intents[0] == "portfolio" or asked_course() or (last.intents[0] == "own" and last.about in ("worst", "best", "why", "day", "course", "sell_all", "put", "versus")):
             plan.intents, plan.about, plan.followup = ["own"], "why", True
             return plan
         if last.intents[0] in ("limits", "concept"):

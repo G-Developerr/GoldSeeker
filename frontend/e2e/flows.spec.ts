@@ -312,3 +312,59 @@ test("the exchange is read, never ordered from", async ({ page }) => {
   await card.getByRole("button", { name: "Αποσύνδεση" }).click();
   await expect(card.getByRole("button", { name: "Ξεκίνα τη σύνδεση" })).toBeVisible();
 });
+
+test("the course of the portfolio is drawn and its stretches change", async ({ page }) => {
+  // The made-up purchase is three days old, too young for a choice: a shorter stretch is added to the answer.
+  await page.route("**/api/learning/portfolio-path*", async (route) => {
+    const response = await route.fetch();
+    const course = await response.json();
+    const all = course.stretches.at(-1);
+    await route.fulfill({ response, json: { ...course, stretches: [{ ...all, key: "7", since: course.points[1].day }, all] } });
+  });
+  await page.goto("/portfolio");
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "Η πορεία σου" }) });
+  await expect(card.getByRole("img", { name: /Αξία του χαρτοφυλακίου/ })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Όλα" })).toHaveAttribute("aria-pressed", "true");
+  await card.getByRole("button", { name: "7 μέρες" }).click();
+  await expect(card.getByRole("button", { name: "7 μέρες" })).toHaveAttribute("aria-pressed", "true");
+  await expect(card.getByText("Τις τελευταίες 7 ημέρες")).toBeVisible();
+  await expect(card.getByText("Τι έφερε κάθε νόμισμα")).toBeVisible();
+});
+
+test("the map of the market opens the coin that is pressed", async ({ page }) => {
+  await page.goto("/market");
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "Χάρτης αγοράς" }) });
+  await expect(card.locator("a.tile").first()).toBeVisible();
+  await card.getByRole("button", { name: "7 μέρες" }).click();
+  await expect(card.getByRole("button", { name: "7 μέρες" })).toHaveAttribute("aria-pressed", "true");
+  await card.locator("a.tile").first().click();
+  await expect(page).toHaveURL(/\/asset\?id=/);
+});
+
+test("an address that leads nowhere speaks Greek and shows the way", async ({ page }) => {
+  const r = await page.goto("/old-bookmark");
+  expect(r?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: /δεν υπάρχει αυτή η σελίδα/ })).toBeVisible();
+  await page.getByRole("link", { name: "Ημερήσια Σύνοψη" }).click();
+  await expect(page.locator("main h1").first()).toHaveText("Ημερήσια Σύνοψη");
+});
+
+test("a file of the wrong kind is refused, one that is dropped is read", async ({ page }) => {
+  await page.goto("/tax");
+  const box = page.locator("label", { hasText: "Πρόσθεσε αρχεία" });
+  const drop = async (name: string, type: string) => {
+    const files = await page.evaluateHandle(([n, t]) => {
+      const d = new DataTransfer();
+      d.items.add(new File(["%PDF-1.4\n%made up\n%%EOF"], n, { type: t }));
+      return d;
+    }, [name, type]);
+    await box.dispatchEvent("drop", { dataTransfer: files });
+  };
+  await drop("photo.exe", "application/x-msdownload");
+  await expect(page.getByText(/δεν ταιριάζει εδώ/)).toBeVisible();
+  await drop("dropped.pdf", "application/pdf");
+  await expect(page.locator("main li", { hasText: "dropped.pdf" })).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.locator("main li", { hasText: "dropped.pdf" }).getByRole("button", { name: "Διαγραφή" }).click();
+  await expect(page.locator("main li", { hasText: "dropped.pdf" })).toHaveCount(0);
+});
