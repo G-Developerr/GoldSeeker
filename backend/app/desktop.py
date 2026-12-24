@@ -306,10 +306,12 @@ def open_window(webview, url: str, storage_dir: Path, engine_port: int | None = 
 
     With `engine_port` the window belongs to a separate background engine, and closes itself
     when that engine stops ("close completely", or an update being installed)."""
+    from app.api.system import APP_VERSION
+
     webview.settings["ALLOW_DOWNLOADS"] = True  # privacy export
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
     window = webview.create_window(
-        "GoldSeeker",
+        f"GoldSeeker {APP_VERSION}",
         url,
         width=1360,
         height=880,
@@ -490,15 +492,37 @@ def _open_from_tray() -> None:
         background.self_command(), env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}, close_fds=True)
 
 
+def _is_older(version: object, than: str) -> bool:
+    """«0.27.0» is older than «0.35.1». Anything unreadable counts as older."""
+    def parts(v: object) -> tuple[int, ...]:
+        try:
+            return tuple(int(x) for x in str(v).split("."))
+        except ValueError:
+            return ()
+
+    return parts(version) < parts(than)
+
+
 def run_window(data_dir: Path, port: int, url: str, webview) -> int:  # type: ignore[no-untyped-def]
     """The window (or the browser) onto the background engine, which is started if needed."""
     from app.api.system import APP_VERSION
 
     window_lock = background.FileLock(data_dir / background.WINDOW_LOCK)
     if webview is not None and not window_lock.acquire():
-        log.info("The window is already open: showing it")
-        background.focus_window(data_dir)
-        return 0
+        control = background.read_control(data_dir)
+        if control is None or not _is_older(control.get("version"), APP_VERSION):
+            log.info("The window is already open: showing it")
+            background.focus_window(data_dir)
+            return 0
+        # Showing it would leave the owner looking at the old version after an update.
+        log.info("The window of version %s is open: replacing it", control.get("version"))
+        background.quit_all(data_dir)
+        if not window_lock.acquire():
+            raise StartError(
+                "Μια παλιότερη έκδοση του GoldSeeker είναι ακόμα ανοιχτή και δεν έκλεισε. "
+                "Κλείσε το παράθυρό της, πάτα δεξί κλικ στο εικονίδιό της δίπλα στο ρολόι, "
+                "«Κλείσιμο εντελώς», και άνοιξε ξανά το GoldSeeker."
+            )
     (data_dir / background.WINDOW_PID).write_text(str(os.getpid()), encoding="ascii")
 
     control = background.read_control(data_dir)

@@ -394,6 +394,11 @@ Open: a try with a real Revolut X account.
 - [x] The end of a theft (money returned, withdrawals open again) is no longer read as a new one; security breaches are
 - [x] Files by drag and drop, a page for wrong addresses in Greek, charts that are drawn when they come into sight
 
+## Between phases — An update that always goes in (0.35.1) ✅
+- [x] The installer closes a running version, also one that does not listen, before it touches a file (`desktop/installer.iss`)
+- [x] The icon of the new version replaces an open window of an older one instead of showing it
+- [x] The version next to the name of the app; the installer speaks Greek
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

@@ -71,6 +71,18 @@ def quit_frees_the_program() -> None:
     print("ok: --quit frees the program file", flush=True)
 
 
+def stuck_version_is_replaced(setup: Path) -> None:
+    """A running version that cannot be asked to close (no control.json) used to stop the update with
+    "DeleteFile failed; code 5"."""
+    engine = subprocess.Popen([str(EXE), "--background"], env=ENV)
+    wait("the engine that will not listen answers", answers)
+    wait("it can be asked to close", (DATA / "control.json").is_file)
+    (DATA / "control.json").unlink()
+    install(setup)
+    assert engine.poll() is not None and not answers(), "the update left the stuck version running"
+    print("ok: a version that does not close is replaced", flush=True)
+
+
 def main() -> int:
     if os.environ.get("CI") != "true":
         raise SystemExit("CI only: this installs and removes the real GoldSeeker")
@@ -90,6 +102,7 @@ def main() -> int:
         wait("the open window closed for the update", lambda: window.poll() is not None, 20)
 
         quit_frees_the_program()
+        stuck_version_is_replaced(setup)
         subprocess.Popen([str(EXE), "--background"], env=ENV)
         wait("the updated app answers", answers)
         subprocess.run([str(APP / "unins000.exe"), *SILENT, f"/LOG={UNINSTALL_LOG}"], timeout=120, check=True)

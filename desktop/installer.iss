@@ -1,4 +1,4 @@
-; GoldSeeker Windows installer (Inno Setup 6). Built by desktop/build.py on Windows.
+﻿; GoldSeeker Windows installer (Inno Setup 6). Built by desktop/build.py on Windows.
 ; Per-user install: no administrator rights needed, nothing outside the user's profile.
 
 #ifndef AppVersion
@@ -33,7 +33,54 @@ ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
+; Inno Setup has no Greek of its own: the texts that the owner meets are below.
+Name: "greek"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+SetupAppTitle=Εγκατάσταση
+SetupWindowTitle=Εγκατάσταση - %1
+ButtonBack=< &Πίσω
+ButtonNext=&Επόμενο >
+ButtonInstall=&Εγκατάσταση
+ButtonCancel=Άκυρο
+ButtonFinish=&Τέλος
+ButtonYes=&Ναι
+ButtonNo=Ό&χι
+ExitSetupTitle=Έξοδος από την εγκατάσταση
+ExitSetupMessage=Η εγκατάσταση δεν ολοκληρώθηκε. Αν βγεις τώρα, δεν θα εγκατασταθεί η νέα έκδοση.%n%nΘέλεις να βγεις;
+WizardSelectTasks=Επιλογές
+SelectTasksDesc=Τι άλλο να γίνει;
+SelectTasksLabel2=Διάλεξε τι θέλεις και πάτα Επόμενο.
+WizardReady=Έτοιμο για εγκατάσταση
+ReadyLabel1=Το [name] είναι έτοιμο να εγκατασταθεί στον υπολογιστή σου.
+ReadyLabel2a=Πάτα Εγκατάσταση για να συνεχίσεις. Τα δεδομένα σου μένουν όπως είναι.
+ReadyLabel2b=Πάτα Εγκατάσταση για να συνεχίσεις. Τα δεδομένα σου μένουν όπως είναι.
+WizardPreparing=Προετοιμασία
+PreparingDesc=Κλείνει η προηγούμενη έκδοση, αν είναι ανοιχτή.
+CannotContinue=Η εγκατάσταση δεν μπορεί να συνεχίσει. Πάτα Άκυρο για έξοδο.
+WizardInstalling=Εγκατάσταση
+InstallingLabel=Περίμενε όσο εγκαθίσταται το [name].
+FinishedHeadingLabel=Το [name] είναι έτοιμο
+FinishedLabelNoIcons=Η εγκατάσταση του [name] ολοκληρώθηκε.
+FinishedLabel=Η εγκατάσταση του [name] ολοκληρώθηκε. Το ανοίγεις από το εικονίδιό του.
+ClickFinish=Πάτα Τέλος για να κλείσει αυτό το παράθυρο.
+StatusClosingApplications=Κλείνει η προηγούμενη έκδοση...
+StatusExtractFiles=Αντιγράφονται τα αρχεία...
+StatusCreateIcons=Φτιάχνονται τα εικονίδια...
+StatusRunProgram=Τελειώνει η εγκατάσταση...
+UninstallAppTitle=Απεγκατάσταση
+UninstallAppFullTitle=Απεγκατάσταση του %1
+ConfirmUninstall=Να αφαιρεθεί το %1; Τα δεδομένα σου μένουν στον υπολογιστή.
+UninstallStatusLabel=Περίμενε όσο αφαιρείται το %1.
+WizardUninstalling=Απεγκατάσταση
+StatusUninstalling=Αφαιρείται το %1...
+UninstalledAll=Το %1 αφαιρέθηκε. Τα δεδομένα σου έμειναν.
+
+[CustomMessages]
+CreateDesktopIcon=Εικονίδιο στην &επιφάνεια εργασίας
+AdditionalIcons=Εικονίδια:
+LaunchProgram=Άνοιγμα του %1
+UninstallProgram=Απεγκατάσταση του %1
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
@@ -57,16 +104,79 @@ Filename: "{app}\GoldSeeker.exe"; Description: "{cm:LaunchProgram,GoldSeeker}"; 
 Filename: "{app}\GoldSeeker.exe"; Parameters: "--quit"; RunOnceId: "StopEngine"
 
 [Code]
-// The engine keeps running with the window closed: stop it before its files are replaced.
-// control.json exists only while a version that understands --quit is running.
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+// Windows does not let a file change while a program uses it.
+function InUse(const Name: String): Boolean;
+var
+  F: TFileStream;
+begin
+  Result := False;
+  if not FileExists(Name) then
+    Exit;
+  try
+    F := TFileStream.Create(Name, fmOpenReadWrite or fmShareExclusive);
+    F.Free;
+  except
+    Result := True;
+  end;
+end;
+
+function OldIsOpen: Boolean;
+begin
+  Result := InUse(ExpandConstant('{app}\GoldSeeker.exe')) or
+    InUse(ExpandConstant('{app}\_internal\cryptography\hazmat\bindings\_rust.pyd'));
+end;
+
+// An antivirus may still be reading a file, or the program needs a moment to end.
+function WaitUntilClosed(Seconds: Integer): Boolean;
+var
+  I: Integer;
+begin
+  for I := 1 to Seconds * 2 do begin
+    if not OldIsOpen then
+      Break;
+    Sleep(500);
+  end;
+  Result := not OldIsOpen;
+end;
+
+procedure CloseOld;
 var
   Code: Integer;
 begin
-  Result := '';
+  // Politely: the engine saves what it does and stops, and its window closes with it.
+  // control.json exists only while a version that understands --quit is running.
   if FileExists(ExpandConstant('{localappdata}\GoldSeeker\control.json')) and
-     FileExists(ExpandConstant('{app}\GoldSeeker.exe')) then
-    Exec(ExpandConstant('{app}\GoldSeeker.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
+     FileExists(ExpandConstant('{app}\GoldSeeker.exe')) then begin
+    if not Exec(ExpandConstant('{app}\GoldSeeker.exe'), '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+      Code := -1;
+    Log('Asked the running version to close: ' + IntToStr(Code));
+    if WaitUntilClosed(5) then
+      Exit;
+  end;
+  if not OldIsOpen then
+    Exit;
+  // It did not listen. The database is made for this: nothing half-done is kept.
+  Log('Ending the running version');
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM GoldSeeker.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  WaitUntilClosed(10);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  CloseOld;
+  while OldIsOpen do begin
+    if SuppressibleMsgBox(
+         'Το GoldSeeker που έχεις ήδη είναι ακόμα ανοιχτό, και δεν μπορώ να βάλω τη νέα έκδοση στη θέση του.' + #13#10#13#10 +
+         '1. Κάτω δεξιά, δίπλα στο ρολόι, πάτα δεξί κλικ στο εικονίδιο G και διάλεξε «Κλείσιμο εντελώς».' + #13#10 +
+         '2. Αν το antivirus ελέγχει ακόμα αυτό το αρχείο, περίμενε να τελειώσει.' + #13#10 +
+         '3. Πάτα Επανάληψη.',
+         mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then begin
+      Result := 'Το GoldSeeker είναι ακόμα ανοιχτό. Κλείσε το εντελώς και άνοιξε ξανά αυτό το αρχείο. Δεν άλλαξε τίποτα.';
+      Exit;
+    end;
+    CloseOld;
+  end;
 end;
 
 // Your data (%LOCALAPPDATA%\GoldSeeker) is NOT removed on uninstall.
