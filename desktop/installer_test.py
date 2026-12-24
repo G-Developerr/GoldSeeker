@@ -84,10 +84,11 @@ def stuck_version_is_replaced(setup: Path) -> None:
 
 
 def the_button_opens_it_again(setup: Path) -> None:
-    """What «Ενημέρωση» does: the engine itself starts the installer and is closed by it; the new one opens."""
+    """What «Ενημέρωση» does: the installer closes the engine, and the new version opens."""
     engine = subprocess.Popen([str(EXE), "--background"], env=ENV)
     wait("the engine before the update answers", answers)
-    done = subprocess.run([str(setup), "/SILENT", "/NORESTART", "/REOPEN=1"], env=ENV, timeout=300, check=False)
+    button = [str(setup), "/SILENT", "/NORESTART", "/REOPEN=1"]
+    done = subprocess.run(button, env=ENV, timeout=300, check=False)
     assert done.returncode == 0 and engine.poll() is not None, done.returncode
     wait("the updated app opened by itself", answers)
     subprocess.run([str(EXE), "--quit"], timeout=60, check=True)
