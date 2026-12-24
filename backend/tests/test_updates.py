@@ -182,7 +182,7 @@ def test_only_where_the_installer_put_it(owner_client: TestClient, shelf: Shelf,
 def test_it_looks_by_itself_and_says_it_once(owner_client: TestClient, shelf: Shelf, installed: Path, db: Session) -> None:
     now = utcnow()
     assert updates.tick(db, now, factory=shelf.make) is True
-    assert updates.tick(db, now + timedelta(hours=1), factory=shelf.make) is jobs.SKIPPED
+    assert updates.tick(db, now + timedelta(minutes=50), factory=shelf.make) is jobs.SKIPPED
     assert updates.tick(db, now + timedelta(hours=7), factory=shelf.make) is True
     said = db.query(Notification).filter(Notification.dedup_key == "new_version:99.0.0").all()
     assert len(said) == 1 and said[0].link == "/health#upgrade"

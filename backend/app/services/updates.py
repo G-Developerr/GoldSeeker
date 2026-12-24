@@ -1,7 +1,7 @@
 # ruff: noqa: E501  (Greek messages)
 """«Ενημέρωση»: the app finds a newer version of itself, and puts it in when the owner presses the button.
 
-- It looks every few hours at one place, the owner's own repository of finished installers. Nothing about the owner
+- It looks every hour at one place, the owner's own repository of finished installers. Nothing about the owner
   or this computer is sent.
 - Nothing is downloaded or changed by itself: only the owner starts it, and only from this computer.
 - What came is compared with the announced size and SHA-256, once more just before it runs. Only a newer version is
@@ -41,7 +41,7 @@ log = logging.getLogger("goldseeker.updates")
 
 KEY = "app_updates"  # the row of the secret and of the state
 TOKEN_RE = re.compile(r"^github_pat_[A-Za-z0-9_]{20,250}$")
-CHECK_EVERY = timedelta(hours=6)
+CHECK_EVERY = timedelta(hours=1)
 RETRY = timedelta(minutes=30)
 FOLDER = "updates"
 
@@ -151,7 +151,7 @@ def tick(
     db: Session, now: datetime | None = None, notify_with: channels.ChannelFactory = channels.default_factory,
     factory: RepoFactory = default_repo,
 ) -> object:
-    """Every few hours, in the desktop app only. A new version is said once."""
+    """Every hour, in the desktop app only. A new version is said once."""
     global _next_look
     now = now or utcnow()
     if background.current is None or (_next_look and now < _next_look <= now + CHECK_EVERY):
