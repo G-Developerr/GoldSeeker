@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -16,6 +17,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app import background, desktop
+from app.core import files
 from app.core.db import utcnow
 from app.models import User
 from app.services import notifications
@@ -147,7 +149,7 @@ def test_window_of_a_new_version_replaces_the_old_engine(tmp_path: Path, monkeyp
     monkeypatch.setattr(desktop, "is_goldseeker", lambda _: True)
     monkeypatch.setattr(desktop.webbrowser, "open", lambda url: calls.append(url))
     assert desktop.run_window(tmp_path, 8765, "http://x/", None) == 0
-    assert calls == ["stop", "start", "http://x/"]
+    assert calls == ["stop", "start", "http://127.0.0.1:8765/"]
 
 
 def test_an_antivirus_that_holds_the_program_does_not_stop_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -163,7 +165,7 @@ def test_an_antivirus_that_holds_the_program_does_not_stop_it(tmp_path: Path, mo
     monkeypatch.setattr(desktop.time, "sleep", lambda s: None)
     monkeypatch.setattr(desktop, "_start_engine", lambda d, _s=desktop._start_engine: _s(d, 0.05))
     here: list[str] = []
-    monkeypatch.setattr(desktop, "run_here", lambda d, port, url, w, note="": here.append(note) or 0)
+    monkeypatch.setattr(desktop, "run_here", lambda d, port, w, note="": here.append(note) or 0)
     assert desktop.run_window(tmp_path, 8765, "http://x/", object()) == 0
     assert len(asked) > 1 and len(here) == 1 and "antivirus" in here[0]
 
@@ -180,6 +182,139 @@ def test_it_starts_as_soon_as_the_antivirus_lets_it(tmp_path: Path, monkeypatch:
     monkeypatch.setattr(background, "start_engine", start)
     monkeypatch.setattr(desktop.time, "sleep", lambda s: None)
     assert desktop._start_engine(tmp_path) == "engine"
+
+
+@pytest.fixture
+def silent_program() -> Iterator[int]:
+    """Something that has the port and never answers: another program, or a GoldSeeker that is stuck."""
+    with socket.create_server(("127.0.0.1", 0), backlog=50) as s:
+        yield s.getsockname()[1]
+
+
+def test_a_port_of_another_program_is_left_to_it(silent_program: int) -> None:
+    assert not desktop._settles_as_goldseeker(silent_program, 0.1)
+    port = desktop.free_port(silent_program)
+    assert silent_program < port < silent_program + desktop.PORTS_TO_TRY
+
+
+def test_no_port_at_all_says_what_to_do(silent_program: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(desktop, "PORTS_TO_TRY", 1)
+    with pytest.raises(desktop.StartError, match="επανεκκίνηση"):
+        desktop.free_port(silent_program)
+
+
+def test_a_busy_goldseeker_is_waited_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    answers = [False, False, True]
+    monkeypatch.setattr(desktop, "port_in_use", lambda _: True)
+    monkeypatch.setattr(desktop, "is_goldseeker", lambda _: answers.pop(0))
+    monkeypatch.setattr(desktop.time, "sleep", lambda s: None)
+    assert desktop._settles_as_goldseeker(8765, 30)
+
+
+def test_the_window_follows_the_engine_to_another_port(
+        tmp_path: Path, silent_program: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.api.system import APP_VERSION
+
+    class Started:
+        def poll(self) -> None:
+            return None
+
+    def start(d: Path) -> Started:
+        (d / background.CONTROL_FILE).write_text(json.dumps({"port": 4242, "token": "t", "version": APP_VERSION}))
+        return Started()
+
+    monkeypatch.setattr(desktop, "_settles_as_goldseeker", lambda p, s: False)
+    monkeypatch.setattr(desktop, "is_goldseeker", lambda p: p == 4242)
+    monkeypatch.setattr(background, "start_engine", start)
+    monkeypatch.setattr(background, "end_stuck_engine", lambda d: pytest.fail("nothing of ours was running"))
+    opened: list[tuple[str, int]] = []
+    monkeypatch.setattr(desktop, "open_window", lambda w, url, d, engine_port: opened.append((url, engine_port)))
+    assert desktop.run_window(tmp_path, silent_program, "http://x/", object()) == 0
+    assert opened == [("http://127.0.0.1:4242/", 4242)]
+
+
+@pytest.mark.parametrize("ends", [True, False])
+def test_an_engine_that_is_stuck_is_replaced(
+        tmp_path: Path, silent_program: int, monkeypatch: pytest.MonkeyPatch, ends: bool) -> None:
+    """It holds its lock and its port and answers nothing (0.36.0: «Η θύρα 8765 χρησιμοποιείται»)."""
+    stuck = background.FileLock(tmp_path / background.ENGINE_LOCK)
+    assert stuck.acquire()
+    calls: list[str] = []
+
+    def end(d: Path) -> bool:
+        calls.append("end")
+        if ends:
+            stuck.release()
+        return ends
+
+    class Started:
+        def poll(self) -> None:
+            return None
+
+    monkeypatch.setattr(desktop, "_settles_as_goldseeker", lambda p, s: False)
+    monkeypatch.setattr(desktop, "is_goldseeker", lambda p: "start" in calls)
+    monkeypatch.setattr(background, "end_stuck_engine", end)
+    monkeypatch.setattr(background, "start_engine", lambda d: calls.append("start") or Started())
+    monkeypatch.setattr(desktop, "open_window", lambda *a, **k: calls.append("window"))
+    if ends:
+        assert desktop.run_window(tmp_path, silent_program, "http://x/", object()) == 0
+        assert calls == ["end", "start", "window"]
+    else:
+        with pytest.raises(desktop.StartError, match="έχει κολλήσει"):
+            desktop.run_window(tmp_path, silent_program, "http://x/", object())
+        stuck.release()
+
+
+def test_a_window_that_never_appeared_does_not_block_the_icon(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.api.system import APP_VERSION
+
+    lock = _open_window(tmp_path, APP_VERSION)
+    monkeypatch.setattr(background, "focus_window", lambda d: False)
+    monkeypatch.setattr(background, "end_stuck_engine", lambda d: lock.release() or True)
+    mine = background.FileLock(tmp_path / background.WINDOW_LOCK)
+    assert not desktop._show_open_window(tmp_path, mine, patience_s=0) and mine.held
+    mine.release()
+
+
+def test_a_file_that_is_read_for_a_moment_is_waited_for(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows: control.json could not be replaced while the window read it, and the engine ended with
+    a PermissionError."""
+    monkeypatch.setattr(files.time, "sleep", lambda s: None)
+    answers: list[object] = [PermissionError(), PermissionError(), 7]
+
+    def do() -> object:
+        a = answers.pop(0)
+        if isinstance(a, Exception):
+            raise a
+        return a
+
+    assert files.patiently(do) == 7
+
+    def never() -> None:
+        raise PermissionError
+
+    with pytest.raises(PermissionError):
+        files.patiently(never)
+
+
+def test_closed_while_it_was_opening(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The window used to wait 90 seconds, unseen, for an engine that had already closed."""
+    class Ended:
+        def poll(self) -> int:
+            return 0
+
+    monkeypatch.setattr(desktop, "_settles_as_goldseeker", lambda p, s: False)
+    monkeypatch.setattr(desktop, "port_in_use", lambda p: False)
+    monkeypatch.setattr(desktop, "is_goldseeker", lambda p: False)
+    monkeypatch.setattr(background, "start_engine", lambda d: Ended())
+    monkeypatch.setattr(desktop, "open_window", lambda *a, **k: pytest.fail("a window onto nothing"))
+    assert desktop.run_window(tmp_path, 8765, "http://x/", object()) == 0
+
+
+def test_only_the_installed_app_ends_programs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(background.subprocess, "run", lambda *a, **k: pytest.fail("a program was ended"))
+    assert background.end_stuck_engine(tmp_path)  # nothing holds the lock
 
 
 def _open_window(tmp_path: Path, version: str) -> background.FileLock:
@@ -217,7 +352,7 @@ def test_an_open_window_of_this_or_a_newer_version_is_shown(
 
     lock = _open_window(tmp_path, "999.0.0" if newer else APP_VERSION)
     shown: list[Path] = []
-    monkeypatch.setattr(background, "focus_window", shown.append)
+    monkeypatch.setattr(background, "focus_window", lambda d: shown.append(d) or True)
     monkeypatch.setattr(background, "quit_all", lambda d: pytest.fail("it was closed"))
     assert desktop.run_window(tmp_path, 8765, "http://x/", object()) == 0
     assert shown == [tmp_path]

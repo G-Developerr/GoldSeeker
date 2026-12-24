@@ -39,6 +39,7 @@ import qrcode
 import qrcode.image.svg
 
 from app.background import clean_environment
+from app.core.files import take_place
 
 log = logging.getLogger("goldseeker.remote")
 
@@ -230,7 +231,7 @@ class Remote:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(value, f)
-        tmp.replace(self.path)
+        take_place(tmp, self.path)
         self.access = access
 
     def admit(self, headers: Mapping[str, str]) -> str | None:

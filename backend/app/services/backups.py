@@ -72,6 +72,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.crypto import DecryptionError, get_cipher
 from app.core.db import Base, EncryptedJSON, EncryptedText, UTCDateTime, sqlite_file, sqlite_url, utcnow
+from app.core.files import take_place
 from app.models import BackupRun
 from app.services.app_settings import get_setting, set_setting
 
@@ -498,7 +499,7 @@ def create(db: Session, trigger: str = "manual", now: datetime | None = None) ->
                 f.write(blob)
                 f.flush()
                 os.fsync(f.fileno())
-            os.replace(tmp, path)
+            take_place(tmp, path)
             # A safety backup deletes nothing: the owner may be restoring the oldest file.
             removed = [] if trigger == "pre_restore" else _apply_retention(folder, cfg["keep"], path)
             if not path.is_file() or path.stat().st_size != len(blob):

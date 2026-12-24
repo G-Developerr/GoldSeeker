@@ -36,6 +36,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import IO, Any
 
+from app.core.files import patiently, take_place
+
 log = logging.getLogger("goldseeker.background")
 
 HOST = "127.0.0.1"
@@ -86,7 +88,7 @@ def _write_json(path: Path, value: dict[str, Any]) -> None:
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(value, f)
-    tmp.replace(path)
+    take_place(tmp, path)
 
 
 def write_config(data_dir: Path, **changes: bool) -> dict[str, bool]:
@@ -106,7 +108,7 @@ class FileLock:
         self._file: IO[bytes] | None = None
 
     def acquire(self) -> bool:
-        f = self.path.open("a+b")
+        f = patiently(lambda: self.path.open("a+b"))
         try:
             if sys.platform == "win32":
                 import msvcrt
@@ -122,6 +124,10 @@ class FileLock:
             return False
         self._file = f
         return True
+
+    @property
+    def held(self) -> bool:
+        return self._file is not None
 
     def release(self) -> None:
         if self._file is not None:
@@ -375,6 +381,22 @@ def stop_engine(data_dir: Path, timeout_s: float = 30.0) -> bool:
     return _wait(stopped, timeout_s)
 
 
+def end_stuck_engine(data_dir: Path) -> bool:
+    """The last resort for an engine that holds its lock and its port but answers nothing, not even `stop`.
+    The installed Windows app only, as its installer does. The database is made for this: nothing half-done
+    is kept."""
+    if sys.platform == "win32" and _installed():
+        log.warning("Ending an engine that does not answer")
+        taskkill = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "taskkill.exe"
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run(  # noqa: S603 - the system's own program
+                [str(taskkill), "/F", "/FI", f"IMAGENAME eq {Path(sys.executable).name}",
+                 "/FI", f"PID ne {os.getpid()}"],
+                check=False, timeout=20, creationflags=subprocess.CREATE_NO_WINDOW,
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return _wait(lambda: lock_is_free(data_dir / ENGINE_LOCK), 10)
+
+
 # This computer talks to itself: a proxy of the system must neither be asked nor see the token.
 LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -508,19 +530,21 @@ def make_tray(icon_file: Path, open_window: Callable[[], None],
         return None
 
 
-def focus_window(data_dir: Path) -> None:
-    """Bring the window that is already open to the front."""
+def focus_window(data_dir: Path) -> bool:
+    """Bring the window that is already open to the front. False: its process shows no window."""
     if sys.platform != "win32":
-        return
+        return True  # nothing to find out with
     import ctypes
     from ctypes import wintypes
 
+    shown = False
     with contextlib.suppress(Exception):
         pid = int((data_dir / "window.pid").read_text(encoding="ascii"))
         user32 = ctypes.windll.user32
 
         @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
         def visit(hwnd: int, _: int) -> bool:
+            nonlocal shown
             owner = wintypes.DWORD()
             user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(owner))
             if owner.value != pid or not user32.IsWindowVisible(wintypes.HWND(hwnd)):
@@ -528,6 +552,8 @@ def focus_window(data_dir: Path) -> None:
             if user32.IsIconic(wintypes.HWND(hwnd)):
                 user32.ShowWindow(wintypes.HWND(hwnd), 9)  # SW_RESTORE
             user32.SetForegroundWindow(wintypes.HWND(hwnd))
+            shown = True
             return False
 
         user32.EnumWindows(visit, 0)
+    return shown
