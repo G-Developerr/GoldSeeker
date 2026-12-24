@@ -19,6 +19,7 @@ from app.services import (
     flows,
     fundamentals,
     landscape,
+    own_coins,
     plain,
     research,
     scheduler,
@@ -319,7 +320,7 @@ def refresh_fundamentals(
 
 
 @router.get("/market/overview")
-def market_overview(_: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
+def market_overview(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     c = db.scalar(
         select(ResearchCycle)
         .where(ResearchCycle.status.in_(("completed", "partial")))
@@ -332,10 +333,12 @@ def market_overview(_: User = Depends(current_user), db: Session = Depends(get_d
     top = sorted(assets, key=lambda a: a.rank or 10**6)[:100]
     ids = [a.coingecko_id for a in top]
     lines = db.scalars(select(AssetSparkline).where(AssetSparkline.coingecko_id.in_(ids))).all()
+    mine = [o for o in own_coins.of_user(db, user) if o.coingecko_id and set(o.kinds) - {"paper"}]
     return {
         "cycle": _cycle_out(c),
         "assets": [_asset_out(a) for a in top],
         "sparklines": {s.coingecko_id: s.points for s in lines},
+        "own": sorted(o.coingecko_id for o in mine if o.coingecko_id),
     }
 
 

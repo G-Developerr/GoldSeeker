@@ -655,6 +655,7 @@ export interface OpportunitiesResponse {
   cycle: ResearchCycle | null;
   items: OpportunityItem[];
   vetoed: { asset: ScoredAsset; evaluation: Evaluation | null }[];
+  waiting?: (AssetRow & { composite_score: number | null })[];
   has_profile?: boolean;
   real_money_allowed?: boolean;
   phase?: string | null;
@@ -2215,3 +2216,52 @@ export interface RevolutLink {
 }
 
 export type RevolutRead = ImportPreview & RevolutLink & { differences: { symbol: string; there: string; here: string }[] };
+
+/** The course of the real portfolio (backend/app/services/portfolio_path.py). */
+export type CourseStretch = {
+  key: string;
+  since: string;
+  from_start: boolean;
+  days: number;
+  eur: string | null;
+  pct: number | null;
+  new_money_eur: string;
+  coins: { symbol: string; coingecko_id: string | null; eur: string; value_eur: string }[];
+  missing: string[];
+};
+export type PortfolioCourse = {
+  since: string;
+  days: number;
+  known: boolean;
+  points: { day: string; have: number | null; put_in: number; gain: number | null }[];
+  from_sales_eur: string;
+  no_history: string[];
+  gaps: number;
+  stretches: CourseStretch[];
+};
+
+/** What changed since the owner last opened the digest (backend/app/services/since_visit.py). */
+export type SinceVisit = {
+  since: string;
+  hours: number;
+  scans: number;
+  mine: { eur: string; pct: number | null; missing: string[]; coins: { symbol: string; coingecko_id: string | null; eur: string; change_pct: number | null; traded: boolean }[] } | null;
+  btc_pct: number | null;
+  told: number;
+  serious: number;
+  messages: { id: number; title: string; severity: string; link: string | null; at: string }[];
+};
+
+/** Bitcoin against its EMA200, and how long earlier waits lasted (backend/app/services/btc_gate.py). */
+export type BtcGate = {
+  state: "above" | "below";
+  day: string;
+  close: number;
+  ema_200: number;
+  gap_pct: number;
+  need_pct: number | null;
+  since: string;
+  days: number;
+  points: { day: string; close: number; ema: number }[];
+  before: { from: string; all: number; long_days: number; long: number; median: number | null; longest: number | null; as_long: number | null };
+};

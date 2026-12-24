@@ -3,6 +3,7 @@
 import { Glossary } from "@/components/glossary";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { MarketMap } from "@/components/market-map";
 import { changeTone, StatusBadge } from "@/components/market";
 import { Sparkline } from "@/components/price-chart";
 import { LoadFailed, Stale } from "@/components/data-state";
@@ -15,7 +16,7 @@ import type { AssetRow, ResearchCycle } from "@/lib/types";
 type SortKey = "rank" | "change_24h_pct" | "change_7d_pct" | "volume_24h_eur";
 
 export default function MarketPage() {
-  const page = useApi<{ cycle: ResearchCycle | null; assets: AssetRow[]; sparklines?: Record<string, number[]> }>("/api/market/overview");
+  const page = useApi<{ cycle: ResearchCycle | null; assets: AssetRow[]; sparklines?: Record<string, number[]>; own?: string[] }>("/api/market/overview");
   const { data, loading } = page;
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortKey>("rank");
@@ -79,6 +80,8 @@ export default function MarketPage() {
         <Stat label="Εύρος αγοράς" value={m.breadth_pct != null ? `${Math.round(m.breadth_pct)}%` : "—"} hint="αναλυμένα νομίσματα πάνω από τον EMA50" />
         <Stat label="Κυριαρχία ETH" value={m.eth_dominance_pct != null ? `${m.eth_dominance_pct.toFixed(1).replace(".", ",")}%` : "—"} />
       </div>
+
+      <MarketMap assets={data.assets} own={data.own ?? []} />
 
       <Card
         className="mt-6"

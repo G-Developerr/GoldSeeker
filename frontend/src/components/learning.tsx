@@ -32,7 +32,7 @@ const fmtTick = (t: number, unit: string) =>
   unit === "%" ? (t === 0 ? "0%" : change(t)) : t.toLocaleString("el-GR", { maximumFractionDigits: 2 }) + unit;
 
 /** Axis label with as many decimals as the step needs: ticks 0,02% apart must not all read "0%". */
-function axisTick(t: number, ticks: number[], unit: string): string {
+export function axisTick(t: number, ticks: number[], unit: string): string {
   const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : 1;
   const digits = Math.min(6, Math.max(0, Math.ceil(-Math.log10(step) - 1e-9) + (/^2\.?5/.test((step / 10 ** Math.floor(Math.log10(step))).toFixed(1)) ? 1 : 0)));
   const usual = unit === "%" ? 1 : 2;
@@ -42,7 +42,7 @@ function axisTick(t: number, ticks: number[], unit: string): string {
 }
 
 /** The width a chart really has, so its text keeps its size on a phone instead of shrinking with the picture. */
-function useWidth(start: number): [number, (el: HTMLDivElement | null) => void] {
+export function useWidth(start: number): [number, (el: HTMLDivElement | null) => void] {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(start);
   useEffect(() => {

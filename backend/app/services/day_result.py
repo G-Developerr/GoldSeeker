@@ -20,7 +20,7 @@ ZERO = Decimal(0)
 DAY = timedelta(hours=24)
 CENT = Decimal("0.01")
 
-# symbol, coingecko id -> (fresh price or None, change of 24 hours in percent or None)
+# symbol, coingecko id -> (fresh price or None, change since the start in percent or None)
 Quote = Callable[[str, str | None], tuple[float | None, float | None]]
 
 
@@ -30,9 +30,10 @@ def _before(price: float | None, change: float | None) -> Decimal | None:
     return Decimal(str(price)) / (1 + Decimal(str(change)) / 100)
 
 
-def of(txs: list[portfolio.Tx], quote: Quote, now: datetime) -> dict[str, Any] | None:
-    """None when there was nothing in the portfolio during these 24 hours."""
-    since = now - DAY
+def of(txs: list[portfolio.Tx], quote: Quote, now: datetime, since: datetime | None = None) -> dict[str, Any] | None:
+    """None when there was nothing in the portfolio during these 24 hours. `since`: another moment to count
+    from; the change that `quote` gives is then the change since that moment."""
+    since = since or now - DAY
     old = [t for t in txs if t.executed_at <= since]
     then, end = portfolio.replay(old).positions, portfolio.replay(txs).positions
     rows, missing = [], []

@@ -1,11 +1,12 @@
 "use client";
 
+import { FilePick } from "@/components/file-pick";
 import Link from "next/link";
 import { useState } from "react";
 import { DataState, LoadFailed, Settling, Stale } from "@/components/data-state";
 import { Skeleton } from "@/components/motion";
 import { SaveLink } from "@/components/save-link";
-import { Alert, Badge, Button, Card, cx, Field, Input, PageHeader, ProgressBar, Select, Stat } from "@/components/ui";
+import { Alert, Badge, Button, Card, cx, PageHeader, ProgressBar, Select, Stat } from "@/components/ui";
 import { api, del, put } from "@/lib/api";
 import { athens, count, money, number, quantity, sign } from "@/lib/format";
 import { REFRESH, useAction, useApi } from "@/lib/hooks";
@@ -106,12 +107,10 @@ function Sales({ v }: { v: TaxYear }) {
 function Folder() {
   const own = useApi<Papers>("/api/tax/documents");
   const act = useAction();
-  const [inputKey, setInputKey] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
   const changed = () => window.dispatchEvent(new Event(REFRESH)); // the estimate above counts the papers too
 
-  async function add(files: FileList | null) {
-    if (!files?.length) return;
+  async function add(files: File[]) {
     let last: number | null = null;
     await act.run(async () => {
       for (const f of files) {
@@ -119,7 +118,6 @@ function Folder() {
         last = r.id;
       }
     });
-    setInputKey((k) => k + 1);
     if (last !== null) setOpen(last);
     changed();
   }
@@ -141,9 +139,7 @@ function Folder() {
                   <ProgressBar value={v.buys.length - missing.length} max={v.buys.length} label="Αγορές με αποδεικτικό" />
                 </div>
               )}
-              <Field label="Πρόσθεσε αρχεία" hint={`PDF, εικόνα, Excel ή CSV, έως ${v.file_bytes / MB} MB το καθένα. Χρησιμοποιείς ${number(v.used_bytes / MB, 1)} από ${v.all_bytes / MB} MB.`}>
-                <Input key={inputKey} type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.xlsx,.csv,.txt" disabled={act.busy} onChange={(e) => void add(e.target.files)} />
-              </Field>
+              <FilePick label="Πρόσθεσε αρχεία" hint={`PDF, εικόνα, Excel ή CSV, έως ${v.file_bytes / MB} MB το καθένα. Χρησιμοποιείς ${number(v.used_bytes / MB, 1)} από ${v.all_bytes / MB} MB.`} multiple accept={[".pdf", ".png", ".jpg", ".jpeg", ".xlsx", ".csv", ".txt"]} disabled={act.busy} onFiles={(files) => void add(files)} />
               {act.error && <Alert tone="critical">{act.error}</Alert>}
               {v.documents.length > 0 && (
                 <ul className="divide-y divide-ink-800">

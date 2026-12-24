@@ -136,8 +136,9 @@ class ViewPrices:
         return self.cache.get(("price", pair), ViewCache.PRICE_SECONDS, lambda: self.src.price(pair))
 
     def candles(self, pair: str, interval: str, start: datetime, end: datetime) -> list[Any]:
-        # `end` is "now" on these screens, so it only counts to the minute that the entry lives.
-        key = ("candles", pair, interval, start)
+        # `end` is "now" on most screens, so it only counts to the minute that the entry lives. A question about
+        # an older moment is another question: its last candle is not today's.
+        key = ("candles", pair, interval, start, end if utcnow() - end > timedelta(minutes=5) else None)
         return self.cache.get(key, ViewCache.CANDLE_SECONDS, lambda: self.src.candles(pair, interval, start, end))
 
 

@@ -34,7 +34,10 @@ RISK_WINDOW = timedelta(hours=72)
 # (code, Greek label, severity, pattern). Patterns are case-insensitive except agency acronyms.
 RISK_RULES: tuple[tuple[str, str, str, str], ...] = (
     ("hack", "Hack / κλοπή", "critical",
-     r"(?i)\b(hack(?:ed|s)?|exploit(?:ed|s)?|drain(?:ed|s)?|stole|stolen|theft|heist|attacker)\b"),
+     r"(?i)\b(hack(?:ed|s)?|exploit(?:ed|s)?|drain(?:ed|s)?|stole|stolen|theft|heist|attacker"
+     r"|security breach|(?:bridge|protocol|exchange|wallets?|contract) breach(?:ed)?)\b"),
+    # Never matched by itself: `risk_flags` puts it in the place of "hack" when the story is about its end.
+    ("hack_after", "Συνέχεια παλιάς κλοπής", "warning", r"(?!)"),
     ("rug", "Πιθανή απάτη (rug pull)", "critical", r"(?i)\b(rug ?pull(?:ed)?|exit scam|ponzi)\b"),
     ("insolvency", "Αφερεγγυότητα / πτώχευση", "critical",
      r"(?i)\b(insolven(?:t|cy)|bankrupt(?:cy)?|(?:halt|paus)(?:s|es|ed)? withdrawals)\b"),
@@ -75,8 +78,33 @@ ABOUT_CRYPTO = re.compile(
 )
 
 
+# The money came back or the withdrawals opened again: news about a theft that is already known. It has to be
+# done, in plain words, with nothing beside it that could be a new loss: in doubt it stays a theft.
+_NEAR = r"\b(?:[^.]|\.\d){0,30}\b"  # a few words further, same sentence ("$3.8M" does not end one)
+_ENDED = re.compile(
+    rf"(?i)\b(?:recover(?:s|ed)?|return(?:s|ed)){_NEAR}(?:stolen|hacked|exploited)\b"
+    rf"|\b(?:refunded|reimbursed){_NEAR}(?:users|victims|customers)\b"
+    r"|\bwithdrawals (?:have |are |were )?(?:resume[sd]?|reopen(?:s|ed)?|restored)\b"
+    rf"|\b(?:resume[sd]|reopen(?:s|ed)|restore[sd]){_NEAR}withdrawals\b"
+)
+_NOT_YET = re.compile(
+    r"(?i)\b(?:to|will|would|could|may|might|if|cannot|not|never|fail(?:s|ed)?|unable|try|tries|trying|vow\w*|pledge\w*"
+    r"|promis\w*|plan(?:s|ned|ning)?|work(?:s|ing)?|race[sd]?|racing|offer\w*|bount\w*|refus\w*|seek\w*|hope[sd]?|urge\w*"
+    r"|demand\w*|ask(?:s|ed|ing)?|aim(?:s|ed|ing)?) (?:\w+ ){0,2}?"
+    r"(?:recover|return|refund|reimburse|resume|reopen|restore|users|victims|customers)"
+)
+_FRESH = re.compile(
+    r"(?i)\b(?:hacked|exploited|drained|stolen|breached) (?:for|of|in|from|by)\b"
+    r"|\b(?:stole|suffer(?:s|ed)?|hit by|confirm(?:s|ed)?|tops|missing|los(?:es|t|ing)|drains?|again)\b"
+    r"|\$[\d.,]+ ?\w* (?:\w+ )?(?:hack|exploit|theft|heist|stolen)\b(?! crypto| funds| assets| tokens)"
+)
+
+
 def risk_flags(text: str) -> list[str]:
-    return [code for code, rx in _RISK if rx.search(text)]
+    found = [code for code, rx in _RISK if rx.search(text)]
+    if "hack" in found and _ENDED.search(text) and not (_FRESH.search(text) or _NOT_YET.search(text)):
+        found[found.index("hack")] = "hack_after"
+    return found
 
 
 def story_flags(title: str, summary: str | None, symbols: Sequence[str]) -> list[str]:
@@ -89,7 +117,8 @@ def story_flags(title: str, summary: str | None, symbols: Sequence[str]) -> list
 
 def flags_of(n: NewsItem) -> list[str]:
     """Headlines stored by an earlier version may carry a risk that has nothing to do with crypto."""
-    return [x for x in story_flags(n.title, n.summary, n.symbols or []) if x in (n.flags or [])]
+    kept = {*(n.flags or []), *(["hack_after"] if "hack" in (n.flags or []) else [])}
+    return [x for x in story_flags(n.title, n.summary, n.symbols or []) if x in kept]
 
 
 @dataclass(frozen=True)

@@ -114,6 +114,46 @@
   to { transform: translate3d(5%, 6%, 0) scale(1.12); }
 }
 
+/* A card that comes into sight draws its lines and bars then (lib/arrivals.ts): the class is on for a moment only. */
+.replay :is(*, ::before, ::after) {
+  animation: none !important;
+}
+
+/* The last point of a line appears when the line has reached it. */
+.course-end {
+  animation: land 0.45s var(--ease-glide) 0.62s backwards;
+}
+@keyframes land {
+  from { transform: scale(0); opacity: 0; }
+}
+
+/* The boxes of the market map come up one after the other, and the one under the mouse comes forward. */
+.tile {
+  isolation: isolate;
+  animation: tile 0.42s var(--ease-glide) backwards;
+}
+.tile > span {
+  transition: transform 0.22s var(--ease-glide);
+}
+@keyframes tile {
+  from { opacity: 0; transform: scale(0.82); }
+}
+@media (hover: hover) and (pointer: fine) {
+  .tile:hover {
+    z-index: 2;
+  }
+  .tile:hover > span {
+    transform: scale(1.04);
+  }
+}
+/* From the line of the average to where Bitcoin stands. */
+.gate-walk {
+  animation: walk 0.9s var(--ease-glide) 0.2s backwards;
+}
+@keyframes walk {
+  from { transform: translateX(0); }
+}
+
 /* A row that slides sideways under the finger. Its bar would cover the words. */
 .no-bar {
   scrollbar-width: none;

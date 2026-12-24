@@ -386,6 +386,14 @@ Open: a try with a real Revolut X account.
 - [x] The assistant's eye: same drawing, its own random blinks and glances, wider pupil, looks around during a scan
 - [x] A light that draws the small charts, cards that rise when they come into sight, a sliding mark on rows of choices
 
+## Between phases — The course of the portfolio, a map of the market, while you were away (0.35.0) ✅
+- [x] What everything is worth against the money put in, day by day, and what each coin brought in a stretch (`services/portfolio_path.py`)
+- [x] A map of the market: the large coins as boxes, 24 hours or 7 days, the owner's own marked
+- [x] What the rule waits for: Bitcoin against its EMA200, how earlier waits went, which coins wait with it (`services/btc_gate.py`)
+- [x] What changed since the digest was last opened (`services/since_visit.py`), also from the assistant
+- [x] The end of a theft (money returned, withdrawals open again) is no longer read as a new one; security breaches are
+- [x] Files by drag and drop, a page for wrong addresses in Greek, charts that are drawn when they come into sight
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

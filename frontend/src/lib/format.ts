@@ -26,6 +26,9 @@ export function money(v: string | number | null | undefined): string {
   return Number.isFinite(n) ? eur.format(flat(n, 2)) : "—";
 }
 
+/** A result in euro: a gain carries its plus. */
+export const signed = (v: string | number | null): string => `${sign(v) > 0 ? "+" : ""}${money(v)}`;
+
 /** Money that was really spent: an amount under a cent is shown, never as 0,00 €. */
 export function spent(v: string | number | null | undefined): string {
   const n = Number(v ?? NaN);

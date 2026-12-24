@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import RowId, current_user, owner_user
 from app.core.db import get_db
 from app.models import BacktestRun, User
-from app.services import autopaper, backtest, benchmark, outcomes, paper, race, truth
+from app.services import autopaper, backtest, benchmark, outcomes, paper, portfolio_path, race, truth
 
 router = APIRouter(prefix="/api/learning", tags=["learning"])
 
@@ -221,6 +221,17 @@ def get_benchmark(
 ) -> dict[str, Any]:
     with _prices(factory) as src:
         return benchmark.both(db, user, src)
+
+
+@router.get("/portfolio-path")
+def get_portfolio_path(
+    user: User = Depends(owner_user),
+    db: Session = Depends(get_db),
+    factory: Callable = Depends(get_view_factory),
+) -> dict[str, Any] | None:
+    """The real portfolio day by day, and what each coin brought."""
+    with _prices(factory) as src:
+        return portfolio_path.view(db, user, src)
 
 
 @router.put("/benchmark")
