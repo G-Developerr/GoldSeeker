@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, get, post } from "@/lib/api";
 import { count } from "@/lib/format";
-import { ACCOUNT_CHANGED, NOTIFICATIONS_CHANGED, REFRESH, toLogin } from "@/lib/hooks";
+import { ACCOUNT_CHANGED, NOTIFICATIONS_CHANGED, REFRESH, toLogin, useApi } from "@/lib/hooks";
 import { badge, renew } from "@/lib/push";
 import { useArrivals } from "@/lib/arrivals";
 import { useSpotlight } from "@/lib/spotlight";
@@ -96,12 +96,14 @@ function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges
 }
 
 function Logo() {
+  const health = useApi<{ version: string }>("/api/health");
   return (
     <Link href="/" className="flex items-center gap-2.5 px-3">
       <BrandMark size={32} />
       <span className="text-[15px] font-semibold tracking-wide">
         Gold<span className="text-gold-400">Seeker</span>
       </span>
+      {health.data && <span className="mt-0.5 text-[11px] tabular-nums text-ink-400" title="Η έκδοση που τρέχει">{health.data.version}</span>}
     </Link>
   );
 }

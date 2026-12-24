@@ -150,6 +150,48 @@ def test_window_of_a_new_version_replaces_the_old_engine(tmp_path: Path, monkeyp
     assert calls == ["stop", "start", "http://x/"]
 
 
+def _open_window(tmp_path: Path, version: str) -> background.FileLock:
+    lock = background.FileLock(tmp_path / background.WINDOW_LOCK)
+    assert lock.acquire()
+    (tmp_path / background.CONTROL_FILE).write_text(json.dumps({"port": 1, "token": "t", "version": version}))
+    return lock
+
+
+def test_an_open_window_of_an_older_version_is_replaced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    lock = _open_window(tmp_path, "0.27.0")
+    monkeypatch.setattr(background, "focus_window", lambda d: pytest.fail("the old version was shown"))
+    monkeypatch.setattr(background, "quit_all", lambda d: lock.release() or 0)
+    monkeypatch.setattr(background, "stop_engine", lambda d: True)
+    monkeypatch.setattr(desktop, "port_in_use", lambda _: True)
+    monkeypatch.setattr(desktop, "is_goldseeker", lambda _: True)
+    opened: list[str] = []
+    monkeypatch.setattr(desktop, "open_window", lambda w, url, *a, **k: opened.append(url))
+    assert desktop.run_window(tmp_path, 8765, "http://x/", object()) == 0
+    assert opened == ["http://x/"]
+
+
+def test_an_older_window_that_does_not_close_is_said(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    lock = _open_window(tmp_path, "0.9.0")
+    monkeypatch.setattr(background, "quit_all", lambda d: 1)
+    with pytest.raises(desktop.StartError, match="παλιότερη έκδοση"):
+        desktop.run_window(tmp_path, 8765, "http://x/", object())
+    lock.release()
+
+
+@pytest.mark.parametrize("newer", [False, True])
+def test_an_open_window_of_this_or_a_newer_version_is_shown(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, newer: bool) -> None:
+    from app.api.system import APP_VERSION
+
+    lock = _open_window(tmp_path, "999.0.0" if newer else APP_VERSION)
+    shown: list[Path] = []
+    monkeypatch.setattr(background, "focus_window", shown.append)
+    monkeypatch.setattr(background, "quit_all", lambda d: pytest.fail("it was closed"))
+    assert desktop.run_window(tmp_path, 8765, "http://x/", object()) == 0
+    assert shown == [tmp_path]
+    lock.release()
+
+
 def test_closing_the_window_stops_the_engine_only_when_asked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     stops: list[Path] = []
     monkeypatch.setattr(background, "stop_engine", lambda d: stops.append(d) or True)
