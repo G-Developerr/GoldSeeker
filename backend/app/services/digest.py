@@ -42,6 +42,7 @@ from app.services import (
     cooling,
     daily_report,
     day_result,
+    entries,
     events,
     fundamentals,
     guard,
@@ -687,6 +688,7 @@ def build(db: Session, user: User, now: datetime | None = None) -> dict[str, Any
     stops = guard.view(db, user, now)
     money = _money(db, user, now, stops)
     market = _market(db, cycle, {c["coingecko_id"] for c in coins}, now) if cycle else None
+    entry = entries.view(db, cycle, list(db.scalars(select(AssetAssessment).where(AssetAssessment.cycle_id == cycle.id))), now) if cycle else None
 
     top = _coin_items(coins) + _guard_items(stops) + _records(db, user, now, safety) + _system(status["checks"], (cycle.data_warnings or []) if cycle else [], db)
     if cycle:
@@ -707,6 +709,7 @@ def build(db: Session, user: User, now: datetime | None = None) -> dict[str, Any
         "verdict": _verdict(top), "brief": _brief(coins, money, cycle, market, len(candidates)), "top": top, "folded": fold(top), "coins": coins,
         "day": _day(db, user, now, coins, cycle), "accuracy": _accuracy(db),
         "money": money, "market": market, "candidates": [daily_report._cand(a) for a in candidates],  # noqa: SLF001
+        "entry": entry,
         "news": _market_news(recent, trust, shown), "news_at": news.last_fetch(db),
         "scan": {"id": cycle.id, "at": cycle.finished_at or cycle.started_at, "compared_at": before.started_at if before else None,
                  "universe": cycle.universe_size, "analysed": cycle.analysed} if cycle else None,

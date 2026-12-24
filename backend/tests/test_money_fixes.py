@@ -28,7 +28,7 @@ from app.models import (
 )
 from app.providers.binance import Candle
 from app.services import opportunity_fund as fund
-from app.services import paper, portfolio, risk, scenarios, sizing, spend_guard, validator
+from app.services import paper, portfolio, risk, scenarios, sizing, spend_guard, today, validator
 from app.services import venues as venue_svc
 from app.services.venues import seed_venues
 from tests.test_phase4 import _buy, _calm, _ctx, _profile, _user
@@ -84,6 +84,16 @@ def test_exposure_counts_the_recorded_holdings(db: Session) -> None:
     exposure = next(c for c in risk.overview(db, u)["checks"] if c["code"] == "exposure")
     assert exposure["state"] == "warn"
     assert D(next(x for x in _size(db, u, "BBB")["limits"] if x["code"] == "exposure")["max_eur"]) == D("42.85")
+
+
+def test_a_full_exposure_on_an_empty_portfolio_says_where_it_comes_from(db: Session) -> None:
+    seed_venues(db)
+    u = _user(db)
+    _profile(db, u, crypto="5000")
+    assert next(c for c in risk.overview(db, u)["checks"] if c["code"] == "exposure")["state"] == "blocked"  # it still holds
+    steps = [s for s in today.standing(db, u, utcnow()) if "κρυπτό" in s["text"]]
+    assert [(s["link"], s["level"]) for s in steps] == [("/finance", "todo")] and "50% των χρημάτων σου, με όριο 30%" in steps[0]["text"]
+    assert not any("Έφτασες" in s["text"] for s in steps)
 
 
 def test_exposure_already_full_is_not_called_paper_only(db: Session) -> None:

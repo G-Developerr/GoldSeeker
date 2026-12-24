@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Changes, Report, dayLabel } from "@/components/daily-report";
 import { DataState, Settling, Trouble } from "@/components/data-state";
-import { Accuracy, Ahead, Candidates, Market, Money, MyCoins, News, Safety, System } from "@/components/digest";
+import { Accuracy, Ahead, Market, Money, MyCoins, News, Safety, System } from "@/components/digest";
+import { Entry } from "@/components/entry";
 import { Glance, Parts, Top } from "@/components/digest-top";
 import { Since } from "@/components/since-visit";
 import { ScanLive } from "@/components/scan-live";
@@ -46,6 +47,7 @@ export default function DigestPage() {
                 <Parts />
                 <div className="mt-6 space-y-8">
                   <Top d={d} />
+                  <div id="entry" className="scroll-mt-32"><Entry d={d} /></div>
                   <Since />
                   <Glance d={d} />
                   <div id="coins" className="scroll-mt-32"><MyCoins d={d} /></div>
@@ -53,7 +55,6 @@ export default function DigestPage() {
                   <div className="gap-6 lg:columns-2 [&>*]:mb-6 [&>*]:scroll-mt-32 [&>*]:break-inside-avoid">
                     <div id="money"><Money m={d.money} /></div>
                     <div id="ahead"><Ahead a={d.ahead} /></div>
-                    <div><Candidates d={d} /></div>
                     <Card title="Τι άλλαξε στην έρευνα" subtitle={kept.data?.report ? `Στη σύνοψη της ημέρας ${dayLabel(kept.data.report.day, true)}, σε σχέση με την προηγούμενη` : undefined}>
                       <DataState of={kept}>
                         {(k) => (k.report ? <Changes diff={k.report.diff} labels={k.report.status_labels} /> : <p className="text-sm text-ink-300">Θα φανεί με την πρώτη σύνοψη: {athens(k.next_at)}</p>)}

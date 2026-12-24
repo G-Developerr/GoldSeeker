@@ -17,8 +17,8 @@ from app.models import AssetAssessment, ResearchCycle, User, Venue, WatchlistIte
 from app.services import (
     audit,
     btc_gate,
+    entries,
     live_prices,
-    news,
     precheck,
     presell,
     scenarios,
@@ -27,12 +27,8 @@ from app.services import (
     validator,
 )
 from app.services import risk as risk_svc
-from app.services.research import TREND_REASON
 
 router = APIRouter(prefix="/api", tags=["opportunities"])
-
-
-TREND = set(TREND_REASON.values())
 
 
 def _latest_cycle(db: Session) -> ResearchCycle | None:
@@ -79,19 +75,12 @@ def opportunities(user: User = Depends(current_user), db: Session = Depends(get_
         # A good technical picture, held back by Bitcoin's trend before anything else was asked. Seen, never proposed.
         "waiting": [
             {**_asset_out(a), "composite_score": a.composite_score}
-            for a in sorted(assets, key=lambda a: -(a.technical_score or 0)) if a.stage == "analysed" and TREND & set(a.reasons or []) and not _in_danger(db, a)
+            for a in entries.waiting(db, list(assets))
         ],
         "has_profile": ctx.summary is not None,
         "real_money_allowed": bool(ctx.summary and ctx.summary.real_money_allowed),
         "phase": ctx.summary.phase if ctx.summary else None,
     }
-
-
-def _in_danger(db: Session, a: AssetAssessment) -> bool:
-    """A headline about a theft, a fraud or the like that names this coin."""
-    alias = news.CoinAlias(a.symbol, a.name)
-    found = {f for _, n in news.recent_risk(db, a.symbol, a.name) for f in news.about_coin(n, alias)}
-    return any(news.RISK_SEVERITY.get(f) == "critical" for f in found)
 
 
 @router.get("/opportunities/gate")

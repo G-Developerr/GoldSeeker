@@ -74,6 +74,15 @@ def last_backup(db: Session) -> BackupRun | None:
                       .order_by(BackupRun.started_at.desc()).limit(1)).first()
 
 
+def typed_exposure(c: dict[str, Any]) -> Step:
+    """No holding is recorded, so the profile itself fills this limit. «Έφτασες το όριο» on an empty portfolio
+    says neither why nor what to do. The limit holds as before."""
+    used, limit = (f"{c[k]:g}%".replace(".", ",") for k in ("used", "limit"))
+    text = (f"Το Οικονομικό Προφίλ γράφει ότι έχεις ήδη κρυπτό: {used} των χρημάτων σου, με όριο {limit}. "
+            "Το Χαρτοφυλάκιο είναι άδειο. Δες αν τα ποσά στο «Περιουσία σήμερα» είναι σωστά.")
+    return step(text, "/finance", "Δες το προφίλ")
+
+
 def standing(db: Session, user: User, at: datetime) -> list[Step]:
     """What stays open until the owner does it. Also used by the weekly review. Never "buy" or "sell"."""
     out: list[Step] = []
@@ -81,7 +90,9 @@ def standing(db: Session, user: User, at: datetime) -> list[Step]:
     if not ov["has_profile"]:
         out.append(step("Συμπλήρωσε και έγκρινε το Οικονομικό Προφίλ, για να υπολογίζονται τα όριά σου.", "/finance", "Συμπλήρωση"))
     for c in ov["checks"]:
-        if c["state"] == "blocked" and c["code"] != "monthly_budget":
+        if c["code"] == "exposure" and c["state"] in ("blocked", "warn") and not ov["open_positions"]:
+            out.append(typed_exposure(c))
+        elif c["state"] == "blocked" and c["code"] != "monthly_budget":
             out.append(step(f"Έφτασες το όριο «{c['label']}». Καμία νέα αγορά μέχρι να αλλάξει.", "/risk", "Δες το όριο", "urgent"))
         elif c["state"] == "warn" and c["code"] != "monthly_budget":
             out.append(step(f"Είσαι κοντά στο όριο «{c['label']}».", "/risk", "Δες το όριο", "urgent"))

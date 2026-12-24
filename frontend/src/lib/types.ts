@@ -1857,6 +1857,20 @@ export interface AccountSafety {
 type DigestMove = { coingecko_id: string; symbol: string; change_24h_pct: number | null };
 type DigestSector = { label: string; change_7d_pct: number };
 
+/** «Σε ποιο να μπω;» as the rule answers it today (backend/app/services/entries.py). */
+export interface DigestEntry {
+  kind: "ready" | "confirm" | "waiting" | "nearest" | "old";
+  answer: string;
+  why: string;
+  state: "above" | "below" | "unknown" | null;
+  need_pct: number | null;
+  min_score: number;
+  more: number;
+  avoid: number;
+  analysed: number;
+  coins: { coingecko_id: string; symbol: string; name: string; status: string | null; technical_score: number | null; composite_score: number | null; change_7d_pct: number | null }[];
+}
+
 export interface Digest {
   generated_at: string;
   verdict: { tone: "urgent" | "important" | "calm"; text: string };
@@ -1913,6 +1927,7 @@ export interface Digest {
     down: DigestMove[];
   } | null;
   candidates: ReportCandidate[];
+  entry: DigestEntry | null;
   news: DigestNews[];
   news_at: string | null;
   scan: { id: number; at: string; compared_at: string | null; universe: number; analysed: number } | null;
