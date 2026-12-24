@@ -2,7 +2,7 @@
 
 from app.models.agent import AgentMessage, ProviderSecret
 from app.models.audit import AuditLog
-from app.models.automation import DailyReport, Notification, WeeklyReview
+from app.models.automation import DailyReport, Notification, Reminder, WeeklyReview
 from app.models.finance import FinancialProfileVersion, MonthlyActual, Wallet
 from app.models.improvement import ImprovementRequest
 from app.models.journal import DecisionEntry
@@ -67,6 +67,7 @@ __all__ = [
     "MarketPicture",
     "MonthlyActual",
     "ProviderBudget",
+    "Reminder",
     "SpendLedgerEntry",
     "SpendRequest",
     "User",

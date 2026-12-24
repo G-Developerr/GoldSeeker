@@ -70,7 +70,7 @@ def _question(db: Session, message_id: int) -> tuple[str, bool]:
                   .order_by(AgentMessage.id.desc()).first())
         if before is not None:
             words = f"{words}\nΣτην ερώτηση: {before.text}"
-    return words, not (answer.meta or {}).get("offer")
+    return words, not answer.extra.get("offer")
 
 
 @router.get("")

@@ -161,3 +161,18 @@ dollar rose while it was invested. From 2026-12-21 on, a coin that stops trading
 The bars of the hourly check (`services/pulse.py`) were set by how many messages they give, not by profit. Over nine
 months of 2026, hourly prices of 12 coins, a move of 1.5 usual days in an hour (at least 4 %) or 2.5 in a day (at least 8 %) happens
 2 to 5 times a month per coin (3.5 on average); half a usual day beyond a level, 2 to 6 times. No claim is made about what follows.
+
+## Fed days (0.32.0)
+
+Question: does Bitcoin move more after a decision of the Fed, and which way? Hourly BTCUSDT candles of Binance, the 32 scheduled decisions from
+February 2023 to December 2026, from 14:00 in New York, against 176 other Wednesdays at the same hour. Range = highest over lowest.
+
+| After | Median range, Fed | Median range, other Wednesdays | Fed days wider than the usual one | Up |
+|---|---|---|---|---|
+| 4 hours | 3.01 % | 1.29 % | 31 of 32 | 16 of 32 |
+| 24 hours | 4.90 % | 3.52 % | 22 of 32 | |
+
+It shows how much the price moves, not where it goes. So the app warns before a purchase in the 24 hours before a decision
+and changes nothing in the rule, the score or the amounts. The same was not measured for US inflation, the ECB or the options, and
+the app says so. Dates (`services/events.py`) were read on 2026-12-24 through search results of the official pages, which this
+environment cannot open directly: federalreserve.gov, bls.gov, ecb.europa.eu, support.deribit.com. They can change.

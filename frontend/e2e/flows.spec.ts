@@ -198,3 +198,45 @@ test("a device that wants less motion gets none", async ({ page }) => {
     await expect.poll(() => page.evaluate(() => document.getAnimations().filter((a) => Number(a.effect?.getComputedTiming().duration) > 20).length), { message: path }).toBe(0);
   }
 });
+
+test("a sale is counted before it is made", async ({ page }) => {
+  await page.goto("/portfolio");
+  await page.getByRole("link", { name: "Αν το πουλήσεις →" }).filter({ visible: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Πριν πουλήσεις" })).toBeVisible();
+  await page.getByRole("button", { name: "25%", exact: true }).click();
+  await page.getByRole("button", { name: "Υπολόγισε" }).click();
+  await expect(page.locator("main")).toContainText("Θα πάρεις περίπου");
+  await expect(page.locator("main")).toContainText("Τι να ξέρεις πριν το κάνεις");
+  await page.getByRole("button", { name: "Όλο", exact: true }).click(); // the answer leaves: the page has to survive that
+  await expect(page.getByText("Θα πάρεις περίπου")).toHaveCount(0); // never next to another amount
+  await expect(page.getByRole("heading", { name: "Πριν πουλήσεις" })).toBeVisible();
+  await page.getByRole("navigation", { name: "Αγορά ή πώληση" }).getByRole("link", { name: "Αγορά" }).click();
+  await expect(page.getByRole("heading", { name: "Πριν αγοράσεις" })).toBeVisible();
+});
+
+test("a reminder is said to the assistant, saved, moved and erased", async ({ page }, info) => {
+  const words = `να δω τα stop μου ${info.project.name}`;
+  await page.goto("/agent");
+  const box = page.locator("main textarea, main form input").last();
+  await box.fill(`θύμισέ μου αύριο το πρωί ${words}`);
+  await box.press("Enter");
+  await expect(page.getByLabel("Τι να σου θυμίσω")).toHaveValue(words);
+  await page.getByRole("button", { name: "Βάλε την υπενθύμιση" }).click();
+  await expect(page.getByText("Μπήκε για")).toBeVisible();
+
+  await page.goto("/notifications#reminders");
+  const row = page.locator("#reminders li").filter({ hasText: words });
+  await expect(row).toContainText("9:00 π.μ.");
+  await row.getByRole("button", { name: "Αλλαγή" }).click();
+  const form = page.locator("#reminders li form");
+  await form.getByLabel("Επανάληψη").selectOption("week");
+  await form.getByRole("button", { name: "Αποθήκευση" }).click();
+  await expect(row).toContainText("Κάθε εβδομάδα");
+  await page.goto("/");
+  await expect(page.locator("main")).toContainText(words);
+
+  await page.goto("/notifications#reminders");
+  page.once("dialog", (d) => d.accept());
+  await row.getByRole("button", { name: "Διαγραφή" }).click();
+  await expect(row).toHaveCount(0);
+});

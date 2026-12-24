@@ -5,6 +5,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { AGENT_RENAMED, AgentAvatar, BRAIN_LABEL } from "@/components/agent";
 import { Trouble } from "@/components/data-state";
 import { RequestCard } from "@/components/improvement";
+import { ReminderDraft } from "@/components/reminders";
 import { Alert, Badge, Button, Card, cx, Field, Input, Select, Spinner } from "@/components/ui";
 import { del, get, post, put } from "@/lib/api";
 import { ASK_EVENT, takeOver } from "@/lib/ask";
@@ -101,11 +102,11 @@ function AskForIt({ m }: { m: AgentMessage }) {
   );
 }
 
-function Bubble({ m, name, isNew, onAsk }: { m: AgentMessage; name: string; isNew: boolean; onAsk?: (q: string) => void }) {
+function Bubble({ m, name, isNew, draft, onAsk }: { m: AgentMessage; name: string; isNew: boolean; draft: boolean; onAsk?: (q: string) => void }) {
   if (m.role === "user") {
     return (
       <div className="flex justify-end">
-        <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gold-500/15 px-4 py-2.5 text-sm text-ink-100">
+        <div className="max-w-[85%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl rounded-br-md bg-gold-500/15 px-4 py-2.5 text-sm text-ink-100">
           {m.content}
         </div>
       </div>
@@ -136,6 +137,7 @@ function Bubble({ m, name, isNew, onAsk }: { m: AgentMessage; name: string; isNe
         </div>
         {m.sources.length > 0 && <div className="mt-1 px-1 text-[11px] text-ink-400">Πηγές: {m.sources.join(" · ")}</div>}
         {m.note && <div className="mt-1 px-1 text-[11px] text-warn">{m.note}</div>}
+        {draft && <ReminderDraft messageId={m.id} isNew={isNew} />}
         {(m.offer || onAsk) && <AskForIt m={m} />}
         {onAsk && m.ask.length > 0 && (
           <div className="mt-2 px-1">
@@ -354,6 +356,7 @@ export default function AgentPage() {
   const opened = useRef(false);
   const name = status.data?.name ?? "Τζίνι";
   const messages = history.data ?? [];
+  const lastWish = messages.slice(-6).findLast((m) => m.remind)?.id; // its form stays, also after another question or two
   const showIdeas = ideas ?? (history.data !== null && messages.length === 0);
 
   // The newest message is always in view: at once when the page opens, gliding afterwards.
@@ -481,18 +484,18 @@ export default function AgentPage() {
             {status.data && history.data && (
               <div className="flex items-start gap-3">
                 <AgentAvatar size={32} />
-                <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-tl-md border border-ink-700 bg-ink-850 px-4 py-2.5 text-sm leading-relaxed text-ink-100">
+                <div className="max-w-[85%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl rounded-tl-md border border-ink-700 bg-ink-850 px-4 py-2.5 text-sm leading-relaxed text-ink-100">
                   {status.data.welcome}
                 </div>
               </div>
             )}
             {messages.map((m, i) => (
-              <Bubble key={m.id} m={m} name={name} isNew={m.id === answered} onAsk={i === messages.length - 1 && !pending ? (q) => void send(q) : undefined} />
+              <Bubble key={m.id} m={m} name={name} isNew={m.id === answered} draft={m.id === lastWish} onAsk={i === messages.length - 1 && !pending ? (q) => void send(q) : undefined} />
             ))}
             {pending && (
               <>
                 <div className="flex animate-rise justify-end">
-                  <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gold-500/15 px-4 py-2.5 text-sm text-ink-100">{pending}</div>
+                  <div className="max-w-[85%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl rounded-br-md bg-gold-500/15 px-4 py-2.5 text-sm text-ink-100">{pending}</div>
                 </div>
                 <div className="flex animate-rise items-center gap-3 text-sm text-ink-400" role="status">
                   <AgentAvatar size={32} thinking />
@@ -505,7 +508,7 @@ export default function AgentPage() {
                 </div>
                 {next.map((q, i) => (
                   <div key={i} className="flex animate-rise justify-end">
-                    <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gold-500/5 px-4 py-2.5 text-sm text-ink-300">
+                    <div className="max-w-[85%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl rounded-br-md bg-gold-500/5 px-4 py-2.5 text-sm text-ink-300">
                       {q}
                       <span className="mt-1 block text-[11px] text-ink-400">Στη σειρά</span>
                     </div>

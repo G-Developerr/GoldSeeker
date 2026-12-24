@@ -25,7 +25,7 @@ export const NAV: NavGroup[] = [
       { href: "/portfolio", label: "Χαρτοφυλάκιο", icon: "M3 6h14v10H3zM7 6V4h6v2M3 10h14", words: "θεσεις αγορες πωλησεις κινησεις revolut portfolio" },
       { href: "/wallets", label: "Πορτοφόλια", icon: "M3 6h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 6l9-3v3M13.5 11.5v.01", words: "wallet διευθυνση ledger metamask phantom υπολοιπο blockchain" },
       { href: "/guard", label: "Φύλακας", icon: "M4 17V9h3v8M4 9l3-3h3v11M10 6l3-3h3v14M2 17h16", words: "stop προστασια ακυρωση πτωση bitcoin παυση ζημιες guard" },
-      { href: "/check", label: "Πριν αγοράσεις", icon: "M4 10l4 4 8-9M3 17h14", words: "ελεγχος να αγορασω να βαλω φαναρι οριο check" },
+      { href: "/check", label: "Πριν αγοράσεις", icon: "M4 10l4 4 8-9M3 17h14", words: "ελεγχος να αγορασω να βαλω φαναρι οριο check πριν αγορασεις πουλησεις πωληση πουλησω sell" },
       { href: "/pnl", label: "Κέρδη / Ζημιές", icon: "M4 16V9M10 16V4M16 16v-5", words: "pnl κερδος ζημια" },
       { href: "/risk", label: "Διαχείριση Ρίσκου", icon: "M10 3l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V5z", words: "ορια ασφαλεια risk drawdown" },
       { href: "/finance", label: "Οικονομικό Προφίλ", icon: "M10 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 17c0-3 3-5 6-5s6 2 6 5", words: "εισοδημα εξοδα αποθεματικο μισθος" },

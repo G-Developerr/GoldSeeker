@@ -12,7 +12,7 @@ from app.api.deps import current_user, owner_user
 from app.api.research import _asset_out, _cycle_out
 from app.core.db import get_db
 from app.models import AssetAssessment, ResearchCycle, User, Venue, WatchlistItem
-from app.services import audit, live_prices, precheck, scenarios, scoring, sizing, validator
+from app.services import audit, live_prices, precheck, presell, scenarios, scoring, sizing, validator
 from app.services import risk as risk_svc
 
 router = APIRouter(prefix="/api", tags=["opportunities"])
@@ -130,6 +130,26 @@ def check_before_buying(body: CheckIn, user: User = Depends(current_user), db: S
         return precheck.check(db, user, body.coingecko_id, body.amount_eur)
     except precheck.PrecheckError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+
+
+class SellIn(BaseModel):
+    symbol: str = Field(min_length=1, max_length=24)
+    percent: Decimal | None = Field(default=None, gt=0, le=100, max_digits=5, decimal_places=2)
+    amount_eur: Decimal | None = Field(default=None, gt=0, le=scenarios.MAX_AMOUNT * 100, max_digits=12, decimal_places=2)
+
+
+@router.get("/check/sell")
+def what_can_be_sold(user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    return {"coins": presell.coins(db, user)}
+
+
+@router.post("/check/sell")
+def check_before_selling(body: SellIn, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict:
+    """A POST for the same reason. Nothing is stored and nothing is ordered."""
+    try:
+        return presell.check(db, user, body.symbol, percent=body.percent, amount_eur=body.amount_eur)
+    except presell.PresellError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
 
 
 @router.get("/risk")

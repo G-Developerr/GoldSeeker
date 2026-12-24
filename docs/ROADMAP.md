@@ -359,6 +359,16 @@ Not built, no free and reliable source: token unlock calendars, labelled wallets
 - [x] The stops are read before the morning digest is written; a theft elsewhere is no longer shown as the coin's own
 - [x] Weekly review: fees of the week and what the pilot bought
 
+## Between phases — Before selling, reminders, what is coming (0.32.0) ✅
+- [x] "Before you sell": what stays in the hand after fees, the result, what is left, the month (`services/presell.py`)
+- [x] Reminders read out of the owner's Greek words, checked and saved by the owner, told once (`services/reminders.py`)
+- [x] A calendar of the Fed, US inflation, the ECB and quarterly options, in the digest and before a purchase (`services/events.py`)
+- [x] How much Bitcoin moves on Fed days, measured (`docs/SIGNAL_STUDY.md`)
+- [x] The assistant on sales, the calendar, the best month, days under the EMA200, coins stronger than Bitcoin (`services/agent_ahead.py`)
+- [x] Links and next questions of private answers are encrypted
+
+To do before the end of 2027: the calendar's dates for 2028.
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

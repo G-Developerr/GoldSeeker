@@ -242,6 +242,7 @@ class Section:
     sources: list[str] = field(default_factory=list)
     private: bool = False
     offer: str | None = None  # a request to the developers fits here: missing | broken | idea
+    remind: bool = False  # the question holds a reminder: the owner checks it under the answer and saves it
 
 
 @dataclass
@@ -813,6 +814,8 @@ def compare(ctx: Ctx) -> Section:
     assets = ctx.assets[:4]
     if len(assets) == 1 and assets[0].symbol != "BTC" and (btc := ctx.asset("BTC")):
         assets = [assets[0], btc]
+    if (not assets or ctx.plan.followup and len(assets) == 1) and nlu.has(ctx.plan.tokens, *CALM):
+        return screen(ctx)  # «ποιο είναι πιο ασφαλές;», of all of them
     if len(assets) < 2:
         return _which_coin(ctx, "να συγκρίνω (γράψε δύο ή περισσότερα)")
 
@@ -1235,10 +1238,25 @@ def news_search(ctx: Ctx) -> Section:
     if _is_greek(ctx.plan) and latin:
         words += latin
         label += latin
+    period = None  # «έγινε κάποιο hack σήμερα;» is about today, not about the month
+    if words:
+        midnight = utcnow().astimezone(ATHENS).replace(hour=0, minute=0, second=0, microsecond=0)
+        if span := _span(ctx.plan.tokens, midnight):
+            period = span
+        elif nlu.says(ctx.plan.tokens, "σημερα"):
+            period = "Σήμερα", midnight, midnight + timedelta(days=1)
+        elif nlu.says(ctx.plan.tokens, "εβδομαδα|βδομαδα"):
+            period = "Τις τελευταίες 7 ημέρες", midnight - timedelta(days=7), midnight + timedelta(days=1)
     if words:
         hits = [n for n in items if any(w in f" {n.title} {n.summary or ''} ".lower() for w in words)]
         shown = ", ".join(dict.fromkeys(label))
         if hits:
+            within = [n for n in hits if period and n.published_at and period[1] <= n.published_at < period[2]]
+            if period and not within:
+                last = max(hits, key=lambda n: n.published_at.timestamp() if n.published_at else 0)
+                return Section(f"{period[0]} δεν βρήκα κάτι για «{shown}» στις πηγές μου. Είναι λίγες, άρα δεν σημαίνει ότι δεν έγινε. Το πιο πρόσφατο που έχω:\n{_news_line(last)}", links, [f"Ειδήσεις για {label[0]}", "Υπάρχουν ειδήσεις κινδύνου;"], src)
+            if period:
+                return Section(f"{period[0]} βρήκα {count(len(within), 'άρθρο', 'άρθρα')} για «{shown}»:\n" + "\n".join(_news_line(n) for n in within[:6]) + "\nΜετράω από τίτλους: ένας τίτλος μπορεί να γράφει και για κάτι παλιότερο.", links, ["Υπάρχουν ειδήσεις κινδύνου;", "Πώς πάει η αγορά;"], src)
             hits.sort(key=lambda n: (not any(w in f" {n.title} ".lower() for w in words), -(n.published_at.timestamp() if n.published_at else 0)))
             return Section(f"Έψαξα {len(items)} άρθρα του τελευταίου μήνα για «{shown}». Βρήκα {len(hits)}:\n" + "\n".join(_news_line(n) for n in hits[:6]), links, ["Υπάρχουν ειδήσεις κινδύνου;", "Πώς πάει η αγορά;"], src)
         return Section(f"Έψαξα {len(items)} άρθρα του τελευταίου μήνα για «{shown}» και δεν βρήκα τίποτα. Οι πηγές μου είναι λίγες, άρα δεν σημαίνει ότι δεν υπάρχει.", links, ["Τι ειδήσεις υπάρχουν;"], src)
@@ -2527,6 +2545,7 @@ class Answer:
     sources: list[str]
     private: bool
     offer: str | None = None
+    remind: bool = False
 
 
 def run(ctx: Ctx) -> Answer:
@@ -2564,7 +2583,8 @@ def _join(sections: list[Section]) -> Answer:
     return Answer(
         "\n\n".join(texts), [{"label": v, "href": k} for k, v in links.items()][:4], unique(a for s in sections for a in s.ask)[:3],
         unique(x for s in sections for x in s.sources)[:5], any(s.private for s in sections), next((s.offer for s in sections if s.offer), None),
+        any(s.remind for s in sections),
     )  # fmt: skip
 
 
-from app.services import agent_answers  # noqa: E402 - it adds its topics to SKILLS and reads the helpers above
+from app.services import agent_answers  # noqa: E402, F401 - it adds its topics to SKILLS and reads the helpers above

@@ -24,10 +24,16 @@ from app.api.deps import auth_rate_limit, secret_rate_limit  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.crypto import reset_cipher  # noqa: E402
 from app.core.db import Base, configure_engine, session_factory  # noqa: E402
-from app.services import automation, guard, live_prices, pulse  # noqa: E402
+from app.services import automation, events, guard, live_prices, pulse  # noqa: E402
 
 OWNER = {"username": "owner", "password": "Correct-Horse-9-Battery"}
 CSRF = {"X-GoldSeeker-CSRF": "1"}
+
+
+@pytest.fixture(autouse=True)
+def _no_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The real calendar would make tests pass or fail by the day they run. A calendar test asks for it."""
+    monkeypatch.setattr(events, "scheduled", lambda year: [])
 
 
 @pytest.fixture(autouse=True)

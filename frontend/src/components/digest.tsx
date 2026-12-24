@@ -80,6 +80,38 @@ export function Top({ d }: { d: Digest }) {
   );
 }
 
+// ---------------------------------------------------------------- the week ahead
+
+/** Announcements that move the market and the owner's own reminders, in the order they come. */
+export function Ahead({ a }: { a: Digest["ahead"] }) {
+  const rows = [
+    ...a.events.map((e) => ({ at: e.at, when: e.when, title: e.title, text: e.text, link: e.link, source: e.source, mine: false })),
+    ...a.reminders.map((r) => ({ at: r.due_at, when: r.when, title: r.text, text: "", link: "", source: "", mine: true })),
+  ].sort((x, y) => x.at.localeCompare(y.at));
+  return (
+    <Card title="Τι έρχεται" subtitle={`Οι επόμενες ${a.days} ημέρες`} actions={<Go href="/notifications#reminders">Υπενθυμίσεις</Go>}>
+      {rows.length > 0 ? (
+        <ol className="space-y-4 border-l border-ink-700 pl-5">
+          {rows.map((r) => (
+            <li key={`${r.at}${r.title}`} className="relative">
+              <span className={cx("absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-ink-900", r.mine ? "bg-gold-400" : "bg-warn")} aria-hidden />
+              <p className="text-xs tabular-nums text-ink-400">{r.mine ? "Υπενθύμισή σου · " : ""}{r.when}</p>
+              <p className="mt-0.5 break-words text-sm font-medium text-ink-100">{r.title}</p>
+              {r.text && <p className="mt-0.5 text-xs text-ink-300">{r.text}</p>}
+              {r.link && <a href={r.link} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-block text-[11px] text-ink-400 hover:text-gold-300 pointer-coarse:py-2">Πηγή: {r.source}</a>}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-sm text-ink-300">
+          {a.known ? "Καμία μεγάλη ανακοίνωση και καμία υπενθύμιση." : "Το ημερολόγιό μου δεν φτάνει ως εδώ: δεν ξέρω τι ανακοινώνεται."}
+          {a.next && <span className="mt-1 block text-xs text-ink-400">Η επόμενη: {a.next.title}, {a.next.when}</span>}
+        </p>
+      )}
+    </Card>
+  );
+}
+
 // ---------------------------------------------------------------- the owner's coins
 
 const KIND: Record<DigestCoin["kinds"][number], string> = { real: "Αγορασμένο", wallet: "Σε πορτοφόλι", paper: "Εικονικό", watch: "Το παρακολουθείς" };

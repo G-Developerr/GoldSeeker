@@ -538,6 +538,8 @@ export interface AgentMessage {
   sources: string[];
   /** A request to the developers fits this answer. */
   offer: Improvement["kind"] | null;
+  /** The question holds a reminder: it is checked and saved under the answer. */
+  remind: boolean;
   created_at: string;
 }
 
@@ -1745,7 +1747,7 @@ export interface WalletsView {
 /** The first screen: everything important, from everywhere, as it is when the page opens. */
 export interface DigestItem {
   level: "urgent" | "important" | "todo" | "info";
-  area: "coin" | "limits" | "money" | "wallet" | "security" | "system" | "market" | "research" | "paper" | "step";
+  area: "coin" | "limits" | "money" | "wallet" | "security" | "system" | "market" | "research" | "paper" | "step" | "reminder";
   title: string;
   text: string;
   link: string;
@@ -1864,6 +1866,7 @@ export interface Digest {
   news: DigestNews[];
   news_at: string | null;
   scan: { id: number; at: string; compared_at: string | null; universe: number; analysed: number } | null;
+  ahead: { days: number; events: AheadEvent[]; reminders: (Reminder & { when: string })[]; known: boolean; next: AheadEvent | null };
   system: { status: "ok" | "unknown" | "warning" | "critical"; problems: number; backup_at: string | null; unread: number; safety: AccountSafety };
   status_labels: Record<string, string>;
 }
@@ -1986,4 +1989,69 @@ export interface Guard {
   pause_until: string | null;
   checked_at: string | null;
   waiting: boolean; // just opened or just bought: not looked at yet
+}
+
+// ---------------- 0.32 ----------------
+
+export interface AheadEvent {
+  kind: "fed" | "cpi" | "ecb" | "options";
+  at: string;
+  title: string;
+  text: string;
+  when: string;
+  where: string;
+  source: string;
+  link: string;
+}
+
+export type Repeat = "none" | "day" | "week" | "month";
+
+export interface Reminder {
+  id: number;
+  due_at: string;
+  text: string;
+  /** Its words may travel with a message outside the app. */
+  outside: boolean;
+  repeat: Repeat;
+  repeat_el: string;
+  told_at: string | null;
+  waiting: boolean;
+}
+
+export interface Wish {
+  due_at: string | null;
+  text: string;
+  repeat: Repeat;
+  past: boolean;
+  saved: boolean;
+}
+
+export interface Sellable {
+  symbol: string;
+  quantity: string;
+  value_eur: Money | null;
+  price_eur: number | null;
+  price_at: string | null;
+  price_stale: boolean;
+}
+
+export interface Presell {
+  symbol: string;
+  price_eur: number;
+  price_at: string | null;
+  price_stale: boolean;
+  everything: boolean;
+  share_pct: number;
+  quantity: string;
+  gross_eur: Money;
+  costs_eur: Money | null;
+  net_eur: Money | null;
+  cost_eur: Money;
+  result_eur: Money | null;
+  result_pct: number | null;
+  left: { quantity: string; value_eur: Money; cost_eur: Money };
+  month_eur: Money | null;
+  month_after_eur: Money | null;
+  venue_name: string | null;
+  points: { level: "warn" | "info" | "unknown"; text: string }[];
 }

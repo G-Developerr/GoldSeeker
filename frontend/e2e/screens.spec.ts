@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { NAV } from "../src/components/nav";
 
-const PAGES = [...NAV.flatMap((g) => g.items.map((i) => i.href)), "/agent", "/asset?id=sol", "/check?coin=sol"];
+const PAGES = [...NAV.flatMap((g) => g.items.map((i) => i.href)), "/agent", "/asset?id=sol", "/check?coin=sol", "/check?sell=SOL"];
 
 /** What an owner would notice: something wider than the screen, or a control outside it. */
 async function faults(page: Page): Promise<string[]> {

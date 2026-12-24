@@ -8,6 +8,7 @@ Notification text is stored encrypted: it can name assets the owner holds or wat
 contains amounts from the financial profile or the portfolio.
 
 WeeklyReview is personal (paper account, portfolio), so all of it is stored encrypted.
+Reminder: the owner's own words, stored encrypted. They leave the app only when the owner says so.
 """
 
 from __future__ import annotations
@@ -69,3 +70,19 @@ class Notification(Base):
     # Per external channel: off | held (quiet hours) | sent | failed
     deliveries: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
     delivery_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class Reminder(Base):
+    """Something the owner wants to be told at a time. `told_at`: when it was last told; one that repeats
+    then moves on to its next time, one that does not waits to be marked as done."""
+
+    __tablename__ = "reminders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    due_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
+    repeat: Mapped[str] = mapped_column(String(8), default="none")  # none | day | week | month
+    data: Mapped[dict[str, Any]] = mapped_column(EncryptedJSON)  # text, outside, day (of the month)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    told_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    done_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)

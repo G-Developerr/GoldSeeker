@@ -26,6 +26,7 @@ from app.services import (
     benchmark,
     correlation,
     digest,
+    events,
     guard,
     health,
     listings,
@@ -178,14 +179,24 @@ def at_price(ctx: Ctx) -> Section:
         if not per_euro:
             return Section("Το είπες σε δολάρια και δεν έχω τώρα την ισοτιμία. Πες μου την τιμή σε ευρώ ή δοκίμασε ξανά σε λίγο.", [FOLIO], [], MINE, True)
         said, target = [f"{sk._usd(target)} είναι {rate(target / per_euro)} τώρα."], target / per_euro  # noqa: SLF001
-    qty, cost = Decimal(h["quantity"].replace(",", "")), Decimal(h["cost_eur"])
+    held, cost = Decimal(h["quantity"].replace(",", "")), Decimal(h["cost_eur"])
+    qty = held
+    if nlu.says(ctx.plan.tokens, rules.SELL):  # «αν πουλήσω 1 SOL στα 200;», «… τα μισά στα 200;»
+        if ctx.plan.percent and 0 < ctx.plan.percent < 100:
+            qty = held * Decimal(str(ctx.plan.percent)) / 100
+        elif ctx.plan.quantity:
+            qty = min(held, Decimal(str(ctx.plan.quantity)))
+    part = qty != held
+    cost = cost * qty / held if part else cost
     gross = port.money(qty * Decimal(str(target)))
     fee = port._sell_fee(port.active_venue(ctx.db), gross)  # noqa: SLF001 - the same order that the break-even counts
     got = None if fee is None else gross - fee
     if got is None:
         return Section("Δεν ξέρω τη χρέωση πώλησης της πλατφόρμας σου, οπότε δεν μπορώ να το υπολογίσω σωστά.", [("Πλατφόρμες Αγοράς", "/venues")], [], MINE, True)
     result = got - cost
-    lines = [*said, f"Έχεις {h['quantity'].replace('.', ',')} {sym}, που σου κόστισαν {eur(cost)}."]
+    lines = [*said, f"Έχεις {h['quantity'].replace('.', ',')} {sym}, που σου κόστισαν {eur(Decimal(h['cost_eur']))}."]
+    if part:
+        lines.append(f"Για {f'{qty.normalize():f}'.replace('.', ',')} {sym}, με κόστος {eur(cost)}:")
     if h["price_eur"]:
         lines.append(f"Από {rate(h['price_eur'])} σε {rate(target)} είναι {pct((target / h['price_eur'] - 1) * 100)}.")
     lines.append(f"Στα {rate(target)} θα έπαιρνες {eur(got)} μετά τη χρέωση, δηλαδή {signed(result)} συνολικά ({pct(float(result / cost * 100)) if cost else '—'}).")
@@ -360,6 +371,13 @@ def _put_one(ctx: Ctx) -> Section:
     rows = [x for x in port.transactions(ctx.db, ctx.user) if x.symbol == sym and x.kind == "buy"]
     if not rows:
         return Section(f"Δεν έχεις γραμμένη αγορά {sym}.", [FOLIO], ["Ποια νομίσματα έχω;"], MINE, True)
+    label, since, until = _stretch(list(ctx.plan.tokens))
+    if since is not None and not nlu.says(ctx.plan.tokens, "μεχρι|ωσ σημερα|τωρα"):
+        then = [x for x in rows if x.executed_at >= since and (until is None or x.executed_at < until)]
+        if not then:
+            return Section(f"{label} δεν αγόρασες {sym}. Η τελευταία σου αγορά ήταν στις {rows[-1].executed_at.astimezone(ATHENS):%d/%m/%Y}.", [FOLIO], [f"Πόσα έβαλα στο {sym} συνολικά;"], MINE, True)
+        paid = sum((x.quantity * x.price_eur + x.fee_eur for x in then), Decimal(0))
+        return Section(f"{label} έβαλες {eur(paid)} σε {sym}, σε {count(len(then), 'αγορά', 'αγορές')}, μαζί με τις χρεώσεις.", [FOLIO], [f"Πόσα έβαλα στο {sym} συνολικά;"], MINE, True)
     paid = sum((x.quantity * x.price_eur + x.fee_eur for x in rows), Decimal(0))
     lines = [f"Έχεις βάλει {eur(paid)} σε {sym}, σε {count(len(rows), 'αγορά', 'αγορές')}, μαζί με τις χρεώσεις."]
     h = next((h for h in _summary(ctx)["holdings"] if h["symbol"] == sym), None)
@@ -1110,8 +1128,10 @@ def macro(ctx: Ctx) -> Section:
     if not found:
         return Section("Δεν γράφτηκε κάτι για επιτόκια, πληθωρισμό ή κεντρικές τράπεζες στις πηγές μου τις τελευταίες 10 ημέρες. Διαβάζω μόνο μέσα για crypto, όχι γενικές οικονομικές ειδήσεις.", links, ["Τι νέα;", "Πώς πάει η αγορά;"], ["Ειδήσεις"])
     lines = ["Τι έγραψαν οι πηγές μου τις τελευταίες 10 ημέρες:", *(f"• «{n.title}»" + (f" ({sk.ago(n.published_at)})" if n.published_at else "") for n in found)]
+    if coming := next(iter(events.upcoming(None, 60, ("fed", "cpi", "ecb"))), None):
+        lines.append(f"Το επόμενο στο ημερολόγιο: {events.said(coming, utcnow())}.")
     lines.append("Όταν ανεβαίνουν τα επιτόκια, τα ριψοκίνδυνα όπως το crypto συνήθως πιέζονται, και το αντίστροφο. Δεν μπαίνει στον κανόνα: δεν το έχω μετρήσει.")
-    return Section("\n".join(lines), links, ["Πώς πάει η αγορά;"], ["Ειδήσεις (τίτλοι όπως δημοσιεύτηκαν)"])
+    return Section("\n".join(lines), links, ["Πότε έχει Fed;", "Πώς πάει η αγορά;"], ["Ειδήσεις (τίτλοι όπως δημοσιεύτηκαν)"])
 
 
 def fx(ctx: Ctx) -> Section:
@@ -1154,3 +1174,6 @@ def tell(ctx: Ctx) -> Section:
 
 sk.SKILLS.update({"own": own, "tell": tell, "verdict": verdict})
 sk.EXAMPLE.update({"own": "Ποιο νόμισμά μου πάει καλύτερα;", "tell": "Είναι ασφαλής ο λογαριασμός μου;", "verdict": "Γιατί δεν είναι υποψήφιο το {coin};"})
+
+
+from app.services import agent_ahead  # noqa: E402, F401 - it adds its topics to OWN_PARTS and TELLS

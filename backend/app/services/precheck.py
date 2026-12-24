@@ -24,7 +24,18 @@ from app.core.db import utcnow
 from app.core.format import eur
 from app.core.timeutil import athens_local
 from app.models import AssetAssessment, DecisionEntry, ResearchCycle, User
-from app.services import evidence, guard, live_prices, news, portfolio, scenarios, sizing, today, validator
+from app.services import (
+    events,
+    evidence,
+    guard,
+    live_prices,
+    news,
+    portfolio,
+    scenarios,
+    sizing,
+    today,
+    validator,
+)
 from app.services.filters import REASON_EL
 
 ZERO = Decimal("0")
@@ -144,6 +155,9 @@ def check(db: Session, user: User, coingecko_id: str, amount: Decimal, now: date
     if (day or 0) >= RAN_UP_24H or (week or 0) >= RAN_UP_7D:
         ran = f"{_pct(day or 0)} σε 24 ώρες" if (day or 0) >= RAN_UP_24H else f"{_pct(week or 0)} σε 7 ημέρες"
         say("warn", f"Ανέβηκε ήδη {ran}. Σκέψου αν το θέλεις επειδή αξίζει ή επειδή φοβάσαι μη χάσεις την άνοδο.")
+
+    if coming := events.warning(now):
+        say("warn", coming)
 
     # --- the owner's own history
     held = next((p for p in ctx.portfolio["_raw"]["positions"] if p.symbol == a.symbol), None)

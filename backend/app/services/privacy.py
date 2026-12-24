@@ -22,6 +22,7 @@ from app.models import (
     PaperTrade,
     PortfolioSnapshot,
     PortfolioTransaction,
+    Reminder,
     User,
     Wallet,
     WatchlistItem,
@@ -51,6 +52,7 @@ def records(db: Session, user: User) -> dict[str, list[dict[str, Any]]]:
         "paper_trades": [_row(r) for r in db.scalars(select(PaperTrade).where(PaperTrade.account_id.in_(accounts)).order_by(PaperTrade.id)).all()],
         "paper_values": [_row(r) for r in db.scalars(select(PaperSnapshot).where(PaperSnapshot.account_id.in_(accounts)).order_by(PaperSnapshot.id)).all()],
         "weekly_reviews": mine(WeeklyReview),
+        "reminders": mine(Reminder),
         "notifications": mine(Notification),
         "assistant_messages": [_row(r) for r in db.scalars(select(AgentMessage).order_by(AgentMessage.id)).all()],
     }

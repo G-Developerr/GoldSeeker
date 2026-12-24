@@ -104,6 +104,8 @@ def looks_secret(text: str) -> bool:
 def secret_in(text: str) -> bool:
     """A key or a recovery phrase inside ordinary writing. The words of a phrase are plain English of 3 to 8 letters:
     twelve in a row, without the small words every sentence has, are taken for one, numbered or not."""
+    links = re.findall(r"https?://\S+", text)  # the title inside an article's link is no phrase; a key in it still counts
+    text = " ".join([re.sub(r"https?://\S+", " | ", text), *(p for u in links for p in re.split(r"[/?=&#._\-]+", u) if len(p) > 40)])
     run = 0
     for w in re.findall(r"[^\W\d_]+", text.lower()):
         run = run + 1 if re.fullmatch(r"[a-z]{3,8}", w) and w not in ("the", "and", "for", "are", "was", "has") else 0

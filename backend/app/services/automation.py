@@ -51,6 +51,7 @@ from app.services import (
     pulse,
     push,
     race,
+    reminders,
     supply,
     truth,
     wallets,
@@ -838,6 +839,7 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         # First of all: the stops live in memory, and the morning digest must not say «nothing urgent» before
         # they have been read.
         jobs.run(db, "guard", run_guard, now, paper.default_prices, factory, sensitive=True)
+        jobs.run(db, "reminders", reminders.run, now, factory, sensitive=True)
         jobs.run(db, "daily_report", ensure_daily_report, now, factory)
         jobs.run(db, "notifications", _flush_all, factory, now)
         jobs.run(db, "security", run_security, now, factory)

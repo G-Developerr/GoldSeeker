@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, null, select
 from sqlalchemy.orm import Session
 
 from app.ai import claude as claude_ai
@@ -387,8 +387,9 @@ def _try_ollama(
     return Reply(res.text, "ollama", res.model)
 
 
-def _add(db: Session, role: str, text: str, private: bool, **kw: Any) -> AgentMessage:
-    row = AgentMessage(role=role, content="" if private else text, secret=text if private else None, private=private, **kw)
+def _add(db: Session, role: str, text: str, private: bool, meta: dict[str, Any] | None = None, **kw: Any) -> AgentMessage:
+    row = AgentMessage(role=role, content="" if private else text, secret=text if private else None, private=private,
+                       meta=None if private else meta, secret_meta=meta if private else None, **kw)  # fmt: skip
     db.add(row)
     return row
 
@@ -469,7 +470,7 @@ def chat(
 
     a_row = _add(
         db, "agent", reply.text, private, brain=reply.brain, model=reply.model, cost_eur=reply.cost_eur, note=reply.note,
-        meta={"links": found.links, "ask": found.ask, "sources": found.sources, "offer": found.offer},
+        meta={"links": found.links, "ask": found.ask, "sources": found.sources, "offer": found.offer, "remind": found.remind},
     )  # fmt: skip
     db.commit()
     return q_row, a_row
@@ -484,6 +485,10 @@ def hide_own_money(db: Session) -> int:
         if hide:
             r.private, r.secret, r.content = True, r.content, ""
             n += 1
+    # Until 0.31 the links and follow-up questions of private answers were plain text. No JSON null: SQL's.
+    for r in db.scalars(select(AgentMessage).where(AgentMessage.private, AgentMessage.meta.is_not(None))):
+        if r.meta is not None:
+            r.secret_meta, r.meta = r.meta, null()
     db.commit()
     return n
 

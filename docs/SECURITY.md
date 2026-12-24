@@ -166,6 +166,11 @@ tracking will use public addresses or read-only API keys only.
 * "Before you buy" (0.15) takes the amount in a POST body, so it never lands in an address or a log, stores
   nothing and places no order. The assistant's answer to "should I buy X?" is private like "today": it is
   written by the app and is never sent to an AI provider.
+* "Before you sell" (0.32) works like "Before you buy": a POST body, nothing stored, nothing ordered.
+* Reminders (0.32) are encrypted. The assistant only prepares one; it is saved when the owner presses the button. The message outside
+  the app says that a reminder is due, without its words. The owner can let the words out, one reminder at a time, and words with a
+  number in them stay inside even then (covered by `tests/test_evolution_032.py`).
+* The links and next questions under a private answer can name a coin the owner holds, so they are encrypted since 0.32.
 * The personal data export contains everything the owner entered, decrypted: portfolio, paper trades,
   journal and assistant messages included. It is served only to the signed-in owner; keep the file private.
 

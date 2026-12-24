@@ -4,7 +4,7 @@
 - Deduplication: the same event (same `dedup_key`) is not repeated within its window.
 - Quiet hours (Europe/Athens): messages to Telegram/email wait and go out afterwards as one
   digest. In-app notifications are always stored. Critical ones may bypass quiet hours if the
-  owner chose so.
+  owner chose so. A reminder comes at the minute the owner set.
 - External messages never contain amounts from the financial profile or the portfolio.
 """
 
@@ -49,6 +49,7 @@ KINDS: dict[str, tuple[str, bool]] = {
     "paper": ("Paper trading: άνοιξε ή έκλεισε μόνη της μια εικονική θέση", True),
     "security": ("Ασφάλεια: λάθος κωδικοί, νέα συσκευή, αλλαγές στον λογαριασμό", True),
     "journal": ("Ημερολόγιο: ήρθε η ώρα να ξαναδείς μια απόφασή σου", True),
+    "reminder": ("Υπενθυμίσεις που έβαλες εσύ, στην ώρα τους ακόμη και σε ώρες ησυχίας", True),
     "learning": ("Μάθηση: το backtest τελείωσε", False),
     "system": ("Σύστημα: αποτυχία κύκλου έρευνας, backup ή ελέγχου επαναφοράς", True),
 }
@@ -128,6 +129,8 @@ def in_quiet_hours(prefs: dict[str, Any], now: datetime | None = None) -> bool:
 
 
 def _waits(n: Notification, prefs: dict[str, Any], now: datetime) -> bool:
+    if n.kind == "reminder":  # the owner chose the minute
+        return False
     return in_quiet_hours(prefs, now) and not (n.severity == "critical" and prefs["critical_during_quiet"])
 
 

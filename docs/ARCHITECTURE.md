@@ -28,6 +28,7 @@ personal finance platform. Guiding principles, in priority order:
                ├─ services/agent_skills     read-only lookups that write the assistant's answers (0.10)
                ├─ services/agent_rules      everyday questions by their words: what the owner has, the app, platforms (0.31)
                ├─ services/agent_answers    their answers, from the owner's records and the stored research (0.31)
+               ├─ services/agent_ahead      sales before they are made, reminders, the calendar, the owner's past (0.32)
                ├─ services/agent_pages      which page does what; labels equal the menu (0.31)
                └─ ai/*                      optional local LLM narrative; agents B–H (Phase 3–4)
 ```
@@ -266,6 +267,12 @@ every stop hit together would cost, what a fall of Bitcoin would do (an unknown 
 after three losing sales in a row. It has no way to sell and raises no limit. `services/autopaper.py` turns new signals into paper
 positions when the owner has switched it on; it knows only `paper`, never a real account. A coin bought with another coin is
 marked `exchanged` in the transaction's encrypted data, so the drawdown unit does not take it for new money.
+
+0.32: `services/presell.py` works out a sale with the portfolio's own average cost and the venue's market fee; it stores nothing.
+`services/said_time.py` reads a day and an hour out of Greek (or Greeklish) words; what it does not understand gives no time, and the owner picks it. `services/reminders.py` tells a reminder from the minute's tick, once; the
+assistant only prepares one, the owner saves it. `services/events.py` holds dates copied from the official calendars, with the day
+they were read, up to the end of 2027; past that it says that it does not know. Nothing in scoring or sizing reads it.
+
 `backend/app/upgrade.py` updates a second file, which takes the place
 of the database only when it is finished, so an update cut off half way leaves everything as it was.
 
