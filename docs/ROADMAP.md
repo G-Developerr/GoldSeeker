@@ -379,6 +379,13 @@ To do before the end of 2027: the calendar's dates for 2028.
 
 Open: a try with a real Revolut X account.
 
+## Between phases — The whole day on one page, livelier movements (0.34.0) ✅
+- [x] What the owner's coins did in 24 hours, in euro, without counting new money as a gain (`services/day_result.py`)
+- [x] Eight figures at a glance, a bar with the parts of the page, fuller money and market cards, the app's own accuracy
+- [x] The same serious news of three or more coins is one line, on the page and in the messages (`digest.fold`)
+- [x] The assistant's eye: same drawing, its own random blinks and glances, wider pupil, looks around during a scan
+- [x] A light that draws the small charts, cards that rise when they come into sight, a sliding mark on rows of choices
+
 ## Phase 8 — Distribution
 
 - [x] Upgrade guide (0.17.0)

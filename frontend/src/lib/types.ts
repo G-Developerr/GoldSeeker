@@ -1756,6 +1756,19 @@ export interface DigestItem {
   link: string;
   cta: string;
   new: boolean;
+  coin?: string | null;
+  kind?: string | null;
+  /** Many coins that say the same are one item with the coins inside it. */
+  parts?: DigestItem[];
+}
+
+/** What the real coins did in 24 hours. `missing`: coins left out because something about them is not known. */
+export interface DigestDay {
+  since: string;
+  eur: Money | null;
+  pct: number | null;
+  coins: { symbol: string; coingecko_id: string | null; eur: Money; change_pct: number | null; traded: boolean }[];
+  missing: string[];
 }
 
 export interface DigestNews {
@@ -1835,6 +1848,12 @@ export interface Digest {
   verdict: { tone: "urgent" | "important" | "calm"; text: string };
   brief: string[];
   top: DigestItem[];
+  folded: DigestItem[];
+  day: DigestDay | null;
+  accuracy: {
+    signals: { closed: number; won: number; lost: number; open: number; avg_pct: number | null; avg_btc_pct: number | null; verdict: string; min_sample: number };
+    race: { verdict: string; days: number | null; early: boolean; rows: { key: string; label: string; return_pct: number; drawdown_pct: number }[] };
+  };
   coins: DigestCoin[];
   money: {
     portfolio: TodayOverview["cards"]["portfolio"];
@@ -1847,8 +1866,22 @@ export interface Digest {
     checks: RiskCheck[];
     expenses: { month: string; written: boolean; complete: boolean; spent: Money | null; planned: Money | null; over_plan: Money | null };
     app_spent_eur: string;
+    month: { realized_eur: Money; invested_eur: Money } | null;
+    year: number;
+    fees_year_eur: Money | null;
+    at_stops: { known: boolean; loss_eur: Money | null; left_eur: Money | null; loss_left_eur: Money | null; over: boolean; waiting: boolean; stands: "all" | "some" | "none" };
+    no_buys: { why: string[]; until: string | null } | null; // nothing new may be bought for now
+    btc_fall: { btc_pct: number; portfolio_pct: number; loss_eur: number } | null;
+    drawdown_pct: number | null;
+    freeze_pct: number | null;
+    tax: { year: number; started: boolean; state: string; counts_eur: Money; room_eur: Money; tax_eur: Money; free_eur: Money; share_pct: number; missing_papers: number; buys: number };
+    plan: { active: boolean; monthly_eur: Money; next_at: string | null; done: boolean; waiting: boolean; fits_eur: Money } | null;
   };
   market: {
+    old: boolean; // the last scan is more than six hours old
+    at: string;
+    btc_gap_pct: number | null;
+    futures: Record<string, "buyers" | "sellers" | "even">;
     regime: string | null;
     breadth_pct: number | null;
     btc_trend: "above" | "below" | "unknown" | null;
@@ -1856,7 +1889,7 @@ export interface Digest {
     total_change_24h_pct: number | null;
     btc_dominance_pct: number | null;
     buyers_pct: number | null;
-    coins: (DigestMove & { price_eur: number | null; change_7d_pct: number | null; series: number[] })[];
+    coins: (DigestMove & { price_eur: number | null; price_at: string | null; stale: boolean; change_7d_pct: number | null; series: number[] })[];
     beat_btc: { beat_btc: number; coins: number } | null;
     sectors_up: DigestSector[];
     sectors_down: DigestSector[];

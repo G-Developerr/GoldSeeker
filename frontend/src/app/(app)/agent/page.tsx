@@ -7,6 +7,7 @@ import { Trouble } from "@/components/data-state";
 import { RequestCard } from "@/components/improvement";
 import { ReminderDraft } from "@/components/reminders";
 import { Alert, Badge, Button, Card, cx, Field, Input, Select, Spinner } from "@/components/ui";
+import { Slider } from "@/components/motion";
 import { del, get, post, put } from "@/lib/api";
 import { ASK_EVENT, takeOver } from "@/lib/ask";
 import { athens, money, spent } from "@/lib/format";
@@ -49,9 +50,10 @@ function Ideas({ onPick }: { onPick: (q: string) => void }) {
   const [at, setAt] = useState(0);
   return (
     <div id="ideas" className="mb-3 animate-rise">
-      <div className="mb-2 flex flex-wrap gap-1" role="group" aria-label="Θέμα">
+      <div className="relative mb-2 flex flex-wrap gap-1" role="group" aria-label="Θέμα">
+        <Slider at={at} />
         {QUESTIONS.map((g, i) => (
-          <button key={g.topic} type="button" aria-pressed={i === at} onClick={() => setAt(i)} className={cx("rounded-md px-2.5 py-1 text-xs pointer-coarse:py-2", i === at ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}>
+          <button key={g.topic} type="button" aria-pressed={i === at} data-on={i === at || undefined} onClick={() => setAt(i)} className={cx("rounded-md px-2.5 py-1 text-xs pointer-coarse:py-2", i === at ? "text-gold-300" : "text-ink-300 hover:text-ink-100")}>
             {g.topic}
           </button>
         ))}
@@ -114,7 +116,7 @@ function Bubble({ m, name, isNew, draft, onAsk }: { m: AgentMessage; name: strin
   }
   return (
     <div className={cx("flex items-start gap-3", isNew && "animate-rise")}>
-      <AgentAvatar size={32} />
+      <AgentAvatar size={32} still={!isNew} glad={isNew} />
       <div className="min-w-0 max-w-[85%]">
         <div className="whitespace-pre-wrap break-words rounded-2xl rounded-tl-md border border-ink-700 bg-ink-850 px-4 py-2.5 text-sm leading-relaxed text-ink-100">
           {m.content}
@@ -448,19 +450,21 @@ export default function AgentPage() {
     <div className="flex flex-col">
       <div className="mb-3 flex items-center justify-between gap-3 lg:mb-5">
         <div className="flex items-center gap-3">
-          <AgentAvatar size={48} pulse />
+          <AgentAvatar size={48} pulse thinking={!!pending} />
           <div>
             <h1 className="text-xl font-semibold text-ink-100">{name}</h1>
             <p className="hidden text-sm text-ink-400 sm:block">Ο βοηθός έρευνας του GoldSeeker{brainNow && ` · απαντάει: ${brainNow}`}</p>
           </div>
         </div>
-        <div className="flex shrink-0 rounded-lg border border-ink-700 p-0.5 text-sm">
+        <div className="relative flex shrink-0 rounded-lg border border-ink-700 p-0.5 text-sm">
+          <Slider at={tab} />
           {(["chat", "settings"] as const).map((t) => (
             <button
               key={t}
               aria-pressed={tab === t}
+              data-on={tab === t || undefined}
               onClick={() => setTab(t)}
-              className={cx("rounded-md px-2.5 py-1.5 sm:px-3", tab === t ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}
+              className={cx("rounded-md px-2.5 py-1.5 sm:px-3", tab === t ? "text-gold-300" : "text-ink-300 hover:text-ink-100")}
             >
               {t === "chat" ? "Συνομιλία" : "Ρυθμίσεις"}
             </button>
@@ -483,7 +487,7 @@ export default function AgentPage() {
             {!history.loading && <Trouble of={history} />}
             {status.data && history.data && (
               <div className="flex items-start gap-3">
-                <AgentAvatar size={32} />
+                <AgentAvatar size={32} still={messages.length > 0} />
                 <div className="max-w-[85%] whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl rounded-tl-md border border-ink-700 bg-ink-850 px-4 py-2.5 text-sm leading-relaxed text-ink-100">
                   {status.data.welcome}
                 </div>

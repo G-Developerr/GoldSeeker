@@ -1533,7 +1533,7 @@ def my_day(ctx: Ctx) -> Section:
         text = days + run_["text"] + "\n\nΟι στόχοι σου:\n" + "\n".join(lines) + "\n\nΜετράνε την πειθαρχία, ποτέ το πόσο συχνά αγοράζεις."
         return Section(text, [("Στόχοι και πορεία", "/overview"), ("Ημερολόγιο αποφάσεων", "/journal")], ["Τι να κάνω σήμερα;", "Πώς πήγε η εβδομάδα μου;"], src, True)
     page = digest.build(ctx.db, ctx.user, now)  # the first screen
-    must, look = [t for t in page["top"] if t["level"] != "info"], [t for t in page["top"] if t["level"] == "info"]
+    must, look = [t for t in page["folded"] if t["level"] != "info"], [t for t in page["folded"] if t["level"] == "info"]
     if not must:
         text = "Τίποτα δεν χρειάζεται κάτι από εσένα τώρα. Το να μην κάνεις τίποτα είναι κι αυτό απόφαση, και συχνά η σωστή."
     else:

@@ -406,7 +406,7 @@ def view(db: Session, user: User, now: datetime | None = None) -> dict[str, Any]
         "at_stops": {"known": complete and bool(held), "loss_eur": str(portfolio.cost_up(lost)) if complete else None, "left_eur": str(portfolio.money(now_after)) if complete else None,
                      "loss_left_eur": str(room) if room is not None else None, "over": room is not None and lost > room},
         "falls": falls, "drawdown_pct": dd, "freeze_pct": freeze, "freezes_at_btc_pct": freezes_at,
-        "losses_in_a_row": n, "pause_until": pause,
+        "losses_in_a_row": n, "pause_until": pause, "frozen": sizing.frozen(ctx),
         "checked_at": max((s.at for s in mine.values()), default=None),
         "waiting": waiting(db, user),  # the app has just opened, or something was just bought: not looked at yet
     }  # fmt: skip

@@ -6,7 +6,7 @@ import { type FormEvent, Suspense, useRef, useState } from "react";
 import { EvidenceCard } from "@/components/evidence";
 import { Glossary } from "@/components/glossary";
 import { BeforeSelling } from "@/components/presell";
-import { Skeleton } from "@/components/motion";
+import { Skeleton, Slider } from "@/components/motion";
 import { WaitCard, WaitHistory } from "@/components/waits";
 import { Alert, Button, Card, cx, Field, Input, PageHeader, Select, Stat } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
@@ -49,9 +49,10 @@ function Before() {
         title={selling ? "Πριν πουλήσεις" : "Πριν αγοράσεις"}
         subtitle={selling ? "Διάλεξε τι και πόσο. Σου λέω τι θα πάρεις μετά τις χρεώσεις, τι κερδίζεις ή χάνεις και τι σου μένει." : "Διάλεξε νόμισμα και ποσό. Τα βλέπω δίπλα στα όριά σου, στην έρευνα και στις χρεώσεις, και σου λέω τι βρήκα."}
       />
-      <nav aria-label="Αγορά ή πώληση" className="mb-6 inline-grid grid-cols-2 gap-1 rounded-lg border border-ink-700 bg-ink-900 p-1">
+      <nav aria-label="Αγορά ή πώληση" className="relative mb-6 inline-grid grid-cols-2 gap-1 rounded-lg border border-ink-700 bg-ink-900 p-1">
+        <Slider at={String(selling)} />
         {SIDES.map((s) => (
-          <Link key={s.label} href={s.href} onClick={(e) => s.sell === selling && e.preventDefault()} aria-current={s.sell === selling ? "page" : undefined} className={cx("rounded-md px-6 py-1.5 text-center text-sm pointer-coarse:py-2.5", s.sell === selling ? "bg-gold-500/15 font-medium text-gold-300" : "text-ink-300 hover:text-ink-100")}>
+          <Link key={s.label} href={s.href} onClick={(e) => s.sell === selling && e.preventDefault()} aria-current={s.sell === selling ? "page" : undefined} data-on={s.sell === selling || undefined} className={cx("rounded-md px-6 py-1.5 text-center text-sm pointer-coarse:py-2.5", s.sell === selling ? "font-medium text-gold-300" : "text-ink-300 hover:text-ink-100")}>
             {s.label}
           </Link>
         ))}

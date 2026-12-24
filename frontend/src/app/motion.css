@@ -1,4 +1,4 @@
-/* The larger movements of the app. The same rules as in globals.css: only transform and opacity, so that the
+/* The larger movements of the app. The same rules as in globals.css: only transform and opacity (and clip-path for a line that is drawn), so that the
  * graphics card does the work, never a number that counts through amounts that were never true, and nothing that
  * moves for ever unless something is really going on. "Reduce motion" of the device stops all of it. */
 
@@ -48,6 +48,93 @@
 }
 @keyframes stand {
   from { transform: scaleY(0); }
+}
+
+/* The assistant's eye (components/agent.tsx). The drawing stays as it is: the pupil opens when somebody comes near
+ * or while it searches, a light passes over the gold, and it narrows for a moment when it has found the answer. */
+.agent-pupil {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.45s var(--ease-glide);
+}
+.agent-thinking .agent-pupil {
+  transform: scale(1.22);
+}
+.agent-shine > span {
+  position: absolute;
+  inset-block: -10%;
+  left: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.55), transparent);
+  transform: translateX(-140%) skewX(-18deg);
+}
+.agent-glad .agent-shine > span {
+  animation: gleam 0.9s ease-in-out 0.25s;
+}
+.agent-glad > svg {
+  animation: smile 0.9s ease-in-out 0.1s;
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(a, button, form):hover .agent-pupil {
+    transform: scale(1.22);
+  }
+  :is(a, button):hover .agent-shine > span {
+    animation: gleam 0.9s ease-in-out;
+  }
+}
+:is(a, button):active .agent-face > svg {
+  transform: scaleY(0.12);
+  transition: transform 0.08s;
+}
+@keyframes gleam {
+  from { transform: translateX(-140%) skewX(-18deg); }
+  to { transform: translateX(270%) skewX(-18deg); }
+}
+@keyframes smile {
+  0%, 100% { transform: scaleY(1); }
+  30%, 65% { transform: scaleY(0.5); }
+}
+
+/* The light of the first card: green when all is calm, amber or red when something waits. It drifts slowly behind the
+ * words and carries no news that the words do not say. After three slow turns it rests. */
+.aurora {
+  position: absolute;
+  z-index: -1;
+  inset: -40% -20%;
+  pointer-events: none;
+  opacity: 0.5;
+  background:
+    radial-gradient(38% 46% at 22% 28%, color-mix(in srgb, currentColor 22%, transparent), transparent 70%),
+    radial-gradient(34% 42% at 82% 18%, color-mix(in srgb, var(--color-gold-500) 16%, transparent), transparent 70%);
+  will-change: transform;
+  animation: drift 18s ease-in-out 3 alternate both;
+}
+@keyframes drift {
+  from { transform: translate3d(-4%, -3%, 0) scale(1); }
+  to { transform: translate3d(5%, 6%, 0) scale(1.12); }
+}
+
+/* A row that slides sideways under the finger. Its bar would cover the words. */
+.no-bar {
+  scrollbar-width: none;
+}
+.no-bar::-webkit-scrollbar {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:has(nav a[href^="#"]) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* The pill of a row of choices (Slider in components/motion.tsx). */
+.slider {
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, var(--color-gold-500) 16%, transparent);
+  transition: transform 0.32s var(--ease-glide), width 0.32s var(--ease-glide), opacity 0.2s;
+}
+[data-on] {
+  position: relative;
 }
 
 /* While a page waits: its shape in quiet blocks, with one light that passes. Most answers come sooner than this. */
@@ -121,7 +208,7 @@
 }
 
 @media print {
-  .lit::before, .skeleton {
+  .lit::before, .skeleton, .aurora {
     display: none !important;
   }
 }

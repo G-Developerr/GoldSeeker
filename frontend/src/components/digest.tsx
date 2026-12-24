@@ -4,7 +4,7 @@ import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { athens, change, compactMoney, count, money, number1, price, quantity, sign } from "@/lib/format";
 import { REGIME_LABEL } from "@/lib/labels";
-import type { AccountSafety, Digest, DigestCoin, DigestItem, DigestNews } from "@/lib/types";
+import type { AccountSafety, Digest, DigestCoin, DigestNews } from "@/lib/types";
 import { Pct } from "./learning";
 import { StatusBadge, changeTone } from "./market";
 import { scoreTone } from "./phase4";
@@ -13,72 +13,6 @@ import { Flash } from "./motion";
 import { Area } from "./visual";
 
 const asset = (id: string) => `/asset?id=${encodeURIComponent(id)}`;
-
-// ---------------------------------------------------------------- the most important
-
-const LEVEL: Record<DigestItem["level"], { title: string; dot: string; edge: string }> = {
-  urgent: { title: "Τώρα", dot: "bg-loss", edge: "border-l-loss" },
-  important: { title: "Σημαντικά", dot: "bg-warn", edge: "border-l-warn" },
-  todo: { title: "Όταν βρεις χρόνο", dot: "bg-gold-500", edge: "border-l-gold-600" },
-  info: { title: "Για να ξέρεις", dot: "bg-ink-500", edge: "border-l-ink-600" },
-};
-const SHOWN: Record<DigestItem["level"], number> = { urgent: 99, important: 99, todo: 4, info: 4 };
-
-function Level({ level, items }: { level: DigestItem["level"]; items: DigestItem[] }) {
-  const [all, setAll] = useState(false);
-  if (items.length === 0) return null;
-  const strong = level === "urgent" || level === "important";
-  const shown = all ? items : items.slice(0, SHOWN[level]);
-  return (
-    <section aria-label={LEVEL[level].title}>
-      <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-ink-300">
-        <span className={cx("h-2 w-2 rounded-full", LEVEL[level].dot)} aria-hidden />
-        {LEVEL[level].title} <span className="font-normal text-ink-400">{items.length}</span>
-      </h3>
-      <ul className={strong ? "space-y-2" : "space-y-1"}>
-        {shown.map((i) => (
-          <li key={`${i.area}${i.title}`}>
-            <Link href={i.link} className={cx("group flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg border-l-2 px-3 hover:bg-ink-800", LEVEL[level].edge, strong ? "bg-ink-850 py-2.5" : "py-1.5")}>
-              <span className="min-w-0 flex-1 basis-60 break-words">
-                <span className={cx("block text-sm", strong ? "font-semibold text-ink-100" : "text-ink-200")}>
-                  {i.title}
-                  {i.new && <span className="ml-2 rounded-sm bg-gold-500/15 px-1.5 py-0.5 align-middle text-[10px] font-semibold text-gold-300">Νέο</span>}
-                </span>
-                {i.text && <span className="mt-0.5 block text-xs text-ink-300">{i.text}</span>}
-              </span>
-              <span className="shrink-0 text-xs text-gold-300 group-hover:underline">{i.cta} →</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {items.length > SHOWN[level] && (
-        <button type="button" onClick={() => setAll(!all)} className="mt-2 px-3 py-1 text-xs text-ink-400 hover:text-gold-300">
-          {all ? "Λιγότερα" : `Ακόμα ${items.length - SHOWN[level]}`}
-        </button>
-      )}
-    </section>
-  );
-}
-
-const TONE: Record<Digest["verdict"]["tone"], string> = {
-  urgent: "border-loss/50 from-loss/12",
-  important: "border-warn/50 from-warn/10",
-  calm: "border-gain/40 from-gain/10",
-};
-
-export function Top({ d }: { d: Digest }) {
-  return (
-    <section className={cx("enter min-w-0 rounded-xl border bg-linear-to-br to-ink-900 p-4 sm:p-6", TONE[d.verdict.tone])} aria-label="Τα πιο σημαντικά">
-      <h2 className="text-lg font-semibold text-ink-100 sm:text-xl">{d.verdict.text}</h2>
-      <ul className="mt-2 space-y-1 text-sm text-ink-200">
-        {d.brief.map((b) => <li key={b}>{b}</li>)}
-      </ul>
-      <div className="mt-5 space-y-5">
-        {(["urgent", "important", "todo", "info"] as const).map((l) => <Level key={l} level={l} items={d.top.filter((i) => i.level === l)} />)}
-      </div>
-    </section>
-  );
-}
 
 // ---------------------------------------------------------------- the week ahead
 
@@ -304,24 +238,79 @@ function Rows({ rows }: { rows: [ReactNode, ReactNode][] }) {
 
 const Go = ({ href, children }: { href: string; children: ReactNode }) => <Link href={href} className="shrink-0 text-xs text-gold-300 hover:underline">{children} →</Link>;
 
+/** «+12,30 €»: a result, with its sign and its colour. */
+export function Result({ v }: { v: string | null | undefined }) {
+  const s = sign(v);
+  return <span className={cx("tabular-nums", s > 0 ? "text-gain" : s < 0 ? "text-loss" : "text-ink-200")}>{s > 0 && "+"}{money(v)}</span>;
+}
+
+/** What the sum over all stops really is right now: a stop that broke, or that is not there, counts as today's price. */
+export function stopsLabel(s: Digest["money"]["at_stops"]) {
+  return s.stands === "none" && !s.waiting ? "Ζημιά αν πουλούσες τώρα" : "Ζημιά αν χτυπήσουν όλα τα stop";
+}
+
+const NO_BUYS: Record<string, string> = {
+  drawdown_freeze: "Μεγάλη πτώση από την κορυφή",
+  drawdown_unknown: "Δεν ξέρω την πτώση από την κορυφή",
+  monthly_loss_reached: "Τελείωσε το περιθώριο ζημιάς του μήνα",
+};
+
+/** Why nothing new should be bought for now, or null. */
+export function noBuys(m: Digest["money"]): { title: string; why: string } | null {
+  if (!m.no_buys) return null;
+  const why = m.no_buys.why.find((w) => w in NO_BUYS);
+  if (m.no_buys.why.length) return { title: "Πάγωμα αγορών", why: why ? NO_BUYS[why] : "Δες τη Διαχείριση Ρίσκου" };
+  return { title: "Σε παύση", why: `Τρεις ζημιές στη σειρά, έως ${athens(m.no_buys.until)}` };
+}
+
 export function Money({ m }: { m: Digest["money"] }) {
   const e = m.expenses;
-  const rows: [ReactNode, ReactNode][] = [
-    ["Χαρτοφυλάκιο", m.portfolio ? <>{money(m.portfolio.value_eur)} <Pct v={m.portfolio.unrealized_pct} /></> : "Κενό"],
+  const no = noBuys(m);
+  const rows: [ReactNode, ReactNode][] = [["Χαρτοφυλάκιο", m.portfolio ? <>{money(m.portfolio.value_eur)} <Pct v={m.portfolio.unrealized_pct} />{m.portfolio.stale && <span className="block text-xs text-warn">με παλιές τιμές</span>}</> : "Κενό"]];
+  if (m.portfolio) rows.push(["Κέρδος ή ζημιά ανοιχτών θέσεων", m.portfolio.unrealized_eur === null ? "Άγνωστο" : <Result key="u" v={m.portfolio.unrealized_eur} />]);
+  if (m.month) rows.push(["Κέρδος ή ζημιά πωλήσεων του μήνα", <Result key="r" v={m.month.realized_eur} />], ["Αγορές αυτόν τον μήνα", money(m.month.invested_eur)]);
+  if (m.fees_year_eur) rows.push([`Χρεώσεις του ${m.year}`, money(m.fees_year_eur)]);
+  if (m.at_stops.known && m.at_stops.loss_eur !== null) rows.push([stopsLabel(m.at_stops), m.at_stops.waiting ? "Τα stop ελέγχονται τώρα" : <span key="s" className={m.at_stops.over ? "text-loss" : undefined}>{money(m.at_stops.loss_eur)}</span>]);
+  if (m.btc_fall) rows.push(["Αν το Bitcoin πέσει 20%, περίπου", <span key="f" className="text-loss">{money(m.btc_fall.loss_eur)}</span>]);
+  if (m.drawdown_pct !== null && m.freeze_pct !== null) rows.push(["Πτώση από την κορυφή", `${number1(m.drawdown_pct)}% (πάγωμα στο ${number1(m.freeze_pct)}%)`]);
+  if (m.has_profile) rows.push(["Απομένει για κρυπτό τον μήνα", m.real_money_allowed ? <>{money(m.budget_left_eur)}{no && <span className="block text-xs text-warn">{no.title}: {no.why}</span>}</> : "Μόνο εικονικά προς το παρόν"], ["Περιθώριο ζημιάς του μήνα", money(m.loss_left_eur)]);
+  if (m.plan) rows.push(["Μηνιαίο πλάνο", <Link key="p" href="/plan" className="hover:text-gold-300">{!m.plan.active ? "Σε παύση" : m.plan.done ? "Έγινε για αυτόν τον μήνα" : m.plan.waiting ? "Σε περιμένει" : `Επόμενο ${athens(m.plan.next_at)}`}</Link>]);
+  rows.push(
     ["Paper trading", m.paper?.equity_eur === null ? "Η πρώτη μέτρηση γίνεται σε λίγο" : m.paper ? <>{money(m.paper.equity_eur)} <Pct v={m.paper.return_pct} /></> : "Δεν ξεκίνησε"],
-  ];
-  if (m.has_profile) {
-    rows.push(["Απομένει για κρυπτό τον μήνα", m.real_money_allowed ? money(m.budget_left_eur) : "Μόνο εικονικά προς το παρόν"]);
-    rows.push(["Περιθώριο ζημιάς του μήνα", money(m.loss_left_eur)]);
-  }
-  rows.push(["Έξοδα προηγούμενου μήνα", e.written ? <>{money(e.spent)}{e.over_plan !== null && sign(e.over_plan) !== 0 && <span className={sign(e.over_plan) > 0 ? "text-loss" : "text-gain"}> ({money(Math.abs(Number(e.over_plan)))} {sign(e.over_plan) > 0 ? "πάνω" : "κάτω"} από το πλάνο)</span>}</> : <Link href="/expenses" className="text-gold-300 hover:underline">Γράψ’ τα</Link>]);
-  rows.push(["Η εφαρμογή ξόδεψε τον μήνα", money(m.app_spent_eur)]);
+    ["Έξοδα προηγούμενου μήνα", e.written ? <>{money(e.spent)}{e.over_plan !== null && sign(e.over_plan) !== 0 && <span className={sign(e.over_plan) > 0 ? "text-loss" : "text-gain"}> ({money(Math.abs(Number(e.over_plan)))} {sign(e.over_plan) > 0 ? "πάνω" : "κάτω"} από το πλάνο)</span>}</> : <Link href="/expenses" className="text-gold-300 hover:underline">Γράψ’ τα</Link>],
+    ["Η εφαρμογή ξόδεψε τον μήνα", money(m.app_spent_eur)],
+  );
   const off = m.checks.filter((c) => c.state === "warn" || c.state === "blocked");
   return (
     <Card title="Τα χρήματά σου" actions={<Go href="/risk">Όρια</Go>}>
       <Rows rows={rows} />
       {!m.has_profile && <p className="mt-3 text-xs text-ink-300">Τα όριά σου υπολογίζονται μόλις εγκρίνεις το <Link href="/finance" className="text-gold-300 hover:underline">Οικονομικό Προφίλ</Link>.</p>}
       {m.has_profile && <p className={cx("mt-3 text-xs", off.length ? "text-warn" : "text-gain")}>{off.length ? `Όρια που θέλουν προσοχή: ${off.map((c) => c.label).join(", ")}` : "Κανένα όριο δεν πιέζεται."}</p>}
+    </Card>
+  );
+}
+
+/** How the app itself has done. It stands here on the bad days too. */
+export function Accuracy({ a }: { a: Digest["accuracy"] }) {
+  const s = a.signals;
+  return (
+    <Card title="Πόσο σωστή ήταν η εφαρμογή" actions={<Go href="/truth">Πίνακας Αλήθειας</Go>}>
+      <p className="text-sm text-ink-200">{s.verdict}</p>
+      {s.closed > 0 && (
+        <div className="mt-3">
+          <Rows rows={[
+            ["Μέσος όρος ανά σήμα, μετά τα έξοδα", <Pct key="a" v={s.avg_pct} />],
+            ["Το Bitcoin στις ίδιες ημέρες", <Pct key="b" v={s.avg_btc_pct} />],
+          ]} />
+        </div>
+      )}
+      {a.race.rows.length > 0 && (
+        <div className="mt-4 border-t border-ink-800 pt-3">
+          <p className="mb-1 flex justify-between gap-3 text-xs text-ink-400"><span>Εικονικός αγώνας, {count(a.race.days ?? 0, "ημέρα", "ημέρες")}</span><Go href="/race">Δύο κανόνες</Go></p>
+          <Rows rows={a.race.rows.map((r) => [r.label, <Pct key={r.key} v={r.return_pct} />])} />
+          {a.race.early && <p className="mt-2 text-xs text-ink-400">Πολύ λίγες ημέρες για συμπέρασμα.</p>}
+        </div>
+      )}
     </Card>
   );
 }
@@ -342,19 +331,24 @@ export function Market({ m }: { m: NonNullable<Digest["market"]> }) {
   const sectors = (rows: { label: string; change_7d_pct: number }[]) => rows.map((s) => `${s.label} ${change(s.change_7d_pct)}`).join(" · ");
   const rows: [ReactNode, ReactNode][] = [
     ["Κλίμα", <Badge key="r" tone={regime.tone}>{regime.label}</Badge>],
-    ["Τάση του Bitcoin", m.btc_trend === "above" ? "Ανοδική (πάνω από EMA200)" : m.btc_trend === "below" ? "Πτωτική (κάτω από EMA200)" : "Άγνωστη"],
+    ["Τάση του Bitcoin", m.btc_trend === "above" || m.btc_trend === "below" ? `${m.btc_trend === "above" ? "Ανοδική" : "Πτωτική"}, ${m.btc_gap_pct == null ? "" : `${number1(Math.abs(m.btc_gap_pct))}% `}${m.btc_trend === "above" ? "πάνω" : "κάτω"} από τον EMA200` : "Άγνωστη"],
     ["Όλη η αγορά", <>{compactMoney(m.total_cap_eur)} <Pct v={m.total_change_24h_pct} /></>],
   ];
+  if (m.btc_dominance_pct !== null) rows.push(["Μερίδιο του Bitcoin στην αγορά", `${number1(m.btc_dominance_pct)}%`]);
+  if (m.breadth_pct !== null) rows.push(["Σε ανοδική τάση", `${number1(m.breadth_pct)}% των νομισμάτων`]);
   if (m.buyers_pct !== null) rows.push(["Αγοραστές, 7 ημέρες", `${number1(m.buyers_pct)}% του όγκου`]);
   if (m.beat_btc) rows.push(["Πάνε καλύτερα από το BTC", `${m.beat_btc.beat_btc} από ${m.beat_btc.coins} (30 ημέρες)`]);
   if (m.eth_btc_30d_pct !== null) rows.push(["ETH απέναντι στο BTC", <><Pct key="e" v={m.eth_btc_30d_pct} /> σε 30 ημέρες</>]);
+  const crowd = m.coins.filter((c) => (m.futures[c.coingecko_id] ?? "even") !== "even");
+  if (Object.keys(m.futures).length > 0) rows.push(["Στοιχήματα με δανεικά", crowd.length === 0 ? "Ισορροπημένα" : crowd.map((c) => `${c.symbol}: πολλοί στην ${m.futures[c.coingecko_id] === "buyers" ? "άνοδο" : "πτώση"}`).join(" · ")]);
   return (
-    <Card title="Η αγορά" actions={<Go href="/market">Αγορά</Go>}>
+    <Card title="Η αγορά" subtitle={m.old ? `Από τη σάρωση ${athens(m.at)}: έχουν περάσει πάνω από 6 ώρες` : undefined} actions={<Go href="/market">Αγορά</Go>}>
       <div className="mb-3 grid grid-cols-2 gap-3">
         {m.coins.map((c) => (
           <Link key={c.coingecko_id} href={asset(c.coingecko_id)} className="lit min-w-0 rounded-lg border border-ink-800 p-3 hover:border-gold-600">
             <span className="flex flex-wrap justify-between gap-x-2 text-xs text-ink-400">{c.symbol} <span><Pct v={c.change_24h_pct} /></span></span>
             <Flash value={c.price_eur} className="max-w-full break-words text-sm font-semibold tabular-nums">{price(c.price_eur)}</Flash>
+            {c.stale && <span className="block text-[11px] text-warn">Τιμή από {athens(c.price_at)}</span>}
             <Area points={c.series} tone={(c.change_7d_pct ?? 0) >= 0 ? "gain" : "loss"} />
           </Link>
         ))}

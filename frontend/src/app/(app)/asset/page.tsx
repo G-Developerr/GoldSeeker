@@ -14,6 +14,7 @@ import { Alert, Badge, Card, PageHeader, Spinner, Stat, cx } from "@/components/
 import { EvidenceCard } from "@/components/evidence";
 import { FuturesCard } from "@/components/futures";
 import { Glance } from "@/components/glance";
+import { Slider } from "@/components/motion";
 import { athens, change, compactMoney, number1, percent, price } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { COMPONENT_LABEL } from "@/lib/labels";
@@ -200,13 +201,15 @@ function ChartCard({ id }: { id: string }) {
           : "Κεριά από τη Binance, σε ευρώ"
       }
       actions={
-        <div className="flex rounded-lg border border-ink-700 p-0.5 text-xs">
+        <div className="relative flex rounded-lg border border-ink-700 p-0.5 text-xs">
+          <Slider at={interval} />
           {INTERVALS.map((i) => (
             <button
               key={i.key}
               aria-pressed={interval === i.key}
+              data-on={interval === i.key || undefined}
               onClick={() => setTf(i.key)}
-              className={cx("rounded-md px-2.5 py-1", interval === i.key ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}
+              className={cx("rounded-md px-2.5 py-1", interval === i.key ? "text-gold-300" : "text-ink-300 hover:text-ink-100")}
             >
               {i.label}
             </button>

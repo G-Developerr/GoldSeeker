@@ -280,6 +280,12 @@ about swaps are constants at the top of the file. `services/proofs.py` holds the
 once an hour through `providers/revolut_x.py` and hands what it finds to the same check as the CSV files. What cannot go in yet is kept by its order number and asked for again. `services/cooling.py` suggests a day
 of waiting and measures it afterwards. `services/monthly_plan.py` takes every amount from `sizing.size`: a limit can only cut it.
 
+0.34: `services/day_result.py` is the one place that says what a day did in euro: the value now, less the value 24 hours ago, less the net
+cash put in. A coin without a fresh price is named, never counted as zero. The digest and the assistant both take it from `digest.build`.
+`digest.fold` joins coins with the same single serious reason; `top` keeps them all, `folded` is what is shown and sent.
+`GET /api/notifications/unread-count` also says whether a scan runs, for the assistant's eye. Movements live in `app/motion.css`,
+`components/motion.tsx` and `lib/arrivals.ts`: only transform, opacity and clip-path, and none of them when the device asks for less motion.
+
 `backend/app/upgrade.py` updates a second file, which takes the place
 of the database only when it is finished, so an update cut off half way leaves everything as it was.
 

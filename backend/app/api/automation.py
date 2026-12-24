@@ -17,7 +17,17 @@ from app.api.deps import RowId, current_user, owner_user
 from app.api.learning import get_price_factory
 from app.core.db import get_db, utcnow
 from app.models import AgentMessage, DailyReport, User
-from app.services import audit, channels, daily_report, digest, notifications, paper, reminders, weekly
+from app.services import (
+    audit,
+    channels,
+    daily_report,
+    digest,
+    notifications,
+    paper,
+    reminders,
+    research,
+    weekly,
+)
 
 router = APIRouter(prefix="/api", tags=["automation"])
 
@@ -115,8 +125,9 @@ def list_notifications(
 
 
 @router.get("/notifications/unread-count")
-def unread(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, int]:
-    return {"unread": notifications.unread_count(db, user)}
+def unread(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Asked once a minute by every open window. `scanning`: the assistant's eye looks around while it is true."""
+    return {"unread": notifications.unread_count(db, user), "scanning": research.running(db) is not None}
 
 
 @router.post("/notifications/{notification_id}/read")

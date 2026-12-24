@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { cx } from "./ui";
 
 /** The shape of something that is on its way: a page of cards, or with `bare` a few lines inside a card. */
@@ -73,4 +73,87 @@ export function useGaze<T extends SVGElement>(on: boolean, reach = 2.2) {
     };
   }, [on, reach]);
   return ref;
+}
+
+// One clock for every eye on the page: they belong to one assistant, so they blink together. It runs only while an
+// eye is on the page and the page is in front of somebody.
+type Beat = "blink" | "twice" | "glance";
+const eyes = new Set<(b: Beat) => void>();
+let clock = 0;
+const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function beat() {
+  clock = 0;
+  if (eyes.size === 0) return;
+  if (!document.hidden && !calm()) {
+    const r = Math.random();
+    const b: Beat = r < 0.62 ? "blink" : r < 0.8 ? "twice" : "glance";
+    eyes.forEach((f) => f(b));
+  }
+  clock = window.setTimeout(beat, 2800 + Math.random() * 4200);
+}
+
+const CLOSE: Keyframe[] = [
+  { transform: "scaleY(1)", easing: "ease-in" },
+  { transform: "scaleY(0.06)", offset: 0.38, easing: "ease-out" },
+  { transform: "scaleY(1)" },
+];
+
+/** What an eye does by itself: a blink every few seconds, sometimes two, sometimes a look to the side. */
+export function useAlive(lids: RefObject<SVGSVGElement | null>, roam: RefObject<SVGGElement | null>, on: boolean, busy: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const act = (b: Beat) => {
+      if (b !== "glance") lids.current?.animate(CLOSE, { duration: 240, iterations: b === "twice" ? 2 : 1 });
+      else if (!busy) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const there = `translate(${side * 1.9}px, ${(Math.random() - 0.5).toFixed(2)}px)`;
+        roam.current?.animate(
+          [{ transform: "translate(0, 0)", easing: "ease-out" }, { transform: there, offset: 0.16 }, { transform: there, offset: 0.72, easing: "ease-in-out" }, { transform: "translate(0, 0)" }],
+          { duration: 1500 },
+        );
+      }
+    };
+    eyes.add(act);
+    if (!clock) clock = window.setTimeout(beat, 1100);
+    return () => {
+      eyes.delete(act);
+      if (eyes.size === 0) {
+        window.clearTimeout(clock);
+        clock = 0;
+      }
+    };
+  }, [lids, roam, on, busy]);
+}
+
+/** The pill behind the choice that is on: it slides to the next one instead of jumping. Put it first inside a
+ * `relative` row whose chosen child has `data-on`. The words change colour by themselves. */
+export function Slider({ at, className }: { at: string | number; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const pill = ref.current;
+    const row = pill?.parentElement;
+    if (!pill || !row) return;
+    let first = !pill.dataset.placed;
+    const place = () => {
+      const to = row.querySelector<HTMLElement>(":scope > [data-on]");
+      pill.style.opacity = to ? "1" : "0";
+      if (!to) return;
+      if (first) pill.style.transition = "none";
+      pill.style.width = `${to.offsetWidth}px`;
+      pill.style.height = `${to.offsetHeight}px`;
+      pill.style.transform = `translate(${to.offsetLeft}px, ${to.offsetTop}px)`;
+      if (first) {
+        void pill.offsetWidth;
+        pill.style.transition = "";
+        pill.dataset.placed = "1";
+        first = false;
+      }
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(row);
+    return () => watch.disconnect();
+  }, [at]);
+  return <span ref={ref} aria-hidden className={cx("slider pointer-events-none absolute left-0 top-0", className)} />;
 }

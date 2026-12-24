@@ -6,7 +6,7 @@ import { LoadFailed, Stale } from "@/components/data-state";
 import { Glossary } from "@/components/glossary";
 import { changeTone } from "@/components/market";
 import { Sparkline } from "@/components/price-chart";
-import { Skeleton } from "@/components/motion";
+import { Skeleton, Slider } from "@/components/motion";
 import { Alert, Badge, Button, Card, cx, PageHeader, Stat } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens, change, compactDollars, compactMoney, count, number } from "@/lib/format";
@@ -184,9 +184,10 @@ export default function EcosystemsPage() {
           title="Κλάδοι"
           subtitle="Η αλλαγή ολόκληρου του κλάδου, με βάρος στα μεγάλα νομίσματα. Χωρίς το Bitcoin, που θα σκέπαζε τα υπόλοιπα."
           actions={
-            <div className="flex rounded-lg border border-ink-700 p-0.5 text-xs" role="group" aria-label="Διάστημα">
+            <div className="relative flex rounded-lg border border-ink-700 p-0.5 text-xs" role="group" aria-label="Διάστημα">
+              <Slider at={span} />
               {(Object.keys(SPAN) as (keyof typeof SPAN)[]).map((k) => (
-                <button key={k} type="button" aria-pressed={span === k} onClick={() => setSpan(k)} className={cx("rounded-md px-2.5 py-1", span === k ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}>{SPAN[k]}</button>
+                <button key={k} type="button" aria-pressed={span === k} data-on={span === k || undefined} onClick={() => setSpan(k)} className={cx("rounded-md px-2.5 py-1", span === k ? "text-gold-300" : "text-ink-300 hover:text-ink-100")}>{SPAN[k]}</button>
               ))}
             </div>
           }

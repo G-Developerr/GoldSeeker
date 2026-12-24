@@ -4,6 +4,7 @@ import { useState } from "react";
 import { DataState } from "@/components/data-state";
 import { NewsList } from "@/components/fundamentals";
 import { Alert, Badge, Button, Card, Input, PageHeader, cx } from "@/components/ui";
+import { Slider } from "@/components/motion";
 import { post } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -43,7 +44,8 @@ export default function NewsPage() {
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="flex rounded-lg border border-ink-700 p-0.5 text-xs">
+        <div className="relative flex rounded-lg border border-ink-700 p-0.5 text-xs">
+          <Slider at={String(flagged)} />
           {[
             [false, "Όλες"],
             [true, "Μόνο με σημαία κινδύνου"],
@@ -51,8 +53,9 @@ export default function NewsPage() {
             <button
               key={String(v)}
               aria-pressed={flagged === v}
+              data-on={flagged === v || undefined}
               onClick={() => setFlagged(v as boolean)}
-              className={cx("rounded-md px-2.5 py-1", flagged === v ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}
+              className={cx("rounded-md px-2.5 py-1", flagged === v ? "text-gold-300" : "text-ink-300 hover:text-ink-100")}
             >
               {label as string}
             </button>
