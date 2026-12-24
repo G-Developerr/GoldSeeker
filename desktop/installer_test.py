@@ -119,7 +119,8 @@ def a_stuck_engine_is_replaced() -> None:
     assert not answers()
     subprocess.Popen([str(EXE)], env=ENV)
     wait("the icon opens a new engine in the place of the stuck one", answers, 120)
-    assert engine.poll() is not None and control().get("pid") != engine.pid
+    assert engine.poll() is not None
+    wait("the new engine can be asked to close", lambda: control().get("pid") not in (None, engine.pid))
     close_all()
 
 
@@ -133,6 +134,31 @@ def another_program_keeps_its_port() -> None:
 
         wait("it opens on another port when a program has 8765", on_another_port, 120)
         subprocess.run([str(EXE), "--quit"], timeout=90, check=True)
+
+
+def files_that_cannot_be_replaced(setup: Path) -> None:
+    """Something keeps the old program file and it is not GoldSeeker (0.36.0 asked for a window to be closed that
+    was not there). The new version goes beside it, and the next update cleans up."""
+    beside = APP.with_name("GoldSeeker-2")
+    kernel = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    held = kernel.CreateFileW(str(EXE), 0x80000000, 1, None, 3, 0, None)  # read it, and let nobody write
+    assert held not in (None, ctypes.c_void_p(-1).value)
+    try:
+        install(setup)
+        subprocess.Popen([str(beside / "GoldSeeker.exe")], env=ENV)
+        wait("the new version opens from beside the old files", answers)
+        wait("the new one starts with Windows", lambda: str(beside) in (startup_entry() or ""))
+        subprocess.run([str(beside / "GoldSeeker.exe"), "--quit"], timeout=90, check=True)
+    finally:
+        kernel.CloseHandle(ctypes.c_void_p(held))
+    install(setup)
+    assert beside.is_dir() and not APP.exists(), "the old files were left behind"
+    subprocess.run([str(beside / "unins000.exe"), *SILENT], timeout=120, check=True)
+    wait("the version beside it is removed", lambda: not (beside / "GoldSeeker.exe").exists(), 60)
+    print("ok: files that cannot be replaced do not stop an update", flush=True)
+    install(setup)
+    assert EXE.exists()
 
 
 def main() -> int:
@@ -158,6 +184,7 @@ def main() -> int:
         the_button_opens_it_again(setup)
         a_stuck_engine_is_replaced()
         another_program_keeps_its_port()
+        files_that_cannot_be_replaced(setup)
         subprocess.Popen([str(EXE), "--background"], env=ENV)
         wait("the updated app answers", answers)
         subprocess.run([str(APP / "unins000.exe"), *SILENT, f"/LOG={UNINSTALL_LOG}"], timeout=120, check=True)

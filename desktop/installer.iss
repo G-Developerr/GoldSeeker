@@ -100,6 +100,8 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 Name: "{group}\GoldSeeker"; Filename: "{app}\GoldSeeker.exe"
 Name: "{group}\{cm:UninstallProgram,GoldSeeker}"; Filename: "{uninstallexe}"
 Name: "{userdesktop}\GoldSeeker"; Filename: "{app}\GoldSeeker.exe"; Tasks: desktopicon
+; An icon that is already there must not keep opening an older version from another folder.
+Name: "{userdesktop}\GoldSeeker"; Filename: "{app}\GoldSeeker.exe"; Tasks: not desktopicon; Check: HasDesktopIcon
 
 [Registry]
 ; The app itself adds this entry (start with Windows) and follows the owner's choice; here it is only removed.
@@ -114,10 +116,16 @@ Filename: "{app}\GoldSeeker.exe"; Parameters: "--quit"; RunOnceId: "StopEngine"
 [Code]
 var
   Changing, Opens: Boolean;
+  Before: String;
 
 function Reopen: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:REOPEN|0}') = '1');
+end;
+
+function HasDesktopIcon: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{userdesktop}\GoldSeeker.lnk'));
 end;
 
 // Windows does not let a file change while a program uses it.
@@ -136,10 +144,15 @@ begin
   end;
 end;
 
+function IsOpen(const Dir: String): Boolean;
+begin
+  Result := InUse(Dir + '\GoldSeeker.exe') or
+    InUse(Dir + '\_internal\cryptography\hazmat\bindings\_rust.pyd');
+end;
+
 function OldIsOpen: Boolean;
 begin
-  Result := InUse(ExpandConstant('{app}\GoldSeeker.exe')) or
-    InUse(ExpandConstant('{app}\_internal\cryptography\hazmat\bindings\_rust.pyd'));
+  Result := IsOpen(Before);
 end;
 
 // An antivirus may still be reading a file, or the program needs a moment to end.
@@ -177,22 +190,45 @@ begin
   WaitUntilClosed(10);
 end;
 
+// GoldSeeker, GoldSeeker-2 ... GoldSeeker-9: program files only, the owner's data are in another folder.
+function ProgramFolder(I: Integer): String;
+begin
+  Result := ExpandConstant('{localappdata}\Programs\GoldSeeker');
+  if I > 1 then
+    Result := Result + '-' + IntToStr(I);
+end;
+
+procedure UseAnotherFolder;
+var
+  I: Integer;
+begin
+  for I := 1 to 9 do
+    if not IsOpen(ProgramFolder(I)) then begin
+      Log('The files in ' + Before + ' cannot be replaced. Using ' + ProgramFolder(I));
+      WizardForm.DirEdit.Text := ProgramFolder(I);  // {app} from the next step on
+      Exit;
+    end;
+end;
+
+// Whatever keeps the old files (an antivirus, a program that is stuck), the new version goes in: beside them.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  Before := ExpandConstant('{app}');
   CloseOld;
-  while OldIsOpen do begin
-    if SuppressibleMsgBox(
-         'Το GoldSeeker που έχεις ήδη είναι ακόμα ανοιχτό, και δεν μπορώ να βάλω τη νέα έκδοση στη θέση του.' + #13#10#13#10 +
-         '1. Κάτω δεξιά, δίπλα στο ρολόι, πάτα δεξί κλικ στο εικονίδιο G και διάλεξε «Κλείσιμο εντελώς».' + #13#10 +
-         '2. Αν το antivirus ελέγχει ακόμα αυτό το αρχείο, περίμενε να τελειώσει.' + #13#10 +
-         '3. Πάτα Επανάληψη.',
-         mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then begin
-      Result := 'Το GoldSeeker είναι ακόμα ανοιχτό. Κλείσε το εντελώς και άνοιξε ξανά αυτό το αρχείο. Δεν άλλαξε τίποτα.';
-      Exit;
-    end;
-    CloseOld;
-  end;
+  if OldIsOpen then
+    UseAnotherFolder;
+end;
+
+// Program files that an earlier update had to leave behind.
+procedure RemoveLeftBehind;
+var
+  I: Integer;
+begin
+  for I := 1 to 9 do
+    if (CompareText(ProgramFolder(I), ExpandConstant('{app}')) <> 0) and
+       FileExists(ProgramFolder(I) + '\unins000.exe') and not IsOpen(ProgramFolder(I)) then
+      DelTree(ProgramFolder(I), True, True, True);
 end;
 
 // The first start of a new version is when an antivirus reads it, and until it has finished Windows answers
@@ -221,6 +257,7 @@ begin
   if CurStep = ssInstall then
     Changing := True;
   if CurStep = ssPostInstall then begin
+    RemoveLeftBehind;
     Opens := OpensNow;
     if not Opens then
       SuppressibleMsgBox('Η νέα έκδοση μπήκε, αλλά το antivirus την ελέγχει ακόμα.' + #13#10#13#10 +
@@ -242,9 +279,9 @@ procedure DeinitializeSetup;
 var
   Code: Integer;
 begin
-  if Changing or (ExpandConstant('{param:REOPEN|0}') <> '1') then
+  if Changing or (Before = '') or (ExpandConstant('{param:REOPEN|0}') <> '1') then
     Exit;
-  Exec(ExpandConstant('{localappdata}\Programs\GoldSeeker\GoldSeeker.exe'), '', '', SW_SHOWNORMAL, ewNoWait, Code);
+  Exec(Before + '\GoldSeeker.exe', '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 // Your data (%LOCALAPPDATA%\GoldSeeker) is NOT removed on uninstall.
