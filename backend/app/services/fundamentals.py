@@ -276,18 +276,22 @@ def get_or_refresh(
             p.close()
 
 
-def red_flags(view: dict[str, Any], news_risk: list[str]) -> list[dict[str, str]]:
+def red_flags(
+    view: dict[str, Any], news_risk: list[str], its_own: set[str] | None = None
+) -> list[dict[str, str]]:
+    """`its_own`: the risks that a title puts on this coin. The others were only mentioned next to it."""
     flags: list[dict[str, str]] = []
 
     def add(code: str, label: str, severity: str = "warning") -> None:
         flags.append({"code": code, "label": label, "severity": severity})
 
     for code in sorted(set(news_risk), key=lambda c: news.RISK_SEVERITY.get(c) != "critical"):
-        add(
-            f"news_{code}",
-            f"Είδηση τελευταίων 72 ωρών: {news.RISK_LABEL.get(code, code)}",
-            news.RISK_SEVERITY.get(code, "warning"),
-        )
+        label = news.RISK_LABEL.get(code, code)
+        if its_own is None or code in its_own:
+            severity = news.RISK_SEVERITY.get(code, "warning")
+            add(f"news_{code}", f"Είδηση τελευταίων 72 ωρών: {label}", severity)
+        else:
+            add(f"news_{code}", f"Το αναφέρει είδηση με κίνδυνο ({label}), ίσως για άλλο έργο")
     t = view["tokenomics"]
     if t["fdv_to_mcap"] is not None and t["fdv_to_mcap"] >= FDV_DILUTION_WARN:
         add(
@@ -393,8 +397,12 @@ def view(db: Session, row: AssetFundamentals) -> dict[str, Any]:
         "supply": grown,
         "errors": list(row.errors or []),
     }
-    risk = [code for code, _ in news.recent_risk(db, latest.symbol, latest.name)] if latest else []
-    out["red_flags"] = red_flags(out, risk)
+    risk = news.recent_risk(db, latest.symbol, latest.name) if latest else []
+    own: set[str] = set()
+    if latest:
+        alias = news.CoinAlias(latest.symbol, latest.name)
+        own = {f for _, n in risk for f in news.about_coin(n, alias)}
+    out["red_flags"] = red_flags(out, [code for code, _ in risk], own)
     return out
 
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 import statistics
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -355,6 +356,22 @@ def progress(cycle_id: int | None) -> dict[str, Any] | None:
     return _progress.get(cycle_id) if cycle_id is not None else None
 
 
+def market_move(rows: Sequence[MarketRow]) -> float | None:
+    """What the whole market did in 24 hours, from the coins themselves.
+
+    CoinGecko's own figure for the total is updated apart from the prices: it can say -1,5% on a day that
+    nearly every coin rises. The 250 largest are about the whole market.
+    """
+    now = before = 0.0
+    n = 0
+    for r in rows:
+        if r.market_cap_eur and r.change_24h_pct is not None and r.change_24h_pct > -100:
+            now += r.market_cap_eur
+            before += r.market_cap_eur / (1 + r.change_24h_pct / 100)
+            n += 1
+    return round((now / before - 1) * 100, 2) if n >= 50 and before else None
+
+
 def run_cycle(
     db: Session,
     providers: Providers,
@@ -406,6 +423,8 @@ def run_cycle(
             db.commit()
             return cycle
         cycle.universe_size = len(rows)
+        if (moved := market_move(rows)) is not None:
+            market["market_cap_change_24h_pct"] = moved
         own = _own_coins(db)
         if missing := [c for c in own if c not in {row.coingecko_id for row in rows}]:
             try:
@@ -719,7 +738,8 @@ def run_cycle(
         current = db.scalar(select(ResearchCycle.status).where(ResearchCycle.id == cycle.id))
         if current != "running":
             raise CycleLostLock(f"cycle {cycle.id} is {current}")
-        cycle.status = "partial" if warnings else "completed"
+        # A platform whose list the owner has not given is a setting that waits, not data that failed to come.
+        cycle.status = "partial" if any(not w.startswith("venue_listing_") for w in warnings) else "completed"
         cycle.finished_at = utcnow()
         db.commit()
         return cycle

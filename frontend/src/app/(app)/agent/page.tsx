@@ -11,16 +11,8 @@ import { ASK_EVENT, takeOver } from "@/lib/ask";
 import { athens, money, spent } from "@/lib/format";
 import { scrollStyle } from "@/lib/device";
 import { useAction, useApi } from "@/lib/hooks";
+import { QUESTIONS } from "@/lib/questions";
 import type { AgentBrain, AgentMessage, AgentStatus, Improvement, Improvements, OllamaModels } from "@/lib/types";
-
-const SUGGESTIONS = [
-  "Τι βρήκες στην τελευταία σάρωση;",
-  "Ποια ανέβηκαν πιο πολύ σήμερα;",
-  "Σύγκρινε BTC με ETH",
-  "Γιατί κινήθηκε το BTC;",
-  "Αν βάλω 100€ στο ETH και ανέβει 10%;",
-  "Ειδήσεις για ETF",
-];
 
 const BRAIN_OPTIONS: { value: AgentBrain; label: string }[] = [
   { value: "auto", label: "Αυτόματα (Claude αν έχει εγκεκριμένο όριο, αλλιώς δωρεάν· Ollama όταν δεν είμαι σίγουρος)" },
@@ -47,6 +39,23 @@ function Chips({ items, onPick, disabled }: { items: string[]; onPick: (q: strin
           {s}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Ready questions by topic, one topic at a time so that they fit on a phone. */
+function Ideas({ onPick }: { onPick: (q: string) => void }) {
+  const [at, setAt] = useState(0);
+  return (
+    <div id="ideas" className="mb-3 animate-rise">
+      <div className="mb-2 flex flex-wrap gap-1" role="group" aria-label="Θέμα">
+        {QUESTIONS.map((g, i) => (
+          <button key={g.topic} type="button" aria-pressed={i === at} onClick={() => setAt(i)} className={cx("rounded-md px-2.5 py-1 text-xs pointer-coarse:py-2", i === at ? "bg-gold-500/15 text-gold-300" : "text-ink-300 hover:text-ink-100")}>
+            {g.topic}
+          </button>
+        ))}
+      </div>
+      <div key={at} className="animate-rise"><Chips items={QUESTIONS[at].items} onPick={onPick} /></div>
     </div>
   );
 }
@@ -337,6 +346,7 @@ export default function AgentPage() {
   const [text, setText] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [next, setNext] = useState<string[]>([]); // asked from the search box while an answer was on its way
+  const [ideas, setIdeas] = useState<boolean | null>(null); // null: open only while nothing has been asked yet
   const [tab, setTab] = useState<"chat" | "settings">("chat");
   const [answered, setAnswered] = useState<AgentMessage["id"] | null>(null); // the answer that just came
   const action = useAction();
@@ -344,6 +354,7 @@ export default function AgentPage() {
   const opened = useRef(false);
   const name = status.data?.name ?? "Τζίνι";
   const messages = history.data ?? [];
+  const showIdeas = ideas ?? (history.data !== null && messages.length === 0);
 
   // The newest message is always in view: at once when the page opens, gliding afterwards.
   const loaded = Boolean(status.data && history.data);
@@ -510,10 +521,8 @@ export default function AgentPage() {
                 <Alert tone="critical">{action.error}</Alert>
               </div>
             )}
-            {messages.length === 0 && !pending && (
-              <div className="mb-3">
-                <Chips items={SUGGESTIONS} onPick={(q) => void send(q)} />
-              </div>
+            {showIdeas && !pending && (
+              <Ideas onPick={(q) => { setIdeas(false); void send(q); }} />
             )}
             <form
               onSubmit={(e) => {
@@ -537,7 +546,10 @@ export default function AgentPage() {
                 Αποστολή
               </Button>
             </form>
-            <p className="mt-2 text-[11px] text-ink-400">
+            <button type="button" aria-expanded={showIdeas} aria-controls="ideas" onClick={() => setIdeas(!showIdeas)} className="mt-2 text-xs text-gold-300 hover:underline pointer-coarse:py-1.5">
+              {showIdeas ? "Κλείσε τις έτοιμες ερωτήσεις" : "Τι να ρωτήσω;"}
+            </button>
+            <p className="mt-1 text-[11px] text-ink-400">
               Ο βοηθός εξηγεί την έρευνα της εφαρμογής· δεν δίνει εντολές αγοράς και δεν αγοράζει ποτέ μόνος του.
             </p>
           </div>

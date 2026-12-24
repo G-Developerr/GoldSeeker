@@ -96,7 +96,7 @@ def test_every_topic_has_a_skill_and_every_term_a_text() -> None:
     intents = set(nlu.ALL_INTENTS)
     assert intents == set(nlu._model()[0])
     # The ones added here are recognised by rules (nlu._decision and its neighbours), not by the model.
-    assert set(skills.SKILLS) == intents | {"check", "devices", "flows", "upgrade", "report", "spending", "wallets", "ecosystems", "funding", "import", "race", "truth", "supply", "borrowed", "order", "howto", "budget", "guard", "did"}
+    assert set(skills.SKILLS) == intents | {"check", "devices", "flows", "upgrade", "report", "spending", "wallets", "ecosystems", "funding", "import", "race", "truth", "supply", "borrowed", "order", "howto", "budget", "guard", "did", "own", "tell", "verdict"}
     assert set(skills.EXAMPLE) == set(skills.SKILLS) - {"other"}
     assert set(nlu.CONCEPTS) == set(skills.GLOSSARY)
 

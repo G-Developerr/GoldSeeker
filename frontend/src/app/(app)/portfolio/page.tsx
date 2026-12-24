@@ -265,6 +265,12 @@ function FundCard({ fund, onChanged }: { fund: FundState; onChanged: () => void 
   );
 }
 
+/** How far the price is from giving back what the coin cost, with the fee of the sale counted. */
+function Even({ h }: { h: PortfolioSummary["holdings"][number] }) {
+  if (h.break_even_eur === null) return null;
+  return <span className="shrink-0" title={`Στα ίσα με τιμή ${price(h.break_even_eur)}, με τη χρέωση πώλησης μέσα`}>{h.to_even_pct === null ? `Στα ίσα ${price(h.break_even_eur)}` : h.to_even_pct <= 0 ? "Πάνω από τα ίσα" : `Θέλει ${percent(h.to_even_pct)} για τα ίσα`}</span>;
+}
+
 /** On a phone the seven columns do not fit: the same figures, one coin after the other. */
 function HoldingCards({ holdings }: { holdings: PortfolioSummary["holdings"] }) {
   return (
@@ -288,7 +294,10 @@ function HoldingCards({ holdings }: { holdings: PortfolioSummary["holdings"] }) 
                 {money(h.unrealized_eur)} {h.unrealized_pct !== null && `(${percent(h.unrealized_pct)})`}
               </span>
             </div>
-            <div className="mt-0.5 text-xs tabular-nums text-ink-400">Μέσο κόστος {price(h.avg_cost_eur)}</div>
+            <div className="mt-0.5 flex items-baseline justify-between gap-3 text-xs tabular-nums text-ink-400">
+              <span>Μέσο κόστος {price(h.avg_cost_eur)}</span>
+              <Even h={h} />
+            </div>
           </>
         );
         return (
@@ -397,6 +406,7 @@ export default function PortfolioPage() {
                       <td className="py-1.5 pr-3 text-right tabular-nums">{money(h.value_eur)}</td>
                       <td className={cx("py-1.5 pr-3 text-right tabular-nums", tone(h.unrealized_eur) === "gain" ? "text-gain" : tone(h.unrealized_eur) === "loss" ? "text-loss" : "")}>
                         {money(h.unrealized_eur)} {h.unrealized_pct !== null && <span className="text-xs">({percent(h.unrealized_pct)})</span>}
+                        <span className="block text-[11px] text-ink-400"><Even h={h} /></span>
                       </td>
                       <td className="py-1.5 text-right tabular-nums">{h.weight_pct === undefined || h.weight_pct === null ? "—" : percent(h.weight_pct)}</td>
                     </tr>

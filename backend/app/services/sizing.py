@@ -365,7 +365,7 @@ def size(
         warnings.append("heavy_fees")
     if stop_pct < MIN_STOP_PCT:
         warnings.append("stop_too_close")
-    if extra > left:
+    if amount > left:  # what the month itself leaves would not cover it
         warnings.append("uses_fund")
     return _labelled(out)
 

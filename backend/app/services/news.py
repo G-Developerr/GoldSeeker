@@ -87,6 +87,11 @@ def story_flags(title: str, summary: str | None, symbols: Sequence[str]) -> list
     return risk_flags(f"{title}. {summary or ''}")
 
 
+def flags_of(n: NewsItem) -> list[str]:
+    """Headlines stored by an earlier version may carry a risk that has nothing to do with crypto."""
+    return [x for x in story_flags(n.title, n.summary, n.symbols or []) if x in (n.flags or [])]
+
+
 @dataclass(frozen=True)
 class CoinAlias:
     symbol: str

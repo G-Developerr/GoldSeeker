@@ -19,7 +19,7 @@ export function StopStairs({ c }: { c: GuardCoin }) {
   // Each day's stop holds until the next one: flat steps, never a slope.
   const stairs = days.flatMap((d, i) => (i === 0 ? [`${x(0).toFixed(1)},${y(d.stop).toFixed(1)}`] : [`${x(i).toFixed(1)},${y(days[i - 1].stop).toFixed(1)}`, `${x(i).toFixed(1)},${y(d.stop).toFixed(1)}`])).join(" ");
   const last = days[days.length - 1];
-  const tone = c.state === "broken" ? "loss" : c.state === "near" ? "warn" : "gain";
+  const tone = c.state === "broken" ? "loss" : c.state === "near" || c.state === "stale" ? "warn" : "gain";
   return (
     <div role="img" aria-label={`Από ${shortDay(days[0].day)}: stop από ${price(days[0].stop)} σε ${price(last.stop)}, τιμή κλεισίματος ${price(last.close)}`}>
       <div className="relative">

@@ -137,6 +137,7 @@ def configure_environment(data_dir: Path, port: int, web_dir: Path) -> None:
 def check_key(db_file: Path, encoded: str) -> None:
     """The key must open something of what the database has. With the key of another installation the app
     would start, open nothing, and write new data that the right key cannot read."""
+    import app.models  # noqa: F401 - without it the list of tables is empty and nothing is checked
     from app.core.crypto import Cipher, DecryptionError
     from app.core.db import Base, EncryptedJSON, EncryptedText
 

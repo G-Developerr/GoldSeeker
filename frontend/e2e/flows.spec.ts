@@ -37,6 +37,18 @@ test("the assistant answers from the app's own figures", async ({ page }) => {
   await expect(page.locator("main").getByText(/βγήκαν 845/)).toBeVisible();
 });
 
+test("a ready question is one press away, also after others were asked", async ({ page }) => {
+  await page.goto("/agent");
+  const ideas = page.getByRole("button", { name: "Τι να ρωτήσω;" });
+  const shut = page.getByRole("button", { name: "Κλείσε τις έτοιμες ερωτήσεις" });
+  await expect(ideas.or(shut)).toBeVisible();
+  if (await ideas.isVisible()) await ideas.click();
+  await page.getByRole("group", { name: "Θέμα" }).getByRole("button", { name: "Να μάθω" }).click();
+  await page.locator("#ideas").getByRole("button", { name: "Τι είναι το stop loss;" }).click();
+  await expect(page.locator("main").getByText(/^Stop loss/i).last()).toBeVisible();
+  await expect(ideas).toBeVisible(); // it closes by itself, so the answer has the room
+});
+
 test("the check before a purchase shows the limit and its reasons", async ({ page }) => {
   await page.goto("/check?coin=sol");
   await page.getByRole("button", { name: "50 €", exact: true }).click();

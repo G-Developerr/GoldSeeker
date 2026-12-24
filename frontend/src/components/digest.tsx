@@ -166,7 +166,7 @@ function CoinCard({ c }: { c: DigestCoin }) {
       <Between c={c} />
       {c.stop_eur !== null && (
         <Link href="/guard" className={cx("mt-2 inline-flex items-center gap-1.5 text-xs hover:underline pointer-coarse:py-2", c.stop_broken ? "text-loss" : "text-gold-300")}>
-          <Shield /> {c.stop_broken ? `Κάτω από το stop του (${price(c.stop_eur)})` : `Stop του Φύλακα ${price(c.stop_eur)}`}
+          <Shield /> {c.stop_broken ? `Έσπασε το stop του (${price(c.stop_eur)})` : `Stop του Φύλακα ${price(c.stop_eur)}`}
         </Link>
       )}
 

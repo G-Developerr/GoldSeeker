@@ -499,6 +499,21 @@ def _sell_fee(venue: Venue | None, value: Decimal, order: str | None = None) -> 
     return min(cost_up(fee + spread), value)  # a sale can bring nothing, never less
 
 
+def break_even(p: Position, venue: Venue | None) -> Decimal | None:
+    """The price at which selling everything gives back what it cost, after the fee of the sale."""
+    if p.quantity <= 0 or p.cost <= 0:
+        return None
+    worth = p.cost
+    for _ in range(40):  # the fee depends on the value being looked for
+        fee = _sell_fee(venue, worth)
+        if fee is None:
+            return None
+        if p.cost + fee - worth < Decimal("0.0001"):
+            return worth / p.quantity
+        worth = p.cost + fee
+    return None
+
+
 def unit_price(v: Decimal | None) -> str | None:
     """A price per coin keeps its digits: some coins cost a tiny part of a cent."""
     return None if v is None else f"{v.quantize(Decimal('0.0001')) if abs(v) >= 1 else Decimal(f'{v:.6g}'):f}"
@@ -539,8 +554,11 @@ def _summary(db: Session, user: User, record_snapshot: bool) -> dict[str, Any]:
             total_unrealized = None
         elif total_unrealized is not None:
             total_unrealized += unreal
+        even = break_even(p, venue)
         holdings.append(
             {
+                "break_even_eur": unit_price(even),
+                "to_even_pct": float(round((even / Decimal(str(q.price_eur)) - 1) * 100, 2)) if even is not None and q and q.price_eur else None,
                 "symbol": p.symbol,
                 "coingecko_id": p.coingecko_id,
                 "quantity": _fmt_qty(p.quantity),

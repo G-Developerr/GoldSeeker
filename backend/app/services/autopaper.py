@@ -23,6 +23,7 @@ from app.core.db import utcnow
 from app.core.locks import paper_lock
 from app.models import PaperAccount, PaperTrade, SignalLedgerEntry, User
 from app.services import audit, outcomes, paper, portfolio
+from app.services.finance_engine import position_size_for_stop
 
 log = logging.getLogger("goldseeker.autopaper")
 
@@ -54,12 +55,12 @@ def switch(db: Session, user: User, on: bool, now: datetime | None = None) -> No
     _keep(db, acc, on=on, since=(now or utcnow()).isoformat())
 
 
-def amount(equity: Decimal, cash: Decimal, price: Decimal, stop: Decimal, cost: Decimal) -> Decimal:
-    """`cost`: share of the money that the way in and out takes."""
+def amount(equity: Decimal, cash: Decimal, price: Decimal, stop: Decimal, cost: Decimal, min_fee: Decimal = Decimal("0")) -> Decimal:
+    """`cost`: share of the money that the way in and out takes. `min_fee`: the least that each of the two costs, in euro."""
     if equity <= 0 or price <= 0 or not 0 < stop < price:
         return Decimal("0")
-    lost = (price - stop) / price + cost
-    return portfolio.money(min(equity * RISK / lost, equity * MOST_IN_ONE, cash * (1 - cost)))
+    risked = position_size_for_stop(equity * RISK, price, stop, cost * 100, min_fee)
+    return portfolio.money(max(Decimal("0"), min(risked, equity * MOST_IN_ONE, cash * (1 - cost) - min_fee)))
 
 
 def _cost(venue: Any) -> Decimal | None:
@@ -92,8 +93,9 @@ def run(db: Session, user: User, src: paper.PriceSource, now: datetime | None = 
             break
         if any(p["coingecko_id"] == sig.coingecko_id or p["symbol"] == sig.symbol for p in view["positions"]):
             continue
-        cost = _cost(paper._venue(db, acc))  # noqa: SLF001
-        if cost is None:
+        venue = paper._venue(db, acc)  # noqa: SLF001
+        cost = _cost(venue)
+        if venue is None or cost is None:
             why = "Άγνωστες χρεώσεις πλατφόρμας"
             break
         try:
@@ -102,7 +104,7 @@ def run(db: Session, user: User, src: paper.PriceSource, now: datetime | None = 
             if price is None or not sig.invalidation:
                 raise paper.PaperError("Λείπει η τιμή ή το stop")
             stop = Decimal(str(sig.invalidation))
-            put = amount(Decimal(view["equity_eur"]), Decimal(view["cash_eur"]), price, stop, cost / 100)
+            put = amount(Decimal(view["equity_eur"]), Decimal(view["cash_eur"]), price, stop, cost / 100, venue.min_fee_eur or Decimal("0"))
             bought.append(paper.buy(db, user, src, coingecko_id=sig.coingecko_id, amount_eur=put, stop_eur=stop, signal_id=sig.id, note=NOTE, follow_rule=True, reason="auto"))
         except paper.PaperError as e:
             why = f"{sig.symbol}: {e}"

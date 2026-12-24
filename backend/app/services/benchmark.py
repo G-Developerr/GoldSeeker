@@ -335,13 +335,15 @@ def _pairs(db: Session, ids: set[str]) -> dict[str, str]:
     return out
 
 
-def portfolio_comparison(db: Session, user: User, src: paper.PriceSource, now: datetime | None = None, exact: bool = False) -> dict[str, Any] | None:
+def portfolio_comparison(db: Session, user: User, src: paper.PriceSource, now: datetime | None = None, exact: bool = False, btc_pct: int | None = None) -> dict[str, Any] | None:
+    """What was really bought against the same euros on the same days in BTC and ETH. `btc_pct`: another mix than the owner's plan."""
     now = now or utcnow()
     txs = [t for t in port.transactions(db, user) if t.executed_at <= now]
     if not txs:
         return None
-    acc = paper.active_account(db, user)
-    btc_pct = plan_of(acc)["btc_pct"] if acc else DEFAULT_BTC_PCT
+    if btc_pct is None:
+        acc = paper.active_account(db, user)
+        btc_pct = plan_of(acc)["btc_pct"] if acc else DEFAULT_BTC_PCT
     first, last = txs[0].executed_at.astimezone(UTC).date(), now.astimezone(UTC).date()
     head = {"since": first.isoformat(), "days": (last - first).days, "plan": {"btc_pct": btc_pct}}
     venue = port.active_venue(db)
