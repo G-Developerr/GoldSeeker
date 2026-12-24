@@ -372,29 +372,6 @@ export function News({ d }: { d: Digest }) {
   );
 }
 
-export function Candidates({ d }: { d: Digest }) {
-  return (
-    <Card title="Τι ξεχώρισε η έρευνα" subtitle="Αποτελέσματα έρευνας, όχι εντολές αγοράς." actions={<Go href="/opportunities">Ευκαιρίες</Go>}>
-      {d.candidates.length === 0 ? (
-        <p className="text-sm text-ink-300">{d.scan ? (d.market?.btc_trend === "below" ? "Κανένα νέο σήμα: ο κανόνας περιμένει το Bitcoin να ξαναπεράσει πάνω από τον EMA200." : "Τίποτα δεν πέρασε όλα τα φίλτρα.") : "Θα γεμίσει μετά την πρώτη σάρωση."}</p>
-      ) : (
-        <ul className="divide-y divide-ink-800">
-          {d.candidates.map((c) => (
-            <li key={c.coingecko_id}>
-              <Link href={asset(c.coingecko_id)} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm hover:text-gold-300">
-                <b className="w-16 truncate">{c.symbol}</b>
-                <StatusBadge s={c.status} />
-                <span className="ml-auto tabular-nums">{price(c.price_eur)} <Pct v={c.change_24h_pct} /></span>
-                <Score label="Σκορ" v={c.composite_score} />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
 /** What protects the administrator's account, with what is still missing. */
 export function Safety({ s }: { s: AccountSafety }) {
   return (

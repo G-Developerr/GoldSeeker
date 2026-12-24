@@ -225,6 +225,7 @@ export function Glance({ d }: { d: Digest }) {
 
 const PARTS = [
   ["top", "Σημαντικά"],
+  ["entry", "Σε ποιο να μπω"],
   ["glance", "Με μια ματιά"],
   ["coins", "Νομίσματα"],
   ["money", "Χρήματα"],

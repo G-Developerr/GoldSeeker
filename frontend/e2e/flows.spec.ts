@@ -164,6 +164,14 @@ test("the digest shows the day in euro and its bar goes to every part", async ({
   await expect(bar).toBeInViewport();
 });
 
+test("the digest answers which coin to enter, also when it is none", async ({ page }) => {
+  await page.goto("/");
+  const card = page.locator("#entry");
+  await expect(card).toContainText("Σε ποιο να μπω;");
+  await expect(card).toContainText(/Τώρα σε κανένα|Σε κανένα ακόμα|Πέρασαν όλα τα φίλτρα/);
+  await expect(card.getByRole("link").nth(1)).toBeVisible();
+});
+
 test("the bar at the top fits every width", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("main h1")).toBeVisible();

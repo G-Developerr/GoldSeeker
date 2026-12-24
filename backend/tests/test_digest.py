@@ -35,9 +35,9 @@ def scan(db: Session, hours_ago: float, coins: dict[str, dict], market: dict | N
     db.add(c)
     db.flush()
     for sym, k in coins.items():
-        d = {"stage": "analyzed", "status": "HOLD / MONITOR", "technical_score": 50, "price_eur": 100.0, "change_24h_pct": 1.0, "change_7d_pct": 2.0, **k}
+        d = {"stage": "analyzed", "status": "HOLD / MONITOR", "technical_score": 50, "price_eur": 100.0, "change_24h_pct": 1.0, "change_7d_pct": 2.0, "reasons": [], **k}
         d["technical"] = {**LEVELS, **({"eur_per_quote": 1.0} if d.get("candle_pair") else {}), **d.get("technical", {})}
-        db.add(AssetAssessment(cycle_id=c.id, coingecko_id=sym.lower(), symbol=sym, name={"SOL": "Solana"}.get(sym, sym.title()), price_retrieved_at=at, reasons=[], **d))
+        db.add(AssetAssessment(cycle_id=c.id, coingecko_id=sym.lower(), symbol=sym, name={"SOL": "Solana"}.get(sym, sym.title()), price_retrieved_at=at, **d))
     db.commit()
     return c
 
@@ -83,6 +83,28 @@ def test_calm_coins_are_shown_but_not_shouted(db: Session) -> None:
     d = digest.build(db, u)
     assert d["coins"][0]["level"] is None and not any(t.startswith("SOL") for t in titles(d))
     assert "Μακροπρόθεσμα ανοδικό" in d["coins"][0]["text"] and "25,0% πάνω από την ακύρωση" in d["coins"][0]["text"]
+
+
+def test_which_one_to_enter_has_an_answer_with_names(db: Session) -> None:
+    u = _user(db)
+    assert digest.build(db, u)["entry"] is None
+    below = {"regime": "risk_off", "btc_trend": {"state": "below", "gap_pct": -31.2}}
+    coins = {"SOL": {"stage": "analysed", "status": "WAIT FOR CONFIRMATION", "technical_score": 72}, "ADA": {"stage": "analysed", "status": "HOLD / MONITOR", "technical_score": 60},
+             "XRP": {"stage": "analysed", "status": "AVOID", "technical_score": 20}}  # fmt: skip
+    scan(db, 3, coins, below)
+    near = digest.build(db, u)["entry"]
+    assert near["answer"] == "Τώρα σε κανένα." and "31,2% κάτω" in near["why"] and "+45,3%" in near["why"]
+    assert near["kind"] == "nearest" and [x["symbol"] for x in near["coins"]] == ["ADA"] and (near["avoid"], near["analysed"]) == (1, 3)
+    scan(db, 2, {**coins, "SOL": {**coins["SOL"], "reasons": ["btc_below_ema200"]}}, below)
+    held = digest.build(db, u)["entry"]
+    assert held["kind"] == "waiting" and [x["symbol"] for x in held["coins"]] == ["SOL"] and held["answer"] == "Τώρα σε κανένα."
+    headline(db, "Solana wallet provider hacked for $5M")
+    assert digest.build(db, u)["entry"]["kind"] == "nearest"  # never a coin whose name is next to a theft
+    scan(db, 1, {"BTC": {"stage": "candidate", "status": "WAIT FOR CONFIRMATION"}, "ADA": {"stage": "candidate", "status": "POTENTIAL OPPORTUNITY"}})
+    ready = digest.build(db, u)["entry"]
+    assert ready["kind"] == "ready" and [x["symbol"] for x in ready["coins"]] == ["ADA"] and "όχι σίγουρο κέρδος" in ready["why"]
+    old = digest.build(db, u, utcnow() + timedelta(days=2))["entry"]
+    assert old["kind"] == "old" and old["coins"] == []
 
 
 def test_an_old_price_never_raises_an_alarm(db: Session) -> None:
