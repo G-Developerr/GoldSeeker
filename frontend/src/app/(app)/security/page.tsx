@@ -121,7 +121,7 @@ export default function SecurityPage() {
             </div>
           ) : qr ? (
             <div className="space-y-3">
-              <p className="text-sm text-ink-300">Σκάναρε τον κωδικό με μια εφαρμογή authenticator (π.χ. Aegis, Google Authenticator) και γράψε τα 6 ψηφία.</p>
+              <p className="text-sm text-ink-300">Σκάναρε τον κωδικό μέσα από μια εφαρμογή authenticator (π.χ. Google Authenticator, Aegis) και γράψε τα 6 ψηφία που δείχνει. Όχι με την κάμερα του κινητού: αυτή δεν δείχνει ψηφία.</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qr.svg} alt="QR 2FA" className="h-44 w-44 rounded-lg bg-white p-2" />
               <div className="rounded-lg border border-gold-600/50 bg-gold-500/5 p-3 text-sm text-ink-200">
