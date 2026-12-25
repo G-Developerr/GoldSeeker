@@ -151,6 +151,13 @@ export const ASSET_STATUS: Record<string, { label: string; tone: Tone; text: str
   "INSUFFICIENT DATA": { label: "Ανεπαρκή δεδομένα", tone: "default", text: "Λιγότερες από 120 ημέρες ιστορικού: δεν βαθμολογείται." },
 };
 
+/** The picture is good and only Bitcoin's trend holds the coin back: say what it waits for. */
+export const WAITS_FOR_BTC: (typeof ASSET_STATUS)[string] = {
+  label: "Περιμένει το Bitcoin",
+  tone: "gold",
+  text: "Καλή τεχνική εικόνα, αλλά το Bitcoin είναι σε πτώση και ο κανόνας δεν μπαίνει σε τίποτα. Όταν γυρίσει, ακολουθεί ο πλήρης έλεγχος: θεμελιώδη, ειδήσεις, ρίσκο.",
+};
+
 export const REGIME_LABEL: Record<string, { label: string; tone: Tone }> = {
   risk_on: { label: "Θετικό κλίμα (risk-on)", tone: "gain" },
   neutral: { label: "Ουδέτερο κλίμα", tone: "default" },

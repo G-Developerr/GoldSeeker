@@ -16,7 +16,17 @@ from sqlalchemy.orm import Session
 from app.api import learning as learning_api
 from app.core.db import utcnow
 from app.models import AssetAssessment, Notification, PortfolioSnapshot, User
-from app.services import agent_answers, btc_gate, news, paper, portfolio, portfolio_path, rule, since_visit
+from app.services import (
+    agent_answers,
+    btc_gate,
+    news,
+    paper,
+    portfolio,
+    portfolio_path,
+    rule,
+    since_visit,
+    updates,
+)
 from app.services import agent_nlu as nlu
 from app.services import agent_skills as skills
 from app.services.app_settings import get_setting, set_setting
@@ -293,6 +303,14 @@ def test_what_happened_in_between(db: Session, u: User, monkeypatch: pytest.Monk
     assert v is not None and v["hours"] == 30.0 and v["told"] == 3 and v["serious"] == 2
     assert [m["title"] for m in v["messages"]] == ["ETH: Hack / κλοπή", "Μικρό"]
     assert v["mine"]["eur"] == "20.00" and v["mine"]["pct"] == 10.0 and v["btc_pct"] == pytest.approx(1.0)
+
+
+def test_a_version_that_went_in_is_no_news(db: Session, u: User) -> None:
+    for v in (updates.running(), "99.0.0"):
+        db.add(Notification(user_id=u.id, kind="system", severity="info", dedup_key=f"new_version:{v}", title=f"Νέα έκδοση {v}", body="x", created_at=NOW - timedelta(hours=2)))
+    db.commit()
+    f = since_visit.facts(db, u, market({"BTCUSDT": 1000.0}), NOW - timedelta(hours=30), NOW)
+    assert [m["title"] for m in f["messages"]] == ["Νέα έκδοση 99.0.0"] and f["told"] == 1
 
 
 def test_an_unknown_old_price_is_named(db: Session, u: User, monkeypatch: pytest.MonkeyPatch) -> None:

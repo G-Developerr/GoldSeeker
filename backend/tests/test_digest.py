@@ -96,7 +96,8 @@ def test_which_one_to_enter_has_an_answer_with_names(db: Session) -> None:
     assert near["answer"] == "Τώρα σε κανένα." and "31,2% κάτω" in near["why"] and "+45,3%" in near["why"]
     assert near["kind"] == "nearest" and [x["symbol"] for x in near["coins"]] == ["ADA"] and (near["avoid"], near["analysed"]) == (1, 3)
     scan(db, 2, {**coins, "SOL": {**coins["SOL"], "reasons": ["btc_below_ema200"]}}, below)
-    held = digest.build(db, u)["entry"]
+    d = digest.build(db, u)
+    held = d["entry"]
     assert held["kind"] == "waiting" and [x["symbol"] for x in held["coins"]] == ["SOL"] and held["answer"] == "Τώρα σε κανένα."
     headline(db, "Solana wallet provider hacked for $5M")
     assert digest.build(db, u)["entry"]["kind"] == "nearest"  # never a coin whose name is next to a theft

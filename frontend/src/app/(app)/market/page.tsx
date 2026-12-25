@@ -137,7 +137,7 @@ export default function MarketPage() {
                         {a.reasons_el[0] ?? "Φιλτραρίστηκε"}
                       </span>
                     ) : (
-                      <StatusBadge s={a.status} />
+                      <StatusBadge s={a.status} reasons={a.reasons} />
                     )}
                   </td>
                 </tr>

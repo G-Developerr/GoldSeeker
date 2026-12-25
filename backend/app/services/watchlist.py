@@ -191,6 +191,7 @@ def items(db: Session, user: User, now: datetime | None = None) -> list[dict[str
                 "price_stale": stale if price is not None else None,
                 "change_24h_pct": latest.change_24h_pct if latest else None,
                 "status": latest.status if latest else None,
+                "reasons": (latest.reasons or []) if latest else [],
                 "stage": latest.stage if latest else None,
                 "technical_score": latest.technical_score if latest else None,
                 "composite_score": latest.composite_score if latest else None,

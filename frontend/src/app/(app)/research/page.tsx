@@ -430,7 +430,7 @@ function CycleView({
                     {a.technical?.sufficient_data ? a.technical_score : "—"}
                   </td>
                   <td className="pl-4">
-                    <StatusBadge s={a.status} />
+                    <StatusBadge s={a.status} reasons={a.reasons} />
                   </td>
                   <td className="text-xs text-ink-400">
                     {a.reasons_el.join(", ") || "—"}
@@ -504,7 +504,7 @@ function CandidateCard({ a }: { a: AssetRow }) {
               {a.symbol}
             </Link>
             <span className="text-sm text-ink-400">{a.name}</span>
-            <StatusBadge s={a.status} />
+            <StatusBadge s={a.status} reasons={a.reasons} />
             {a.venue_available === null && (
               <Badge tone="warn">Διαθεσιμότητα στην πλατφόρμα: άγνωστη</Badge>
             )}

@@ -367,6 +367,8 @@ def check_risk(db: Session, user: User, factory: channels.ChannelFactory) -> Non
         spec = RISK_TEXT.get((c["code"], c["state"]))
         if spec is None:
             continue
+        if c["code"] == "monthly_budget" and not c["used"]:
+            continue  # nothing was spent: the plan has no real money for this month, which is not a used-up budget
         severity, title, body = spec
         notifications.notify(
             db, user, "risk", f"risk:{c['code']}:{c['state']}:{month}", title, body,
