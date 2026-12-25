@@ -85,7 +85,7 @@ export default function VenuesPage() {
   return (
     <>
       <Stale of={page} />
-      <PageHeader title="Πλατφόρμες Αγοράς" subtitle="Από πού αγοράζεις. Οι προτάσεις, οι τιμές και οι χρεώσεις προσαρμόζονται στην ενεργή πλατφόρμα." />
+      <PageHeader title="Πλατφόρμες Αγοράς" subtitle="Διάλεξε από πού αγοράζεις. Οι χρεώσεις είναι ήδη συμπληρωμένες, και όλοι οι υπολογισμοί γίνονται με αυτές." />
       {act.error && <div className="mb-4"><Alert tone="critical">{act.error}</Alert></div>}
 
       <Card title="Λειτουργία" className="mb-6">
@@ -120,13 +120,12 @@ export default function VenuesPage() {
                     ) : v.fee_model === "flat" ? (
                       <>Χρέωση {fee(v.flat_fee_pct)} ανά συναλλαγή{Number(v.min_fee_eur) > 0 ? `, ελάχιστη ${money(v.min_fee_eur)}` : ""}</>
                     ) : (
-                      <>Maker {fee(v.maker_fee_pct)} · Taker {fee(v.taker_fee_pct)}{Number(v.min_fee_eur) > 0 ? ` · ελάχιστη ${money(v.min_fee_eur)}` : ""}</>
+                      <>Άμεση αγορά {fee(v.taker_fee_pct)} (taker) · Με δική σου τιμή {fee(v.maker_fee_pct)} (maker){Number(v.min_fee_eur) > 0 ? ` · ελάχιστη ${money(v.min_fee_eur)}` : ""}</>
                     )}
-                    {" · "}
-                    {v.supports_limit_orders ? "υποστηρίζει limit orders" : "χωρίς limit orders"}
+                    {!v.supports_limit_orders && " · χωρίς εντολές με δική σου τιμή (limit)"}
                   </div>
                   <div className="mt-1 text-xs text-ink-400">
-                    {v.fees_verified_at ? `Χρεώσεις ενημερώθηκαν από σένα: ${athens(v.fees_verified_at)}` : "Χρεώσεις: δεν έχουν επιβεβαιωθεί από σένα"}
+                    {v.fees_verified_at ? `Χρεώσεις ενημερώθηκαν από σένα: ${athens(v.fees_verified_at)}` : v.fees_checked_on ? `Από τη δημόσια σελίδα της πλατφόρμας, ${v.fees_checked_on.split("-").reverse().join("/")}` : "Χρεώσεις: δεν έχουν επιβεβαιωθεί από σένα"}
                     {v.fees_source_url && (
                       <> · <a href={v.fees_source_url} target="_blank" rel="noreferrer noopener" className="text-gold-400 hover:underline">πηγή</a></>
                     )}

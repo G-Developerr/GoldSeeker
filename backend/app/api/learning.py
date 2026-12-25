@@ -131,6 +131,13 @@ def get_paper(
     return _paper_state(db, user, factory)
 
 
+@router.get("/paper/rule")
+def paper_rule(_: User = Depends(current_user), factory: paper.PriceFactory = Depends(get_view_factory)) -> dict[str, str]:
+    """Whether the app's rule buys now or waits, before the owner presses the button."""
+    with _prices(factory) as src:
+        return {"state": paper.rule_state(src)}
+
+
 @router.post("/paper/account")
 def open_paper(
     body: AccountIn,

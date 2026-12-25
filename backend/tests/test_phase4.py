@@ -360,12 +360,11 @@ def test_scenarios_with_flat_fees_and_unknown_fees(db: Session) -> None:
     app_v = db.scalar(select(Venue).where(Venue.key == "revolut_app"))
     assert app_v is not None
     r = scenarios.simulate(app_v, D("100"), entry=100, stop=90, target=120, max_loss_eur=D("5"))
-    assert r["known"] and r["round_trip_cost_eur"] == "2.96"  # 1.49 buy + 1.47 sell
+    assert r["known"] and r["round_trip_cost_eur"] == "2.98"  # 1.49 buy, and 1.49 sell: the least for 50 to 150 €
     stop_row = r["rows"][0]
     assert stop_row["label"].startswith("Στο επίπεδο ακύρωσης") and stop_row["exceeds_limit"] is True
     assert r["breakeven_move_pct"] and r["breakeven_move_pct"] > 2.9
-    unknown = db.scalar(select(Venue).where(Venue.key == "kraken"))
-    assert unknown is not None
+    unknown = Venue(key="other", name="X", fee_model="maker_taker", supports_limit_orders=True)
     assert scenarios.simulate(unknown, D("100"))["known"] is False
     with pytest.raises(ValueError):
         scenarios.simulate(app_v, D("0"))

@@ -24,7 +24,7 @@ export default function Page() {
   );
 }
 
-const CLOSE_LABEL: Record<string, string> = { stop: "stop", target: "στόχος", trail: "κινούμενο stop", regime: "BTC κάτω από EMA200" };
+const CLOSE_LABEL: Record<string, string> = { stop: "stop", target: "στόχος", trail: "κινούμενο stop", regime: "το Bitcoin έπεσε κάτω από τον μέσο όρο 200 ημερών" };
 
 /** Both boxes of a stop / target pair, or a message. A typed level that is not a number never counts as "none". */
 function readLevels(stop: string, target: string, rule: boolean): { stop_eur: string | null; target_eur: string | null } | string {
@@ -73,6 +73,7 @@ function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: str
   const [target, setTarget] = useState(toAmountText(asset?.technical?.resistance_eur));
   const [rule, setRule] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const waits = useApi<{ state: "above" | "below" | "unknown" }>(rule ? "/api/learning/paper/rule" : null).data?.state === "below" && rule;
   const act = useAction();
   const pick = (id: string) => {
     setCg(id);
@@ -109,24 +110,31 @@ function BuyForm({ assets, initial, onDone }: { assets: AssetRow[]; initial: str
         <Field label="Ποσό (€)" hint="Η χρέωση της πλατφόρμας προστίθεται">
           <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </Field>
-        <Field label="Stop (€)" hint="Προτείνεται το επίπεδο ακύρωσης">
+        <Field label="Stop (€)" hint="Πουλά μόνο του αν πέσει ως εδώ. Σου προτείνω το κάτω όριο.">
           <Input inputMode="decimal" value={stop} onChange={(e) => setStop(e.target.value)} placeholder="χωρίς" />
         </Field>
-        <Field label="Στόχος (€)" hint={rule ? "Ο κανόνας δεν έχει στόχο" : "Προτείνεται η αντίσταση"}>
+        <Field label="Στόχος (€)" hint={rule ? "Ο κανόνας δεν έχει στόχο" : "Πουλά μόνο του αν ανέβει ως εδώ. Σου προτείνω το πάνω όριο."}>
           <Input inputMode="decimal" disabled={rule} value={rule ? "" : target} onChange={(e) => setTarget(e.target.value)} placeholder="χωρίς" />
         </Field>
       </div>
       <label className="flex items-start gap-2 text-sm text-ink-300">
-        <input type="checkbox" className="mt-1" checked={rule} onChange={(e) => setRule(e.target.checked)} />
+        <input type="checkbox" className="mt-1" checked={rule} onChange={(e) => { act.setError(null); setRule(e.target.checked); }} />
         <span>
-          Ακολούθησε τον κανόνα της εφαρμογής: το stop ανεβαίνει μόνο του (3×ATR κάτω από το υψηλότερο σημείο) και η θέση
-          κλείνει όταν το Bitcoin κλείσει κάτω από τον EMA200.
+          Ακολούθησε τον κανόνα της εφαρμογής: το stop ανεβαίνει μόνο του όσο ανεβαίνει η τιμή, και η θέση
+          κλείνει αν το Bitcoin πέσει κάτω από τον μέσο όρο των 200 ημερών.
         </span>
       </label>
+      {waits && (
+        <Alert tone="info">
+          Αυτή τη στιγμή ο κανόνας περιμένει. Το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών, δηλαδή η μεγάλη τάση είναι πτωτική.
+          Για δοκιμή μπορείς να αγοράσεις εικονικά χωρίς τον κανόνα, με το stop και τον στόχο που βλέπεις.
+          <Button variant="ghost" className="mt-2 block" onClick={() => { act.setError(null); setRule(false); }}>Δοκιμή χωρίς τον κανόνα</Button>
+        </Alert>
+      )}
       {act.error && <Alert tone="critical">{act.error}</Alert>}
       {done && <Alert tone="success">{done}</Alert>}
       <Button
-        disabled={act.busy || !cg}
+        disabled={act.busy || !cg || waits}
         onClick={buy}
       >
         Εικονική αγορά στην τωρινή τιμή
@@ -300,6 +308,11 @@ function PaperPage() {
           <Autopilot auto={data.auto} onDone={setData} />
 
           <Card title="Νέα εικονική αγορά" subtitle={`Πλατφόρμα: ${s.account.venue_name ?? "—"} (οι χρεώσεις της, όπως στις Πλατφόρμες Αγοράς). ★ = υποψήφιος της τελευταίας έρευνας.`} className="mb-6">
+            {s.account.active_venue_name && s.account.active_venue_name !== s.account.venue_name && (
+              <p className="mb-3 text-xs text-ink-400">
+                Ο λογαριασμός έχει ήδη κινήσεις με τις χρεώσεις {s.account.venue_name} και τις κρατά. Για {s.account.active_venue_name}, ξεκίνα νέο λογαριασμό στο κάτω μέρος της σελίδας.
+              </p>
+            )}
             <DataState of={latest} empty={<BuyForm assets={[]} initial="" onDone={setData} />}>
               {(c) => <BuyForm key={coin} assets={[...c.candidates_list, ...c.analysed_list].filter((a) => a.candle_pair)} initial={coin} onDone={setData} />}
             </DataState>

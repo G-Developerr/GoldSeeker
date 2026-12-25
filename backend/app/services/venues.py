@@ -1,13 +1,16 @@
 """Trading venues (Πλατφόρμες Αγοράς): fee profiles, active venue, fee estimates.
 
-Seed fees come from the venues' public fee pages (see `fees_source_url`) and are
-marked unverified until the owner confirms them in their own account. Unknown
-fees are NULL: the calculator refuses to estimate instead of guessing.
+Seed fees come from the venues' own public fee pages (see `fees_source_url`), read on
+FEES_CHECKED_ON, for the lowest level of a private customer in Greece and without any
+discount. They are used until the owner writes or confirms their own, which always win.
+A platform that the owner adds has no fees (NULL) until they are filled in: the
+calculator refuses to estimate instead of guessing.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, datetime
 from decimal import ROUND_UP, Decimal
 from typing import Literal
 
@@ -20,7 +23,7 @@ from app.services.app_settings import get_setting, set_setting
 
 VenueMode = Literal["active_only", "cheapest_enabled"]
 
-UNKNOWN_FEES_NOTE = "Άγνωστες χρεώσεις μέχρι να τις περάσεις από τον πίνακα χρεώσεων του λογαριασμού σου."
+FEES_CHECKED_ON = date(2026, 12, 25)  # the day the public pages below were read
 
 SEED_VENUES: list[dict] = [
     {
@@ -33,43 +36,72 @@ SEED_VENUES: list[dict] = [
         "enabled": True,
         "is_active": True,
         "fees_source_url": "https://www.revolut.com/legal/crypto-exchange-fees/",
-        "notes": "Βασικές χρεώσεις από τη δημόσια σελίδα της Revolut. Επιβεβαίωσέ τες στον λογαριασμό σου.",
+        "notes": "Το ανταλλακτήριο της Revolut, με τη χαμηλότερη χρέωση από όσες πλατφόρμες έχει η λίστα.",
     },
     {
         "key": "revolut_app",
         "name": "Revolut app (Standard)",
         "fee_model": "flat",
         "flat_fee_pct": Decimal("1.49"),
+        "min_fee_eur": Decimal("0.99"),
         "supports_limit_orders": False,
         "enabled": False,
         "fees_source_url": (
             "https://www.revolut.com/en-DK/legal/exchangingcryptocurrenciespersonalfees/"
         ),
         "notes": (
-            "Οι δημόσιες σελίδες δείχνουν 1,49% ή 0,99% ανάλογα με τη χώρα, συν ελάχιστη χρέωση. "
-            "Δες την ανάλυση χρέωσης στο app και ενημέρωσε την τιμή."
+            "Η απλή εφαρμογή Revolut. Ελάχιστη χρέωση 0,99 € κάτω από 50 €, 1,49 € κάτω από 150 € "
+            "και 1,99 € κάτω από 200 €. "
+            "Σε κάποιες χώρες η δημόσια σελίδα γράφει 0,99% αντί για 1,49%: μετράω το ακριβότερο."
         ),
     },
     {
         "key": "crypto_com",
-        "name": "Crypto.com",
+        "name": "Crypto.com Exchange",
         "fee_model": "maker_taker",
+        "maker_fee_pct": Decimal("0.25"),
+        "taker_fee_pct": Decimal("0.50"),
         "supports_limit_orders": True,
-        "notes": UNKNOWN_FEES_NOTE,
+        "fees_source_url": "https://crypto.com/exchange/document/fees-limits",
+        "notes": (
+            "Το ανταλλακτήριο της Crypto.com. Αν αγοράζεις από την απλή εφαρμογή στο κινητό, "
+            "διάλεξε «Crypto.com App»."
+        ),
     },
     {
         "key": "binance",
         "name": "Binance",
         "fee_model": "maker_taker",
+        "maker_fee_pct": Decimal("0.10"),
+        "taker_fee_pct": Decimal("0.10"),
         "supports_limit_orders": True,
-        "notes": UNKNOWN_FEES_NOTE,
+        "fees_source_url": "https://www.binance.com/en/fee/schedule",
+        "notes": "Αγορές στο Spot, χωρίς την έκπτωση για πληρωμή με BNB.",
     },
     {
         "key": "kraken",
         "name": "Kraken",
         "fee_model": "maker_taker",
+        "maker_fee_pct": Decimal("0.40"),
+        "taker_fee_pct": Decimal("0.80"),
         "supports_limit_orders": True,
-        "notes": UNKNOWN_FEES_NOTE,
+        "fees_source_url": "https://www.kraken.com/pro/fees",
+        "notes": (
+            "Χρεώσεις του Kraken Pro. Η απλή εφαρμογή Kraken χρεώνει 1% και ένα spread "
+            "που δεν δημοσιεύει."
+        ),
+    },
+    {
+        "key": "crypto_com_app",
+        "name": "Crypto.com App",
+        "fee_model": "flat",
+        "flat_fee_pct": Decimal("0.80"),
+        "supports_limit_orders": False,
+        "fees_source_url": "https://crypto.com/eea/fees-limits",
+        "notes": (
+            "Η απλή εφαρμογή στο κινητό, για Ευρώπη. Υπάρχει και ένα spread που δεν δημοσιεύεται. "
+            "Με κάρτα η χρέωση φτάνει ως 4%."
+        ),
     },
 ]
 
@@ -95,16 +127,47 @@ class VenueError(Exception):
     pass
 
 
+FEE_FIELDS = ("fee_model", "maker_fee_pct", "taker_fee_pct", "flat_fee_pct", "min_fee_eur")
+# What earlier versions wrote by themselves: replaced by the newer words, unlike a note of the owner.
+OLD_WORDS = {
+    "Crypto.com",
+    "Βασικές χρεώσεις από τη δημόσια σελίδα της Revolut. Επιβεβαίωσέ τες στον λογαριασμό σου.",
+    "Οι δημόσιες σελίδες δείχνουν 1,49% ή 0,99% ανάλογα με τη χώρα, συν ελάχιστη χρέωση. "
+    "Δες την ανάλυση χρέωσης στο app και ενημέρωσε την τιμή.",
+    "Άγνωστες χρεώσεις μέχρι να τις περάσεις από τον πίνακα χρεώσεων του λογαριασμού σου.",
+}
+
+
+# The simple Revolut app: the least it takes, by the size of the order (below this many euro, this much).
+REVOLUT_APP_LEAST = (
+    (Decimal(50), Decimal("0.99")),
+    (Decimal(150), Decimal("1.49")),
+    (Decimal(200), Decimal("1.99")),
+)
+
+
 def seed_venues(db: Session) -> int:
-    existing = set(db.scalars(select(Venue.key)).all())
+    """New platforms, and the published fees for those whose fees the owner never touched."""
+    existing = {v.key: v for v in db.scalars(select(Venue)).all()}
     added = 0
     for spec in SEED_VENUES:
-        if spec["key"] not in existing:
+        v = existing.get(spec["key"])
+        if v is None:
             db.add(Venue(**spec))
             added += 1
-    if added:
-        db.commit()
+        elif v.fees_verified_at is None:
+            for f in FEE_FIELDS:
+                setattr(v, f, spec.get(f))
+            v.fees_source_url = spec["fees_source_url"]
+            v.name = spec["name"] if v.name in OLD_WORDS else v.name
+            v.notes = spec["notes"] if v.notes in OLD_WORDS else v.notes
+    db.commit()
     return added
+
+
+def fees_checked_on(key: str, verified_at: datetime | None) -> date | None:
+    known = verified_at is None and any(spec["key"] == key for spec in SEED_VENUES)
+    return FEES_CHECKED_ON if known else None
 
 
 def list_venues(db: Session) -> list[Venue]:
@@ -127,8 +190,7 @@ def update_venue(db: Session, key: str, changes: dict, user_id: int) -> Venue:
         raise VenueError(f"Fields not editable: {sorted(unknown)}")
     if any(f in REQUIRED_FIELDS and val is None for f, val in changes.items()):
         raise VenueError("Όνομα, τύπος χρέωσης, είδος παραγγελιών και άδεια MiCA δεν μένουν κενά")
-    fee_fields = {"fee_model", "maker_fee_pct", "taker_fee_pct", "flat_fee_pct", "min_fee_eur"}
-    fees_changed = any(f in fee_fields and getattr(v, f) != val for f, val in changes.items())
+    fees_changed = any(f in FEE_FIELDS and getattr(v, f) != val for f, val in changes.items())
     for f, val in changes.items():
         setattr(v, f, val)
     # "Verified by you" only when the owner changed a fee or explicitly confirmed them,
@@ -205,6 +267,8 @@ def side_fee(v: Venue, amount: Decimal, order_type: str) -> Decimal | None:
     if pct is None:
         return None
     fee = amount * pct / 100
+    if v.key == "revolut_app" and v.fees_verified_at is None:
+        return max(fee, next((least for below, least in REVOLUT_APP_LEAST if amount < below), Decimal(0)))
     if v.min_fee_eur is not None:
         fee = max(fee, v.min_fee_eur)
     return fee

@@ -2067,7 +2067,10 @@ def fees(ctx: Ctx) -> Section:
     if others:
         names = {x.key: x.name for x in venues.list_venues(ctx.db)}
         lines.append("Άλλες πλατφόρμες, άμεση εκτέλεση: " + " · ".join(f"{names.get(e.venue_key, e.venue_key)} {eur(e.round_trip_eur)}" for e in others) + ".")
-    lines.append(f"Οι χρεώσεις έχουν επιβεβαιωθεί στις {v.fees_verified_at:%d/%m/%Y}." if v.fees_verified_at else "Δεν τις έχεις επιβεβαιώσει ακόμα: σύγκρινέ τες με μια απόδειξή σου.")
+    seen = venues.fees_checked_on(v.key, v.fees_verified_at)
+    lines.append(f"Οι χρεώσεις έχουν επιβεβαιωθεί στις {v.fees_verified_at:%d/%m/%Y}." if v.fees_verified_at
+                 else f"Είναι από τη δημόσια σελίδα της πλατφόρμας, {seen:%d/%m/%Y}. Αν ο λογαριασμός σου γράφει άλλες, βάλε τις δικές σου." if seen
+                 else "Δεν τις έχεις επιβεβαιώσει ακόμα: σύγκρινέ τες με μια απόδειξή σου.")
     return Section("\n".join(lines), links, ["Τι διαφορά έχει το limit από το market;", "Αν βάλω 100€ και ανέβει 10%;"], ["Πλατφόρμες Αγοράς"], private)
 
 
