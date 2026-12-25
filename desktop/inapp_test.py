@@ -9,6 +9,7 @@ passes and then does not open. Uses a temporary data folder. --window (Windows, 
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -125,6 +126,7 @@ def title_of(pid: int) -> str:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(errors="replace")  # type: ignore[union-attr]  # the log has Greek in it
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     exe = Path(args[0]) if args else default_exe()
     window_too = "--window" in sys.argv
@@ -208,7 +210,7 @@ def main() -> int:
         wait("a version with a fault is not put in", lambda: view()["work"]["stage"] == "failed", 240)
         assert version() == "0.99.1" and engine_pid() == pid and not (data / "app" / "0.99.2").exists()
 
-        with sqlite3.connect(data / "goldseeker.db") as con:
+        with contextlib.closing(sqlite3.connect(data / "goldseeker.db")) as con:  # Windows: open files stay
             head = con.execute("SELECT version_num FROM alembic_version").fetchone()[0]
         layout = {"alembic/versions/zz_inapp_test.py": MIGRATION.format(head=head).encode()}
         put_on_shelf("0.99.3", does_not_open, layout)
@@ -216,7 +218,7 @@ def main() -> int:
         wait("the version that does not open starts", lambda: version() != "0.99.1", 240)
         wait("the version before it came back by itself", lambda: version() == "0.99.1" and view()["refused"] == "0.99.3", 240)
         nothing_closed("the return")
-        with sqlite3.connect(data / "goldseeker.db") as con:
+        with contextlib.closing(sqlite3.connect(data / "goldseeker.db")) as con:  # Windows: open files stay
             assert con.execute("SELECT version_num FROM alembic_version").fetchone()[0] == head
         assert http.post("/api/updates/install").status_code == 409  # it is not offered again
 
