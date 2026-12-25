@@ -44,7 +44,7 @@ function OpportunityCard({ item }: { item: OpportunityItem }) {
         <div className="space-y-3">
           <SizingView s={item.sizing} />
           <div className="rounded-lg border border-ink-700 p-2.5 text-xs text-ink-300">
-            Στήριξη {price(t?.support_eur ?? null)} · αντίσταση {price(t?.resistance_eur ?? null)} · επίπεδο ακύρωσης (stop){" "}
+            Στήριξη {price(t?.support_eur ?? null)} · πάνω όριο {price(t?.resistance_eur ?? null)} · κάτω όριο (stop){" "}
             {price(t?.invalidation_eur ?? null)}
           </div>
         </div>
@@ -147,7 +147,7 @@ export default function OpportunitiesPage() {
       <Card title="Σενάρια για οποιοδήποτε ποσό" subtitle="Τι κοστίζουν οι χρεώσεις της πλατφόρμας σου σε κάθε κίνηση τιμής, χωρίς συγκεκριμένο νόμισμα." className="mt-6">
         <ScenarioPanel />
       </Card>
-      <Glossary terms={["veto", "stop", "invalidation", "spread", "riskoff"]} />
+      <Glossary terms={["veto", "stop", "high", "low", "spread", "riskoff"]} />
     </>
   );
 }

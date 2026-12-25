@@ -2368,7 +2368,7 @@ def concept(ctx: Ctx) -> Section:
     links = []
     if {"fibonacci", "volume_profile"} & set(keys):
         shown = ctx.assets[0] if ctx.assets else btc
-        lines.append("Τα ανοίγεις με τα δύο κουμπιά πάνω από το γράφημα κάθε νομίσματος.")
+        lines.append("Τα ανοίγεις με τα δύο κουμπιά κάτω από το γράφημα κάθε νομίσματος.")
         links = [(f"Γράφημα {shown.symbol}", f"/asset?id={shown.coingecko_id}")] if shown else []
     return Section("\n\n".join(lines), links, ask=[f"Τι σημαίνει {GLOSSARY[k][0].split(' (')[0]};" for k in more])
 

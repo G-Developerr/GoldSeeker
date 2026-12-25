@@ -106,7 +106,9 @@ def standing(db: Session, user: User, at: datetime) -> list[Step]:
             out.append(step(f"Βάλε stop στις εικονικές θέσεις χωρίς stop: {', '.join(bare)}.", "/paper", "Βάλε stop"))
     if silent := [x for x in journal.pending(db, user, at) if x["decided_at"] < at]:
         coins = ", ".join(sorted({x["symbol"] for x in silent}))
-        out.append(step(f"Γράψε στο ημερολόγιο γιατί έκανες {_n(len(silent), 'κίνηση', 'κινήσεις')} ({coins}). Μετράει μόνο αν γραφτεί μέσα σε 48 ώρες.", "/journal", "Γράψε γιατί"))
+        counts = any(x["counts_until"] > at for x in silent)
+        out.append(step(f"Γράψε στο ημερολόγιο γιατί έκανες {_n(len(silent), 'κίνηση', 'κινήσεις')} ({coins}). "
+                        + ("Μετράει μόνο αν γραφτεί μέσα σε 48 ώρες." if counts else "Οι 48 ώρες πέρασαν: γράφεται μόνο για να το θυμάσαι."), "/journal", "Γράψε γιατί"))
     b = last_backup(db)
     if b is None or at - b.started_at > WEEK:
         out.append(step("Δεν υπάρχει πρόσφατο backup. Κάνε ένα και κράτα αντίγραφο έξω από τον υπολογιστή.", "/security#backups", "Κάνε backup"))

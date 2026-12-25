@@ -422,7 +422,12 @@ export interface AssetDetail extends AssetRow {
 }
 
 export interface AssetChart {
-  interval: "4h" | "1d" | "1w";
+  range: "4h" | "1d" | "1w" | "1m" | "3m" | "6m" | "1y" | "all";
+  interval: string;
+  /** How long the range is; null: from the first price there is. */
+  span_s: number | null;
+  /** What the price did in the range. `whole` is false when the coin is younger than it. */
+  summary?: { change_pct: number | null; low: number; high: number; from: number; whole: boolean } | null;
   pair: string | null;
   quote: string | null;
   eur_per_quote: number | null;

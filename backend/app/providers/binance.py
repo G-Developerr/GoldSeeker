@@ -72,7 +72,7 @@ class Binance(HttpProvider):
         end: datetime | None = None,
     ) -> list[Candle]:
         """Candles, oldest first. With `start`/`end` (UTC), the candles opening in that range."""
-        require(interval in {"15m", "1h", "4h", "1d", "1w"}, self.key, "interval")
+        require(interval in {"5m", "15m", "1h", "4h", "1d", "1w"}, self.key, "interval")
         params: dict[str, object] = {"symbol": symbol, "interval": interval, "limit": min(limit, 1000)}
         if start is not None:
             params["startTime"] = int(start.timestamp() * 1000)

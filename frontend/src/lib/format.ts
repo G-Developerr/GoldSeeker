@@ -2,8 +2,11 @@ const eur = new Intl.NumberFormat("el-GR", { style: "currency", currency: "EUR" 
 const pct = new Intl.NumberFormat("el-GR", { maximumFractionDigits: 2 });
 const dt = new Intl.DateTimeFormat("el-GR", {
   timeZone: "Europe/Athens",
-  dateStyle: "short",
-  timeStyle: "short",
+  day: "2-digit", // 03/12/26 and not 3/12/26: the dates of a list line up
+  month: "2-digit",
+  year: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
   hourCycle: "h23", // «12:20 π.μ.» was read as noon
 });
 

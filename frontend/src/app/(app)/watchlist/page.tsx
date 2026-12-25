@@ -111,9 +111,9 @@ function Row({ it, onChanged }: { it: WatchItem; onChanged: () => void }) {
         <div>
           <div className="text-xs text-ink-400">Επίπεδα</div>
           <div className="mt-1 text-xs text-ink-300">
-            Στήριξη {price(it.support_eur)} · αντίσταση {price(it.resistance_eur)}
+            Στήριξη {price(it.support_eur)} · πάνω όριο {price(it.resistance_eur)}
             <br />
-            Ακύρωση {price(it.invalidation_eur)}
+            Κάτω όριο {price(it.invalidation_eur)}
           </div>
         </div>
         <div>
@@ -350,7 +350,7 @@ function WatchlistPage() {
           <Row key={it.id} it={it} onChanged={reload} />
         ))}
       </div>
-      <Glossary terms={["support", "invalidation", "veto"]} />
+      <Glossary terms={["high", "low", "veto"]} />
     </>
   );
 }

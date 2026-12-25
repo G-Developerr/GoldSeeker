@@ -242,6 +242,7 @@ export function BackupsCard() {
 
         <div>
           <h3 className="mb-2 text-sm font-medium">Ιστορικό</h3>
+          {data.runs.length === 0 ? <p className="text-sm text-ink-400">Κανένα backup ακόμα.</p> : (
           <div className="max-h-64 overflow-y-auto">
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-ink-400">
@@ -271,6 +272,7 @@ export function BackupsCard() {
               </tbody>
             </table>
           </div>
+          )}
         </div>
       </div>
     </Card>

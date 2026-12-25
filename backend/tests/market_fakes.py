@@ -224,7 +224,9 @@ class FakeMarket:
                 n = int(q["limit"]) if q["interval"] == "1d" else 200
                 n = min(n, coin.days) if q["interval"] == "1d" else n
                 closes = series(coin.kind, n)
-                return _json(klines_payload(closes, DAY_MS if q["interval"] == "1d" else DAY_MS // 6))
+                parts = {"5m": 288, "15m": 96, "1h": 24, "4h": 6, "1d": 1}
+                ms = 7 * DAY_MS if q["interval"] == "1w" else DAY_MS // parts[q["interval"]]
+                return _json(klines_payload(closes, ms))
             if path == "/api/v3/ticker/price":
                 sym = q["symbol"]
                 if sym == "EURUSDT":

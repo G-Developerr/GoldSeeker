@@ -262,7 +262,7 @@ def asset_detail(
 @router.get("/research/assets/{coingecko_id}/chart")
 def asset_chart(
     coingecko_id: str = COINGECKO_ID,
-    interval: str = Query("1d", pattern=r"^(4h|1d|1w)$"),
+    name: str = Query("6m", alias="range", pattern=r"^(4h|1d|1w|1m|3m|6m|1y|all)$"),
     _: User = Depends(current_user),
     db: Session = Depends(get_db),
     providers_factory: scheduler.ProvidersFactory = Depends(get_runner),
@@ -274,13 +274,16 @@ def asset_chart(
     pair, rate = latest.candle_pair, tech.get("eur_per_quote")
     if tech.get("quote") == "EUR":
         rate = 1.0
-    base = {"interval": interval, "pair": pair, "quote": tech.get("quote"), "eur_per_quote": rate}
+    chosen = charts.RANGES[name]
+    base = {"range": name, "interval": chosen.interval,
+            "span_s": int(chosen.span.total_seconds()) if chosen.span else None,
+            "pair": pair, "quote": tech.get("quote"), "eur_per_quote": rate}
     if not pair or not rate:
         return {**base, "available": False, "candles": [],
                 "reason": "Δεν υπάρχει αξιόπιστη πηγή κεριών ή ισοτιμίας για αυτό το νόμισμα."}
     providers = providers_factory()
     try:
-        candles = charts.fetch_candles(providers.binance, pair, interval)
+        candles = charts.fetch_candles(providers.binance, pair, name)
     except ProviderError as e:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
                             "Η πηγή τιμών (Binance) δεν απαντά τώρα. Δοκίμασε σε λίγο.") from e
@@ -289,7 +292,7 @@ def asset_chart(
     return {
         **base,
         "available": bool(candles),
-        **charts.build_chart(candles, float(rate)),
+        **charts.build_chart(candles, float(rate), name),
         "levels": {k: tech.get(f"{k}_eur") for k in ("support", "resistance", "invalidation")},
         "reason": None if candles else "Η πηγή δεν επέστρεψε κεριά.",
     }

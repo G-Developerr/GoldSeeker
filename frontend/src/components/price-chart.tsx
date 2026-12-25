@@ -55,9 +55,9 @@ const COLORS = {
 };
 
 export const EMA_LEGEND = [
-  { key: "ema20", label: "EMA 20", color: COLORS.ema20 },
-  { key: "ema50", label: "EMA 50", color: COLORS.ema50 },
-  { key: "ema200", label: "EMA 200", color: COLORS.ema200 },
+  { key: "ema20", label: "Μέσος όρος 20 κεριών", color: COLORS.ema20 },
+  { key: "ema50", label: "50 κεριών", color: COLORS.ema50 },
+  { key: "ema200", label: "200 κεριών", color: COLORS.ema200 },
 ] as const;
 
 const athensParts = new Intl.DateTimeFormat("en-GB", {
@@ -78,6 +78,13 @@ function toAthens(utcSeconds: number): number {
 
 const priceFmt = (v: number) =>
   new Intl.NumberFormat("el-GR", Math.abs(v) >= 1 ? { maximumFractionDigits: 2, minimumFractionDigits: 2 } : { maximumSignificantDigits: 4 }).format(v) + " €";
+
+/** The candle's date, with its hour only when it lasts less than a day. `local`: already Athens wall time. */
+function candleDate(local: number, step: number): string {
+  const d = new Date(local * 1000);
+  const day = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  return step < DAY ? `${day} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}` : step > DAY ? `Εβδομάδα από ${day}` : day;
+}
 
 const wholeFmt = new Intl.NumberFormat("el-GR", { maximumFractionDigits: 0 });
 
@@ -167,10 +174,16 @@ export function PriceChart({
     if (!el || candles.length === 0) return;
     let disposed = false;
     let cleanup = () => {};
+    // The wheel scrolls the page, also over the chart. With Ctrl it zooms; sideways it goes back in time.
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey && Math.abs(e.deltaX) <= Math.abs(e.deltaY)) e.stopPropagation();
+    };
+    el.addEventListener("wheel", wheel, { capture: true, passive: true });
 
     void import("lightweight-charts").then((lc) => {
       if (disposed) return;
       const narrow = el.clientWidth < NARROW;
+      const step = candles.length > 1 ? candles[1].t - candles[0].t : 0;
       const chart = lc.createChart(el, {
         height,
         autoSize: true,
@@ -179,7 +192,7 @@ export function PriceChart({
         rightPriceScale: { borderColor: COLORS.border },
         timeScale: { borderColor: COLORS.border, minBarSpacing: 0.3, timeVisible: true, secondsVisible: false, tickMarkFormatter: tickMark },
         crosshair: { mode: lc.CrosshairMode.Normal },
-        localization: { locale: "el-GR", priceFormatter: narrow ? shortFmt : priceFmt },
+        localization: { locale: "el-GR", priceFormatter: narrow ? shortFmt : priceFmt, timeFormatter: (t: unknown) => candleDate(Number(t), step) },
         // A finger that moves up or down scrolls the page, not the price.
         handleScroll: { vertTouchDrag: false },
       });
@@ -228,9 +241,9 @@ export function PriceChart({
       }
 
       const lines: [keyof ChartLevels, string][] = [
-        ["resistance", "Αντίσταση"],
+        ["resistance", "Πάνω όριο"],
         ["support", "Στήριξη"],
-        ["invalidation", "Ακύρωση"],
+        ["invalidation", "Κάτω όριο"],
       ];
       for (const [key, title] of lines) {
         const value = levels?.[key];
@@ -256,12 +269,11 @@ export function PriceChart({
         if (!c || !box2) return;
         const prev = i > 0 ? candles[i - 1].c : c.o;
         const ch = Math.round((prev ? (c.c - prev) / prev : 0) * 10_000) / 100 || 0;
-        const local = new Date(toAthens(c.t) * 1000);
-        const when = `${local.getUTCDate()} ${MONTHS[local.getUTCMonth()]} ${local.getUTCFullYear()} ${pad2(local.getUTCHours())}:${pad2(local.getUTCMinutes())}`;
+        const when = candleDate(toAthens(c.t), step);
         const tone = ch > 0 ? COLORS.up : ch < 0 ? COLORS.down : COLORS.text;
         box2.innerHTML =
           `<span style="color:#c9cfdb">${when}</span>` +
-          ` <span>Α ${priceFmt(c.o)}</span> <span>Υ ${priceFmt(c.h)}</span> <span>Χ ${priceFmt(c.l)}</span> <span>Κ ${priceFmt(c.c)}</span>` +
+          [["Άνοιγμα", c.o], ["Υψηλό", c.h], ["Χαμηλό", c.l], ["Κλείσιμο", c.c]].map(([k, v]) => ` <span>${k} ${priceFmt(v as number)}</span>`).join("") +
           ` <span style="color:${tone}">${ch > 0 ? "+" : ""}${ch.toLocaleString("el-GR", { maximumFractionDigits: 2 })}%</span>` +
           ` <span>Όγκος ${volFmt(c.v)}</span>`;
       };
@@ -271,7 +283,6 @@ export function PriceChart({
         show(i ?? candles.length - 1);
       });
 
-      const step = candles.length > 1 ? candles[1].t - candles[0].t : 0;
       const kept = step > 0 && view.current?.step === step && view.current.days === days ? view.current : null;
       if (kept) {
         // The list has a fixed length: each new candle pushes the oldest one out, so positions move by one.
@@ -295,6 +306,7 @@ export function PriceChart({
 
     return () => {
       disposed = true;
+      el.removeEventListener("wheel", wheel, { capture: true });
       cleanup();
     };
   }, [candles, levels, fibonacci, profile, days, height]);
@@ -303,7 +315,7 @@ export function PriceChart({
     <div className="relative">
       <div
         ref={legend}
-        className="pointer-events-none z-10 mb-2 flex min-h-8 flex-wrap gap-x-2 text-[11px] tabular-nums text-ink-300 sm:absolute sm:left-2 sm:top-1 sm:mb-0 sm:min-h-0"
+        className="pointer-events-none z-10 mb-2 flex min-h-16 content-start flex-wrap gap-x-2 text-[11px] tabular-nums text-ink-300 sm:absolute sm:left-2 sm:top-1 sm:mb-0 sm:min-h-0"
       />
       <div ref={box} style={{ height }} className="w-full" />
     </div>

@@ -97,6 +97,25 @@ function NavLinks({ onNavigate, badges = {} }: { onNavigate?: () => void; badges
   );
 }
 
+/** The list of pages scrolls by itself, next to the page and not with it. Its bar can always be seen and held, and
+ * the open page is never out of sight in it. */
+function MenuScroll({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
+  useEffect(() => {
+    const el = box.current;
+    const on = el?.querySelector<HTMLElement>("[aria-current=page]");
+    if (!el || !on) return;
+    const [a, b] = [el.getBoundingClientRect(), on.getBoundingClientRect()];
+    if (b.top < a.top || b.bottom > a.bottom) el.scrollTop += b.top - a.top - (a.height - b.height) / 2;
+  }, [pathname]);
+  return (
+    <div ref={box} data-menu-scroll className="bar mt-4 min-h-0 flex-1 overflow-y-scroll overscroll-contain border-t border-ink-800 pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-2 pr-1 pt-4">
+      {children}
+    </div>
+  );
+}
+
 function Logo() {
   const health = useApi<{ version: string }>("/api/health");
   return (
@@ -400,24 +419,24 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-modal={open || undefined}
         aria-label={open ? "Μενού" : undefined}
         className={cx(
-          "fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col overflow-y-auto overscroll-contain border-r border-ink-800 bg-ink-900 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] transition-[translate,visibility] duration-300 ease-glide lg:visible lg:static lg:w-64 lg:shrink-0 lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] flex-col border-r border-ink-800 bg-ink-900 pt-[max(1.25rem,env(safe-area-inset-top))] transition-[translate,visibility] duration-300 ease-glide lg:visible lg:sticky lg:bottom-auto lg:z-10 lg:h-dvh lg:w-64 lg:shrink-0 lg:translate-x-0",
           open ? "translate-x-0" : "invisible -translate-x-full",
         )}
       >
         <Logo />
         <VersionLine onNavigate={() => setOpen(false)} />
         <AgentCard name={agentName} scanning={scanning} onNavigate={() => setOpen(false)} />
-        <div className="mt-5 px-2">
+        <MenuScroll>
           <Suspense fallback={null}>
             <NavLinks onNavigate={() => setOpen(false)} badges={{ "/notifications": unread }} />
           </Suspense>
-        </div>
-        <div className="mx-2 mt-6 flex items-center justify-between border-t border-ink-800 px-3 pt-4 text-sm sm:hidden">
-          <span className="min-w-0 text-ink-300"><span className="block truncate">{me.username}</span>{ROLE[me.role] && <span className="block text-[11px] text-gold-300">{ROLE[me.role]}</span>}</span>
-          <button onClick={logout} className="rounded-lg border border-ink-700 px-3 py-2 text-xs text-ink-300">
-            Έξοδος
-          </button>
-        </div>
+          <div className="mt-6 flex items-center justify-between border-t border-ink-800 px-3 pt-4 text-sm sm:hidden">
+            <span className="min-w-0 text-ink-300"><span className="block truncate">{me.username}</span>{ROLE[me.role] && <span className="block text-[11px] text-gold-300">{ROLE[me.role]}</span>}</span>
+            <button onClick={logout} className="rounded-lg border border-ink-700 px-3 py-2 text-xs text-ink-300">
+              Έξοδος
+            </button>
+          </div>
+        </MenuScroll>
       </aside>
       <div aria-hidden className={cx("fixed inset-0 z-30 bg-black/60 transition-[opacity,visibility] duration-300 lg:hidden", !open && "invisible opacity-0")} onClick={() => setOpen(false)} />
 

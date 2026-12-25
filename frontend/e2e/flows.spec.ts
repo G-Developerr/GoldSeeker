@@ -139,19 +139,48 @@ test("the chart draws its reading aids when asked", async ({ page }) => {
   await expect(page.locator("main")).toContainText("Funding ανά 8 ώρες: +0,041%");
 });
 
-test("the chart goes back a month, a year or to the first price", async ({ page }) => {
+test("the chart is one choice: each range is its own chart", async ({ page }) => {
   await page.goto("/asset?id=sol");
-  const far = page.getByRole("group", { name: "Πόσο πίσω" });
-  const each = page.getByRole("group", { name: "Κάθε κερί" });
-  await expect(far.getByRole("button", { name: "6 μήνες" })).toHaveAttribute("aria-pressed", "true");
-  for (const [range, candle] of [["1 μήνας", "1 ημέρα"], ["3 μήνες", "1 ημέρα"], ["1 χρόνος", "1 ημέρα"], ["Από την αρχή", "1 εβδομάδα"]]) {
-    await far.getByRole("button", { name: range }).click();
-    await expect(far.getByRole("button", { name: range })).toHaveAttribute("aria-pressed", "true");
-    await expect(each.getByRole("button", { name: candle })).toHaveAttribute("aria-pressed", "true");
+  const ranges = page.getByRole("group", { name: "Διάστημα" });
+  await expect(ranges.getByRole("button", { name: "6 μήνες" })).toHaveAttribute("aria-pressed", "true");
+  for (const [range, candle] of [["4 ώρες", "5 λεπτά"], ["1 ημέρα", "15 λεπτά"], ["1 εβδομάδα", "1 ώρα"], ["1 μήνας", "4 ώρες"], ["3 μήνες", "1 ημέρα"], ["1 χρόνος", "1 ημέρα"], ["Από την αρχή", "1 εβδομάδα"]]) {
+    await ranges.getByRole("button", { name: range }).click();
+    await expect(ranges.locator("[aria-pressed=true]")).toHaveCount(1);
+    await expect(ranges.getByRole("button", { name: range })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText(`Κάθε κερί είναι ${candle}.`)).toBeVisible();
+    await expect(page.locator("main [aria-busy]")).toHaveCount(0);
+    await expect(page.locator('dl[aria-label="Στο διάστημα"]')).toContainText(/Μεταβολή[+-]?[\d,.]+%/);
   }
   await expect(page.getByText(/Οι τιμές ξεκινούν την εβδομάδα/)).toBeVisible();
-  await each.getByRole("button", { name: "4 ώρες" }).click(); // they do not reach that far
-  await expect(far.getByRole("button", { name: "3 μήνες" })).toHaveAttribute("aria-pressed", "true");
+  await page.reload(); // the choice stays, for every coin
+  await expect(ranges.getByRole("button", { name: "Από την αρχή" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the wheel over the chart scrolls the page", async ({ page }) => {
+  await page.goto("/asset?id=sol");
+  const canvas = page.locator("main canvas").first();
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + 200, box.y + 120);
+  const before = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before + 100);
+});
+
+test("the menu stays in sight and scrolls by itself", async ({ page }) => {
+  await page.goto("/asset?id=sol");
+  await expect(page.locator("main canvas").first()).toBeVisible();
+  const menu = page.locator("[data-menu-scroll]");
+  await page.evaluate(() => window.scrollTo(0, 900));
+  const box = (await page.locator("aside").boundingBox())!;
+  expect([box.y, box.height]).toEqual([0, page.viewportSize()!.height]);
+  await menu.hover();
+  await page.mouse.wheel(0, 5000);
+  await expect.poll(() => menu.evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop)).toBeLessThan(2);
+  expect(await menu.evaluate((e) => getComputedStyle(e, "::-webkit-scrollbar").width)).toBe("12px"); // its bar can be seen
+  expect(await page.evaluate(() => window.scrollY)).toBe(900); // the page did not move
+  await page.goto("/security"); // a page far down the list: shown in it at once
+  await expect(menu.locator("[aria-current=page]")).toBeInViewport();
 });
 
 test("the first page has the owner's coins, money, market and account in one place", async ({ page }) => {

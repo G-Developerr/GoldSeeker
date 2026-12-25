@@ -70,14 +70,14 @@ export default function DataSourcesPage() {
                       {p.last_error && p.consecutive_failures > 0 && <div className="text-xs text-loss">{p.last_error}</div>}
                       {!p.in_use && <div className="text-xs text-ink-400">Δεν χρησιμοποιείται ακόμα</div>}
                     </td>
-                    <td className="text-ink-300">{PROVIDER_CATEGORY[p.category] ?? p.category}</td>
-                    <td>
+                    <td className="py-2 text-ink-300">{PROVIDER_CATEGORY[p.category] ?? p.category}</td>
+                    <td className="py-2">
                       <Badge tone={h.tone}>{h.label}</Badge>
                     </td>
-                    <td className="tabular-nums text-ink-300">{athens(p.last_success_at)}</td>
-                    <td className="text-right tabular-nums">{p.total_calls}</td>
-                    <td className="text-right tabular-nums">{p.total_failures}</td>
-                    <td className="text-right tabular-nums">{p.last_latency_ms != null ? `${Math.round(p.last_latency_ms)} ms` : "—"}</td>
+                    <td className="py-2 tabular-nums text-ink-300">{athens(p.last_success_at)}</td>
+                    <td className="py-2 text-right tabular-nums">{p.total_calls}</td>
+                    <td className="py-2 text-right tabular-nums">{p.total_failures}</td>
+                    <td className="py-2 text-right tabular-nums">{p.last_latency_ms != null ? `${Math.round(p.last_latency_ms)} ms` : "—"}</td>
                   </tr>
                 );
               })}
