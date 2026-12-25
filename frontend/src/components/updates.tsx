@@ -8,7 +8,8 @@ import { athens } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import type { Me, Updates } from "@/lib/types";
 
-const LOOK_AGAIN = 10 * 60_000;
+const LOOK_AGAIN = 60_000;
+const ASK_AGAIN = 60 * 60_000;
 const CHANGED = "gs:updates-changed";
 
 /** What the server knows, and closely while an update goes in. */
@@ -45,34 +46,49 @@ function Progress({ work }: { work: Updates["work"] }) {
   );
 }
 
-/** On every page, when there is a newer version: one press and it goes in. */
-export function UpdateBanner({ remote }: { remote: boolean }) {
+/** On every page, under «Έξοδος»: a newer version goes in with one press, or the key that finds it is missing. */
+export function UpdatePopup({ me }: { me: Me }) {
   const { data, working } = useUpdates();
   const act = useAction();
   const [later, setLater] = useState<string | null>(null);
-  if (!data?.new || !data.can_install || remote) return null;
+  useEffect(() => {
+    if (!later) return;
+    const timer = window.setTimeout(() => setLater(null), ASK_AGAIN);
+    return () => window.clearTimeout(timer);
+  }, [later]);
+  if (!data?.can_install || me.remote || me.role !== "owner") return null;
   const failed = act.error ?? (data.work.stage === "failed" ? data.work.error : null);
-  if (later === data.new.version && !working && !failed) return null;
+  const what = data.needs_key ? "key" : data.new?.version;
+  if (!what || (later === what && !working && !failed)) return null;
   return (
-    <div className="no-print enter mb-5 rounded-xl border border-gold-600/50 bg-gold-500/5 px-4 py-3">
+    <section
+      aria-label="Νέα έκδοση"
+      className="no-print enter fixed right-4 top-[calc(4.25rem+env(safe-area-inset-top))] z-20 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-gold-500 bg-ink-900 p-4 text-sm shadow-2xl shadow-black/60 lg:right-8"
+    >
       {working ? (
         <Progress work={data.work} />
       ) : (
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <span className="min-w-0 flex-1 basis-56">
-            Υπάρχει νέα έκδοση, η <b>{data.new.version}</b>.{" "}
-            <Link href="/health#upgrade" className="text-gold-300 underline">Τι φέρνει</Link>
-          </span>
-          <Button disabled={act.busy} onClick={() => void act.run(async () => { await post("/api/updates/install"); changed(); })}>
-            Ενημέρωση
-          </Button>
-          <button type="button" className="p-1 text-ink-400 hover:text-ink-100" onClick={() => setLater(data.new?.version ?? null)}>
-            Αργότερα
-          </button>
-        </div>
+        <>
+          <p className="font-semibold text-ink-100">{data.needs_key ? "Δεν βλέπω τις νέες εκδόσεις" : `Νέα έκδοση ${what}`}</p>
+          <p className="mt-1 text-xs text-ink-300">
+            {data.needs_key ? "Λείπει ή έληξε το κλειδί ανάγνωσης." : "Κλείνει, μπαίνει και ξανανοίγει μόνο του. Τα δεδομένα σου μένουν."}
+          </p>
+          {failed && <p role="alert" className="mt-2 text-xs text-loss">{failed}</p>}
+          <div className="mt-3 flex items-center gap-3">
+            {data.needs_key ? (
+              <Link href="/health#upgrade" onClick={() => setLater(what)} className="flex-1 rounded-lg bg-gold-500 px-4 py-2 text-center font-semibold text-ink-950 hover:bg-gold-400">Βάλε κλειδί</Link>
+            ) : (
+              <Button className="flex-1" disabled={act.busy} onClick={() => void act.run(async () => { await post("/api/updates/install"); changed(); })}>
+                <span aria-hidden>↻</span> Reload
+              </Button>
+            )}
+            <button type="button" className="p-1 text-xs text-ink-400 hover:text-ink-100" onClick={() => setLater(what)}>
+              Αργότερα
+            </button>
+          </div>
+        </>
       )}
-      {failed && !working && <p role="alert" className="mt-2 text-sm text-loss">{failed}</p>}
-    </div>
+    </section>
   );
 }
 
