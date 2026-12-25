@@ -45,6 +45,8 @@ const LABEL: Record<string, string> = {
   "notifications.settings_changed": "Άλλαξαν οι ειδοποιήσεις",
   "notifications.test_sent": "Στάλθηκε δοκιμαστικό μήνυμα",
   "paper.account_opened": "Άνοιξε εικονικός λογαριασμός",
+  "paper.auto_on": "Άνοιξε ο αυτόματος πιλότος (εικονικά)",
+  "paper.auto_off": "Έκλεισε ο αυτόματος πιλότος (εικονικά)",
   "paper.benchmark_set": "Άλλαξε το σχέδιο σύγκρισης",
   "paper.buy": "Εικονική αγορά",
   "paper.levels_set": "Άλλαξαν stop και στόχος",
@@ -65,6 +67,9 @@ const LABEL: Record<string, string> = {
   "spend.budget_set": "Εγκρίθηκε όριο δαπάνης",
   "spend.overrun": "Υπέρβαση ορίου δαπάνης",
   "spend.requested": "Αίτημα δαπάνης",
+  "updates.install": "Ξεκίνησε ενημέρωση",
+  "updates.key_deleted": "Αφαιρέθηκε το κλειδί των ενημερώσεων",
+  "updates.key_saved": "Αποθηκεύτηκε το κλειδί των ενημερώσεων",
   "venue.activated": "Άλλαξε η ενεργή πλατφόρμα",
   "venue.created": "Νέα πλατφόρμα",
   "venue.disabled": "Απενεργοποιήθηκε πλατφόρμα",
@@ -73,6 +78,8 @@ const LABEL: Record<string, string> = {
   "venue.listings_synced": "Ενημερώθηκε η λίστα νομισμάτων",
   "venue.mode_changed": "Άλλαξε η λειτουργία πλατφορμών",
   "venue.updated": "Άλλαξαν οι χρεώσεις πλατφόρμας",
+  "wallet.added": "Προσθήκη διεύθυνσης στα Πορτοφόλια",
+  "wallet.removed": "Αφαίρεση διεύθυνσης από τα Πορτοφόλια",
   "watchlist.added": "Προσθήκη στην Παρακολούθηση",
   "watchlist.removed": "Αφαίρεση από την Παρακολούθηση",
 };
@@ -80,13 +87,13 @@ const LABEL: Record<string, string> = {
 /** What happened, in Greek; an action without a translation keeps its name. */
 export const auditLabel = (action: string) => LABEL[action] ?? action;
 
-const KEY: Record<string, string> = { version: "έκδοση", ip: "από", percent: "%", count: "πλήθος", name: "όνομα", provider: "πάροχος", venue: "πλατφόρμα", channel: "κανάλι", file: "αρχείο" };
-const VALUE: Record<string, string> = { buy: "αγορά", sell: "πώληση" };
+const KEY: Record<string, string> = { version: "έκδοση", ip: "από", percent: "%", count: "πλήθος", name: "όνομα", provider: "πάροχος", venue: "πλατφόρμα", channel: "κανάλι", file: "αρχείο", network: "δίκτυο", reason: "λόγος" };
+const VALUE: Record<string, string> = { buy: "αγορά", sell: "πώληση", bad_password: "λάθος κωδικός", bad_totp: "λάθος κωδικός 2FA" };
 
 /** The simple details of an entry; yes/no switches and nested ones stay out of the list. */
 export function auditDetail(detail: Record<string, unknown>): string {
   return Object.entries(detail)
     .filter(([, v]) => typeof v === "string" || typeof v === "number")
-    .map(([k, v]) => (k === "symbol" || k === "kind" ? (VALUE[String(v)] ?? String(v)) : `${KEY[k] ?? k}: ${v}`))
+    .map(([k, v]) => (k === "symbol" || k === "kind" ? (VALUE[String(v)] ?? String(v)) : `${KEY[k] ?? k}: ${VALUE[String(v)] ?? v}`))
     .join(" · ");
 }

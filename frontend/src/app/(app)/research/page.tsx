@@ -229,7 +229,7 @@ export default function ResearchPage() {
                       <th>Νόμισμα</th>
                       <th className="text-right">Τιμή τότε</th>
                       <th className="text-right">Σκορ</th>
-                      <th className="text-right">Ακύρωση</th>
+                      <th className="text-right">Κάτω όριο</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -257,7 +257,7 @@ export default function ResearchPage() {
           </DataState>
         </Card>
       </div>
-      <Glossary terms={["ema200", "veto", "riskoff", "support", "invalidation", "rsi"]} />
+      <Glossary terms={["ema200", "veto", "riskoff", "high", "low", "rsi"]} />
     </>
   );
 }
@@ -556,8 +556,8 @@ function CandidateCard({ a }: { a: AssetRow }) {
           </div>
           <dl className="space-y-1 text-xs">
             <Row k="Στήριξη" v={price(t.support_eur)} />
-            <Row k="Αντίσταση" v={price(t.resistance_eur)} />
-            <Row k="Ακύρωση σεναρίου" v={price(t.invalidation_eur)} strong />
+            <Row k="Πάνω όριο (αντίσταση)" v={price(t.resistance_eur)} />
+            <Row k="Κάτω όριο (ακύρωση)" v={price(t.invalidation_eur)} strong />
           </dl>
           <dl className="space-y-1 text-xs">
             <Row k="RSI 14" v={number1(t.rsi_14)} />

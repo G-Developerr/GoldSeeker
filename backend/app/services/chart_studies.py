@@ -11,7 +11,6 @@ from typing import Any
 
 from app.providers.binance import Candle
 
-LOOKBACK = 120  # candles
 RATIOS = (0.236, 0.382, 0.5, 0.618, 0.786)
 MIN_CANDLES = 30
 MIN_SWING = 0.05  # a range under 5 % has no levels worth drawing
@@ -19,15 +18,14 @@ BINS = 24
 VALUE_AREA = 0.70  # of the volume, around the busiest price
 
 
-def fibonacci(candles: list[Candle]) -> dict[str, Any] | None:
+def fibonacci(c: list[Candle], min_swing: float = MIN_SWING) -> dict[str, Any] | None:
     """Retracements of the largest swing in view: from its start to its end, whichever way it went."""
-    c = candles[-LOOKBACK:]
     if len(c) < MIN_CANDLES:
         return None
     hi = max(range(len(c)), key=lambda i: c[i].high)
     lo = min(range(len(c)), key=lambda i: c[i].low)
     high, low = c[hi].high, c[lo].low
-    if hi == lo or high / low - 1 < MIN_SWING:
+    if hi == lo or high / low - 1 < min_swing:
         return None
     up = lo < hi
     # How much of the move was given back: down from the top after a rise, up from the bottom after a fall.
@@ -40,10 +38,9 @@ def fibonacci(candles: list[Candle]) -> dict[str, Any] | None:
     }  # fmt: skip
 
 
-def volume_profile(candles: list[Candle]) -> dict[str, Any] | None:
+def volume_profile(c: list[Candle]) -> dict[str, Any] | None:
     """Where the trading happened. A candle does not say at which of its prices, so its volume is spread evenly
     between its low and its high: an estimate, and shown as one."""
-    c = candles[-LOOKBACK:]
     if len(c) < MIN_CANDLES:
         return None
     low, high = min(x.low for x in c), max(x.high for x in c)
@@ -93,4 +90,4 @@ def scaled(study: Any, rate: float) -> Any:
 
 
 def _r(v: float) -> float:
-    return round(v, 10 if abs(v) < 1 else 4)
+    return float(f"{v:.8g}")  # digits, not decimals: some coins cost 0.000003 €

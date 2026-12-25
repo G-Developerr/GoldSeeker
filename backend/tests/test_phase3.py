@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.db import utcnow
 from app.models import AssetSparkline, NewsItem, SupplySnapshot
 from app.providers.base import ProviderDataError
+from app.providers.binance import Candle
 from app.providers.coingecko import CoinGecko
 from app.providers.defillama import DefiLlama
 from app.providers.github import GitHub, parse_repo
@@ -264,17 +265,48 @@ def test_supply_change_from_own_snapshots(db: Session) -> None:
 
 
 def test_the_chart_reaches_as_far_as_its_ranges() -> None:
-    hours = {"4h": 4, "1d": 24, "1w": 168}
-    reach = {k: n * hours[k] / 24 for k, n in charts.INTERVALS.items()}
-    assert reach["4h"] >= 91 and reach["1d"] >= 365 + 200  # with the EMA200 from the first day shown
-    assert max(charts.INTERVALS.values()) <= 1000  # what the exchange gives in one answer
+    for name, r in charts.RANGES.items():
+        assert r.limit <= 1000, name  # what the exchange gives in one answer
+        if r.span:
+            bars = r.span // charts.STEP[r.interval]
+            assert 40 <= bars <= 400, name  # enough to have a shape, few enough to tell apart
+            assert r.limit >= bars + 200, name  # the EMA200 from the first candle shown
+
+
+@pytest.mark.parametrize("name", list(charts.RANGES))
+def test_every_range_is_its_own_chart(owner_client: TestClient, name: str) -> None:
+    charts.clear_cache()
+    c = _override(owner_client, FakeMarket(default_coins(), eur_per_usdt=0.5))
+    assert c.post("/api/research/run").status_code == 200
+    d = c.get(f"/api/research/assets/sol/chart?range={name}").json()
+    r = charts.RANGES[name]
+    assert d["range"] == name and d["interval"] == r.interval and d["available"]
+    step = d["candles"][1]["t"] - d["candles"][0]["t"]
+    assert step == charts.STEP[r.interval].total_seconds()
+    since = d["candles"][-1]["t"] - d["span_s"] if d["span_s"] else 0
+    part = [x for x in d["candles"] if x["t"] > since]
+    s = d["summary"]
+    assert s["from"] == part[0]["t"]
+    assert s["low"] == min(x["l"] for x in part) and s["high"] == max(x["h"] for x in part)
+    assert s["change_pct"] == pytest.approx((part[-1]["c"] / part[0]["o"] - 1) * 100, abs=0.02)
+
+
+def test_a_coin_younger_than_the_range_says_so_and_tiny_prices_keep_their_digits() -> None:
+    start = datetime(2026, 12, 1, tzinfo=UTC)
+    ohlc = (0.00000392, 0.00000395, 0.00000391, 0.00000393)
+    tiny = [Candle(start + timedelta(days=i), *ohlc, 1.0, 1.0) for i in range(40)]
+    year = charts.build_chart(tiny, 0.9337, "1y")
+    assert year["summary"]["whole"] is False and year["summary"]["from"] == int(start.timestamp())
+    assert charts.build_chart(tiny, 0.9337, "1m")["summary"]["whole"] is True
+    assert year["candles"][0]["o"] == pytest.approx(0.00000392 * 0.9337, rel=1e-7)
+    assert charts.build_chart([], 1.0, "1d")["summary"] is None
 
 
 def test_chart_api_in_euro(owner_client: TestClient) -> None:
     fm = FakeMarket(default_coins(), eur_per_usdt=0.5)
     c = _override(owner_client, fm)
     assert c.post("/api/research/run").status_code == 200
-    r = c.get("/api/research/assets/sol/chart?interval=1d")
+    r = c.get("/api/research/assets/sol/chart?range=6m")
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["available"] and body["pair"] == "SOLUSDT" and body["eur_per_quote"] == pytest.approx(0.5)
@@ -284,7 +316,7 @@ def test_chart_api_in_euro(owner_client: TestClient) -> None:
     assert set(body["levels"]) == {"support", "resistance", "invalidation"}
     detail = c.get("/api/research/assets/sol").json()
     assert detail["symbol"] == "SOL" and len(detail["history"]) == 1
-    assert c.get("/api/research/assets/sol/chart?interval=5m").status_code == 422
+    assert c.get("/api/research/assets/sol/chart?range=5m").status_code == 422
     assert c.get("/api/research/assets/BAD!/chart").status_code == 422
     assert c.get("/api/research/assets/unknown-coin").status_code == 404
 

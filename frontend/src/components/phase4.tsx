@@ -127,10 +127,7 @@ export function SizingView({ s }: { s: Sizing }) {
 export function ValidationView({ v }: { v: Validation }) {
   return (
     <div className="space-y-1.5 text-xs">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-ink-400">Έλεγχος του σχεδίου</span>
-        <VerdictBadge v={v} />
-      </div>
+      <div className="text-ink-400">Έλεγχος του σχεδίου</div>
       <ul className="space-y-1">
         {v.checks.map((c) => (
           <li key={c.code} className={cx(c.ok === true ? "text-ink-300" : c.ok === false ? (c.kind === "veto" ? "text-loss" : "text-warn") : "text-ink-400")}>
