@@ -9,6 +9,7 @@ import type { Digest, DigestDay, DigestItem } from "@/lib/types";
 import { noBuys, Result, stopsLabel } from "./digest";
 import { Pct } from "./learning";
 import { Beacon, Flash, Slider } from "./motion";
+import { Close, useOpen } from "./tuck";
 import { cx } from "./ui";
 
 // ---------------------------------------------------------------- the most important
@@ -25,7 +26,8 @@ const New = () => <span className="ml-2 rounded-sm bg-gold-500/15 px-1.5 py-0.5 
 
 function Line({ i, strong }: { i: DigestItem; strong: boolean }) {
   return (
-    <Link href={i.link} className={cx("group flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg border-l-2 px-3 hover:bg-ink-800", LEVEL[i.level].edge, strong ? "bg-ink-850 py-2.5" : "py-1.5")}>
+    <div className={cx("flex items-start rounded-lg border-l-2 pr-1 hover:bg-ink-800", LEVEL[i.level].edge, strong && "bg-ink-850")}>
+    <Link href={i.link} className={cx("group flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1 px-3", strong ? "py-2.5" : "py-1.5")}>
       <span className="min-w-0 flex-1 basis-60 break-words">
         <span className={cx("block text-sm", strong ? "font-semibold text-ink-100" : "text-ink-200")}>
           {i.title}
@@ -35,15 +37,20 @@ function Line({ i, strong }: { i: DigestItem; strong: boolean }) {
       </span>
       <span className="shrink-0 text-xs text-gold-300 group-hover:underline">{i.cta} →</span>
     </Link>
+    <Close marks={i.marks} level={i.level} title={i.title} className={strong ? "mt-1.5 pointer-coarse:mt-0" : "mt-0.5 pointer-coarse:mt-0"} />
+    </div>
   );
 }
 
 /** Many coins with the same news: one line, and each of them inside it. */
 function Group({ i, strong }: { i: DigestItem; strong: boolean }) {
   const [open, setOpen] = useState(false);
+  const stays = useOpen();
+  const parts = i.parts?.filter((p) => stays(p.marks, p.level)) ?? [];
   return (
     <div className={cx("rounded-lg border-l-2", LEVEL[i.level].edge, strong && "bg-ink-850")}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cx("group flex w-full flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg px-3 text-left hover:bg-ink-800", strong ? "py-2.5" : "py-1.5")}>
+      <div className="flex items-start rounded-lg pr-1 hover:bg-ink-800">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cx("group flex min-w-0 flex-1 flex-wrap items-baseline gap-x-4 gap-y-1 px-3 text-left", strong ? "py-2.5" : "py-1.5")}>
         <span className={cx("min-w-0 flex-1 basis-60 break-words text-sm", strong ? "font-semibold text-ink-100" : "text-ink-200")}>
           {i.title}
           {i.new && <New />}
@@ -53,9 +60,11 @@ function Group({ i, strong }: { i: DigestItem; strong: boolean }) {
           <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={cx("transition-transform duration-300 ease-glide", open && "rotate-180")} aria-hidden><path d="M5 8l5 5 5-5" /></svg>
         </span>
       </button>
+      <Close marks={[...new Set(parts.flatMap((p) => p.marks))]} level={i.level} title={i.title} className={strong ? "mt-1.5 pointer-coarse:mt-0" : "mt-0.5 pointer-coarse:mt-0"} />
+      </div>
       {open && (
         <ul className="space-y-1 px-2 pb-2">
-          {i.parts?.map((p, n) => <li key={p.title} className="animate-rise" style={{ animationDelay: `${Math.min(n, 8) * 35}ms` }}><Line i={p} strong={false} /></li>)}
+          {parts.map((p, n) => <li key={p.title} className="animate-rise" style={{ animationDelay: `${Math.min(n, 8) * 35}ms` }}><Line i={p} strong={false} /></li>)}
           <li className="px-3 pt-1"><Link href={i.link} className="text-xs text-gold-300 hover:underline">{i.cta} →</Link></li>
         </ul>
       )}
@@ -63,8 +72,13 @@ function Group({ i, strong }: { i: DigestItem; strong: boolean }) {
   );
 }
 
-function Level({ level, items }: { level: DigestItem["level"]; items: DigestItem[] }) {
+/** Everything one line stands for: a group is closed when each coin inside it is. */
+const marksOf = (i: DigestItem) => (i.parts ? [...new Set(i.parts.flatMap((p) => p.marks))] : i.marks);
+
+function Level({ level, items: given }: { level: DigestItem["level"]; items: DigestItem[] }) {
   const [all, setAll] = useState(false);
+  const stays = useOpen();
+  const items = given.filter((i) => stays(marksOf(i), i.level) && (!i.parts || i.parts.some((p) => stays(p.marks, p.level))));
   if (items.length === 0) return null;
   const strong = level === "urgent" || level === "important";
   const shown = all ? items : items.slice(0, SHOWN[level]);
@@ -112,6 +126,7 @@ export function Top({ d }: { d: Digest }) {
       </div>
       <div className="mt-5 space-y-5">
         {(["urgent", "important", "todo", "info"] as const).map((l) => <Level key={l} level={l} items={d.folded.filter((i) => i.level === l)} />)}
+        {d.hidden.length > 0 && <p className="px-3 text-xs text-ink-400">Έχεις βγάλει {count(d.hidden.length, "πράγμα", "πράγματα")} από εδώ. <Link href="/notifications#hidden" className="text-gold-300 hover:underline">Δες τα →</Link></p>}
       </div>
     </section>
   );
@@ -195,8 +210,11 @@ export function Glance({ d }: { d: Digest }) {
   const no = noBuys(m);
   const next = [...d.ahead.events.map((e) => ({ at: e.at, when: e.when, title: e.title })), ...d.ahead.reminders.map((r) => ({ at: r.due_at, when: r.when, title: r.text }))].sort((a, b) => a.at.localeCompare(b.at))[0];
   const gap = market?.btc_gap_pct;
+  if (!useOpen()(["card:glance"])) return null;
   return (
-    <section id="glance" aria-label="Με μια ματιά" className="grid scroll-mt-32 grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+    <section id="glance" aria-label="Με μια ματιά" className="scroll-mt-32">
+      <div className="mb-2 flex items-center justify-between"><h2 className="text-base font-semibold text-ink-100">Με μια ματιά</h2><Close marks={["card:glance"]} title="Με μια ματιά" /></div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       <Tile label="Χαρτοφυλάκιο" href="/portfolio" value={p ? money(p.value_eur) : "Κενό"} sub={p ? p.stale ? <span className="text-warn">Με παλιές τιμές</span> : p.unrealized_eur === null ? "Κέρδος άγνωστο" : <><Result v={p.unrealized_eur} /> <span className="text-ink-400">στις ανοιχτές θέσεις</span></> : "Γράψε τις αγορές σου"} />
       <Tile label="Κέρδος ή ζημιά πωλήσεων του μήνα" href="/pnl" value={m.month ? <Result v={m.month.realized_eur} /> : "Καμία πώληση"} sub={m.has_profile ? `Περιθώριο ζημιάς: ${money(m.loss_left_eur)}` : "Χωρίς όριο ζημιάς ακόμα"} />
       <Tile
@@ -217,6 +235,7 @@ export function Glance({ d }: { d: Digest }) {
         sub={!t.started ? `10% αν το κέρδος του χρόνου περάσει τα ${money(t.free_eur)}` : t.state === "over" ? `Εκτίμηση φόρου: ${money(t.tax_eur)}` : `Αφορολόγητα έως ${money(t.free_eur)}`}
       />
       <Tile label="Τι έρχεται" href="#ahead" value={next ? next.when[0].toUpperCase() + next.when.slice(1) : d.ahead.known ? "Τίποτα μεγάλο" : "Άγνωστο"} sub={next ? next.title : d.ahead.known ? `Τις επόμενες ${count(d.ahead.days, "ημέρα", "ημέρες")}` : "Δεν ξέρω πιο μακριά"} />
+      </div>
     </section>
   );
 }
@@ -224,8 +243,8 @@ export function Glance({ d }: { d: Digest }) {
 // ---------------------------------------------------------------- the way around the page
 
 const PARTS = [
-  ["top", "Σημαντικά"],
   ["entry", "Σε ποιο να μπω"],
+  ["top", "Σημαντικά"],
   ["glance", "Με μια ματιά"],
   ["coins", "Νομίσματα"],
   ["money", "Χρήματα"],
@@ -236,8 +255,10 @@ const PARTS = [
 ] as const;
 
 /** Stays under the header while the page moves, and marks the part that is on the screen. */
-export function Parts() {
-  const [at, setAt] = useState<string>("top");
+export function Parts({ closed }: { closed: string[] }) {
+  const stays = useOpen();
+  const parts = PARTS.filter(([id]) => !closed.includes(`card:${id}`) && stays([`card:${id}`]));
+  const [at, setAt] = useState<string>("entry");
   const row = useRef<HTMLDivElement>(null);
   // What was picked stays marked until the reader moves the page: on a wide screen two parts stand side by side.
   const picked = useRef(false);
@@ -249,7 +270,7 @@ export function Parts() {
       const line = window.innerHeight * 0.32;
       const seen = PARTS.map(([id]) => ({ id, top: document.getElementById(id)?.getBoundingClientRect().top ?? Infinity })).filter((x) => x.top <= line);
       const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-      setAt(end && window.scrollY > 0 ? PARTS[PARTS.length - 1][0] : seen.length ? seen.reduce((a, b) => (b.top >= a.top ? b : a)).id : "top");
+      setAt(end && window.scrollY > 0 ? PARTS[PARTS.length - 1][0] : seen.length ? seen.reduce((a, b) => (b.top >= a.top ? b : a)).id : "entry");
     };
     const moved = () => {
       if (!frame) frame = requestAnimationFrame(look);
@@ -275,7 +296,7 @@ export function Parts() {
     <nav aria-label="Μέρη της σύνοψης" className="no-print sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 -mx-4 border-b border-ink-800 bg-ink-950 px-4 lg:-mx-8 lg:px-8">
       <div ref={row} className="no-bar relative flex gap-1 overflow-x-auto py-2">
         <Slider at={at} />
-        {PARTS.map(([id, label]) => (
+        {parts.map(([id, label]) => (
           <a key={id} href={`#${id}`} onClick={() => { picked.current = true; setAt(id); }} data-on={at === id || undefined} aria-current={at === id ? "location" : undefined} className={cx("shrink-0 rounded-md px-3 py-1.5 text-xs pointer-coarse:py-2.5", at === id ? "font-medium text-gold-300" : "text-ink-300 hover:text-ink-100")}>{label}</a>
         ))}
       </div>

@@ -27,6 +27,7 @@ from app.services import (
     benchmark,
     correlation,
     digest,
+    entries,
     events,
     guard,
     health,
@@ -759,7 +760,8 @@ def _verdict(ctx: Ctx, a: AssetAssessment) -> str:
         lines.append(f"{'✓' if a.composite_score >= scoring.POTENTIAL_MIN else '✗'} Σκορ πολλών παραγόντων {a.composite_score}/100 (χρειάζεται {scoring.POTENTIAL_MIN})" + (f": {' · '.join(parts)}." if parts else "."))
     why = scoring.STATUS_REASON_EL.get(ev.get("status_reason") or "")
     if a.stage != "candidate" and why and not vetoes:
-        lines.append(f"Κατάσταση «{STATUS_EL.get(a.status or '', a.status or '—')}»: {why}")
+        held = entries.TREND & set(a.reasons or [])
+        lines.append(f"Χωρίς το Bitcoin: {why}" if held else f"Κατάσταση «{STATUS_EL.get(a.status or '', a.status or '—')}»: {why}")
     trend = ctx.trend.get("state")
     if trend in ("below", "unknown") and not any("EMA200" in x and "Bitcoin" in x for x in lines):
         lines.append("✗ Το Bitcoin είναι κάτω από τον EMA200: όσο ισχύει αυτό, δεν βγαίνει σήμα για κανένα νόμισμα." if trend == "below" else "✗ Η τάση του Bitcoin είναι άγνωστη: χωρίς αυτήν δεν βγαίνει σήμα.")
@@ -986,7 +988,7 @@ def brief(ctx: Ctx) -> Section:
     """«Τι νέα;»: the day in a few lines."""
     page = digest.build(ctx.db, ctx.user)
     must = [t for t in page["folded"] if t["level"] in ("urgent", "important")]
-    lines = [page["verdict"]["text"], *page["brief"]]
+    lines = [page["verdict"]["text"], *([closed] if (closed := digest.closed_el(page)) else []), *page["brief"]]
     d = page["day"]
     if d and d["eur"] is not None:
         lines.append(f"Τα χρήματά σου στις 24 ώρες: {signed(d['eur'])}" + (f" ({pct(d['pct'])})" if d["pct"] is not None else "") + (f", χωρίς {', '.join(d['missing'])}." if d["missing"] else "."))
@@ -1210,7 +1212,7 @@ def long_run(ctx: Ctx) -> Section:
     lines += [
         "Τι ξέρουμε από το παρελθόν: από τα μικρά νομίσματα κάθε κύκλου τα περισσότερα δεν ξαναείδαν το ψηλό τους. Το Bitcoin και το Ethereum άντεξαν, αλλά έχουν πέσει πάνω από 70% παραπάνω από μία φορά.",
         "Αν το σκέφτεσαι για χρόνια, μετράνε περισσότερο το ποσό και η υπομονή παρά η στιγμή: λίγα κάθε μήνα, μέσα στα όριά σου, και ποτέ λεφτά που θα χρειαστείς.",
-        "Δίπλα στον κανόνα μας τρέχω στα χαρτιά και μια αργή τάση μόνο με BTC και ETH, για να δούμε αν αξίζει.",
+        "Δίπλα στον κανόνα μας τρέχω στα χαρτιά τον ίδιο κανόνα χωρίς να περιμένει το Bitcoin, και μια αργή τάση μόνο με BTC και ETH, για να δούμε αν αξίζουν.",
     ]
     sym = ctx.assets[0].symbol if ctx.assets else "BTC"
     return Section("\n".join(lines), [*([asset_link(ctx.assets[0])] if ctx.assets else []), ("Δύο κανόνες", "/race")], [f"Αν έβαζα 50€ τον μήνα στο {sym} για 2 χρόνια;", "Πόσα μπορώ να βάλω;"], ["Μελέτη σημάτων", "Ιστορικό τιμών"])

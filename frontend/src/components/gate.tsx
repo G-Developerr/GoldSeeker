@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { BetweenChart } from "./between-chart";
+import { Criteria } from "./criteria";
 import { DataState } from "./data-state";
-import { Card, cx } from "./ui";
+import { Card } from "./ui";
 import { change, count, number1, shortDay } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import type { AssetRow, BtcGate } from "@/lib/types";
+import type { BtcGate, WaitingRow } from "@/lib/types";
 
 const dollars = (v: number | null) => (v === null ? "—" : `${v.toLocaleString("el-GR", { maximumFractionDigits: 0 })} $`);
 
@@ -44,7 +45,7 @@ function Before({ g }: { g: BtcGate }) {
 }
 
 /** What the rule waits for, instead of an empty page. */
-export function GateCard({ waiting }: { waiting: (AssetRow & { composite_score: number | null })[] }) {
+export function GateCard({ waiting }: { waiting: WaitingRow[] }) {
   const api = useApi<BtcGate | null>("/api/opportunities/gate");
   if (!api.loading && !api.error && !api.data) return null;
   return (
@@ -69,13 +70,13 @@ export function GateCard({ waiting }: { waiting: (AssetRow & { composite_score: 
               <Before g={g} />
               {waiting.length > 0 && (
                 <div className="text-sm">
-                  <p className="text-ink-300">{waiting.length === 1 ? "Ένα νόμισμα έχει καλή τεχνική εικόνα και περιμένει" : `${waiting.length} νομίσματα έχουν καλή τεχνική εικόνα και περιμένουν`} το Bitcoin. Ρευστότητα και θεμελιώδη δεν έχουν ελεγχθεί ακόμα. Δεν είναι πρόταση για αγορά:</p>
-                  <ul className="mt-2 flex flex-wrap gap-2">
+                  <p className="text-ink-300">{waiting.length === 1 ? "Ένα νόμισμα έχει καλή τεχνική εικόνα και περιμένει" : `${waiting.length} νομίσματα έχουν καλή τεχνική εικόνα και περιμένουν`} το Bitcoin. Τα 10 καλύτερα περνούν και τους υπόλοιπους ελέγχους μετά από κάθε σάρωση. Δεν είναι πρόταση για αγορά:</p>
+                  <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                     {waiting.slice(0, 12).map((a) => (
                       <li key={a.coingecko_id}>
-                        <Link href={`/asset?id=${encodeURIComponent(a.coingecko_id)}`} className="lit flex items-center gap-2 rounded-lg border border-ink-700 px-3 py-1.5 hover:border-gold-600 pointer-coarse:py-2.5">
-                          <span className="font-medium">{a.symbol}</span>
-                          <span className={cx("text-xs tabular-nums text-ink-400")}>τεχνικό σκορ {a.technical_score ?? "—"}</span>
+                        <Link href={`/asset?id=${encodeURIComponent(a.coingecko_id)}`} className="lit block h-full rounded-lg border border-ink-700 p-3 hover:border-gold-600">
+                          <span className="flex items-baseline justify-between gap-2"><span className="font-medium">{a.symbol}</span>{a.passes && <span className="text-xs text-gold-300">όλα εκτός από το Bitcoin</span>}</span>
+                          <Criteria checks={a.checks} />
                         </Link>
                       </li>
                     ))}

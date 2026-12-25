@@ -1580,6 +1580,8 @@ def my_day(ctx: Ctx) -> Section:
         text = f"{page['verdict']['text']}\n\nΜε αυτή τη σειρά:\n" + "\n".join(lines)
         if len(must) > 7:
             text += f"\nΚαι άλλα {len(must) - 7} στην Ημερήσια Σύνοψη."
+    if closed := digest.closed_el(page):
+        text += f"\n\n{closed}"
     if look:
         text += "\n\nΑν θέλεις διάβασμα: " + " ".join(f"{t['title'].rstrip('.')}." for t in look[:3])
     links = list(dict.fromkeys((t["cta"], t["link"]) for t in must[:3]))
@@ -1743,11 +1745,11 @@ def two_rules(ctx: Ctx) -> Section:
     if nlu.explains(ctx.plan.tokens):
         lines.insert(0, "Η αργή τάση είναι ένας δεύτερος, πολύ πιο ήρεμος κανόνας: κρατά Bitcoin και Ethereum μόνο όσο η μεγάλη τους τάση ανεβαίνει, αλλιώς μένει σε μετρητά. Κάνει λίγες κινήσεις τον χρόνο.")
     if d:
-        lines += [f"• {name}: {pct(d[k]['return_pct'])}, μέγιστη πτώση {plain_pct(d[k]['drawdown_pct'])}" for k, name in (("slow", "Αργή τάση"), ("rule", "Ο κανόνας μας"), ("btc", "Μόνο Bitcoin"))]
+        lines += [f"• {name}: {pct(d[k]['return_pct'])}, μέγιστη πτώση {plain_pct(d[k]['drawdown_pct'])}" for k, name in (("slow", "Αργή τάση"), ("rule", "Ο κανόνας μας"), ("open", "Ο κανόνας μας, χωρίς να περιμένει το Bitcoin"), ("btc", "Μόνο Bitcoin"))]
         held = ", ".join(f"{w:.0f}% {c}" for c, w in d["slow"]["held"].items())
-        lines.append(f"Η αργή τάση έχει τώρα {held or 'μόνο μετρητά'}. Ο κανόνας μας έχει {count(d['rule']['open'], 'ανοιχτή θέση', 'ανοιχτές θέσεις') if d['rule']['open'] else 'μόνο μετρητά'}.")
-    lines.append("Και οι δύο τρέχουν μόνο με εικονικά χρήματα. Από εδώ δεν βγαίνει σήμα ή ποσό για σένα.")
-    return Section("\n".join(lines), [("Δύο κανόνες", "/race")], ["Πώς δουλεύει ο κανόνας;", "Πόσα σήματα έχασαν;"], ["Binance"])
+        lines.append(f"Η αργή τάση έχει τώρα {held or 'μόνο μετρητά'}. Ο κανόνας μας έχει {count(d['rule']['open'], 'ανοιχτή θέση', 'ανοιχτές θέσεις') if d['rule']['open'] else 'μόνο μετρητά'}, και χωρίς να περιμένει το Bitcoin {count(d['open']['open'], 'ανοιχτή θέση', 'ανοιχτές θέσεις') if d['open']['open'] else 'μόνο μετρητά'}.")
+    lines.append("Και οι τρεις τρέχουν μόνο με εικονικά χρήματα. Από εδώ δεν βγαίνει σήμα ή ποσό για σένα.")
+    return Section("\n".join(lines), [("Τρεις κανόνες", "/race")], ["Πώς δουλεύει ο κανόνας;", "Πόσα σήματα έχασαν;"], ["Binance"])
 
 
 def new_supply(ctx: Ctx) -> Section:

@@ -156,6 +156,26 @@ The comparison in the app counts in euro and uses the 38 study coins that still 
 arithmetic gives our rule +10.4 % instead of −0.8 %, mainly because collapsed coins are missing, and the slow trend +22.8 % instead of +16.8 %, because the
 dollar rose while it was invested. From 2026-12-21 on, a coin that stops trading is named on the page.
 
+## Without Bitcoin's door (0.38.0)
+
+Question from the owner: does waiting for Bitcoin above its EMA200 keep us out of coins worth entering? The plan was written before
+the result (sha256 starts with `7762a18c`): the live rule with `btc_regime` off, for entries and exits, nothing else changed; reported
+next to the live rule whatever comes out; the live rule does not change.
+
+The list of the seven collapsed coins is not written down in full above, so this check used LUNA, FTT, EOS, MATIC, FTM, WAVES and MKR next to
+the 38 that still trade. The live rule was measured again on the same coins: compare the two rows, not these numbers with the tables above.
+Return / maximum drawdown, trades and average trade, in USDT, 0.19 % per side.
+
+| | June 2018–2023 | 2024 to 2026-12-20 (43 coins) |
+|---|---|---|
+| The app's rule | +304.6 / 27.8 %, 1000, +7.90 % | −2.9 / 30.5 %, 828, +0.86 % |
+| Without Bitcoin's door | +236.9 / 36.7 %, 1041, +7.45 % | −1.6 / 30.9 %, 842, +0.94 % |
+| Its trades entered while Bitcoin was below | 78, +0.56 %, 31 % won | 57, +4.12 %, 35 % won |
+
+How to read it: in the first period the door gave more return and a smaller fall. In the second the two are the same within noise. 57 trades are too few,
+and that period had been seen before. So it neither shows that the door is needed nor that it hides profits, and nothing changes. From
+2026-12-21 the rule without the door runs on paper as the third line of `services/race.py`, and nobody is called ahead before 90 days.
+
 ## Big moves and levels (0.29.0)
 
 The bars of the hourly check (`services/pulse.py`) were set by how many messages they give, not by profit. Over nine

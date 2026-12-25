@@ -40,7 +40,7 @@ JOBS: dict[str, tuple[str, timedelta | None]] = {
     "guard": ("Φύλακας: stop όσων έχεις αγοράσει", timedelta(hours=1)),
     "autopaper": ("Αυτόματος πιλότος (εικονικά χρήματα)", None),
     "updates": ("Ενημέρωση μεσημεριού και βραδιού", None),
-    "race": ("Σύγκριση των δύο κανόνων", timedelta(days=1)),
+    "race": ("Σύγκριση των τριών κανόνων", timedelta(days=1)),
     "truth": ("Πίνακας αλήθειας", None),
     "paper": ("Paper trading: stop και στόχοι", timedelta(minutes=5)),
     "reminders": ("Υπενθυμίσεις", None),

@@ -424,7 +424,7 @@ def one_line(ctx: Ctx) -> Section:
         cost = float(t["cost_eur"] or 0)
         mine = f"Είσαι {an.signed(t['unrealized_eur'])}" + (f" ({pct(float(t['unrealized_eur']) / cost * 100)})" if cost else "") + " σε όσα έχεις"
     first = must[0]["title"].rstrip(".") if must else ""
-    then = f"και πρώτο θέλει προσοχή {'το ' if re.match(r'[A-Z0-9]+: ', first) else 'αυτό: '}{first}" if must else "και τίποτα δεν χρειάζεται κάτι από εσένα τώρα"
+    then = f"και πρώτο θέλει προσοχή {'το ' if re.match(r'[A-Z0-9]+: ', first) else 'αυτό: '}{first}" if must else "και ό,τι θέλει προσοχή το έχεις κλείσει από τη Σύνοψη" if digest.closed_el(page) else "και τίποτα δεν χρειάζεται κάτι από εσένα τώρα"
     return Section(f"{mine}, {then}.", [("Ημερήσια Σύνοψη", "/"), an.FOLIO], ["Τι νέα;", "Τι να κάνω σήμερα;"], an.MINE, True)
 
 

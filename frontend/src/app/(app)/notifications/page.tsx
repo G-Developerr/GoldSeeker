@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Settling, Trouble } from "@/components/data-state";
+import { PutAwayCard } from "@/components/put-away";
 import { PushCard } from "@/components/push-card";
 import { Reminders } from "@/components/reminders";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, cx } from "@/components/ui";
@@ -401,6 +402,7 @@ export default function NotificationsPage() {
       <div className="space-y-6">
         <Reminders />
         <Inbox />
+        <PutAwayCard />
         <Trouble of={page} />
         {data && (
           <>

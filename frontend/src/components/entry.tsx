@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { athens } from "@/lib/format";
 import type { Digest, DigestEntry } from "@/lib/types";
+import { Criteria } from "./criteria";
 import { Pct } from "./learning";
 import { StatusBadge } from "./market";
 import { Card, cx } from "./ui";
@@ -9,7 +11,7 @@ import { Card, cx } from "./ui";
 const LIST: Record<DigestEntry["kind"], string> = {
   ready: "Πέρασαν όλα τα φίλτρα",
   confirm: "Έχουν τεχνικό σήμα και περιμένουν τον πλήρη έλεγχο",
-  waiting: "Έχουν καλή τεχνική εικόνα και περιμένουν το Bitcoin",
+  waiting: "Τα κριτήριά μας, ένα ένα, για όσα έχουν καλή τεχνική εικόνα",
   nearest: "Τα πιο κοντά στο όριο, μόνο για παρακολούθηση",
   old: "",
 };
@@ -17,14 +19,14 @@ const LIST: Record<DigestEntry["kind"], string> = {
 const LINK = "rounded-lg border border-ink-700 px-3 py-1.5 text-gold-300 hover:border-gold-600 pointer-coarse:py-2.5";
 
 /** «Σε ποιο να μπω;»: one clear answer with names, also on the days when it is «σε κανένα». */
-export function Entry({ d }: { d: Digest }) {
+export function Entry({ d, next }: { d: Digest; next: string | null }) {
   const e = d.entry;
   if (!e) return null;
   const go = e.kind === "ready";
   return (
     <Card
       title="Σε ποιο να μπω;"
-      subtitle="Η απάντηση της έρευνας από την τελευταία σάρωση. Την αγορά την αποφασίζεις και την κάνεις πάντα εσύ."
+      subtitle={`Έλεγχος: ${athens(e.at)}${next ? ` · Επόμενος: ${athens(next)}` : ""} · Έρχεται ειδοποίηση μετά από κάθε έλεγχο. Την αγορά την αποφασίζεις και την κάνεις πάντα εσύ.`}
       actions={<Link href="/opportunities" className="shrink-0 text-xs text-gold-300 hover:underline">Ευκαιρίες →</Link>}
     >
       <p className={cx("text-lg font-semibold", go ? "text-gain" : "text-ink-100")}>{e.answer}</p>
@@ -36,7 +38,7 @@ export function Entry({ d }: { d: Digest }) {
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {e.coins.map((c) => (
               <li key={c.coingecko_id} className="min-w-0">
-                <Link href={go ? `/check?coin=${encodeURIComponent(c.coingecko_id)}` : `/asset?id=${encodeURIComponent(c.coingecko_id)}`} className="lit block rounded-lg border border-ink-700 p-3 hover:border-gold-600">
+                <Link href={go ? `/check?coin=${encodeURIComponent(c.coingecko_id)}` : `/asset?id=${encodeURIComponent(c.coingecko_id)}`} className="lit block h-full rounded-lg border border-ink-700 p-3 hover:border-gold-600">
                   <span className="flex items-center justify-between gap-2">
                     <span className="min-w-0 truncate font-semibold">{c.symbol} <span className="text-xs font-normal text-ink-400">{c.name}</span></span>
                     <StatusBadge s={c.status} waitsForBtc={e.kind === "waiting"} />
@@ -45,6 +47,9 @@ export function Entry({ d }: { d: Digest }) {
                     <span>Τεχνικό σκορ <b className="tabular-nums text-ink-100">{c.technical_score ?? "—"}</b>, όριο {e.min_score}</span>
                     <span><Pct v={c.change_7d_pct} /> 7 ημ.</span>
                   </span>
+                  {c.passes && !go && <span className="mt-1.5 block text-xs font-medium text-gold-300">Περνά όλα τα άλλα κριτήρια</span>}
+                  {c.checks.length > 0 && <Criteria checks={c.checks} />}
+                  {c.warnings_el.length > 0 && <span className="mt-2 block text-xs text-warn">{c.warnings_el.join(" · ")}</span>}
                 </Link>
               </li>
             ))}

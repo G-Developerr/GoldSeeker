@@ -38,6 +38,7 @@ from app.services import (
     cooling,
     daily_report,
     digest,
+    entries,
     guard,
     improvements,
     jobs,
@@ -121,6 +122,37 @@ def check_opportunities(db: Session, user: User, cycle: ResearchCycle, factory: 
             "Αποτέλεσμα έρευνας, όχι εντολή αγοράς: δες το μέγεθος θέσης και τον έλεγχο στις Κορυφαίες Ευκαιρίες.",
             link=f"/asset?id={a.coingecko_id}", window=OPPORTUNITY_WINDOW, factory=factory,
         )
+
+
+ENTRY_KEPT = timedelta(days=3)
+
+
+def check_entry(db: Session, user: User, cycle: ResearchCycle, factory: channels.ChannelFactory, now: datetime | None = None) -> None:
+    """«Σε ποιο να μπω;» after every scan, also when the answer is «σε κανένα». The new answer takes the place of the one
+    before: that one no longer waits to be read or sent, and goes away after ENTRY_KEPT."""
+    now = now or utcnow()
+    v = entries.view(db, cycle, list(db.scalars(select(AssetAssessment).where(AssetAssessment.cycle_id == cycle.id))), now)
+    if v["kind"] == "old":
+        return
+    key = f"entry:{cycle.id}"
+    for n in db.scalars(select(Notification).where(Notification.user_id == user.id, Notification.kind == "entry", Notification.dedup_key != key)):
+        if n.created_at < now - ENTRY_KEPT:
+            db.delete(n)
+            continue
+        n.read_at = n.read_at or now
+        n.deliveries = {c: "off" if s == "held" else s for c, s in (n.deliveries or {}).items()}
+    db.commit()
+    names = [c["symbol"] for c in v["coins"]]
+    if v["kind"] == "ready":
+        said = f"πέρασαν όλα τα κριτήρια: {', '.join(names)}" if len(names) > 1 else f"πέρασε όλα τα κριτήρια: {names[0]}"
+    elif v["behind"]:
+        said = f"κανένα τώρα. Όλα τα κριτήρια εκτός από το Bitcoin: {', '.join(v['behind'][:entries.MOST])}"
+    else:
+        said = "κανένα δεν πέρασε όλα τα κριτήρια"
+    notifications.notify(
+        db, user, "entry", key, f"Σε ποιο να μπω, {athens_local(v['at']):%H:%M}: {said}",
+        f"{v['answer']} {v['why']}", link="/opportunities" if v["kind"] == "ready" else "/", window=timedelta(days=2), factory=factory, now=now,
+    )
 
 
 def _held(db: Session, user: User) -> set[str]:
@@ -462,6 +494,7 @@ def after_cycle(
                  "Θα ξαναδοκιμάσει αυτόματα σε 30 λεπτά. Αν συνεχίσει, δες τις Πηγές Δεδομένων.",
                  severity="warning", link="/research", window=CYCLE_FAILED_WINDOW, factory=factory)
             continue
+        step(check_entry, user, cycle, factory)
         step(check_opportunities, user, cycle, factory)
         step(check_btc_trend, user, cycle, factory)
         step(check_watchlist, user, factory)
@@ -471,6 +504,7 @@ def after_cycle(
         step(lambda db, u: check_news(db, u, _followed(db, u, cycle), factory), user)
         step(check_risk, user, factory)
         step(check_spend_requests, user, factory)
+        step(digest.tidy, user)
     step.done()
 
 

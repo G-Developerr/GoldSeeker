@@ -7,7 +7,7 @@ import { Suspense, useState } from "react";
 import { FlowDays, flowText } from "@/components/flows";
 import { FundamentalsView, NewsList, RedFlags } from "@/components/fundamentals";
 import { changeTone, StatusBadge } from "@/components/market";
-import { EMA_LEGEND, PriceChart, Sparkline } from "@/components/price-chart";
+import { EMA_LEGEND, inPercent, PriceChart, Sparkline } from "@/components/price-chart";
 import { WatchButton } from "@/components/phase4";
 import { DataState, LoadFailed, Settling, Stale, Trouble } from "@/components/data-state";
 import { Alert, Badge, Card, PageHeader, Spinner, Stat, cx } from "@/components/ui";
@@ -15,7 +15,7 @@ import { EvidenceCard } from "@/components/evidence";
 import { FuturesCard } from "@/components/futures";
 import { Glance } from "@/components/glance";
 import { Slider } from "@/components/motion";
-import { athens, change, compactMoney, number1, percent, price } from "@/lib/format";
+import { athens, change, compactMoney, number1, percent, price, shortDay } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { COMPONENT_LABEL } from "@/lib/labels";
 import type { AssetChart, AssetDetail, Fundamentals, NewsResponse } from "@/lib/types";
@@ -25,6 +25,16 @@ const INTERVALS = [
   { key: "1d", label: "1 ημέρα" },
   { key: "1w", label: "1 εβδομάδα" },
 ] as const;
+type Candles = (typeof INTERVALS)[number]["key"];
+
+/** How far back the chart goes. `fits`: the candles that reach that far and can still be told apart, the best one first. */
+const RANGES: { key: string; label: string; days: number | null; fits: Candles[] }[] = [
+  { key: "1m", label: "1 μήνας", days: 30, fits: ["4h", "1d"] },
+  { key: "3m", label: "3 μήνες", days: 91, fits: ["1d", "4h"] },
+  { key: "6m", label: "6 μήνες", days: 182, fits: ["1d", "1w"] },
+  { key: "1y", label: "1 χρόνος", days: 365, fits: ["1d", "1w"] },
+  { key: "all", label: "Από την αρχή", days: null, fits: ["1w"] },
+];
 
 export default function AssetPage() {
   return (
@@ -186,11 +196,23 @@ function AssetView() {
 }
 
 function ChartCard({ id }: { id: string }) {
-  const [interval, setTf] = useState<(typeof INTERVALS)[number]["key"]>("1d");
+  const [range, setRange] = useState(RANGES[2]);
+  const [interval, setTf] = useState<Candles>("1d");
   const chart = useApi<AssetChart>(`/api/research/assets/${id}/chart?interval=${interval}`);
   const { data, loading } = chart;
   const [fib, setFib] = useState(false);
   const [byPrice, setByPrice] = useState(false);
+  const goBack = (r: (typeof RANGES)[number]) => {
+    setRange(r);
+    if (!r.fits.includes(interval)) setTf(r.fits[0]);
+  };
+  const candles = (c: Candles) => {
+    setTf(c);
+    const away = (r: (typeof RANGES)[number]) => Math.abs(RANGES.indexOf(r) - RANGES.indexOf(range));
+    setRange(RANGES.filter((r) => r.fits.includes(c)).reduce((x, y) => (away(y) < away(x) ? y : x)));
+  };
+  const [first, last] = [data?.candles[0], data?.candles.at(-1)];
+  const short = first && last && range.days !== null && last.t - first.t < (range.days - 7) * 86_400;
   return (
     <Card
       className="mt-6"
@@ -201,22 +223,39 @@ function ChartCard({ id }: { id: string }) {
           : "Κεριά από τη Binance, σε ευρώ"
       }
       actions={
-        <div className="relative flex rounded-lg border border-ink-700 p-0.5 text-xs">
+        <div role="group" aria-label="Πόσο πίσω" className="relative flex flex-wrap rounded-lg border border-ink-700 p-0.5 text-xs">
+          <Slider at={range.key} />
+          {RANGES.map((r) => (
+            <button
+              key={r.key}
+              aria-pressed={range === r}
+              data-on={range === r || undefined}
+              onClick={() => goBack(r)}
+              className={cx("rounded-md px-2.5 py-1 pointer-coarse:py-2", range === r ? "text-gold-300" : "text-ink-300 hover:text-ink-100")}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-ink-400">Κάθε κερί:</span>
+        <div role="group" aria-label="Κάθε κερί" className="relative flex rounded-lg border border-ink-700 p-0.5">
           <Slider at={interval} />
           {INTERVALS.map((i) => (
             <button
               key={i.key}
               aria-pressed={interval === i.key}
               data-on={interval === i.key || undefined}
-              onClick={() => setTf(i.key)}
+              onClick={() => candles(i.key)}
               className={cx("rounded-md px-2.5 py-1", interval === i.key ? "text-gold-300" : "text-ink-300 hover:text-ink-100")}
             >
               {i.label}
             </button>
           ))}
         </div>
-      }
-    >
+      </div>
       {data && <Stale of={chart} />}
       {loading && !data ? (
         <div className="grid h-[420px] place-items-center">
@@ -233,7 +272,13 @@ function ChartCard({ id }: { id: string }) {
               </button>
             ))}
           </div>
-          <PriceChart candles={data.candles} levels={data.levels} fibonacci={fib ? data.fibonacci : null} profile={byPrice ? data.volume_profile : null} />
+          <PriceChart candles={data.candles} levels={data.levels} fibonacci={fib ? data.fibonacci : null} profile={byPrice ? data.volume_profile : null} days={range.days} />
+          {first && (range.days === null || short) && (
+            <p className="mt-3 text-sm text-ink-300">
+              Οι τιμές ξεκινούν {data.interval === "1w" ? "την εβδομάδα" : "στις"} {shortDay(new Date(first.t * 1000).toISOString())}, όταν άρχισαν οι συναλλαγές του στο Binance. Η πηγή δεν έχει παλιότερες.
+              {inPercent(data.candles, range.days) && " Η κλίμακα εδώ είναι σε ποσοστά: ίδιο ύψος σημαίνει ίδιο ποσοστό ανόδου ή πτώσης, για να φαίνονται και τα πρώτα χρόνια."}
+            </p>
+          )}
           {fib && data.fibonacci && (
             <p className="mt-3 text-sm text-ink-300">
               Fibonacci: η μεγαλύτερη {data.fibonacci.direction === "up" ? "άνοδος" : "πτώση"} στα τελευταία 120 κεριά, από {price(data.fibonacci.direction === "up" ? data.fibonacci.low : data.fibonacci.high)} σε {price(data.fibonacci.direction === "up" ? data.fibonacci.high : data.fibonacci.low)}. Οι γραμμές δείχνουν πόσο μέρος της δόθηκε πίσω.

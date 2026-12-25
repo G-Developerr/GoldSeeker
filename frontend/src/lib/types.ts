@@ -655,7 +655,7 @@ export interface OpportunitiesResponse {
   cycle: ResearchCycle | null;
   items: OpportunityItem[];
   vetoed: { asset: ScoredAsset; evaluation: Evaluation | null }[];
-  waiting?: (AssetRow & { composite_score: number | null })[];
+  waiting?: WaitingRow[];
   has_profile?: boolean;
   real_money_allowed?: boolean;
   phase?: string | null;
@@ -1777,6 +1777,8 @@ export interface DigestItem {
   link: string;
   cta: string;
   new: boolean;
+  /** Fingerprints of what it says: closing it sends these. */
+  marks: string[];
   coin?: string | null;
   kind?: string | null;
   /** Many coins that say the same are one item with the coins inside it. */
@@ -1806,6 +1808,7 @@ export interface DigestNews {
 }
 
 export interface DigestCoin {
+  mark: string;
   coingecko_id: string | null;
   symbol: string;
   name: string;
@@ -1876,7 +1879,30 @@ export interface DigestEntry {
   more: number;
   avoid: number;
   analysed: number;
-  coins: { coingecko_id: string; symbol: string; name: string; status: string | null; technical_score: number | null; composite_score: number | null; change_7d_pct: number | null }[];
+  /** When the research looked, and what passes everything except Bitcoin. */
+  at: string;
+  behind: string[];
+  coins: { coingecko_id: string; symbol: string; name: string; status: string | null; technical_score: number | null; composite_score: number | null; change_7d_pct: number | null; passes: boolean; checks: Criterion[]; warnings_el: string[] }[];
+}
+
+/** One of our criteria. `ok` null: not known, and what is not known does not pass. */
+export interface Criterion {
+  key: string;
+  label: string;
+  ok: boolean | null;
+  value: string;
+}
+
+export type WaitingRow = AssetRow & { composite_score: number | null; passes: boolean; checks: Criterion[] };
+
+/** What the owner closed with the ✕ of the digest (/api/intelligence/digest/hidden). */
+export interface PutAway {
+  what: "item" | "coin" | "card" | "news";
+  marks: string[];
+  title: string;
+  text: string;
+  link: string;
+  at: string;
 }
 
 export interface Digest {
@@ -1885,6 +1911,9 @@ export interface Digest {
   brief: string[];
   top: DigestItem[];
   folded: DigestItem[];
+  /** Closed by the owner and still true, and the cards and coins that are closed as a whole. */
+  hidden: DigestItem[];
+  closed: string[];
   day: DigestDay | null;
   accuracy: {
     signals: { closed: number; won: number; lost: number; open: number; avg_pct: number | null; avg_btc_pct: number | null; verdict: string; min_sample: number };
@@ -2005,21 +2034,34 @@ export interface Truth {
 
 type RaceLine = { return_pct: number; drawdown_pct: number };
 
+export interface RaceMove {
+  symbol: string;
+  entry: string;
+  exit: string | null;
+  score: number;
+  return_pct: number;
+  reason: string | null;
+}
+
 export interface Race {
   data: {
     start: string;
     end: string;
     days: number;
-    points: { day: string; slow: number; rule: number; btc: number }[];
+    points: { day: string; slow: number; rule: number; open: number; btc: number }[];
     slow: RaceLine & { trades: number; held: Record<string, number>; invested_pct: number };
     rule: RaceLine & { trades: number; open: number; btc_above: boolean | null; coins: number };
+    /** The same rule without waiting for Bitcoin. */
+    open: RaceLine & { trades: number; open: number; coins: number };
     btc: RaceLine;
-    rule_trades: { symbol: string; entry: string; exit: string | null; score: number; return_pct: number; reason: string | null }[];
+    rule_trades: RaceMove[];
+    open_trades: RaceMove[];
     missing: string[];
     stopped?: string[];
   } | null;
   verdict: string;
-  study: { period: string; slow: RaceLine; rule: RaceLine; btc: RaceLine }[];
+  study: { period: string; slow: RaceLine; rule: RaceLine; open: RaceLine | null; btc: RaceLine }[];
+  recheck: { period: string; coins: number; rule: RaceLine; open: RaceLine };
   refreshing: boolean;
   start: string;
   retrieved_at: string | null;
@@ -2285,7 +2327,7 @@ export type SinceVisit = {
   btc_pct: number | null;
   told: number;
   serious: number;
-  messages: { id: number; title: string; severity: string; link: string | null; at: string }[];
+  messages: { id: number; title: string; severity: string; link: string | null; at: string; ids: number[] }[];
 };
 
 /** Bitcoin against its EMA200, and how long earlier waits lasted (backend/app/services/btc_gate.py). */

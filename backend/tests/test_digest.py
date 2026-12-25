@@ -7,19 +7,32 @@ import json
 from datetime import datetime, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
 from app.models import (
     AssetAssessment,
+    AssetFundamentals,
     NewsItem,
     Notification,
     ResearchCycle,
     SpendRequest,
     User,
 )
-from app.services import account_safety, agent, audit, automation, digest, news, today
+from app.services import (
+    account_safety,
+    agent,
+    audit,
+    automation,
+    digest,
+    news,
+    notifications,
+    since_visit,
+    today,
+    tuck,
+)
 from tests.test_benchmark import free_venue, real
 from tests.test_own_coins import follow
 from tests.test_phase5 import NOON, Fakes
@@ -223,3 +236,105 @@ def test_wrong_passwords_a_lock_and_a_new_device_are_told(db: Session) -> None:
 
 def test_the_overview_still_answers(db: Session) -> None:
     assert today.overview(db, _user(db))["steps"]
+
+
+# ---------------------------------------------------------------- 0.38: the answer after every scan, and the small x
+
+BELOW = {"regime": "risk_off", "btc_trend": {"state": "below", "gap_pct": -10.0}}
+
+
+def _behind(status: str = "POTENTIAL OPPORTUNITY", composite: int = 72, **more: object) -> dict:  # type: ignore[type-arg]
+    return {"stage": "analysed", "status": "WAIT FOR CONFIRMATION", "technical_score": 72, "composite_score": composite, "reasons": ["btc_below_ema200"], "technical": {"spread_pct": 0.05},
+            "evaluation": {"status": status, "status_reason": "multi_factor", "factors": {"fundamentals": 80, "news": 100}, "warnings": [], **more}}  # fmt: skip
+
+
+def test_the_criteria_are_shown_one_by_one_and_bitcoin_stays_the_door(db: Session) -> None:
+    u = _user(db)
+    unchecked = {"stage": "analysed", "status": "WAIT FOR CONFIRMATION", "technical_score": 90, "reasons": ["btc_below_ema200"]}
+    scan(db, 1, {"NEW": unchecked, "LOW": _behind("WAIT FOR CONFIRMATION", 50), "ALGO": _behind(), "BAD": {**_behind(), "status": "HIGH RISK"}}, BELOW)
+    e = digest.build(db, u)["entry"]
+    assert [c["symbol"] for c in e["coins"]] == ["ALGO", "LOW", "NEW"]  # what passes first, what was not asked last, danger never
+    assert e["answer"] == "Τώρα σε κανένα." and e["behind"] == ["ALGO"] and "Περνά όλα τα άλλα κριτήρια: ALGO." in e["why"]
+    algo, low, new = ({x["key"]: x["ok"] for x in c["checks"]} for c in e["coins"])
+    assert algo == {"technical": True, "liquidity": True, "fundamentals": True, "news": True, "composite": True, "bitcoin": False}
+    assert low["composite"] is False and new == {"technical": True, "rest": None, "bitcoin": False}
+
+
+def test_a_clean_check_is_not_praise_and_a_memecoin_is_called_one(db: Session) -> None:
+    """Nothing bad is found about a memecoin because there is nothing to look at."""
+    u = _user(db)
+    scan(db, 1, {"ALGO": _behind()}, BELOW)
+    db.add(AssetFundamentals(coingecko_id="algo", data={"detail": {"categories": ["Meme", "Frog-Themed"]}}))
+    db.commit()
+    e = digest.build(db, u)["entry"]
+    assert "ALGO (memecoin)." in e["why"] and "Memecoin" in e["coins"][0]["warnings_el"][0]
+    said = {c["key"]: c["value"] for c in e["coins"][0]["checks"]}
+    assert said["news"] == "καμία προειδοποίηση" and said["fundamentals"] == "με προειδοποίηση, 80/100"
+
+
+def test_the_answer_comes_after_every_scan_and_replaces_the_one_before(db: Session) -> None:
+    u, fakes = _user(db), Fakes()
+    first = scan(db, 3.5, {"ALGO": _behind()}, BELOW)
+    automation.check_entry(db, u, first, fakes)
+    second = scan(db, 0.5, {"ADA": {"stage": "candidate", "status": "POTENTIAL OPPORTUNITY"}})
+    automation.check_entry(db, u, second, fakes)
+    automation.check_entry(db, u, second, fakes)  # the same scan once
+    old, new = db.scalars(select(Notification).where(Notification.kind == "entry").order_by(Notification.id)).all()
+    assert "κανένα τώρα" in old.title and "ALGO" in old.title and old.read_at is not None
+    assert "πέρασε όλα τα κριτήρια: ADA" in new.title and new.read_at is None and new.link == "/opportunities"
+    assert "€" not in new.title + new.body
+    automation.check_entry(db, u, scan(db, 0.1, {"ADA": {}}), fakes, utcnow() + timedelta(days=4))  # an old scan says nothing
+    assert db.query(Notification).filter_by(kind="entry").count() == 2
+    assert since_visit.SUMMARIES[-1] == "entry" and notifications.KINDS["entry"][1]
+
+
+def test_what_is_closed_leaves_the_page_and_waits_in_the_notifications(db: Session) -> None:
+    u = _user(db)
+    follow(db, u, "ADA")
+    scan(db, 1, {"ADA": {"change_24h_pct": 12.0}})
+    d = digest.build(db, u)
+    item = next(i for i in d["top"] if i["title"].startswith("ADA"))
+    tuck.put(db, u, item["marks"], True, item["level"])
+    tuck.put(db, u, [d["coins"][0]["mark"], "card:money"], True)
+    d = digest.build(db, u)
+    assert not any(t.startswith("ADA") for t in titles(d)) and [i["title"] for i in d["hidden"]] == [item["title"]]
+    assert set(d["closed"]) == {d["coins"][0]["mark"], "card:money"}
+    assert {x["what"] for x in digest.put_away(db, u)} == {"item", "coin", "card"}
+    assert "1 σημαντικό πράγμα" in digest.closed_el(d)
+    assert not any("ADA" in x for x in digest.message(db, u))  # nor in the messages
+    assert "ADA" not in json.dumps(tuck.kept(db, u))  # the settings do not name the owner's coins
+    scan(db, 0.5, {"ADA": {"change_24h_pct": 13.0}})
+    assert not any(t.startswith("ADA") for t in titles(digest.build(db, u)))  # the same news with another number
+    scan(db, 0.2, {"ADA": {"change_24h_pct": 13.0, "price_eur": 70.0}})
+    assert any(t.startswith("ADA") for t in titles(digest.build(db, u)))  # something else about it is news
+    tuck.put(db, u, [m for x in digest.put_away(db, u) for m in x["marks"]] + item["marks"], False)
+    assert tuck.kept(db, u) == {} and digest.put_away(db, u) == []
+
+
+def test_what_gets_worse_or_happens_again_comes_back(db: Session) -> None:
+    u, mark, now = _user(db), "a" * 16, utcnow()
+    tuck.put(db, u, [mark], True, "important", now)
+    kept = tuck.kept(db, u)
+    assert tuck.closed(kept, {mark}, "important") and tuck.closed(kept, {mark}, "info") and not tuck.closed(kept, {mark}, "urgent")
+    assert not tuck.closed(kept, {mark, "b" * 16}, "info") and not tuck.closed(kept, set())
+    tuck.put(db, u, ["card:news"], True, "info", now)
+    tuck.tidy(db, u, {mark}, now + timedelta(days=5))
+    tuck.tidy(db, u, set(), now + timedelta(days=6))
+    assert mark in tuck.kept(db, u)  # a scan without it is not enough
+    tuck.tidy(db, u, set(), now + timedelta(days=8))
+    assert set(tuck.kept(db, u)) == {"card:news"}
+    for bad in (["card:nope"], ["../x"], ["<b>"], []):
+        with pytest.raises(ValueError):
+            tuck.put(db, u, bad, True)
+
+
+def test_the_x_over_the_api(owner_client: TestClient) -> None:
+    url = "/api/intelligence/digest/hidden"
+    top = owner_client.get("/api/intelligence/digest").json()["top"]
+    two = next(i for i in top if "2FA" in i["title"])
+    assert owner_client.post(url, json={"marks": two["marks"], "level": two["level"]}).status_code == 200
+    d = owner_client.get("/api/intelligence/digest").json()
+    assert two["title"] not in [i["title"] for i in d["top"]] and [i["title"] for i in d["hidden"]] == [two["title"]]
+    assert [x["title"] for x in owner_client.get(url).json()["items"]] == [two["title"]]
+    assert owner_client.post(url, json={"marks": two["marks"], "hidden": False}).json() == {"hidden": 0}
+    assert owner_client.post(url, json={"marks": ["x"]}).status_code == 422

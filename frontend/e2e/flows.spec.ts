@@ -139,6 +139,21 @@ test("the chart draws its reading aids when asked", async ({ page }) => {
   await expect(page.locator("main")).toContainText("Funding ανά 8 ώρες: +0,041%");
 });
 
+test("the chart goes back a month, a year or to the first price", async ({ page }) => {
+  await page.goto("/asset?id=sol");
+  const far = page.getByRole("group", { name: "Πόσο πίσω" });
+  const each = page.getByRole("group", { name: "Κάθε κερί" });
+  await expect(far.getByRole("button", { name: "6 μήνες" })).toHaveAttribute("aria-pressed", "true");
+  for (const [range, candle] of [["1 μήνας", "1 ημέρα"], ["3 μήνες", "1 ημέρα"], ["1 χρόνος", "1 ημέρα"], ["Από την αρχή", "1 εβδομάδα"]]) {
+    await far.getByRole("button", { name: range }).click();
+    await expect(far.getByRole("button", { name: range })).toHaveAttribute("aria-pressed", "true");
+    await expect(each.getByRole("button", { name: candle })).toHaveAttribute("aria-pressed", "true");
+  }
+  await expect(page.getByText(/Οι τιμές ξεκινούν την εβδομάδα/)).toBeVisible();
+  await each.getByRole("button", { name: "4 ώρες" }).click(); // they do not reach that far
+  await expect(far.getByRole("button", { name: "3 μήνες" })).toHaveAttribute("aria-pressed", "true");
+});
+
 test("the first page has the owner's coins, money, market and account in one place", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("main h1")).toHaveText("Ημερήσια Σύνοψη");
@@ -170,6 +185,31 @@ test("the digest answers which coin to enter, also when it is none", async ({ pa
   await expect(card).toContainText("Σε ποιο να μπω;");
   await expect(card).toContainText(/Τώρα σε κανένα|Σε κανένα ακόμα|Πέρασαν όλα τα φίλτρα/);
   await expect(card.getByRole("link").nth(1)).toBeVisible();
+});
+
+test("the small x takes a line off the digest, and the notifications bring it back", async ({ page }) => {
+  await page.goto("/");
+  const top = page.getByRole("region", { name: "Τα πιο σημαντικά" });
+  const x = top.getByRole("button", { name: /^Βγάλε από τη σύνοψη: / }).last();
+  const said = (await x.getAttribute("aria-label"))!.replace("Βγάλε από τη σύνοψη: ", "");
+  await x.click();
+  await expect(top.getByText(said, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Έφυγε" })).toBeVisible();
+  const news = page.locator("#news");
+  await news.getByRole("button", { name: "Βγάλε από τη σύνοψη: Άλλες ειδήσεις που αξίζουν" }).click();
+  await expect(news).toHaveCount(0);
+  await page.reload();
+  await expect(top).toBeVisible();
+  await expect(top.getByText(said, { exact: true })).toHaveCount(0);
+  await expect(news).toHaveCount(0);
+  await page.goto("/notifications#hidden");
+  const list = page.locator("#hidden");
+  await expect(list).toContainText(said);
+  await list.getByRole("button", { name: "Επαναφορά όλων" }).click();
+  await expect(list).toContainText("Τίποτα.");
+  await page.goto("/");
+  await expect(top.getByText(said, { exact: true })).toBeVisible();
+  await expect(news).toBeVisible();
 });
 
 test("the bar at the top fits every width", async ({ page }) => {

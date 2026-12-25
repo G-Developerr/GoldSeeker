@@ -66,12 +66,13 @@ from app.services import (
     tax,
     today,
     truth,
+    tuck,
     watchlist,
 )
 from app.services.app_settings import get_setting, set_setting
 from app.services.filters import REASON_EL
 
-LEVELS = ("urgent", "important", "todo", "info")
+LEVELS = tuck.LEVELS
 DAY = timedelta(hours=24)
 BIG_MOVE = 8.0  # percent in 24 hours
 BIG_BTC_MOVE = 5.0  # Bitcoin takes the others with it
@@ -675,7 +676,9 @@ def _accuracy(db: Session) -> dict[str, Any]:
 
 
 def build(db: Session, user: User, now: datetime | None = None) -> dict[str, Any]:
+    """`top`: what is on the page. `hidden`: what the owner closed there and is still true."""
     now = now or utcnow()
+    away = tuck.kept(db, user)
     cycle = today.latest_cycle(db)
     before = _yesterday(db, cycle) if cycle else None
     recent = _recent(db, now)
@@ -702,15 +705,22 @@ def build(db: Session, user: User, now: datetime | None = None) -> dict[str, Any
     morning = _kept(db, user, now)
     for i in top:
         i["new"] = morning is not None and i["level"] in STRONG and not _marks(i) <= set(morning["morning"])
+        i["marks"] = sorted(_marks(i))
+    for c in coins:
+        c["mark"] = _mark("card", c["coingecko_id"] or c["symbol"])
+    closed = [i for i in top if tuck.closed(away, set(i["marks"]), i["level"])]
+    top = [i for i in top if i not in closed]
+    put_away = {m for m in away if m.startswith("news:")}
     shown = {n["id"] for c in coins for n in c["news"]}
     unread = db.scalar(select(func.count()).select_from(Notification).where(Notification.user_id == user.id, Notification.read_at.is_(None))) or 0
     return {
         "generated_at": now,
-        "verdict": _verdict(top), "brief": _brief(coins, money, cycle, market, len(candidates)), "top": top, "folded": fold(top), "coins": coins,
+        "verdict": _verdict(top), "brief": _brief(coins, money, cycle, market, len(candidates)), "top": top, "hidden": closed,
+        "closed": sorted(m for m in away if m.startswith("card:") or m in {c["mark"] for c in coins}), "folded": fold(top), "coins": coins,
         "day": _day(db, user, now, coins, cycle), "accuracy": _accuracy(db),
         "money": money, "market": market, "candidates": [daily_report._cand(a) for a in candidates],  # noqa: SLF001
         "entry": entry,
-        "news": _market_news(recent, trust, shown), "news_at": news.last_fetch(db),
+        "news": _market_news([n for n in recent if f"news:{n.id}" not in put_away], trust, shown), "news_at": news.last_fetch(db),
         "scan": {"id": cycle.id, "at": cycle.finished_at or cycle.started_at, "compared_at": before.started_at if before else None,
                  "universe": cycle.universe_size, "analysed": cycle.analysed} if cycle else None,
         "system": {"status": status["status"], "problems": sum(c["status"] in ("warning", "critical") for c in status["checks"]),
@@ -776,8 +786,9 @@ def keep_morning(db: Session, user: User, now: datetime | None = None, sent: boo
     """`sent`: the morning message went out. What did not fit in it, or a message that is switched off, was not
     told: the next one says it."""
     now = now or utcnow()
-    top = build(db, user, now)["top"]
-    _keep(db, user, now, _all_marks(top), _covered(top, fold(_tellable(top))[:MORNING_LINES] if sent else []))
+    page = build(db, user, now)
+    top, closed = page["top"], _all_marks(page["hidden"])
+    _keep(db, user, now, _all_marks(top) | closed, _covered(top, fold(_tellable(top))[:MORNING_LINES] if sent else []) | closed)
 
 
 def remember(db: Session, user: User, area: str, *texts: str, now: datetime | None = None) -> None:
@@ -813,3 +824,45 @@ def news_since(db: Session, user: User, now: datetime | None = None) -> list[str
 def message(db: Session, user: User, now: datetime | None = None) -> list[str]:
     """Lines for the morning message."""
     return _lines(fold(_tellable(build(db, user, now)["top"])), MORNING_LINES)
+
+
+# ---------------------------------------------------------------- what the owner closed
+
+
+def closed_el(page: dict[str, Any]) -> str:
+    """For the assistant: "nothing needs you" would not be true while something serious stands closed."""
+    n = len(fold([i for i in page["hidden"] if i["level"] in STRONG]))
+    return f"Έχεις κλείσει {_n(n, 'σημαντικό πράγμα', 'σημαντικά πράγματα')} στη Σύνοψη: {'το' if n == 1 else 'τα'} βρίσκεις στις Ειδοποιήσεις." if n else ""
+
+
+def _entry(what: str, marks: list[str], title: str, text: str, link: str, at: str | None) -> dict[str, Any]:
+    return {"what": what, "marks": marks, "title": title, "text": text, "link": link, "at": at}
+
+
+def put_away(db: Session, user: User, now: datetime | None = None) -> list[dict[str, Any]]:
+    """The list in the notifications: everything that was closed on the digest and still exists, the latest first."""
+    away = tuck.kept(db, user)
+    if not away:
+        return []
+    page = build(db, user, now)
+
+    def at(marks: list[str]) -> str:
+        return max(away[m]["at"] for m in marks)
+
+    out = [_entry("item", i["marks"], i["title"], i["text"], i["link"], at(i["marks"])) for i in page["hidden"]]
+    out += [_entry("coin", [c["mark"]], f"{c['symbol']}: η κάρτα του", c["name"], "/", at([c["mark"]])) for c in page["coins"] if c["mark"] in away]
+    out += [_entry("card", [m], tuck.CARDS[m[5:]], "Ολόκληρη η κάρτα", "/", at([m])) for m in away if m.startswith("card:") and m[5:] in tuck.CARDS]
+    ids = [int(m[5:]) for m in away if m.startswith("news:")]
+    if ids:
+        out += [_entry("news", [f"news:{n.id}"], n.title, FEED_LABEL.get(n.source, n.source), n.url, at([f"news:{n.id}"])) for n in db.scalars(select(NewsItem).where(NewsItem.id.in_(ids)))]
+    return sorted(out, key=lambda x: x["at"], reverse=True)
+
+
+def tidy(db: Session, user: User, now: datetime | None = None) -> None:
+    """After a scan: forget what was closed and is no longer said."""
+    now = now or utcnow()
+    if not tuck.kept(db, user):
+        return
+    page = build(db, user, now)
+    there = {m for i in [*page["top"], *page["hidden"]] for m in i["marks"]} | {c["mark"] for c in page["coins"]} | {f"news:{n.id}" for n in _recent(db, now)}
+    tuck.tidy(db, user, there, now)
