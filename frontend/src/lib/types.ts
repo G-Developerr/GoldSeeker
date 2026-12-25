@@ -1295,12 +1295,16 @@ export interface Updates {
   current: string;
   supported: boolean;
   can_install: boolean;
+  /** The new version goes in while the app stays open; otherwise the installer opens. */
+  in_app: boolean;
+  /** A version that did not open here: the one before it came back by itself. */
+  refused: string | null;
   new: { version: string; size: number; notes: string[] } | null;
   checked_at: string | null;
   error: string | null;
   needs_key: boolean;
   has_key: boolean;
-  work: { stage: "idle" | "downloading" | "opening" | "failed"; done: number; total: number; error: string | null };
+  work: { stage: "idle" | "downloading" | "checking" | "restarting" | "opening" | "failed"; done: number; total: number; error: string | null };
 }
 
 export interface DesktopState {

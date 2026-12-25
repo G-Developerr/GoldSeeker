@@ -292,6 +292,11 @@ day with a price that is not known stays empty, unless the app wrote that day's 
 (this visit and the one before, openings within three hours are one) and no amount. In the news rules `hack_after` takes the place of
 `hack` when the words are about money that came back; a headline that also reports a new loss stays `hack`.
 
+0.37: the installed program is Python, the libraries and `desktop/launcher.py`. What changes with every version (`app`, `alembic`,
+the pages) is one zip of 2-3 MB, unpacked to `<data>/app/<version>`. The launcher opens the newest one made for exactly this program
+(`base`: a hash of the requirements, the Python version and `SHELL`), and the one before it when a new one does not open twice or fails
+at once. The engine hands over to a new process on the same port; the window follows it (`desktop.follow_engine`) and stays open.
+
 `backend/app/upgrade.py` updates a second file, which takes the place
 of the database only when it is finished, so an update cut off half way leaves everything as it was.
 

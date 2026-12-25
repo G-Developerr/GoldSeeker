@@ -319,6 +319,12 @@ class Engine:
         self.data_dir = data_dir
         self.token = secrets.token_urlsafe(32)
         self.stopping = threading.Event()
+        self.again = False  # another version takes over (app/parts.py)
+
+    def restart(self) -> None:
+        log.info("Changing version")
+        self.again = True
+        self.stopping.set()
 
     def stop(self) -> None:
         log.info("Asked to stop")
@@ -347,15 +353,15 @@ def read_control(data_dir: Path) -> dict[str, Any] | None:
         return None
 
 
-def start_engine(data_dir: Path) -> subprocess.Popen[bytes]:
+def start_engine(data_dir: Path, *args: str, env: dict[str, str] | None = None) -> subprocess.Popen[bytes]:
     flags = 0
     if sys.platform == "win32":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     # The engine outlives this process: PyInstaller must treat it as a separate program.
-    env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
+    env = {**(os.environ if env is None else env), "PYINSTALLER_RESET_ENVIRONMENT": "1"}
     cwd = data_dir if getattr(sys, "frozen", False) else None  # never keep the installer's folder in use
     return subprocess.Popen(  # noqa: S603 - this same program
-        self_command("--background"), env=env, cwd=cwd, creationflags=flags, close_fds=True,
+        self_command("--background", *args), env=env, cwd=cwd, creationflags=flags, close_fds=True,
         start_new_session=sys.platform != "win32",
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )

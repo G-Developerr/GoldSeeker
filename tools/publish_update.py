@@ -1,10 +1,14 @@
 # ruff: noqa: E501
-"""Put a finished Windows installer where the app looks for updates (the GoldSeeker-Updates repository).
+"""Put finished files where the app looks for updates (the GoldSeeker-Updates repository).
 
-    python3 tools/publish_update.py GoldSeeker-Setup-1.2.3.exe ../goldseeker-updates
+    python3 tools/publish_update.py ../goldseeker-updates GoldSeeker-App-1.2.3.zip [GoldSeeker-Setup-1.2.3.exe]
 
-Only an installer that GitHub built and tested, after its pull request was merged. Writes the files; look at them,
-then commit and push there. Nothing of the source code or of the owner goes in.
+The zip holds the parts that change with every version and goes in while the app stays open. The installer is needed
+only when the program underneath changed too (Python, a library, desktop/launcher.py): without a new one, the zip must
+be made for the program of the installer that is already there.
+
+Only files that GitHub built and tested, after their pull request was merged. Writes the files; look at them, then
+commit and push there. Nothing of the owner goes in.
 """
 
 from __future__ import annotations
@@ -14,13 +18,17 @@ import json
 import re
 import shutil
 import sys
+import zipfile
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+MOST = 100 * 1024 * 1024  # what GitHub gives in one piece
 README = """# GoldSeeker: έτοιμες εκδόσεις
 
-Από εδώ παίρνει η εφαρμογή τις ενημερώσεις της, όταν πατάς «Ενημέρωση». Εδώ υπάρχει μόνο το αρχείο εγκατάστασης της
-πιο νέας έκδοσης για Windows και το `latest.json`, που λέει ποια είναι και ποιο είναι το αποτύπωμά της (SHA-256).
+Από εδώ παίρνει η εφαρμογή τις ενημερώσεις της, όταν πατάς «Reload». Το `GoldSeeker-App-….zip` είναι μόνο όσα αλλάζουν
+και μπαίνει χωρίς να κλείσει τίποτα. Το `GoldSeeker-Setup-….exe` είναι ολόκληρη η εγκατάσταση για Windows. Το
+`latest.json` λέει ποια είναι η πιο νέα έκδοση και το αποτύπωμα κάθε αρχείου (SHA-256).
 """
 
 
@@ -33,21 +41,38 @@ def what_is_new() -> tuple[str, list[str]]:
     return version[1], [t.rstrip(".:") for t in re.findall(r"^- \*\*(.+?)\*\*", top, re.MULTILINE)]
 
 
+def put(file: Path, target: Path, kind: str, version: str, notes: list[str]) -> dict[str, Any]:
+    if file.name != kind.format(version):
+        raise SystemExit(f"{file.name} is not the version of the release notes ({version})")
+    if file.stat().st_size > MOST:
+        raise SystemExit(f"{file.name}: more than GitHub gives in one piece")
+    for old in target.glob(kind.format("*")):
+        old.unlink()
+    shutil.copyfile(file, target / file.name)
+    data = file.read_bytes()
+    return {"version": version, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data), "notes": notes}
+
+
 def main() -> int:
-    setup, target = Path(sys.argv[1]), Path(sys.argv[2])
-    name = re.fullmatch(r"GoldSeeker-Setup-(\d+\.\d+\.\d+)\.exe", setup.name)
+    target, app = Path(sys.argv[1]), Path(sys.argv[2])
+    setup = Path(sys.argv[3]) if len(sys.argv) > 3 else None
     version, notes = what_is_new()
-    if name is None or name[1] != version:
-        raise SystemExit(f"{setup.name} is not the version of the release notes ({version})")
     if not (target / ".git").exists():
         raise SystemExit(f"{target} is not a checkout")
-    data = setup.read_bytes()
-    if data[:2] != b"MZ" or len(data) > 100 * 1024 * 1024:
-        raise SystemExit("not a Windows program, or more than GitHub gives in one piece")
-    for old in target.glob("GoldSeeker-Setup-*.exe"):
-        old.unlink()
-    shutil.copyfile(setup, target / setup.name)
-    latest = {"version": version, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data), "notes": notes}
+    with zipfile.ZipFile(app) as z:
+        base = z.comment.decode("ascii")
+        inside = re.search(r'^APP_VERSION = "(.+)"', z.read("app/api/system.py").decode(), re.MULTILINE)
+    if not re.fullmatch(r"[0-9a-f]{64}", base) or inside is None or inside[1] != version:
+        raise SystemExit(f"{app.name} was not made by desktop/build.py for {version}")
+    kept: dict[str, Any] = {}
+    if setup is None:
+        kept = json.loads((target / "latest.json").read_text(encoding="utf-8"))
+        if kept.get("app", {}).get("base") != base:
+            raise SystemExit("the program underneath changed: the installer is needed too")
+    elif setup.read_bytes()[:2] != b"MZ":
+        raise SystemExit("not a Windows program")
+    latest = put(setup, target, "GoldSeeker-Setup-{}.exe", version, notes) if setup else kept
+    latest["app"] = {**put(app, target, "GoldSeeker-App-{}.zip", version, notes), "base": base}
     (target / "latest.json").write_text(json.dumps(latest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (target / "README.md").write_text(README, encoding="utf-8")
     print(json.dumps(latest, ensure_ascii=False, indent=2))

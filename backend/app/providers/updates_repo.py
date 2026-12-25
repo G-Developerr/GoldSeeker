@@ -8,6 +8,7 @@ repository is private) cannot reach another address.
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -17,6 +18,7 @@ from typing import Any
 import httpx
 
 API = "https://api.github.com"
+TEST_API = re.compile(r"^http://127\.0\.0\.1:\d{2,5}$")  # the build checks: a shelf on the same computer
 VERSION_RE = re.compile(r"^\d{1,3}\.\d{1,3}\.\d{1,3}$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 MOST_BYTES = 100 * 1024 * 1024  # what GitHub gives in one piece
@@ -32,37 +34,67 @@ class NeedsKey(UpdatesError):
 
 
 @dataclass(frozen=True)
-class Latest:
+class Package:
+    """One file to download: the full installer, or only the parts of the app that change (app/parts.py)."""
     version: str
     file: str
     sha256: str
     size: int
     notes: tuple[str, ...]
+    base: str | None = None  # the parts: which program they were made for
+
+
+@dataclass(frozen=True)
+class Latest:
+    """The two may have different numbers: a version that changes only parts has no installer of its own."""
+    setup: Package
+    parts: Package | None = None
+
+    @classmethod
+    def kept(cls, d: Any) -> Latest | None:
+        """From `asdict`, as it is stored. None for what an older version of the app had stored."""
+        try:
+            setup, inside = d["setup"], d["parts"]
+            return cls(Package(**{**setup, "notes": tuple(setup["notes"])}),
+                       Package(**{**inside, "notes": tuple(inside["notes"])}) if inside else None)
+        except (KeyError, TypeError):
+            return None
+
+
+def _package(d: Any, name: str, parts: bool = False) -> Package | None:
+    """Third-party data: every field is checked, and the name of the file follows from the version."""
+    if not isinstance(d, dict):
+        return None
+    version, sha, size, base, notes = d.get("version"), d.get("sha256"), d.get("size"), d.get("base"), d.get("notes") or []
+    if not (isinstance(version, str) and VERSION_RE.match(version) and isinstance(sha, str) and SHA_RE.match(sha)
+            and type(size) is int and 0 < size <= MOST_BYTES and isinstance(notes, list)):
+        return None
+    if parts and not (isinstance(base, str) and SHA_RE.match(base)):
+        return None
+    lines = tuple(n.strip()[:300] for n in notes[:12] if isinstance(n, str) and n.strip())
+    return Package(version, name.format(version), sha, size, lines, base if parts else None)
 
 
 def read_manifest(raw: bytes) -> Latest:
-    """Third-party data: every field is checked, and the name of the file follows from the version."""
     try:
         d: Any = json.loads(raw)
-        version, sha, size = d["version"], d["sha256"], d["size"]
-        notes = d.get("notes") or []
-        ok = (isinstance(version, str) and VERSION_RE.match(version) and isinstance(sha, str) and SHA_RE.match(sha)
-              and type(size) is int and 0 < size <= MOST_BYTES and isinstance(notes, list))
-    except (ValueError, KeyError, TypeError, AttributeError) as e:
+    except ValueError as e:
         raise UpdatesError("Ο κατάλογος των εκδόσεων δεν διαβάζεται.") from e
-    if not ok:
+    setup = _package(d, "GoldSeeker-Setup-{}.exe")
+    if setup is None:
         raise UpdatesError("Ο κατάλογος των εκδόσεων δεν διαβάζεται.")
-    lines = tuple(n.strip()[:300] for n in notes[:12] if isinstance(n, str) and n.strip())
-    return Latest(version, f"GoldSeeker-Setup-{version}.exe", sha, size, lines)
+    return Latest(setup, _package(d.get("app"), "GoldSeeker-App-{}.zip", parts=True))
 
 
 class UpdatesRepo:
     def __init__(self, repo: str, token: str | None = None, transport: httpx.BaseTransport | None = None) -> None:
         self.repo, self.has_key = repo, bool(token)
+        api = os.environ.get("GOLDSEEKER_UPDATES_API", "")
+        api = api if TEST_API.match(api) else API
         headers = {"Accept": "application/vnd.github.raw+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "GoldSeeker"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        self.http = httpx.Client(base_url=API, headers=headers, timeout=30, transport=transport, follow_redirects=False)
+        self.http = httpx.Client(base_url=api, headers=headers, timeout=30, transport=transport, follow_redirects=False)
 
     def close(self) -> None:
         self.http.close()
@@ -96,6 +128,6 @@ class UpdatesRepo:
                     raise UpdatesError("Ο κατάλογος των εκδόσεων δεν διαβάζεται.")
         return read_manifest(raw)
 
-    def download(self, found: Latest) -> Iterator[bytes]:
+    def download(self, found: Package) -> Iterator[bytes]:
         with self._open(found.file) as r:
             yield from r.iter_bytes(256 * 1024)

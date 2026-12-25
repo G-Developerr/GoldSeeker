@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.api.improvements import get_issues_factory
+from app.api.system import APP_VERSION
 from app.main import create_app
 from app.models import ImprovementRequest, JobStatus, Notification, ProviderSecret, User
 from app.providers.github_issues import Issues
@@ -85,7 +86,8 @@ def _owner(db: Session) -> User:
 ])  # fmt: skip
 def test_personal_things_leave_the_draft(owner_client: TestClient, words: str, gone: str) -> None:
     d = _draft(owner_client, words)
-    assert gone not in d["title"] and gone not in d["text"] and d["findings"] == []
+    text = d["text"].replace(f"Έκδοση {APP_VERSION}", "")  # its number may hold the same digits
+    assert text != d["text"] and gone not in d["title"] and gone not in text and d["findings"] == []
 
 
 def test_ordinary_words_stay(owner_client: TestClient) -> None:

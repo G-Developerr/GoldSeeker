@@ -35,7 +35,7 @@ import webbrowser
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from app import background
+from app import background, parts
 from app.core.files import patiently
 from app.upgrade import StartError
 
@@ -53,11 +53,9 @@ log = logging.getLogger("goldseeker.desktop")
 
 
 def resource_dir() -> Path:
-    """Folder with the bundled files (PyInstaller) or the repository's backend folder."""
-    bundled = getattr(sys, "_MEIPASS", None)
-    if bundled:
-        return Path(bundled)
-    return Path(__file__).resolve().parent.parent
+    """Folder with the files of the version that runs: bundled (PyInstaller), brought by an update inside the
+    app (app/parts.py), or the repository's backend folder."""
+    return parts.running_from()
 
 
 def web_dir() -> Path:
@@ -393,10 +391,7 @@ def open_window(  # type: ignore[no-untyped-def]
         window.destroy()
 
     def close_with_engine() -> None:
-        missed = 0
-        while missed < 3:
-            time.sleep(1)
-            missed = 0 if port_in_use(engine_port or 0) else missed + 1
+        follow_engine(window, storage_dir.parent, engine_port or 0, APP_VERSION)
         log.info("The engine stopped: closing the window")
         with contextlib.suppress(Exception):  # already closed
             window.destroy()
@@ -410,6 +405,39 @@ def open_window(  # type: ignore[no-untyped-def]
     webview.start(check_and_close if selftest else None, private_mode=False, storage_path=str(storage_dir))
 
 
+def follow_engine(  # type: ignore[no-untyped-def]
+        window, data_dir: Path, port: int, version: str, tick_s: float = 1.0) -> None:
+    """Returns when the engine has stopped. While it changes to another version the window stays as it is, and
+    shows the new one when that answers."""
+    missed, helped = 0, False
+    while True:
+        time.sleep(tick_s)
+        missed = 0 if port_in_use(port) else missed + 1
+        now = background.read_control(data_dir)
+        other = now is not None and (now.get("version"), now["port"]) != (version, port)
+        if now is not None and other and is_goldseeker(now["port"]):
+            moved, port, version, helped = now["port"] != port, now["port"], str(now.get("version")), False
+            log.info("The window shows version %s", version)
+            with contextlib.suppress(Exception):
+                window.set_title(f"GoldSeeker {version}")
+                if moved:
+                    window.load_url(f"http://{HOST}:{port}/")
+                else:  # the page that asked for the update has already done it by itself
+                    time.sleep(4 * tick_s)
+                    window.run_js(f"window.__gsVersion==={json.dumps(version)}||location.reload()")
+            continue
+        changing = parts.restarting(data_dir)
+        if changing is None:
+            if missed >= 3:
+                return
+        elif (changing > 90 and missed and not helped
+              and background.lock_is_free(data_dir / background.ENGINE_LOCK)):
+            helped = True
+            log.warning("The new version did not start its engine: starting it from the window")
+            with contextlib.suppress(OSError):
+                background.start_engine(data_dir)
+
+
 def run_server_in_background(port: int):  # type: ignore[no-untyped-def]
     import uvicorn
 
@@ -417,7 +445,7 @@ def run_server_in_background(port: int):  # type: ignore[no-untyped-def]
 
     server = uvicorn.Server(
         uvicorn.Config(app, host=HOST, port=port, log_config=None, log_level="warning", access_log=False,
-                       proxy_headers=False)
+                       proxy_headers=False, timeout_graceful_shutdown=3)
     )
     thread = threading.Thread(target=server.run, name="goldseeker-server", daemon=True)
     thread.start()
@@ -449,6 +477,8 @@ def main() -> int:
     except Exception as e:  # noqa: BLE001 - never vanish silently
         _opened.set()
         log.exception("GoldSeeker stopped because of an error")
+        if "--check" in sys.argv[1:] or ("--background" in sys.argv[1:] and parts.on_trial(data_dir)):
+            return 1  # the version before it comes back by itself (desktop/launcher.py)
         reason = f"Το GoldSeeker σταμάτησε λόγω σφάλματος ({type(e).__name__})."
         if isinstance(e, StartError):
             reason = str(e)
@@ -473,10 +503,13 @@ def flush_database(db_file: Path) -> None:
 def run_engine(data_dir: Path, port: int) -> int:
     """`--background`: everything except the window, until the owner closes GoldSeeker completely."""
     lock = background.FileLock(data_dir / background.ENGINE_LOCK)
-    if not lock.acquire():
+    changing = "--after-update" in sys.argv[1:]  # the engine before this one is still closing
+    if not lock.acquire() and not (changing and background._wait(lock.acquire, 60)):
         log.info("The background engine is already running")
         return 0
-    if _settles_as_goldseeker(port, 3):
+    if changing:
+        background._wait(lambda: not port_in_use(port) and _can_listen(port), 30)
+    elif _settles_as_goldseeker(port, 3):
         return 0
     port = free_port(port)
     configure_environment(data_dir, port, web_dir())
@@ -494,6 +527,7 @@ def run_engine(data_dir: Path, port: int) -> int:
         if not wait_until_ready(port):
             raise RuntimeError("The local server did not start within 60 seconds")
         engine.announce(port, APP_VERSION)
+        parts.confirm(data_dir)
         config = background.read_config(data_dir)
         background.sync_autostart(config)
         log.info("GoldSeeker %s works in the background on port %s (data: %s)", APP_VERSION, port, data_dir)
@@ -508,6 +542,8 @@ def run_engine(data_dir: Path, port: int) -> int:
             if not thread.is_alive():
                 raise RuntimeError("The local server stopped by itself")
     finally:
+        if engine.again:
+            parts.mark_restart(data_dir)
         engine.retract()
         if tray is not None:
             tray.close()
@@ -518,10 +554,80 @@ def run_engine(data_dir: Path, port: int) -> int:
         # A research cycle can take minutes. Cutting it is safe: nothing half-done is kept in the
         # database, and the next start counts it as failed and tries again.
         flush_database(data_dir / DB_FILE)
+        if engine.again:
+            _hand_over(data_dir, port)
         logging.shutdown()
         os._exit(0)
     lock.release()
+    if engine.again:
+        _hand_over(data_dir, port)
     return 0
+
+
+def _hand_over(data_dir: Path, port: int) -> None:
+    """The engine of the other version, on the same port, so that open pages find it. It gets the surroundings
+    this program was started with, not what it has set for itself since (the encryption key among them)."""
+    env = {**background.BORN_WITH, "GOLDSEEKER_PORT": str(port)}
+    deadline = time.monotonic() + 20
+    while True:
+        try:
+            background.start_engine(data_dir, "--after-update", env=env)
+            return
+        except PermissionError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(1)
+
+
+def try_out(data_dir: Path) -> int:
+    """`--check`: this version opens on a copy of the database, beside the one that runs, and answers. It
+    sends nothing, runs no job, and leaves nothing behind."""
+    import asyncio
+    import importlib
+    import pkgutil
+
+    import app as package
+    from app import upgrade
+    from app.api.system import APP_VERSION
+
+    work = data_dir / parts.FOLDER / parts.TRIAL
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True, mode=0o700)
+    try:
+        os.environ["GOLDSEEKER_ENCRYPTION_KEYS"] = ensure_key(data_dir)
+        os.environ["GOLDSEEKER_RESEARCH_SCHEDULER_ENABLED"] = "false"
+        if (data_dir / DB_FILE).exists():
+            upgrade._copy(data_dir / DB_FILE, work / DB_FILE)
+        configure_environment(work, DEFAULT_PORT, web_dir())
+        migrate(os.environ["GOLDSEEKER_DATABASE_URL"])
+        for m in pkgutil.walk_packages(package.__path__, "app."):
+            importlib.import_module(m.name)
+        asyncio.run(_answers_inside(APP_VERSION))
+    finally:
+        from app.core.db import get_engine
+
+        with contextlib.suppress(Exception):  # it never got that far
+            get_engine().dispose()
+        shutil.rmtree(work, ignore_errors=True)
+    log.info("Version %s opens on this computer", APP_VERSION)
+    return 0
+
+
+async def _answers_inside(version: str) -> None:
+    """The questions of desktop/smoke_test.py, asked without a port and without starting any job."""
+    import httpx
+
+    from app.main import app
+
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=True)
+    async with httpx.AsyncClient(transport=transport, base_url=f"http://{HOST}:{DEFAULT_PORT}") as http:
+        health = (await http.get("/api/health")).json()
+        if health["version"] != version or health["database"] != "ok":
+            raise RuntimeError(f"health: {health}")
+        for path in ("/", "/login"):
+            page = await http.get(path)
+            if page.status_code != 200 or "GoldSeeker" not in page.text:
+                raise RuntimeError(f"{path}: {page.status_code}")
 
 
 def _open_from_tray() -> None:
@@ -693,6 +799,8 @@ def _run(data_dir: Path) -> int:
     url = f"http://{HOST}:{port}/"
     if "--quit" in sys.argv[1:]:
         return background.quit_all(data_dir)
+    if "--check" in sys.argv[1:]:
+        return try_out(data_dir)
     if "--background" in sys.argv[1:]:
         return run_engine(data_dir, port)
     # Server only, no window (tests, or running it as a background service).

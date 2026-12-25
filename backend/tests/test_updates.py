@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app import background
+from app import background, parts
 from app.api.updates import get_repo_factory
 from app.core.db import utcnow
 from app.models import Notification, ProviderSecret, User
@@ -26,6 +26,8 @@ from tests.conftest import CSRF
 
 TOKEN = "github_pat_" + "A1b2C3d4E5" * 5
 FILE = b"MZ" + bytes(range(256)) * 4000
+PARTS = b"PK" + bytes(range(256)) * 300
+BASE = "b" * 64
 
 
 class Shelf:
@@ -49,6 +51,8 @@ class Shelf:
             return httpx.Response(200, content=json.dumps(m | self.manifest))
         if name == f"GoldSeeker-Setup-{self.version}.exe":
             return httpx.Response(200, content=self.file)
+        if name == f"GoldSeeker-App-{self.manifest.get('app', {}).get('version')}.zip":
+            return httpx.Response(200, content=PARTS)
         return httpx.Response(404)
 
     def make(self, token: str | None) -> UpdatesRepo:
@@ -100,7 +104,7 @@ def test_newer_is_a_number_not_a_word() -> None:
                                     {"size": 10**10}, {"notes": "x"}])
 def test_a_strange_catalogue_is_refused(change: dict[str, Any]) -> None:
     good = {"version": "1.0.0", "sha256": "a" * 64, "size": 5, "notes": ["α", 3, " "]}
-    assert read_manifest(json.dumps(good).encode()).notes == ("α",)
+    assert read_manifest(json.dumps(good).encode()).setup.notes == ("α",)
     with pytest.raises(UpdatesError):
         read_manifest(json.dumps(good | change).encode())
     for raw in (b"", b"[]", b"null", b"\xff"):
@@ -213,3 +217,82 @@ def test_the_installer_does_not_get_what_the_app_set_for_itself(tmp_path: Path, 
     updates.open_installer(tmp_path / "GoldSeeker-Setup-9.0.0.exe", tmp_path)
     assert "secret-of-this-run" not in given["env"].values() and given["env"]["PYINSTALLER_RESET_ENVIRONMENT"] == "1"
     assert "/SILENT" in given["command"] and "/REOPEN=1" in given["command"]
+
+
+# ---------------------------------------------------------------- inside the app
+
+
+def _app(**change: Any) -> dict[str, Any]:
+    return {"app": {"version": "99.0.1", "sha256": hashlib.sha256(PARTS).hexdigest(), "size": len(PARTS), "notes": ["Μέσα"], "base": BASE} | change}
+
+
+@pytest.fixture
+def inside(installed: Path, shelf: Shelf, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The built app, with the steps of app/parts.py written down instead of done."""
+    did: list[str] = []
+    monkeypatch.setattr(updates, "can_install", lambda: False)  # a Mac, Linux or the plain folder
+    monkeypatch.setattr(updates, "LET_THE_PAGE_KNOW_S", 0)
+    monkeypatch.setattr(parts, "program", lambda: {"base": BASE, "version": "0.1.0"})
+    monkeypatch.setattr(parts, "unpack", lambda f, d, v: did.append(f"unpack {v} {f.read_bytes() == PARTS}") or d / v)
+    monkeypatch.setattr(parts, "check", lambda f, d: did.append(f"check {updates.work.stage}"))
+    monkeypatch.setattr(parts, "activate", lambda d, v, f, s: did.append(f"activate {v} {s == hashlib.sha256(PARTS).hexdigest()}"))
+    shelf.manifest = _app()
+    return did
+
+
+def test_only_the_parts_come_and_nothing_closes(owner_client: TestClient, shelf: Shelf, inside: list[str], db: Session) -> None:
+    v = owner_client.post("/api/updates/check", headers=CSRF).json()
+    assert v["new"] == {"version": "99.0.1", "size": len(PARTS), "notes": ["Μέσα"]} and v["in_app"] and v["can_install"]
+    assert _press(db, shelf) == []  # no installer
+    assert inside == ["unpack 99.0.1 True", "check checking", "activate 99.0.1 True"]
+    engine = background.current
+    assert engine and engine.again and engine.stopping.is_set() and updates.work.stage == "restarting"
+    assert not any(r.url.path.endswith(".exe") for r in shelf.seen)
+
+
+def test_a_version_that_fails_its_check_changes_nothing(owner_client: TestClient, shelf: Shelf, inside: list[str], db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    def check(*_: object) -> None:
+        raise parts.PartsError("δεν άνοιξε σωστά")
+
+    monkeypatch.setattr(parts, "check", check)
+    updates.look(db, shelf.make)
+    _press(db, shelf)
+    assert background.current and not background.current.stopping.is_set() and inside == ["unpack 99.0.1 True"]
+    assert updates.work.view()["stage"] == "failed" and updates.work.error == "δεν άνοιξε σωστά"
+    monkeypatch.setattr(parts, "check", lambda *_: (_ for _ in ()).throw(OSError("full")))
+    _press(db, shelf)
+    assert "χώρος" in str(updates.work.error)
+
+
+@pytest.mark.parametrize("change", [{"base": "c" * 64}, {"base": None}, {"sha256": "x"}, {"size": 0}, {"version": "../1"}])
+def test_for_another_program_the_installer_is_needed(owner_client: TestClient, shelf: Shelf, inside: list[str], change: dict[str, Any]) -> None:
+    shelf.manifest = _app(**change)
+    v = owner_client.post("/api/updates/check", headers=CSRF).json()
+    assert v["new"]["version"] == "99.0.0" and not v["in_app"] and not v["can_install"]
+    assert owner_client.post("/api/updates/install", headers=CSRF).status_code == 409
+
+
+def test_a_version_that_was_given_up_is_not_offered_again(owner_client: TestClient, shelf: Shelf, inside: list[str], db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(parts, "refused", lambda _d: "99.0.1")
+    v = owner_client.post("/api/updates/check", headers=CSRF).json()
+    assert v["new"] is None and v["refused"] == "99.0.1" and "δεν άνοιξε σωστά" in v["error"]
+    assert owner_client.post("/api/updates/install", headers=CSRF).status_code == 409
+    assert updates.tick(db, factory=shelf.make) is True
+    assert not db.query(Notification).filter(Notification.dedup_key.like("new_version:%")).count()
+
+
+def test_what_an_older_version_had_kept_is_left_aside(owner_client: TestClient, shelf: Shelf, inside: list[str], db: Session) -> None:
+    from app.services import app_settings
+
+    app_settings.set_setting(db, updates.KEY, {"latest": {"version": "99.0.0", "file": "x", "sha256": "a", "size": 1, "notes": []}, "at": None})
+    db.commit()
+    assert owner_client.get("/api/updates").json()["new"] is None
+
+
+def test_only_this_computer_may_stand_in_for_github(monkeypatch: pytest.MonkeyPatch) -> None:
+    for given, used in (("http://127.0.0.1:8796", "http://127.0.0.1:8796"), ("https://evil.example", "https://api.github.com"),
+                        ("http://127.0.0.1:80@evil.example", "https://api.github.com"), ("http://127.0.0.1.evil.example:80", "https://api.github.com")):
+        monkeypatch.setenv("GOLDSEEKER_UPDATES_API", given)
+        repo = UpdatesRepo("a/b")
+        assert str(repo.http.base_url).rstrip("/") == used
+        repo.close()

@@ -16,6 +16,9 @@ the Linux build opens the browser and works in the background.
 
 from __future__ import annotations
 
+import hashlib
+import importlib.util
+import json
 import os
 import platform
 import re
@@ -23,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -67,8 +71,57 @@ def build_frontend() -> Path:
     return out
 
 
+def base_of_program() -> str:
+    """Which program this is: the same as long as only the code of GoldSeeker and its pages change. Then a new
+    version goes in from inside the app; otherwise the installer is needed (backend/app/parts.py)."""
+    from launcher import SHELL
+
+    lines = [f"shell {SHELL}", f"python {sys.version_info.major}.{sys.version_info.minor}"]
+    for file in (BACKEND / "requirements.txt", ROOT / "desktop" / "requirements.txt"):
+        text = file.read_text(encoding="utf-8")
+        lines += sorted(line.split("#")[0].strip() for line in text.splitlines())
+    return hashlib.sha256("\n".join(x for x in lines if x).encode()).hexdigest()
+
+
+def whole_libraries() -> list[str]:
+    """A version that comes later may import something that this one does not: the program carries all of the
+    standard library and of the packages we use, not only what is needed today."""
+    leave = {"antigravity", "this", "idlelib", "lib2to3", "test", "tkinter", "turtle", "turtledemo", "ensurepip", "venv"}
+    args: list[str] = []
+    for name in sorted(sys.stdlib_module_names):
+        if name in leave or name.startswith("_"):
+            continue
+        spec = importlib.util.find_spec(name)
+        if spec is None:
+            continue  # of another system
+        args += ["--collect-submodules" if spec.submodule_search_locations else "--hidden-import", name]
+    for name in ("fastapi", "starlette", "httpx", "httpcore", "pydantic", "pydantic_settings", "cryptography",
+                 "alembic", "argon2", "pyotp", "qrcode", "defusedxml", "anyio"):
+        args += ["--collect-submodules", name]
+    return args
+
+
+def build_parts(version: str, web: Path) -> Path:
+    """What an update inside the app downloads: the code, the layout of the database and the pages."""
+    out = DIST / "app" / f"GoldSeeker-App-{version}.zip"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    for old in out.parent.glob("GoldSeeker-App-*.zip"):
+        old.unlink()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for folder, name in ((BACKEND / "app", "app"), (BACKEND / "alembic", "alembic"), (web, "web")):
+            for file in sorted(folder.rglob("*")):
+                if file.is_file() and "__pycache__" not in file.parts:
+                    z.write(file, f"{name}/{file.relative_to(folder).as_posix()}")
+        z.write(ROOT / "desktop" / "icons" / "goldseeker.png", "icons/goldseeker.png")
+        z.comment = base_of_program().encode()  # tools/publish_update.py says it in latest.json
+    return out
+
+
 def build_app(web: Path) -> Path:
     sep = os.pathsep
+    base = ROOT / "build" / "base.json"
+    base.parent.mkdir(exist_ok=True)
+    base.write_text(json.dumps({"base": base_of_program(), "version": app_version()}), encoding="utf-8")
     args = [
         sys.executable,
         "-m",
@@ -97,6 +150,9 @@ def build_app(web: Path) -> Path:
         "app",
         "--collect-submodules",
         "uvicorn",
+        "--add-data",
+        f"{base}{sep}.",
+        *whole_libraries(),
         "--exclude-module",
         "pytest",
         "--exclude-module",
@@ -172,7 +228,7 @@ def main() -> None:
             tar.add(app_dir, app_dir.name)
     else:
         shutil.make_archive(str(name.with_suffix("")), "zip", DIST, app_dir.name)
-    print(f"Built {app_dir}\nArchive {name}")
+    print(f"Built {app_dir}\nArchive {name}\nParts {build_parts(version, web)}")
     if sys.platform == "win32":
         setup = build_installer(version, app_dir)
         if setup:
