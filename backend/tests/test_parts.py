@@ -123,10 +123,16 @@ def test_a_new_version_is_on_trial_until_it_opens(tmp_path: Path, launcher: Modu
     assert parts.refused(tmp_path) == "0.37.2" and now["confirmed"] and now["version"] == "0.37.1"
     assert parts.undo_since(tmp_path) is not None and parts.undo_since(tmp_path) is None  # asked once
 
+    assert not parts.just_in(tmp_path, "0.37.1")  # it came back, it is not news
+
     three = _put(tmp_path, "0.37.3")
+    assert not parts.just_in(tmp_path, "0.37.3")
     _as(monkeypatch, three)
     parts.confirm(tmp_path)
     assert parts.refused(tmp_path) is None
+    assert parts.just_in(tmp_path, "0.37.3") and not parts.just_in(tmp_path, "0.37.4")
+    monkeypatch.setattr(parts, "SAY_IT_S", 0)
+    assert not parts.just_in(tmp_path, "0.37.3")
     assert sorted(p.name for p in home.iterdir()) == ["0.37.1", "0.37.1.zip", "0.37.3", "0.37.3.zip", "state.json"]
 
 

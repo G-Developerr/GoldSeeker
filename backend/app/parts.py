@@ -39,6 +39,7 @@ MARK = "restarting"
 TRIAL = "trial"
 MARK_S = 300.0  # longer than this and the engine is not coming back
 CHECK_S = 300.0
+SAY_IT_S = 900.0
 MOST_FILES, MOST_BYTES = 20_000, 300 * 1024 * 1024
 TOP = {"app", "alembic", "web", "icons"}
 VERSION = re.compile(r"\d{1,3}\.\d{1,3}\.\d{1,3}")
@@ -213,6 +214,14 @@ def restarting(data_dir: Path) -> float | None:
     except OSError:
         return None
     return for_s if for_s < MARK_S else None
+
+
+def just_in(data_dir: Path, version: str) -> bool:
+    """This version went in from inside the app a moment ago: the page says so once."""
+    now = state(data_dir)
+    since = now.get("since")
+    return (now.get("version") == version and bool(now.get("confirmed")) and not now.get("refused")
+            and isinstance(since, int | float) and 0 <= time.time() - since < SAY_IT_S)
 
 
 def undo_since(data_dir: Path) -> float | None:
