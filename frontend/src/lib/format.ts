@@ -4,6 +4,7 @@ const dt = new Intl.DateTimeFormat("el-GR", {
   timeZone: "Europe/Athens",
   dateStyle: "short",
   timeStyle: "short",
+  hourCycle: "h23", // «12:20 π.μ.» was read as noon
 });
 
 /** What rounds to nothing is 0: never "-0,00 €" or "-0%". */

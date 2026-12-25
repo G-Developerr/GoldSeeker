@@ -5,9 +5,10 @@ import { del, post, put } from "@/lib/api";
 import { scrollStyle } from "@/lib/device";
 import { athens, athensLocal, athensToIso } from "@/lib/format";
 import { NOTIFICATIONS_CHANGED, useAction, useApi } from "@/lib/hooks";
-import type { Reminder, Repeat, Wish } from "@/lib/types";
+import type { NotificationSettings, Reminder, Repeat, Wish } from "@/lib/types";
 import { Settling, Trouble } from "./data-state";
 import { Alert, Badge, Button, Card, DrawnCheck, Field, Input, Select, Spinner, cx } from "./ui";
+import { DateTimePick, inWords, partOfDay } from "./when";
 
 const REPEAT: Record<Repeat, string> = { none: "Μία φορά", day: "Κάθε μέρα", week: "Κάθε εβδομάδα", month: "Κάθε μήνα" };
 interface Draft { at: string; text: string; repeat: Repeat; outside: boolean }
@@ -17,11 +18,27 @@ function tomorrow(): Draft {
   return { at: `${athensLocal(new Date(Date.now() + 86_400_000)).slice(0, 10)}T09:00`, text: "", repeat: "none", outside: false };
 }
 
+/** One press for the usual ones. */
+function soon(now: Date): { label: string; at: string }[] {
+  const local = (ms: number) => athensLocal(new Date(now.getTime() + ms));
+  const at = local(3_600_000);
+  const today = local(0);
+  return [
+    { label: "Σε 1 ώρα", at },
+    ...(today.slice(11) < "19:30" ? [{ label: "Απόψε 20:00", at: `${today.slice(0, 10)}T20:00` }] : []),
+    { label: "Αύριο 09:00", at: `${local(86_400_000).slice(0, 10)}T09:00` },
+  ];
+}
+
 function ReminderForm({ start, id, messageId, label, onSaved, onCancel }: { start: Draft; id?: number; messageId?: number; label: string; onSaved: (r: Reminder) => void; onCancel?: () => void }) {
   const [d, setD] = useState(start);
   const act = useAction();
+  const [noon, setNoon] = useState<string | null>(null); // the same time twelve hours later, when that was meant
+  const outside = useApi<NotificationSettings>("/api/notifications/settings").data?.channels;
+  const leaves = outside !== undefined && Object.values(outside).some(Boolean); // nothing leaves the app otherwise
   const put_ = (x: Partial<Draft>) => {
     act.setError(null);
+    setNoon(null);
     setD({ ...d, ...x });
   };
 
@@ -30,6 +47,11 @@ function ReminderForm({ start, id, messageId, label, onSaved, onCancel }: { star
     const due = athensToIso(d.at);
     if (!d.text.trim()) return act.setError("Γράψε τι να σου θυμίσω.");
     if (!due) return act.setError("Διάλεξε μέρα και ώρα.");
+    if (Date.parse(due) <= Date.now()) {
+      const later = athensLocal(new Date(Date.parse(due) + 12 * 3_600_000));
+      setNoon(later.slice(0, 10) === d.at.slice(0, 10) && Date.parse(athensToIso(later) ?? "") > Date.now() ? later : null);
+      return act.setError(`${inWords(d.at) ?? "Αυτή η ώρα"}: έχει περάσει. Τώρα είναι ${athensLocal(new Date()).slice(11)}.`);
+    }
     const body = { due_at: due, text: d.text.trim(), repeat: d.repeat, outside: d.outside, message_id: messageId };
     const r = await act.run(() => (id === undefined ? post<Reminder>("/api/reminders", body) : put<Reminder>(`/api/reminders/${id}`, body)));
     if (r) onSaved(r);
@@ -41,20 +63,28 @@ function ReminderForm({ start, id, messageId, label, onSaved, onCancel }: { star
         <Input value={d.text} maxLength={300} autoFocus={onCancel !== undefined} placeholder="π.χ. να δω τα stop μου" onChange={(e) => put_({ text: e.target.value })} />
       </Field>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Πότε (ώρα Ελλάδας)">
-          <Input type="datetime-local" className="min-w-0 max-w-full" value={d.at} onChange={(e) => put_({ at: e.target.value })} />
-        </Field>
+        <div className="min-w-0">
+          <DateTimePick label="Πότε (ώρα Ελλάδας)" value={d.at} onChange={(at) => put_({ at })} />
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {soon(new Date()).map((q) => (
+              <button key={q.label} type="button" onClick={() => put_({ at: q.at })} className="rounded-full border border-ink-600 px-2.5 py-1 text-xs text-ink-200 hover:border-gold-500 hover:text-gold-300 pointer-coarse:py-2">{q.label}</button>
+            ))}
+          </div>
+        </div>
         <Field label="Επανάληψη">
           <Select value={d.repeat} onChange={(e) => put_({ repeat: e.target.value as Repeat })}>
             {(Object.keys(REPEAT) as Repeat[]).map((k) => <option key={k} value={k}>{REPEAT[k]}</option>)}
           </Select>
         </Field>
       </div>
-      <label className="flex items-start gap-2 text-xs text-ink-300">
+      {(leaves || d.outside) && <label className="flex items-start gap-2 text-xs text-ink-300">
         <input type="checkbox" className="mt-0.5" checked={d.outside} onChange={(e) => put_({ outside: e.target.checked })} />
         <span>Να φαίνονται τα λόγια μου και στο κινητό, στο Telegram ή στο email. Αλλιώς το μήνυμα γράφει μόνο ότι ήρθε η ώρα μιας υπενθύμισης.</span>
-      </label>
+      </label>}
       {act.error && <Alert tone="critical">{act.error}</Alert>}
+      {noon && (
+        <Button type="button" variant="ghost" onClick={() => { put_({ at: noon }); setNoon(null); }}>Εννοώ {noon.slice(11)}, {partOfDay(Number(noon.slice(11, 13)))}</Button>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={act.busy}>{act.busy ? "Μπαίνει…" : label}</Button>
         {onCancel && <Button type="button" variant="ghost" onClick={onCancel}>Άκυρο</Button>}

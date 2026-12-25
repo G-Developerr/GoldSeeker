@@ -536,6 +536,8 @@ export interface AgentMessage {
   links: { label: string; href: string }[];
   ask: string[];
   sources: string[];
+  /** The request this answer is about: shown under it, with its state. */
+  request: number | null;
   /** A request to the developers fits this answer. */
   offer: Improvement["kind"] | null;
   /** The question holds a reminder: it is checked and saved under the answer. */
@@ -562,10 +564,22 @@ export interface Improvement {
   created_at: string;
   last_at: string;
   sent_at: string | null;
+  /** Asked to be sent, could not leave yet: it leaves by itself. */
+  wanted: boolean;
+  /** It was marked as sent by hand, and GitHub does not have it. */
+  lost: boolean;
 }
 
-export interface Improvements {
+/** How a request leaves: with a key of its own, or the one that brings the new versions. `refused`: that key may not write. */
+export interface GitHubLink {
   connected: boolean;
+  refused: boolean;
+  /** It has written before, or was checked when it was saved. */
+  proven: boolean;
+  key: "own" | "updates" | null;
+}
+
+export interface Improvements extends GitHubLink {
   repo: string;
   items: Improvement[];
 }

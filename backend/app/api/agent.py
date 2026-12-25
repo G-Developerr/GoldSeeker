@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 from app.ai import claude as claude_ai
 from app.ai.llm import default_llm
 from app.api.deps import current_user, owner_user
+from app.api.improvements import get_issues_factory
 from app.core.db import get_db
 from app.models import AgentMessage, User
-from app.services import agent, agent_skills
+from app.services import agent, agent_skills, improvements
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
@@ -57,6 +58,7 @@ def _msg(m: AgentMessage) -> dict[str, Any]:
         "ask": m.extra.get("ask", []),
         "sources": m.extra.get("sources", []),
         "offer": m.extra.get("offer"),
+        "request": m.extra.get("request"),
         "remind": bool(m.extra.get("remind")),
         "brain": m.brain,
         "model": m.model,
@@ -128,8 +130,9 @@ def chat(
     llm_factory: agent.LLMFactory = Depends(get_llm_factory),
     claude_factory: agent.ClaudeFactory = Depends(get_claude_factory),
     live_factory: agent_skills.LiveFactory = Depends(get_live_factory),
+    issues_factory: improvements.IssuesFactory = Depends(get_issues_factory),
 ) -> dict:
     if not body.message.strip():
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Γράψε μια ερώτηση")
-    q, a = agent.chat(db, user, body.message, llm_factory, claude_factory, live_factory)
+    q, a = agent.chat(db, user, body.message, llm_factory, claude_factory, live_factory, issues_factory)
     return {"question": _msg(q), "answer": _msg(a)}

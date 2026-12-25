@@ -416,6 +416,10 @@ Open: a try with a real Revolut X account.
       check, shown one by one (0.38.0, `services/entries.py`)
 - [x] A small ✕ on everything of the digest, with the way back in the notifications (0.38.0, `services/tuck.py`)
 - [x] A third virtual line: our rule without Bitcoin's door (0.38.0, `services/race.py`)
+- [x] Requests leave with one press or one word to the assistant, and "sent" is checked on GitHub (0.39.0, `services/improvements.py`)
+- [x] New notifications come out inside the app, on every page; other ways are folded away until asked for (0.39.0)
+- [x] Every time on the 24-hour clock, said in words where it is chosen (0.39.0, `components/when.tsx`)
+- [x] «Πες το πιο απλά»: the last answer's terms in easy words (0.39.0)
 - [x] The installer waits for an antivirus that reads the new program, and the app opens in one process while it does (0.36.0)
 
 Open: code signing (paid: only with the owner's OK).

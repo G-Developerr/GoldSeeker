@@ -12,6 +12,7 @@ import { RevolutLinkCard } from "@/components/revolut-link";
 import { SaveLink } from "@/components/save-link";
 import { Flash, Skeleton } from "@/components/motion";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Stat, cx } from "@/components/ui";
+import { DateTimePick } from "@/components/when";
 import { del, post } from "@/lib/api";
 import { athens, athensLocal, athensToIso, money, percent, price, quantity, sign } from "@/lib/format";
 import { useAction, useApi, useNow } from "@/lib/hooks";
@@ -157,9 +158,7 @@ function TxForm({ assets, venues, onSaved }: { assets: AssetRow[]; venues: Venue
         <Field label="Χρέωση (€)" hint="Από την απόδειξη. Αν δεν είχε, γράψε 0.">
           <Input inputMode="decimal" value={f.fee_eur} onChange={(e) => set("fee_eur", e.target.value)} />
         </Field>
-        <Field label="Ημερομηνία και ώρα (Ελλάδας)" hint={f.executed_at === null ? "Τώρα. Άλλαξέ την αν έγινε νωρίτερα." : undefined}>
-          <Input type="datetime-local" value={f.executed_at ?? athensLocal(now)} onChange={(e) => set("executed_at", e.target.value)} />
-        </Field>
+        <DateTimePick label="Ημερομηνία και ώρα (Ελλάδας)" step={1} value={f.executed_at ?? athensLocal(now)} onChange={(v) => set("executed_at", v)} />
         <Field label="Πλατφόρμα">
           <Select value={venue} onChange={(e) => set("venue_key", e.target.value)}>
             <option value="">—</option>

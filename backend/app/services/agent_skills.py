@@ -29,6 +29,7 @@ from app.core.format import coin_price
 from app.core.format import eur as format_eur
 from app.core.timeutil import athens_local
 from app.models import (
+    AgentMessage,
     AssetAssessment,
     AssetFundamentals,
     BacktestRun,
@@ -56,6 +57,7 @@ from app.services import (
     guard,
     health,
     history,
+    improvements,
     journal,
     landscape,
     live_prices,
@@ -246,6 +248,7 @@ class Section:
     private: bool = False
     offer: str | None = None  # a request to the developers fits here: missing | broken | idea
     remind: bool = False  # the question holds a reminder: the owner checks it under the answer and saves it
+    request: int | None = None  # the request this answer is about: it is shown under it
 
 
 @dataclass
@@ -256,6 +259,7 @@ class Ctx:
     name: str
     live_factory: LiveFactory
     cycle: ResearchCycle | None = None
+    issues_factory: improvements.IssuesFactory = improvements.default_issues
     _live: Live | None = None
     _rows: list[AssetAssessment] | None = None
 
@@ -2161,7 +2165,7 @@ def app_request(ctx: Ctx) -> Section:
             lines.append(f"• {r.data['title']}\n  " + (f"Έγινε στην έκδοση {r.fixed_in}." if r.status == "fixed" and r.fixed_in else " ".join(r.data["reply"].split())[:200]))
         return Section("\n".join(lines), [page], ["Πώς βάζω νέα έκδοση;"], ["Τα αιτήματά σου"])
     if kind == "idea":
-        return Section("Το σημείωσα. Δεν αλλάζω μόνος μου τον κώδικα, αλλά γράφω καθαρά τι θέλεις και το στέλνεις με ένα πάτημα στο Claude, που το φτιάχνει. Πριν φύγει, βλέπεις ακριβώς τι γράφει.",
+        return Section("Το σημείωσα. Δεν αλλάζω μόνος μου τον κώδικα, αλλά γράφω καθαρά τι θέλεις και το στέλνεις με το κουμπί από κάτω, ή γράφοντάς μου «στείλ' το».",
                        [page], ["Τι έγινε με τα αιτήματά μου;"], ["Οδηγίες της εφαρμογής"], offer="idea")  # fmt: skip
     lines = []
     fresh = next((r for r in rows if r.auto and r.status == "draft" and r.last_at >= utcnow() - timedelta(days=1)), None)
@@ -2175,8 +2179,46 @@ def app_request(ctx: Ctx) -> Section:
         lines.append("Αυτό βλέπω να θέλει προσοχή:\n" + "\n".join(f"⚠ {c['title']}: {c['detail']}" for c in bad[:4]))
     if not lines:
         lines.append("Οι έλεγχοί μου δεν βρίσκουν κάτι χαλασμένο, οπότε το πρόβλημα είναι σε κάτι που δεν βλέπω.")
-    lines.append("Δοκίμασε πρώτα να κλείσεις εντελώς την εφαρμογή και να την ξανανοίξεις. Αν συνεχίζει, γράφω εγώ τι πρέπει να διορθωθεί και το στέλνεις με ένα πάτημα στο Claude.")
+    lines.append("Δοκίμασε πρώτα να κλείσεις εντελώς την εφαρμογή και να την ξανανοίξεις. Αν συνεχίζει, γράφω εγώ τι πρέπει να διορθωθεί: πάτα το κουμπί από κάτω ή γράψε μου «στείλ' το».")
     return Section("\n\n".join(lines), [page, ("Υγεία Συστήματος", "/health")], ["Τι έγινε με τα αιτήματά μου;"], ["Έλεγχοι συστήματος"], offer="broken")
+
+
+def send_request(ctx: Ctx) -> Section:
+    """«Ναι, στείλ' το»: the request that was just talked about leaves now. Only the owner reaches this (api/agent.py)."""
+    page = [("Αιτήματα βελτίωσης", "/improvements")]
+    try:
+        if ctx.plan.about:
+            kind = nlu.report_kind(nlu.tokenize(ctx.plan.about), False)
+            row = improvements.draft(ctx.db, ctx.user, "broken" if kind == "broken" else "idea", ctx.plan.about)
+        else:
+            found = improvements.talked_about(ctx.db, ctx.user)
+            if found is None:
+                return Section("Δεν βρίσκω ποιο αίτημα εννοείς. Γράψε το σε ένα μήνυμα και φεύγει αμέσως, π.χ.:\n«Στείλε αίτημα: θέλω μεγαλύτερα γράμματα στα γραφήματα».", page)
+            row = found
+    except improvements.ImprovementError as e:
+        return Section(str(e), page)
+    if row.status == "sent" and row.issue_number is not None:
+        return Section("Αυτό έχει φύγει ήδη και το έχει το Claude. Μόλις απαντήσει, σε ειδοποιώ.", page, request=row.id)
+    try:
+        improvements.send(ctx.db, ctx.user, row.id, ctx.issues_factory)
+    except improvements.ImprovementError as e:
+        return Section(f"Δεν έφυγε ακόμα. {e}", page, request=row.id)
+    return Section("Στάλθηκε. Το είδα στο GitHub, οπότε το Claude το έχει. Μόλις απαντήσει, σε ειδοποιώ μέσα στην εφαρμογή.", page, request=row.id)
+
+
+def simpler(ctx: Ctx) -> Section:
+    """The last answer in easier words: its first sentence, and what each of its terms means."""
+    last = ctx.db.scalar(select(AgentMessage).where(AgentMessage.role == "agent").order_by(AgentMessage.id.desc()).limit(1))
+    keys = [k for k in nlu.find_concepts(nlu.tokenize(last.text)) if k in GLOSSARY][:4] if last else []
+    if last is None or not keys:
+        return Section("Πες μου ποια λέξη ή ποια γραμμή δεν βγάζει νόημα, και την εξηγώ. Αν θέλεις να γράφεται αλλιώς μέσα στην εφαρμογή, στείλ' το στο Claude με το κουμπί.",
+                       private=bool(last and last.private), offer="idea")  # fmt: skip
+    lines = ["Με απλά λόγια, οι λέξεις που είχε η απάντηση:"]
+    for k in keys:
+        title, text = GLOSSARY[k]
+        lines.append(f"• {title}: {re.split(r'(?<=[.;!]) ', text)[0]}")
+    lines.append("Αν θέλεις να γράφεται πιο απλά και μέσα στην εφαρμογή, στείλ' το στο Claude με το κουμπί.")
+    return Section("\n".join(lines), private=last.private, offer="idea")
 
 
 def upgrade_info(ctx: Ctx) -> Section:
@@ -2384,7 +2426,7 @@ def other(ctx: Ctx) -> Section:
         return Section("Δεν αγοράζω και δεν πουλάω ποτέ εγώ: αυτό το κάνεις μόνο εσύ, στην πλατφόρμα σου. Μπορώ να σου δείξω τα δεδομένα για να αποφασίσεις, ή να το δοκιμάσεις με εικονικά χρήματα.", [("Paper Trading", "/paper")], ["Τι βρήκες σήμερα;"])
     known = nlu.has(ctx.plan.tokens, *(c for c, _ in nlu.CUES["other"]))
     lead = "Αυτό είναι έξω από όσα ξέρω: ασχολούμαι μόνο με crypto και με την εφαρμογή." if known else "Δεν κατάλαβα τι ακριβώς θέλεις. Πες το μου αλλιώς ή διάλεξε κάτι από κάτω."
-    lead += "\nΑν θα ήθελες να το ξέρω, το γράφω εγώ καθαρά και το στέλνεις με ένα πάτημα για να φτιαχτεί."
+    lead += "\nΑν θα ήθελες να το ξέρω, πάτα το κουμπί από κάτω ή γράψε μου «στείλ' το», και πάει στο Claude για να φτιαχτεί."
     return Section(lead, ask=["Τι μπορείς να κάνεις;", "Πώς πάει η αγορά;", "Τι βρήκες σήμερα;"], offer="missing")
 
 
@@ -2576,7 +2618,7 @@ SKILLS: dict[str, Callable[[Ctx], Section]] = {
     "asset": asset, "price": price, "levels": levels, "why": why, "risk": risk, "fundamentals": fundamentals, "compare": compare, "screen": screen,
     "candidates": candidates, "market": market, "flows": who_pushes, "btc_trend": btc_trend, "changes": changes, "news": news_search, "limits": limits, "portfolio": portfolio,
     "paper": paper_account, "dca": monthly_buy, "weekly": week, "journal": decisions, "statement": for_accountant, "today": my_day, "check": buy_check, "watchlist": watch, "accuracy": accuracy, "rule": rule_info, "scenario": scenario, "fees": fees, "concept": concept,
-    "schedule": schedule, "health": health_info, "devices": other_devices, "upgrade": upgrade_info, "report": app_request, "spending": spending, "wallets": my_wallets, "ecosystems": ecosystems, "funding": funding, "import": import_help, "race": two_rules, "truth": truth_table, "supply": new_supply, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
+    "schedule": schedule, "health": health_info, "devices": other_devices, "upgrade": upgrade_info, "report": app_request, "send": send_request, "simpler": simpler, "spending": spending, "wallets": my_wallets, "ecosystems": ecosystems, "funding": funding, "import": import_help, "race": two_rules, "truth": truth_table, "supply": new_supply, "forecast": forecast, "cost": cost, "intro": intro, "other": other,
     "borrowed": not_this_money, "order": no_orders, "howto": howto, "budget": my_budget, "guard": my_guard, "did": what_i_did,
 }  # fmt: skip
 # One clear question per topic, offered when the assistant is not sure what was meant.
@@ -2590,7 +2632,7 @@ EXAMPLE = {
     "journal": "Ποιες αποφάσεις μου βγήκαν σωστές;", "statement": "Βγάλε κατάσταση για τον λογιστή", "today": "Τι να κάνω σήμερα;",
     "watchlist": "Δείξε τη λίστα παρακολούθησης", "accuracy": "Πόσο ακριβή είναι τα σήματα;", "rule": "Πώς δουλεύει ο κανόνας;",
     "scenario": "Αν βάλω 100€ και ανέβει 10%;", "fees": "Τι χρεώσεις έχει η πλατφόρμα μου;", "concept": "Τι είναι το RSI;", "schedule": "Πότε είναι η επόμενη σάρωση;",
-    "health": "Δουλεύουν όλα κανονικά;", "devices": "Πώς το ανοίγω στο κινητό;", "upgrade": "Πώς βάζω νέα έκδοση;", "report": "Τι έγινε με τα αιτήματά μου;", "spending": "Πόσα ξόδεψα τον τελευταίο μήνα;", "wallets": "Τι έχουν τα πορτοφόλια μου;", "ecosystems": "Ποια δίκτυα μεγαλώνουν;", "funding": "Τι funding έχει το {coin};", "import": "Πώς βάζω τις συναλλαγές μου από αρχείο;", "race": "Ποιος κανόνας πάει καλύτερα;", "truth": "Πόσα σήματα έχασαν;", "supply": "Μπήκαν νέα νομίσματα στην κυκλοφορία;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
+    "health": "Δουλεύουν όλα κανονικά;", "devices": "Πώς το ανοίγω στο κινητό;", "upgrade": "Πώς βάζω νέα έκδοση;", "report": "Τι έγινε με τα αιτήματά μου;", "send": "Στείλε αίτημα: θέλω μεγαλύτερα γράμματα", "simpler": "Πες το πιο απλά", "spending": "Πόσα ξόδεψα τον τελευταίο μήνα;", "wallets": "Τι έχουν τα πορτοφόλια μου;", "ecosystems": "Ποια δίκτυα μεγαλώνουν;", "funding": "Τι funding έχει το {coin};", "import": "Πώς βάζω τις συναλλαγές μου από αρχείο;", "race": "Ποιος κανόνας πάει καλύτερα;", "truth": "Πόσα σήματα έχασαν;", "supply": "Μπήκαν νέα νομίσματα στην κυκλοφορία;", "forecast": "Θα ανέβει το {coin};", "cost": "Κοστίζει κάτι ο βοηθός;", "intro": "Τι μπορείς να κάνεις;",
 }  # fmt: skip
 ABOUT_COIN = nlu.COIN_FRIENDLY - {"news", "scenario", "watchlist", "journal"}
 
@@ -2604,6 +2646,7 @@ class Answer:
     private: bool
     offer: str | None = None
     remind: bool = False
+    request: int | None = None
 
 
 def run(ctx: Ctx) -> Answer:
@@ -2641,7 +2684,7 @@ def _join(sections: list[Section]) -> Answer:
     return Answer(
         "\n\n".join(texts), [{"label": v, "href": k} for k, v in links.items()][:4], unique(a for s in sections for a in s.ask)[:3],
         unique(x for s in sections for x in s.sources)[:5], any(s.private for s in sections), next((s.offer for s in sections if s.offer), None),
-        any(s.remind for s in sections),
+        any(s.remind for s in sections), next((s.request for s in sections if s.request), None),
     )  # fmt: skip
 
 

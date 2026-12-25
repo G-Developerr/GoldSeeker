@@ -10,6 +10,7 @@ import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Spinner, 
 import { del, post, put } from "@/lib/api";
 import { athens, count } from "@/lib/format";
 import { NOTIFICATIONS_CHANGED, useAction, useApi } from "@/lib/hooks";
+import { TimePick } from "@/components/when";
 import type { Delivery, NotificationItem, NotificationSettings } from "@/lib/types";
 
 const changed = () => window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
@@ -65,7 +66,7 @@ function Item({ n, onRead }: { n: NotificationItem; onRead: (id: number) => void
   );
 }
 
-function Inbox() {
+function Inbox({ outside }: { outside: boolean }) {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const page = useApi<{ items: NotificationItem[]; unread: number }>(`/api/notifications?limit=150${unreadOnly ? "&unread_only=true" : ""}`);
   const { data, loading, reload, setData } = page;
@@ -89,7 +90,7 @@ function Inbox() {
   return (
     <Card
       title={`Ειδοποιήσεις${data ? ` · ${count(data.unread, "αδιάβαστη", "αδιάβαστες")}` : ""}`}
-      subtitle="Όλες μένουν εδώ. Ό,τι επιλέξεις έρχεται και στην οθόνη του κινητού, στο Telegram ή στο email σου."
+      subtitle={outside ? "Όλες μένουν εδώ. Ό,τι επιλέξεις έρχεται και στην οθόνη του κινητού, στο Telegram ή στο email σου." : "Όλες μένουν εδώ. Οι νέες βγαίνουν και πάνω δεξιά, σε όποια σελίδα κι αν είσαι."}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <Select className="w-36" value={unreadOnly ? "unread" : "all"} onChange={(e) => setUnreadOnly(e.target.value === "unread")} aria-label="Φίλτρο">
@@ -268,7 +269,7 @@ function EmailCard({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Notif
   );
 }
 
-function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: NotificationSettings) => void }) {
+function Preferences({ s, outside, onSaved }: { s: NotificationSettings; outside: boolean; onSaved: (s: NotificationSettings) => void }) {
   const [draft, setDraft] = useState(s);
   const act = useAction();
   const [saved, setSaved] = useState(false);
@@ -306,9 +307,14 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
   }
 
   return (
-    <Card title="Τι, πού και πότε" subtitle="Μέσα στην εφαρμογή βλέπεις πάντα όλες τις ειδοποιήσεις. Εδώ διαλέγεις τι στέλνεται έξω από αυτήν.">
+    <Card
+      title={outside ? "Τι, πού και πότε" : "Τι και πότε"}
+      subtitle={outside ? "Εδώ στη λίστα βλέπεις πάντα όλες τις ειδοποιήσεις. Εδώ διαλέγεις για ποιες σε ειδοποιώ, και πού." : "Στη λίστα μπαίνουν πάντα όλες. Εδώ διαλέγεις ποιες βγαίνουν μπροστά σου, πάνω δεξιά."}
+    >
       <div className="grid gap-6 lg:grid-cols-2">
         <div>
+          {outside && (
+            <>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Κανάλια</h3>
           {(["push", "telegram", "email"] as const).map((c) => (
             <label key={c} className="flex items-center gap-2 py-1 text-sm">
@@ -323,7 +329,9 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
               </span>
             </label>
           ))}
-          <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-ink-400">Τι να σου στέλνω</h3>
+            </>
+          )}
+          <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-ink-400">{outside ? "Τι να σου στέλνω" : "Για ποια να σε ειδοποιώ"}</h3>
           {Object.entries(s.kind_labels).map(([k, label]) => (
             <label key={k} className="flex items-center gap-2 py-1 text-sm text-ink-200">
               <input type="checkbox" checked={draft.kinds[k] ?? false} onChange={(e) => change({ ...draft, kinds: { ...draft.kinds, [k]: e.target.checked } })} />
@@ -337,13 +345,15 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
             <input type="checkbox" checked={draft.quiet.enabled} onChange={(e) => change({ ...draft, quiet: { ...draft.quiet, enabled: e.target.checked } })} />
             Χωρίς μηνύματα αυτές τις ώρες
           </label>
-          <div className="mt-2 flex items-end gap-3">
-            <Field label="Από">
-              <Input type="time" className="w-32" value={draft.quiet.start} onChange={(e) => change({ ...draft, quiet: { ...draft.quiet, start: e.target.value } })} />
-            </Field>
-            <Field label="Έως">
-              <Input type="time" className="w-32" value={draft.quiet.end} onChange={(e) => change({ ...draft, quiet: { ...draft.quiet, end: e.target.value } })} />
-            </Field>
+          <div className="mt-2 flex flex-wrap items-end gap-3">
+            <div>
+              <span className="mb-1 block text-xs font-medium text-ink-300">Από</span>
+              <TimePick label="Ώρες ησυχίας από" value={draft.quiet.start} onChange={(v) => change({ ...draft, quiet: { ...draft.quiet, start: v } })} />
+            </div>
+            <div>
+              <span className="mb-1 block text-xs font-medium text-ink-300">Έως</span>
+              <TimePick label="Ώρες ησυχίας έως" value={draft.quiet.end} onChange={(v) => change({ ...draft, quiet: { ...draft.quiet, end: v } })} />
+            </div>
           </div>
           <p className="mt-2 text-xs text-ink-400">
             Ό,τι προκύψει τότε περιμένει και έρχεται μετά σε ένα συγκεντρωτικό μήνυμα.{s.in_quiet_hours && " Τώρα είναι ώρες ησυχίας."}
@@ -386,32 +396,45 @@ function Preferences({ s, onSaved }: { s: NotificationSettings; onSaved: (s: Not
         </div>
       )}
       <p className="mt-4 text-xs text-ink-400">
-        Τα μηνύματα εκτός εφαρμογής λένε μόνο τι συνέβη (π.χ. «νέα πιθανή ευκαιρία: SOL»). Δεν περιέχουν ποτέ ποσά από το οικονομικό σου προφίλ ή το
-        χαρτοφυλάκιο. Το GoldSeeker δεν αγοράζει και δεν πουλάει ποτέ μόνο του.
+        {outside && "Τα μηνύματα εκτός εφαρμογής λένε μόνο τι συνέβη (π.χ. «νέα πιθανή ευκαιρία: SOL»). Δεν περιέχουν ποτέ ποσά από το οικονομικό σου προφίλ ή το χαρτοφυλάκιο. "}
+        Το GoldSeeker δεν αγοράζει και δεν πουλάει ποτέ μόνο του.
       </p>
     </Card>
+  );
+}
+
+/** Nothing leaves the app until the owner asks for it: the other ways are one line, not three forms. */
+function InAppOnly({ onMore }: { onMore: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-700 bg-ink-900/60 px-4 py-3 text-sm text-ink-300">
+      <span>Οι ειδοποιήσεις έρχονται <b className="font-medium text-ink-100">μόνο μέσα στην εφαρμογή</b>. Κινητό, Telegram και email είναι κλειστά.</span>
+      <Button variant="ghost" onClick={onMore}>Θέλω και έξω από αυτήν</Button>
+    </div>
   );
 }
 
 export default function NotificationsPage() {
   const page = useApi<NotificationSettings>("/api/notifications/settings");
   const { data, setData } = page;
+  const [more, setMore] = useState(false);
+  const outside = more || (data !== null && Object.values(data.channel_state).some((c) => c.configured));
   return (
     <div>
       <PageHeader title="Ειδοποιήσεις" subtitle="Ό,τι χρειάζεται την προσοχή σου: νέες ευκαιρίες, όρια τιμής, κρίσιμες ειδήσεις, όρια ρίσκου, αιτήματα του Κανόνα #1." />
       <div className="space-y-6">
         <Reminders />
-        <Inbox />
+        <Inbox outside={outside} />
         <PutAwayCard />
         <Trouble of={page} />
         {data && (
           <>
-            <Preferences s={data} onSaved={setData} />
-            <div className="grid gap-6 lg:grid-cols-2">
+            <Preferences s={data} outside={outside} onSaved={setData} />
+            {!outside && <InAppOnly onMore={() => setMore(true)} />}
+            {outside && <div className="grid gap-6 lg:grid-cols-2">
               <PushCard onChanged={() => void page.reload()} />
               <TelegramCard s={data} onSaved={setData} />
               <EmailCard s={data} onSaved={setData} />
-            </div>
+            </div>}
           </>
         )}
       </div>

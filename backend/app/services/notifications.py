@@ -311,6 +311,17 @@ def items(db: Session, user: User, limit: int = 100, unread_only: bool = False) 
     return list(db.scalars(q.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(limit)).all())
 
 
+FRESH_MAX = 3
+
+
+def fresh(db: Session, user: User, now: datetime | None = None) -> list[Notification]:
+    """The newest unread ones of the kinds the owner wants to be told about: an open window shows them in its corner."""
+    kinds = [k for k, on in get_prefs(db, user)["kinds"].items() if on]
+    since = (now or utcnow()) - timedelta(days=1)
+    q = select(Notification).where(Notification.user_id == user.id, Notification.read_at.is_(None), Notification.kind.in_(kinds), Notification.created_at >= since)
+    return list(db.scalars(q.order_by(Notification.id.desc()).limit(FRESH_MAX)).all())
+
+
 def unread_count(db: Session, user: User) -> int:
     return int(db.scalar(
         select(func.count()).select_from(Notification)

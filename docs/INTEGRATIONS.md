@@ -17,7 +17,7 @@ Health is shown on the Data Sources page.
 | Revolut X / Revolut app | venue | free | — | 2 | No public listing endpoint used: the owner enters the coin list |
 | DeFiLlama | fundamentals | free | no | 3 | TVL, fees, revenue, chains, known breaches (`/hacks`) and (0.27) value, DEX volume and fees per network; the protocol lists (~20 MB) are cached for 12 h |
 | GitHub REST | development activity | free | no | 3 | Last push, weekly commits, stars; only for coins whose CoinGecko page names a repository |
-| GitHub Issues | requests to the developer | free | optional fine-grained key | 0.18 | Only what the owner sends from the page "Αιτήματα βελτίωσης"; without a key GitHub's own form opens filled in |
+| GitHub Issues | requests to the developer | free | optional fine-grained key | 0.18 | Only what the owner sends, from the page "Αιτήματα βελτίωσης" or from the chat; without a key GitHub's own form opens filled in |
 | Official RSS / blogs | news | free | no | 3 | Treated as untrusted data |
 | Etherscan-compatible explorers | on-chain | free tier | free key | 3 | Transfers, holders |
 | Solana public RPC | on-chain | free (rate-limited) | no | 0.27 | Balance and tokens of a watched address |

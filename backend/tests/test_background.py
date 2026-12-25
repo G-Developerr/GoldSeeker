@@ -20,7 +20,7 @@ from app import background, desktop
 from app.core import files
 from app.core.db import utcnow
 from app.models import User
-from app.services import notifications
+from app.services import notifications, reminders
 
 NOON = datetime(2026, 7, 1, 9, 0, tzinfo=UTC)
 NIGHT = datetime(2026, 7, 1, 23, 0, tzinfo=UTC)
@@ -463,6 +463,47 @@ def test_messages_by_the_clock(db: Session, monkeypatch: pytest.MonkeyPatch) -> 
     notifications.set_prefs(db, u, {"critical_during_quiet": True})
     tell("d", NIGHT, severity="critical")
     assert shown == ["τίτλος a", "τίτλος d"]
+
+
+def test_an_open_window_keeps_the_messages_inside(tmp_path: Path) -> None:
+    class Tray:
+        def __init__(self) -> None:
+            self.said: list[str] = []
+
+        def message(self, title: str, text: str) -> bool:
+            self.said.append(text)
+            return True
+
+    tray = Tray()
+    lock = background.FileLock(tmp_path / background.WINDOW_LOCK)
+    assert lock.acquire()
+    desktop._tell_by_the_clock(tmp_path, tray, "με παράθυρο")  # type: ignore[arg-type]
+    lock.release()
+    desktop._tell_by_the_clock(tmp_path, tray, "χωρίς παράθυρο")  # type: ignore[arg-type]
+    assert tray.said == ["χωρίς παράθυρο"]
+
+
+def test_what_is_new_is_shown_inside_the_app(owner_client: TestClient, db: Session) -> None:
+    c, u = owner_client, db.query(User).one()
+    now, off = utcnow(), lambda db, c: None
+
+    def tell(key: str, kind: str = "news", at: datetime = now) -> None:
+        assert notifications.notify(db, u, kind, key, f"τίτλος {key}", "κείμενο", factory=off, now=at)
+
+    tell("παλιό", at=now - timedelta(days=2))
+    tell("κλειστό", kind="learning")  # the owner is not told about this kind
+    assert c.get("/api/notifications/unread-count").json()["fresh"] == []
+    soon = (now + timedelta(minutes=5)).isoformat()
+    assert c.post("/api/reminders", json={"due_at": soon, "text": "να δω 3 stop"}).status_code == 200
+    db.expire_all()
+    reminders.run(db, now=now + timedelta(minutes=6), factory=off)
+    fresh = c.get("/api/notifications/unread-count").json()["fresh"]
+    assert [n["title"] for n in fresh] == ["να δω 3 stop"]  # the owner's own words, on the owner's screen
+    kept = db.query(notifications.Notification).filter_by(kind="reminder").one()
+    assert "stop" not in kept.title + kept.body  # and not in what may leave the app
+    assert c.get("/api/notifications").json()["items"][0]["title"] == "να δω 3 stop"
+    c.post(f"/api/notifications/{fresh[0]['id']}/read")
+    assert c.get("/api/notifications/unread-count").json()["fresh"] == []
 
 
 def test_commands_point_at_this_program(monkeypatch: pytest.MonkeyPatch) -> None:

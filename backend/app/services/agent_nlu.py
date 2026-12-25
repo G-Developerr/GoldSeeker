@@ -1075,6 +1075,49 @@ def report_kind(words: Sequence[Token], coin: bool = False) -> str | None:
     return None
 
 
+_DEV = frozenset("claude κλοντ κλωντ κλοουντ κλαουντ προγραμματιστη προγραμματιστησ developer κωδικα".split())
+_SEND = frozenset("στειλε στειλ στειλτο στειλετο στειλτε στελνε στελντο στειλω στειλεισ στειλουμε εστειλε".split())
+_BEFORE_SEND = frozenset("ναι οκ ok okay ωραια τελεια ενταξει αντε και λοιπον τζινι παρακαλω τωρα θελω μπορεισ μπορουμε ασ να το αυτο του σου μου ρε καλα σωστα βεβαια φυσικα".split())
+_WITH_SEND = frozenset("το του αυτο ενα μια αιτημα αιτηματα μου σου τωρα κατευθειαν αμεσωσ παρακαλω λοιπον και ναι ρε τζινι βελτιωσησ νεο καινουριο οκ".split())
+
+
+def to_send(question: str) -> str | None:
+    """«ναι στείλ' το», «στείλε αίτημα: βάλε σκούρο θέμα»: an order to send a request to the developer.
+
+    None: it is not one. Empty: the request that was just talked about. Otherwise the owner's own words."""
+    words = question.split()
+    f = [re.sub(r"[^\w]", "", fold(w)) for w in words]
+    i = 0
+    while i < len(f) and f[i] in _BEFORE_SEND | {""}:
+        i += 1
+    if i == len(f) or f[i] not in _SEND:
+        return None
+    verb, it, named, agreed = f[i], f[i] in ("στειλτο", "στειλετο", "στελντο"), False, i > 0
+    i += 1
+    while i < len(f):
+        if f[i] in ("στο", "στον", "στη", "στην", "σε", "προσ") and i + 1 < len(f) and f[i + 1] in _DEV:
+            named, i = True, i + 2
+        elif f[i] in _WITH_SEND | _DEV | {""}:
+            named, it, i = named or f[i] in _DEV or f[i].startswith("αιτημα"), it or f[i] in ("το", "αυτο"), i + 1
+        else:
+            break
+    rest = words[i:]
+    if not rest:
+        return "" if it or agreed or (named and verb != "στειλε") or (len(f) == 1) else None
+    if not named or f[i] in ("στο", "στον", "στη", "στην", "στα", "σε", "email", "mail", "telegram", "τι", "που", "ποτε", "αν"):
+        return None
+    if f[i] in ("οτι", "πωσ", "για"):
+        rest = rest[1:]
+    return " ".join(rest).strip(" :-–—,") if len(rest) >= 2 else None
+
+
+def wants_simpler(tokens: Sequence[Token]) -> bool:
+    """«πες το πιο απλά», «δεν κατάλαβα»: the last answer again, in easier words."""
+    if says(tokens, "πιο απλα|απλο|κατανοητα|καθαρα", "με απλα λογια", "απλα λογια", "σαν να ειμαι παιδι|αρχαριοσ", "τι εννοεισ"):
+        return True
+    return len(tokens) <= 5 and says(tokens, "δεν καταλαβα|καταλαβαινω|καταλαβαινουμε", "δεν βγαζω νοημα")
+
+
 def _upgrade(words: Sequence[Token], coins: int) -> bool:
     """«Πώς βάζω τη νέα έκδοση;», «τι έκδοση έχω;»: the program itself, not news, a coin or its network."""
     if coins or says(words, "δικτυ*|blockchain|νομισμα*|ειδησ*|αγορα|αγορασ|bitcoin|protocol"):
@@ -1479,8 +1522,13 @@ def understand(question: str, previous: Sequence[str] = (), coins: Sequence[Coin
         return known
     if (wish := reminders.wished(question, previous)) is not None:
         return Plan(intents=["tell"], about="remind", wish=wish, tokens=tokenize(question))
+    if (words := to_send(question)) is not None:
+        return Plan(intents=["send"], about=words, tokens=tokenize(question))
     question = shares(question)
     single = _single(question, coins)
+    if (not single.coins and not single.unknown and wants_simpler(single.tokens) and not find_concepts(single.tokens)
+            and (single.intents[0] in ("other", "concept", "intro", "report") or says(single.tokens, "το|τα πιο απλα|απλο|κατανοητα|καθαρα"))):  # fmt: skip
+        return Plan(intents=["simpler"], tokens=single.tokens)
     before = list(single.intents)
     plan = _several(question, single, coins)
     if not previous or plan.intents != before:

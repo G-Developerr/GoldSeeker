@@ -213,6 +213,13 @@ def _outside(r: Reminder) -> tuple[str, str]:
     return GENERIC, "Άνοιξε την εφαρμογή για να τη διαβάσεις."
 
 
+def in_app(db: Session, user: User, n: Any) -> str | None:
+    """The owner's own words of a reminder that came due, for the owner's signed-in screen only: the stored message has none."""
+    m = re.fullmatch(r"reminder:(\d+):.+", n.dedup_key) if n.kind == "reminder" else None
+    r = db.get(Reminder, int(m[1])) if m else None
+    return r.data["text"] if r is not None and r.user_id == user.id else None
+
+
 def run(db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory) -> object:
     """Tell what came due. With the computer off it is told as soon as it opens."""
     now = now or utcnow()

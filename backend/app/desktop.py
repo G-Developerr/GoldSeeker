@@ -500,6 +500,12 @@ def flush_database(db_file: Path) -> None:
         log.warning("The database could not be flushed", exc_info=True)
 
 
+def _tell_by_the_clock(data_dir: Path, tray: background.Tray, title: str) -> None:
+    """An open window shows it inside the app. Next to the clock only when there is no window to show it."""
+    if background.lock_is_free(data_dir / background.WINDOW_LOCK):
+        tray.message("GoldSeeker", title)
+
+
 def run_engine(data_dir: Path, port: int) -> int:
     """`--background`: everything except the window, until the owner closes GoldSeeker completely."""
     lock = background.FileLock(data_dir / background.ENGINE_LOCK)
@@ -533,7 +539,7 @@ def run_engine(data_dir: Path, port: int) -> int:
         log.info("GoldSeeker %s works in the background on port %s (data: %s)", APP_VERSION, port, data_dir)
         tray = background.make_tray(resource_dir() / "icons" / "goldseeker.png", _open_from_tray, engine.stop)
         if tray is not None:
-            notifications.on_new.append(lambda title: tray.message("GoldSeeker", title))
+            notifications.on_new.append(lambda title: _tell_by_the_clock(data_dir, tray, title))
             if not config["told"]:
                 told = background.TOLD if sys.platform == "win32" else background.TOLD_NO_ICON
                 if tray.message("Το GoldSeeker δουλεύει στο παρασκήνιο", told):

@@ -194,17 +194,22 @@ tracking will use public addresses or read-only API keys only.
 
 ### Requests to the developer (0.18.0)
 
-- Nothing is sent by itself. A draft stays in the encrypted `improvement_requests.data` until the owner presses send,
-  and what leaves is exactly the text on the screen. The only destination is `api.github.com` (or GitHub's own form in
+- Nothing is sent that the owner did not ask to send: with the button, or by writing «στείλ' το» or «στείλε αίτημα: …» to
+  the assistant (fixed words, read without AI; only the owner's account reaches them). A draft stays in the encrypted
+  `improvement_requests.data` until then, and what leaves is exactly the text of the draft, which is shown before
+  («Δες πρώτα τι γράφει») or after. What could not leave (no internet, a key without the right) is kept as wanted and
+  leaves by itself later; faults that the app noticed on its own never do. The only destination is `api.github.com` (or GitHub's own form in
   the browser), for the repository in `improvements_repo`. Redirects are not followed.
 - `services/improvements.py` takes amounts, coin quantities, long numbers, emails, IBANs, keys, wallet addresses, home
   folders and the user name out of the owner's words. An edited text that holds one of these is not sent. Patterns
-  cannot catch everything (a small number, a name in a sentence): that is why the owner sees the text first.
+  cannot catch everything (a small number, a name in a sentence): that is why the text can be read before it goes, and the owner is told that it is public.
 - Never in a draft: the assistant's answer, the financial profile, the portfolio, an exception's message. An unexpected
   error is its type and the line of code. A page error's message is cleaned like the owner's words.
 - While the repository is public, so are the requests. The page says so next to the button.
 - The GitHub key is optional, fine-grained (`github_pat_` only: classic keys reach every repository), stored encrypted,
-  never shown or exported, and deleted from the same page.
+  never shown or exported, and deleted from the same page. Without one, the key that reads the new versions is used
+  (0.39): it works only if the owner gave it «Issues: Read and write» on this repository.
+- "Sent" is said only when the request was found on GitHub. One marked as sent by hand that is not there says so again.
 - Replies are shown only from the account that owns the repository, as plain text. A closed issue changes a status
   and nothing else: no reply can install, change or run anything.
 
