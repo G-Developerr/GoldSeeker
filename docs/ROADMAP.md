@@ -420,6 +420,7 @@ Open: a try with a real Revolut X account.
 - [x] New notifications come out inside the app, on every page; other ways are folded away until asked for (0.39.0)
 - [x] Every time on the 24-hour clock, said in words where it is chosen (0.39.0, `components/when.tsx`)
 - [x] «Πες το πιο απλά»: the last answer's terms in easy words (0.39.0)
+- [x] The daily digest in everyday words, with its difficult ones explained at the bottom (0.40.0)
 - [x] The installer waits for an antivirus that reads the new program, and the app opens in one process while it does (0.36.0)
 
 Open: code signing (paid: only with the owner's OK).

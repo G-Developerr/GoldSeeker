@@ -258,7 +258,7 @@ def test_after_cycle_notifies_once_per_event(db: Session) -> None:
     got = {(n.kind, n.title) for n in notifications.items(db, u)}
     assert ("opportunity", "Πιθανή ευκαιρία: SOL") in got
     assert any(k == "watchlist" and t.startswith("ADA:") for k, t in got)
-    assert ("holding", "ETH: κάτω από το επίπεδο ακύρωσης") in got
+    assert ("holding", "ETH: έσπασε το κάτω όριό του") in got
     assert ("news", "SOL: Hack / κλοπή") in got or any(k == "news" and t.startswith("SOL:") for k, t in got)
     assert ("risk", "Η μηνιαία ζημιά έφτασε το όριο") in got
     assert ("spend", "Κανόνας #1: αίτημα έγκρισης εξόδου") in got
@@ -281,7 +281,7 @@ def test_failed_cycle_and_daily_notification(db: Session) -> None:
     automation.ensure_daily_report(db, NOON, factory=f)
     automation.ensure_daily_report(db, NOON + timedelta(minutes=5), factory=f)
     daily = [n for n in notifications.items(db, u) if n.kind == "daily"]
-    assert len(daily) == 1 and daily[0].link == "/intelligence" and "υποψήφιοι" in daily[0].body
+    assert len(daily) == 1 and daily[0].link == "/intelligence" and "ξεχώρισ" in daily[0].body
     assert db.scalars(select(DailyReport)).one().day.isoformat() == "2026-12-21"
 
 
@@ -289,7 +289,7 @@ def test_notification_text_is_encrypted_at_rest(db: Session) -> None:
     from sqlalchemy import text
 
     u = _user(db)
-    notifications.notify(db, u, "holding", "h", "ETH: κάτω από το επίπεδο ακύρωσης", "μυστικό-κείμενο", now=NOON)
+    notifications.notify(db, u, "holding", "h", "ETH: έσπασε το κάτω όριό του", "μυστικό-κείμενο", now=NOON)
     raw = db.execute(text("SELECT title, body FROM notifications")).one()
     assert "ETH" not in raw[0] and "μυστικό" not in raw[1]
 

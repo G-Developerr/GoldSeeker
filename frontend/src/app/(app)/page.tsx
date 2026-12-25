@@ -6,6 +6,7 @@ import { DataState, Settling, Trouble } from "@/components/data-state";
 import { Accuracy, Ahead, Market, Money, MyCoins, News, Safety, System } from "@/components/digest";
 import { Entry } from "@/components/entry";
 import { Glance, Parts, Top } from "@/components/digest-top";
+import { Glossary } from "@/components/glossary";
 import { Since } from "@/components/since-visit";
 import { Closable, Tucks } from "@/components/tuck";
 import { ScanLive } from "@/components/scan-live";
@@ -69,6 +70,7 @@ export default function DigestPage() {
                       <Safety s={d.system.safety} />
                     </Card></Closable>
                   </div>
+                  <Glossary terms={["low", "high", "stop", "score", "mean200", "spread", "drawdown"]} />
                 </div>
               </Tucks>
             )}

@@ -80,10 +80,10 @@ def test_the_same_news_of_many_coins_is_one_line(db: Session) -> None:
     u, _ = many(db, SOL=low, ADA=low, XRP=low, ETH={"price_eur": 70.0, "change_24h_pct": -12.0})
     d = digest.build(db, u)
     group = next(i for i in d["folded"] if i.get("parts"))
-    assert group["title"].startswith("3 νομίσματα κάτω από το επίπεδο ακύρωσης: ") and group["level"] == "urgent"
+    assert group["title"].startswith("3 νομίσματα έσπασαν το κάτω όριό τους: ") and group["level"] == "urgent"
     assert {p["coin"] for p in group["parts"]} == {"SOL", "ADA", "XRP"}
     assert sum(i["title"].startswith("ETH: ") for i in d["folded"]) == 1  # it has a second serious reason: its own line
-    assert len([t for t in titles(d) if "ακύρωσης" in t]) == 4  # nothing was lost
+    assert len([t for t in titles(d) if "κάτω όριό" in t]) == 4  # nothing was lost
     assert d["verdict"]["text"].startswith("2 πράγματα")
 
 
@@ -101,7 +101,7 @@ def test_the_message_says_them_together_and_later_only_the_new_one(db: Session) 
     assert digest.fresh(db, u) == ([], 0)
     scan(db, 0.5, {"SOL": low, "ADA": low, "XRP": low, "DOT": low})
     said, n = digest.fresh(db, u)
-    assert n == 1 and said == ["DOT: κάτω από το επίπεδο ακύρωσης"]
+    assert n == 1 and said == ["DOT: έσπασε το κάτω όριό του"]
 
 
 def test_the_digest_holds_the_money_the_protections_and_the_accuracy(db: Session) -> None:

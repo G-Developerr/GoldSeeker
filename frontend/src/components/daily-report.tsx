@@ -73,7 +73,7 @@ export function Changes({ diff, labels }: { diff: ReportDiff; labels: Record<str
     });
   if (diff.invalidated?.length)
     rows.push({
-      label: "Έσπασαν το επίπεδο ακύρωσης",
+      label: "Έσπασαν το κάτω όριό τους",
       content: (
         <span className="text-loss">
           {diff.invalidated.map((x) => `${x.symbol} (${price(x.price_eur)} ≤ ${price(x.invalidation_eur)})`).join(", ")}

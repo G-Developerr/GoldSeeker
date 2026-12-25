@@ -9,9 +9,9 @@ import { StatusBadge } from "./market";
 import { Card, cx } from "./ui";
 
 const LIST: Record<DigestEntry["kind"], string> = {
-  ready: "Πέρασαν όλα τα φίλτρα",
-  confirm: "Έχουν τεχνικό σήμα και περιμένουν τον πλήρη έλεγχο",
-  waiting: "Τα κριτήριά μας, ένα ένα, για όσα έχουν καλή τεχνική εικόνα",
+  ready: "Πέρασαν όλους τους ελέγχους",
+  confirm: "Έχουν καλή εικόνα στην τιμή και περιμένουν τους υπόλοιπους ελέγχους",
+  waiting: "Τα κριτήριά μας, ένα ένα, για όσα έχουν καλή εικόνα στην τιμή",
   nearest: "Τα πιο κοντά στο όριο, μόνο για παρακολούθηση",
   old: "",
 };
@@ -44,7 +44,7 @@ export function Entry({ d, next }: { d: Digest; next: string | null }) {
                     <StatusBadge s={c.status} waitsForBtc={e.kind === "waiting"} />
                   </span>
                   <span className="mt-1.5 flex justify-between gap-2 text-xs text-ink-400">
-                    <span>Τεχνικό σκορ <b className="tabular-nums text-ink-100">{c.technical_score ?? "—"}</b>, όριο {e.min_score}</span>
+                    <span>Εικόνα τιμής <b className="tabular-nums text-ink-100">{c.technical_score ?? "—"}</b>, θέλει {e.min_score}</span>
                     <span><Pct v={c.change_7d_pct} /> 7 ημ.</span>
                   </span>
                   {c.passes && !go && <span className="mt-1.5 block text-xs font-medium text-gold-300">Περνά όλα τα άλλα κριτήρια</span>}
