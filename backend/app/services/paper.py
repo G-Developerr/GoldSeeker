@@ -208,6 +208,9 @@ def _open_locked(db: Session, user: User, start_eur: Decimal, venue: Venue | Non
 
 
 def _venue(db: Session, acc: PaperAccount) -> Venue | None:
+    """The platform whose fees count: the active one until the first trade, and from then on the same."""
+    if db.scalar(select(PaperTrade.id).where(PaperTrade.account_id == acc.id).limit(1)) is None:
+        return port.active_venue(db)
     return db.scalar(select(Venue).where(Venue.key == acc.venue_key)) if acc.venue_key else None
 
 
@@ -217,7 +220,7 @@ def _fee(venue: Venue | None, gross: Decimal) -> Decimal:
     # Paper fills are immediate at the live price, like a market order: taker fee (the higher one).
     fee = venue_svc.side_fee(venue, gross, "market")
     if fee is None:
-        raise PaperError(f"Οι χρεώσεις της πλατφόρμας {venue.name} είναι άγνωστες: συμπλήρωσέ τες στις Πλατφόρμες. Δεν κάνουμε εικονικές κινήσεις με μαντεμένες χρεώσεις.")
+        raise PaperError(f"Οι χρεώσεις της πλατφόρμας {venue.name} είναι άγνωστες: συμπλήρωσέ τες στις Πλατφόρμες Αγοράς. Δεν κάνουμε εικονικές κινήσεις με μαντεμένες χρεώσεις.")
     return port.cost_up(fee)
 
 
@@ -300,6 +303,8 @@ def _buy_locked(
     qty = (amount_eur / fill).quantize(Decimal("0.000000001"), rounding=ROUND_DOWN)
     if qty <= 0:
         raise PaperError("Πολύ μικρό ποσό")
+    if not rows and venue is not None:
+        acc.venue_key = venue.key  # from the first trade on, the account keeps this platform
     t = PaperTrade(
         account_id=acc.id, kind="buy", symbol=symbol, coingecko_id=coingecko_id, pair=pair, reason=reason,
         signal_id=signal_id, executed_at=utcnow(),
@@ -337,15 +342,20 @@ def _btc_candles(src: PriceSource, start: datetime, now: datetime) -> list[Any]:
     return history.closed_in(src.candles("BTCUSDT", "1d", begin, now), "1d", begin, now)
 
 
+def rule_state(src: PriceSource) -> str:
+    """above: the app's rule may buy now. below: it waits, because Bitcoin falls. unknown: no prices."""
+    now = utcnow()
+    return rule.btc_trend([c.close for c in _btc_candles(src, now, now)])["state"]
+
+
 def _check_rule(src: PriceSource, stop: Decimal | None, target: Decimal | None) -> None:
     if stop is None:
         raise PaperError("Ο κανόνας της εφαρμογής χρειάζεται αρχικό stop")
     if target is not None:
         raise PaperError("Ο κανόνας της εφαρμογής δεν έχει στόχο: το κινούμενο stop αφήνει το κέρδος να τρέξει. Άφησε τον στόχο κενό.")
-    now = utcnow()
-    state = rule.btc_trend([c.close for c in _btc_candles(src, now, now)])["state"]
+    state = rule_state(src)
     if state == "below":
-        raise PaperError("Το Bitcoin έκλεισε κάτω από τον EMA200: ο κανόνας της εφαρμογής δεν ανοίγει θέσεις τώρα")
+        raise PaperError("Το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών: ο κανόνας περιμένει και δεν αγοράζει τώρα. Για δοκιμή βγάλε το τικ του κανόνα.")
     if state == "unknown":
         raise PaperError("Η τάση του Bitcoin είναι άγνωστη αυτή τη στιγμή: ο κανόνας δεν ανοίγει θέσεις χωρίς δεδομένα")
 
@@ -691,8 +701,9 @@ def summary(db: Session, user: User, src: PriceSource | None, record_snapshot: b
             "id": acc.id,
             "created_at": acc.created_at,
             "days": (utcnow() - acc.created_at).days,
-            "venue_key": acc.venue_key,
+            "venue_key": venue.key if venue else None,
             "venue_name": venue.name if venue else None,
+            "active_venue_name": active.name if (active := port.active_venue(db)) else None,
             "checked_at": acc.checked_at,
         },
         "start_eur": _n(start),

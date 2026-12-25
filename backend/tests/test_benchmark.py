@@ -236,4 +236,4 @@ def test_only_the_screens_use_kept_prices():
     assert learning.get_view_factory(other) is other
     uses = {r.endpoint.__name__ for r in learning.router.routes
             if any(d.call is learning.get_view_factory for d in r.dependant.dependencies)}
-    assert uses == {"get_paper", "get_benchmark", "paper_auto", "get_portfolio_path"}  # the switch shows the page, it buys nothing
+    assert uses == {"get_paper", "get_benchmark", "paper_auto", "paper_rule", "get_portfolio_path"}  # the switch shows the page, it buys nothing

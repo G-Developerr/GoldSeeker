@@ -193,7 +193,7 @@ export const RISK_STATE: Record<string, { label: string; tone: "gain" | "warn" |
   unknown: { label: "Άγνωστο", tone: "default" },
 };
 
-const VENUE_NAME: Record<string, string> = { revolut_x: "Revolut X", revolut_app: "Revolut", crypto_com: "Crypto.com", kraken: "Kraken", binance: "Binance", coinbase: "Coinbase" };
+const VENUE_NAME: Record<string, string> = { revolut_x: "Revolut X", revolut_app: "Revolut", crypto_com: "Crypto.com Exchange", crypto_com_app: "Crypto.com App", kraken: "Kraken", binance: "Binance", coinbase: "Coinbase" };
 const venues = (w: string) => w.split(":")[1].split(",").map((k) => VENUE_NAME[k.trim()] ?? k.trim().replaceAll("_", " ")).join(", ");
 
 export function warningLabel(w: string): string {

@@ -497,3 +497,21 @@ test("a file of the wrong kind is refused, one that is dropped is read", async (
   await page.locator("main li", { hasText: "dropped.pdf" }).getByRole("button", { name: "Διαγραφή" }).click();
   await expect(page.locator("main li", { hasText: "dropped.pdf" })).toHaveCount(0);
 });
+
+test("a paper trade is never stopped by a fee to look up, and says when the rule waits", async ({ page }) => {
+  await page.goto("/venues");
+  await expect(page.getByText("Άγνωστες χρεώσεις")).toHaveCount(0);
+  await expect(page.getByText("Από τη δημόσια σελίδα της πλατφόρμας", { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("Crypto.com App", { exact: true })).toBeVisible();
+
+  await page.route("**/api/learning/paper/rule", (r) => r.fulfill({ json: { state: "below" } }));
+  await page.goto("/paper");
+  const buy = page.getByRole("button", { name: "Εικονική αγορά στην τωρινή τιμή" });
+  const rule = page.getByRole("checkbox", { name: /Ακολούθησε τον κανόνα/ });
+  await rule.check();
+  await expect(page.getByText("Αυτή τη στιγμή ο κανόνας περιμένει.", { exact: false })).toBeVisible();
+  await expect(buy).toBeDisabled();
+  await page.getByRole("button", { name: "Δοκιμή χωρίς τον κανόνα" }).click();
+  await expect(rule).not.toBeChecked();
+  await expect(buy).toBeEnabled();
+});

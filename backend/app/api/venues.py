@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 from sqlalchemy.orm import Session
 
 from app.api.deps import current_user, owner_user
@@ -38,6 +38,11 @@ class VenueOut(BaseModel):
     fees_source_url: str | None
     fees_verified_at: datetime | None
     notes: str | None
+
+    @computed_field
+    def fees_checked_on(self) -> date | None:
+        """The day the fees were read on the platform's public page; None when they are the owner's own."""
+        return svc.fees_checked_on(self.key, self.fees_verified_at)
 
 
 class VenueUpdate(BaseModel):

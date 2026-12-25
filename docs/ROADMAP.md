@@ -422,6 +422,7 @@ Open: a try with a real Revolut X account.
 - [x] «Πες το πιο απλά»: the last answer's terms in easy words (0.39.0)
 - [x] The daily digest in everyday words, with its difficult ones explained at the bottom (0.40.0)
 - [x] The app says whether it runs the newest version, and which one is being tested (0.41.0, `coming` in `latest.json`)
+- [x] The published fees of every platform, and paper trades that say what to do when the rule waits (0.43.0)
 - [x] One choice of range for the price chart, each with its own candles, and a menu that scrolls by itself (0.42.0)
 - [x] The installer waits for an antivirus that reads the new program, and the app opens in one process while it does (0.36.0)
 

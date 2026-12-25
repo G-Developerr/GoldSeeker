@@ -14,11 +14,29 @@ def test_seeded_venues_and_revolut_x_active(owner_client):
     keys = {v["key"]: v for v in data["venues"]}
     assert data["mode"] == "active_only"
     assert keys["revolut_x"]["is_active"] is True
-    assert keys["binance"]["taker_fee_pct"] is None  # unknown, never invented
+    for v in keys.values():  # every platform comes with its published fee, where it was read and when
+        fee = v["flat_fee_pct"] if v["fee_model"] == "flat" else v["taker_fee_pct"]
+        assert fee is not None and v["fees_checked_on"], v["key"]
+        assert v["fees_source_url"].startswith("https://")
+    r = owner_client.post("/api/venues", json={"key": "other", "name": "Άλλη"}).json()
+    assert r["taker_fee_pct"] is None and r["fees_checked_on"] is None  # unknown, never invented
+
+
+def test_an_older_installation_gets_the_published_fees_and_the_owners_own_stay(db, owner_client):
+    vs.seed_venues(db)
+    old, mine = vs.get_venue(db, "crypto_com"), vs.get_venue(db, "kraken")
+    old.name = "Crypto.com"
+    old.notes = "Άγνωστες χρεώσεις μέχρι να τις περάσεις από τον πίνακα χρεώσεων του λογαριασμού σου."
+    old.maker_fee_pct = old.taker_fee_pct = old.fees_source_url = None
+    vs.update_venue(db, "kraken", {"taker_fee_pct": D("0.3"), "notes": "δική μου"}, 1)
+    assert vs.seed_venues(db) == 0
+    assert (old.name, old.maker_fee_pct, old.taker_fee_pct) == ("Crypto.com Exchange", D("0.25"), D("0.50"))
+    assert "Άγνωστες" not in old.notes
+    assert mine.taker_fee_pct == D("0.3") and mine.notes == "δική μου"
 
 
 def test_switch_active_venue(owner_client):
-    owner_client.patch("/api/venues/binance", json={"maker_fee_pct": "0.1", "taker_fee_pct": "0.1"})
+    owner_client.patch("/api/venues/binance", json={"maker_fee_pct": "0.1", "taker_fee_pct": "0.075"})
     assert owner_client.post("/api/venues/binance/activate").status_code == 200
     venues = {v["key"]: v for v in owner_client.get("/api/venues").json()["venues"]}
     assert venues["binance"]["is_active"] and not venues["revolut_x"]["is_active"]
@@ -30,20 +48,22 @@ def test_switch_active_venue(owner_client):
 
 def test_fee_compare_cheapest_first_and_unknown_last(owner_client):
     owner_client.post("/api/venues/revolut_app/enabled", json={"enabled": True})
-    owner_client.post("/api/venues/kraken/enabled", json={"enabled": True})
+    owner_client.post("/api/venues", json={"key": "other", "name": "Άλλη"})
+    owner_client.post("/api/venues/other/enabled", json={"enabled": True})
     rows = owner_client.get("/api/venues/fees/compare?amount=60").json()
-    assert [r["venue_key"] for r in rows] == ["revolut_x", "revolut_app", "kraken"]
+    assert [r["venue_key"] for r in rows] == ["revolut_x", "revolut_app", "other"]
     assert rows[0]["round_trip_eur"] == "0.00"  # limit order, 0% maker
-    assert rows[1]["round_trip_eur"] == "1.80"  # 1.49% x 60 = 0.894 -> 0.90 per side
+    assert rows[1]["round_trip_eur"] == "2.98"  # 1.49% x 60 = 0.894, but the least for 50 to 150 € is 1.49
     assert rows[2]["known"] is False and rows[2]["reason"] == "fees_unknown"
 
 
-def test_min_fee_applies(db):
+def test_min_fee_applies(db, owner_client):
     vs.seed_venues(db)
     v = vs.get_venue(db, "revolut_app")
-    v.min_fee_eur = D("0.99")
-    est = vs.estimate_round_trip(v, D("20"))
-    assert est.buy_fee_eur == D("0.99")
+    paid = [vs.estimate_round_trip(v, D(a)).buy_fee_eur for a in ("20", "50", "150", "199", "200", "1000")]
+    assert paid == [D(x) for x in ("0.99", "1.49", "2.24", "2.97", "2.98", "14.90")]
+    vs.update_venue(db, "revolut_app", {"min_fee_eur": D("2")}, 1)
+    assert vs.estimate_round_trip(v, D("20")).buy_fee_eur == D("2.00")  # the owner's own number wins
 
 
 def test_venue_update_rejects_unknown_fields(owner_client):
@@ -78,8 +98,9 @@ def test_unknown_spread_never_ranks_above_a_complete_estimate(db):
 
 def test_round_trip_pct_rounds_up(db):
     vs.seed_venues(db)
-    v = vs.get_venue(db, "revolut_app")  # 1.49 % of 61 € = 0.909 -> 0.91 per side; 1.82/61 = 2.98360...%
-    assert vs.estimate_round_trip(v, D("61")).round_trip_pct == D("2.9837")  # half-even would give 2.9836
+    v = vs.get_venue(db, "crypto_com_app")
+    v.flat_fee_pct = D("1.49")  # 61 € -> 0.91 per side; 1.82/61 = 2.98360...%
+    assert vs.estimate_round_trip(v, D("61")).round_trip_pct == D("2.9837")  # half-even: 2.9836
 
 
 # ---------------- Rule #1 ----------------

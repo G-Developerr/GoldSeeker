@@ -129,6 +129,7 @@ export interface Venue {
   is_active: boolean;
   mica_status: "unverified" | "owner_verified" | "not_authorised";
   fees_source_url: string | null;
+  fees_checked_on: string | null;
   fees_verified_at: string | null;
   notes: string | null;
 }
@@ -1138,7 +1139,7 @@ export type PaperTradeRow = {
 };
 
 export type PaperSummary = {
-  account: { id: number; created_at: string; days: number; venue_key: string | null; venue_name: string | null; checked_at: string | null };
+  account: { id: number; created_at: string; days: number; venue_key: string | null; venue_name: string | null; active_venue_name: string | null; checked_at: string | null };
   start_eur: string;
   cash_eur: string;
   positions_value_eur: string | null;

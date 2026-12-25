@@ -287,14 +287,23 @@ def test_paper_refuses_unknown_fees_and_unknown_pair(db: Session) -> None:
     from app.models import Venue
     from app.services import venues as venue_svc
 
-    venue_svc.activate(db, "kraken", u.id)  # fees unknown
+    venue_svc.create_venue(db, "other", "Άλλη", u.id)
+    venue_svc.activate(db, "other", u.id)  # fees unknown
     src = FakePrices({"SOLUSDT": 110.0, "EURUSDT": 1.1})
     paper.open_account(db, u, D("500"), src)
     with pytest.raises(paper.PaperError, match="άγνωστες"):
         paper.buy(db, u, src, coingecko_id="solana", amount_eur=D("50"))
     with pytest.raises(paper.PaperError, match="ζεύγος"):
         paper.buy(db, u, src, coingecko_id="unknown-coin", amount_eur=D("50"))
-    assert db.scalar(select(Venue).where(Venue.key == "kraken")).is_active
+    assert db.scalar(select(Venue).where(Venue.key == "other")).is_active
+    # Another platform is chosen before the first trade: the account follows it, and keeps it from then on.
+    venue_svc.activate(db, "crypto_com", u.id)
+    t = paper.buy(db, u, src, coingecko_id="solana", amount_eur=D("50"))
+    assert t.data["fee_eur"] == "0.25"  # 0,50% of the published schedule
+    venue_svc.activate(db, "revolut_x", u.id)
+    seen = paper.summary(db, u, src)["account"]
+    assert (seen["venue_key"], seen["active_venue_name"]) == ("crypto_com", "Revolut X")
+    assert paper.buy(db, u, src, coingecko_id="solana", amount_eur=D("50")).data["fee_eur"] == "0.25"
 
 
 def test_paper_stop_closes_automatically_with_notification(db: Session) -> None:
@@ -382,7 +391,7 @@ def _rule_position(db: Session, monkeypatch: pytest.MonkeyPatch) -> User:
         paper.buy(db, u, src, coingecko_id="solana", amount_eur=D("200"), follow_rule=True)
     with pytest.raises(paper.PaperError, match="στόχο"):
         paper.buy(db, u, src, coingecko_id="solana", amount_eur=D("200"), stop_eur=D("90"), target_eur=D("120"), follow_rule=True)
-    with pytest.raises(paper.PaperError, match="κάτω από τον EMA200"):
+    with pytest.raises(paper.PaperError, match="ο κανόνας περιμένει"):
         paper.buy(db, u, RulePrices(T0, btc_down=-1), coingecko_id="solana", amount_eur=D("200"), stop_eur=D("90"), follow_rule=True)
     paper.buy(db, u, src, coingecko_id="solana", amount_eur=D("200"), stop_eur=D("90"), follow_rule=True)
     return u
