@@ -20,7 +20,8 @@ from app.services import agent, agent_ahead, events, guard, reminders, rule
 from app.services import agent_nlu as nlu
 from app.services import agent_skills as skills
 from tests.test_agent_review_031 import COINS, Live, ask, keep, says
-from tests.test_benchmark import free_venue, real
+from tests.test_benchmark import free_venue
+from tests.test_benchmark import lately as real
 from tests.test_digest import headline, scan
 from tests.test_phase6 import _user
 

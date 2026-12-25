@@ -17,7 +17,7 @@ from app.services import agent_answers, automation, digest, guard, portfolio
 from app.services import agent_nlu as nlu
 from app.services import agent_skills as skills
 from app.services.venues import seed_venues
-from tests.test_benchmark import real
+from tests.test_benchmark import lately as real
 from tests.test_digest import headline, scan
 from tests.test_guard_030 import NOW, days, opened
 from tests.test_phase6 import _user
@@ -167,7 +167,7 @@ def test_a_coin_that_came_back_is_not_called_under_its_stop(db: Session, u: User
     real(db, u, "buy", 10, "1", "100", "sol", "SOL")
     keep(db, u, "SOL", 95, utcnow() - timedelta(days=3))
     said = " ".join(x for t in digest.build(db, u)["top"] for x in t.get("says", [t["title"]]))
-    assert "κάτω από το κινούμενο stop" not in said and "ξαναγύρισε" in said
+    assert "κάτω από το stop του" not in said and "ξαναγύρισε" in said
 
 
 # ---------------------------------------------------------------- sums
@@ -293,8 +293,8 @@ def test_a_coin_bought_after_the_stop_did_not_fall_from_it(db: Session, u: User)
     scan(db, 0, {"SOL": {"price_eur": 60.0}})
     real(db, u, "buy", 30, "1", "100", "sol", "SOL")
     real(db, u, "buy", 5, "9", "65", "sol", "SOL")
-    broke = utcnow() - timedelta(days=10)
     txs = portfolio.transactions(db, u)
+    broke = txs[-1].executed_at - timedelta(days=5)  # between the two
     assert agent_answers._kept_since(txs, "SOL", broke) == 1  # noqa: SLF001
     keep(db, u, "SOL", 90, broke)
     text = agent_answers.why_mine(skills.Ctx(db, u, ask("και γιατί;"), "Τζίνι", Live, skills.latest_cycle(db))).text

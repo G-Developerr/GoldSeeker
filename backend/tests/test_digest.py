@@ -33,7 +33,8 @@ from app.services import (
     today,
     tuck,
 )
-from tests.test_benchmark import free_venue, real
+from tests.test_benchmark import free_venue
+from tests.test_benchmark import lately as real
 from tests.test_own_coins import follow
 from tests.test_phase5 import NOON, Fakes
 from tests.test_phase6 import _user

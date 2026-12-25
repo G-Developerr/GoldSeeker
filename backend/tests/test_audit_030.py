@@ -70,7 +70,8 @@ from app.services import opportunity_fund as fund
 from app.services.venues import seed_venues
 from tests.conftest import OWNER
 from tests.market_fakes import Coin, FakeMarket
-from tests.test_benchmark import free_venue, market, real
+from tests.test_benchmark import free_venue, market
+from tests.test_benchmark import lately as real
 from tests.test_digest import headline
 from tests.test_digest import scan as cycle
 from tests.test_evolution_029 import NOW, Ticker, chart, growing, price, ready, told, waves, world

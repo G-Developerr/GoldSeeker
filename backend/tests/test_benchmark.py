@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api import learning as learning_api
+from app.core.db import utcnow
 from app.models import AuditLog, PaperAccount, PaperTrade, PortfolioTransaction, User, Venue
 from app.services import benchmark, paper, portfolio
 from app.services.venues import seed_venues
@@ -56,10 +57,15 @@ def trade(db: Session, acc: PaperAccount, kind: str, days_ago: int, qty: str, pr
     db.commit()
 
 
-def real(db: Session, u: User, kind: str, days_ago: int, qty: str, price: str, cg: str = "solana", sym: str = "SOL") -> None:
-    db.add(PortfolioTransaction(user_id=u.id, kind=kind, symbol=sym, coingecko_id=cg, executed_at=NOW - timedelta(days=days_ago),
+def real(db: Session, u: User, kind: str, days_ago: int, qty: str, price: str, cg: str = "solana", sym: str = "SOL", now: datetime = NOW) -> None:
+    db.add(PortfolioTransaction(user_id=u.id, kind=kind, symbol=sym, coingecko_id=cg, executed_at=now - timedelta(days=days_ago),
                                 data={"quantity": qty, "price_eur": price, "fee_eur": "0"}))
     db.commit()
+
+
+def lately(db: Session, u: User, kind: str, days_ago: int, qty: str, price: str, cg: str = "solana", sym: str = "SOL") -> None:
+    """Counted from the real clock, for tests that look at the app as it is today."""
+    real(db, u, kind, days_ago, qty, price, cg, sym, utcnow())
 
 
 def test_monthly_dates_keep_the_day_and_fit_short_months() -> None:

@@ -40,7 +40,8 @@ from app.services import (
 )
 from app.services.venues import seed_venues
 from tests import test_journal as tj
-from tests.test_benchmark import NOW, account, free_venue, market, real
+from tests.test_benchmark import NOW, account, free_venue, market
+from tests.test_benchmark import lately as real
 from tests.test_money_fixes import HOUR, Tape, _check, _position, _quote
 from tests.test_phase4 import _buy, _profile
 from tests.test_phase5 import NOON, Fakes, _enable

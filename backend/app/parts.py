@@ -213,7 +213,8 @@ def restarting(data_dir: Path) -> float | None:
         for_s = time.time() - (data_dir / FOLDER / MARK).stat().st_mtime
     except OSError:
         return None
-    return for_s if for_s < MARK_S else None
+    # abs: the clock of the computer may have been set back meanwhile, and nobody waits for hours because of it
+    return max(for_s, 0.0) if abs(for_s) < MARK_S else None
 
 
 def just_in(data_dir: Path, version: str) -> bool:

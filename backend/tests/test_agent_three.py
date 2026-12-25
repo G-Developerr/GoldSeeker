@@ -17,7 +17,7 @@ from app.services import agent, agent_answers, agent_pages, guard, listings, pap
 from app.services import agent_nlu as nlu
 from app.services import agent_skills as skills
 from app.services.venues import seed_venues
-from tests.test_benchmark import real
+from tests.test_benchmark import lately as real
 from tests.test_digest import scan
 from tests.test_phase6 import FakePrices, _user
 

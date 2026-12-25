@@ -15,7 +15,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.db import utcnow
 from app.models import PortfolioTransaction, ProofDocument, User
 from app.services import portfolio, presell, privacy, proofs, tax
 from tests.test_benchmark import free_venue
@@ -122,7 +121,7 @@ def test_the_check_before_a_sale_says_when_the_line_is_crossed(db: Session) -> N
     free_venue(db)
     u = _user(db)
     scan(db, 0, {"SOL": {"price_eur": 100.0}})
-    tx(db, u, "buy", utcnow() - timedelta(days=30), "20", "50")
+    tx(db, u, "buy", when(2026, 12, 1), "20", "50")
     now = datetime(2027, 6, 1, 9, tzinfo=UTC)
     r = presell.check(db, u, "SOL", percent=D(100), now=now)
     t = r["tax"]
