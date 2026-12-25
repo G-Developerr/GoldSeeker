@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const base = {
-  current: "0.36.0", supported: true, can_install: true, in_app: false, refused: null, just_in: null, checked_at: "2026-12-24T10:00:00+00:00", error: null, needs_key: false, has_key: false,
+  current: "0.36.0", supported: true, can_install: true, in_app: false, coming: null, refused: null, just_in: null, checked_at: "2026-12-24T10:00:00+00:00", error: null, needs_key: false, has_key: false,
   new: { version: "0.37.0", size: 38_000_000, notes: ["Κάτι νέο"] }, work: { stage: "idle", done: 0, total: 0, error: null },
 };
 
@@ -115,4 +115,24 @@ test("while the versions are private, the page asks for the key and explains it"
   await page.getByRole("button", { name: "Αποθήκευση κλειδιού" }).click();
   await expect(page.getByRole("button", { name: "Ενημέρωση στην 0.37.0" })).toBeVisible();
   expect(sent).toMatch(/^github_pat_a+$/);
+});
+
+test("the menu says whether this is the newest version, and which one is on its way", async ({ page }) => {
+  let state: Record<string, unknown> = { ...base, new: null, coming: "0.37.0" };
+  await page.route("**/api/updates", (r) => r.fulfill({ json: state }));
+  const menu = async () => {
+    await page.goto("/portfolio");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const button = page.getByRole("button", { name: /μενού/i }).first();
+    if (await button.isVisible()) await button.click();
+  };
+  await menu();
+  await expect(page.getByRole("link", { name: "Έχεις την τελευταία ✓ Η 0.37.0 δοκιμάζεται, έρχεται" })).toBeVisible();
+  state = base;
+  await menu();
+  await expect(page.getByRole("link", { name: "Βγήκε η 0.37.0" })).toBeVisible();
+  state = { ...base, new: null, error: "Το GitHub δεν απάντησε." };
+  await menu();
+  await page.getByRole("link", { name: "Δεν ξέρω αν υπάρχει νεότερη" }).click();
+  await expect(page).toHaveURL(/health/);
 });

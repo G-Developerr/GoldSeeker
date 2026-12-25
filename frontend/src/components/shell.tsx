@@ -17,7 +17,7 @@ import { useInstalled } from "./install-card";
 import { NAV } from "./nav";
 import { NavIcon, Palette } from "./palette";
 import { Button, cx, Spinner } from "./ui";
-import { UpdatePopup } from "./updates";
+import { UpdatePopup, VersionLine } from "./updates";
 
 const FOLDED = "goldseeker:nav-folded";
 
@@ -405,6 +405,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       >
         <Logo />
+        <VersionLine onNavigate={() => setOpen(false)} />
         <AgentCard name={agentName} scanning={scanning} onNavigate={() => setOpen(false)} />
         <div className="mt-5 px-2">
           <Suspense fallback={null}>

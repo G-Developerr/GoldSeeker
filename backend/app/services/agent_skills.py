@@ -2234,9 +2234,11 @@ def upgrade_info(ctx: Ctx) -> Section:
     elif v["error"]:
         text += f"Δεν ξέρω αν υπάρχει νεότερη. {v['error']}"
     elif v["checked_at"]:
-        text += f"Κοίταξα {ago(datetime.fromisoformat(v['checked_at']))} και δεν υπάρχει νεότερη."
+        text += f"Κοίταξα {ago(datetime.fromisoformat(v['checked_at']))} και είναι η τελευταία που έχει βγει."
     else:
         text += "Δεν έχω κοιτάξει ακόμα αν υπάρχει νεότερη."
+    if v["coming"]:
+        text += f" Η {v['coming']} δοκιμάζεται τώρα. Μόλις βγει, θα δεις το «Reload» πάνω δεξιά."
     if v["can_install"]:
         text += ("\n\nΌταν υπάρχει νέα, πατάς «Reload» πάνω δεξιά, στον υπολογιστή. Κατεβαίνουν μόνο όσα άλλαξαν, "
                  "δοκιμάζονται στην άκρη και μπαίνουν χωρίς να κλείσει τίποτα. Αν μια έκδοση δεν ανοίγει σωστά, γυρίζω "

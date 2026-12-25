@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Button, Card, Field, Input, ProgressBar, Spinner } from "@/components/ui";
+import { Alert, Button, Card, cx, Field, Input, ProgressBar, Spinner } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -215,6 +215,22 @@ function Corner({ title, text, notes, failed, children }: { title?: string; text
   );
 }
 
+/** Under the name of the app: whether this is the newest version, and whether another one is on its way. */
+export function VersionLine({ onNavigate }: { onNavigate?: () => void }) {
+  const { data } = useUpdates();
+  if (!data?.supported) return null;
+  const [text, tone] = data.new ? [`Βγήκε η ${data.new.version}`, "text-gold-300"]
+    : data.refused ? [`Η ${data.refused} δεν άνοιξε εδώ`, "text-warn"]
+    : data.needs_key || data.error || !data.checked_at ? ["Δεν ξέρω αν υπάρχει νεότερη", "text-ink-400"]
+    : ["Έχεις την τελευταία ✓", "text-ink-400"];
+  return (
+    <Link href="/health#upgrade" onClick={onNavigate} title={data.checked_at ? `Τελευταίος έλεγχος: ${athens(data.checked_at)}` : undefined} className={cx("mt-1.5 block px-3 text-[11px] leading-4 hover:text-gold-300 pointer-coarse:py-1.5", tone)}>
+      {text}
+      {data.coming && !data.new && <span className="block text-ink-300">Η {data.coming} δοκιμάζεται, έρχεται</span>}
+    </Link>
+  );
+}
+
 /** System Health: which version runs, whether there is a newer one, and the key while they are private. */
 export function UpdateCard() {
   const remote = useApi<Me>("/api/auth/me").data?.remote;
@@ -263,9 +279,10 @@ export function UpdateCard() {
       ) : (
         <p className="text-sm text-ink-200">
           Έχεις την {data.current}.{" "}
-          {!data.error && (data.checked_at ? "Είναι η πιο νέα." : "Δεν έχω κοιτάξει ακόμα για νεότερη.")}
+          {!data.error && (data.checked_at ? "Είναι η τελευταία που έχει βγει." : "Δεν έχω κοιτάξει ακόμα για νεότερη.")}
         </p>
       )}
+      {data.coming && !data.new && <p className="mt-1 text-sm text-ink-300">Η {data.coming} δοκιμάζεται τώρα. Μόλις βγει, θα δεις το «Reload» πάνω δεξιά.</p>}
       {data.checked_at && <p className="mt-1 text-xs text-ink-400">Τελευταίος έλεγχος: {athens(data.checked_at)}</p>}
 
       {data.new && (

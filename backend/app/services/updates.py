@@ -49,6 +49,7 @@ TOKEN_RE = re.compile(r"^github_pat_[A-Za-z0-9_]{20,250}$")
 CHECK_EVERY = timedelta(minutes=10)
 RETRY = timedelta(minutes=5)
 FOLDER = "updates"
+TESTED_WITHIN = timedelta(hours=12)  # a version that is still not out by then is no longer promised
 LET_THE_PAGE_KNOW_S = 2.5  # it asks every second
 
 RepoFactory = Callable[[str | None], UpdatesRepo]
@@ -158,6 +159,16 @@ def found_newer(db: Session) -> Package | None:
     return latest.setup if newer(latest.setup.version, running()) else None
 
 
+def coming(db: Session, now: datetime | None = None) -> str | None:
+    """A version that is being tested and is not out yet, so that nobody wonders where it is."""
+    latest = Latest.kept(_state(db).get("latest"))
+    if latest is None or latest.coming is None:
+        return None
+    out = [running(), latest.setup.version, *([latest.parts.version] if latest.parts else [])]
+    fresh = timedelta(0) <= (now or utcnow()) - datetime.fromisoformat(latest.coming.since) + timedelta(hours=1) <= TESTED_WITHIN
+    return latest.coming.version if fresh and all(newer(latest.coming.version, v) for v in out) else None
+
+
 _next_look: datetime | None = None
 
 
@@ -245,7 +256,7 @@ def view(db: Session) -> dict[str, Any]:
         "current": running(), "supported": background.current is not None,
         "can_install": here or can_install() or (new is None and bool(parts.program())), "in_app": here,
         "new": {"version": new.version, "size": new.size, "notes": list(new.notes)} if new else None,
-        "refused": gave_up, "just_in": _just_in(db), "checked_at": st.get("at"), "error": error, "needs_key": bool(st.get("needs_key")),
+        "coming": coming(db), "refused": gave_up, "just_in": _just_in(db), "checked_at": st.get("at"), "error": error, "needs_key": bool(st.get("needs_key")),
         "has_key": token(db) is not None, "work": work.view(),
     }
 

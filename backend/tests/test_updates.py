@@ -306,3 +306,20 @@ def test_the_page_says_what_just_went_in(owner_client: TestClient, shelf: Shelf,
     monkeypatch.setattr(updates, "running", lambda: "99.0.1")
     v = owner_client.get("/api/updates").json()
     assert v["just_in"] == {"version": "99.0.1", "notes": ["Μέσα"]}
+
+
+def test_a_version_that_is_being_tested_is_said_and_never_offered(owner_client: TestClient, shelf: Shelf, inside: list[str], db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(updates, "running", lambda: "99.0.1")
+    now = utcnow()
+
+    def seen(version: Any, since: Any) -> dict[str, Any]:
+        shelf.manifest = _app() | {"coming": {"version": version, "since": since}}
+        return owner_client.post("/api/updates/check", headers=CSRF).json()
+
+    v = seen("99.0.2", now.isoformat())
+    assert v["coming"] == "99.0.2" and v["new"] is None and v["checked_at"]
+    assert "99.0.2 δοκιμάζεται" in owner_client.post("/api/agent/chat", json={"message": "έχω την τελευταία έκδοση;"}, headers=CSRF).json()["answer"]["content"]
+    assert seen("99.0.1", now.isoformat())["coming"] is None  # it is this one
+    assert seen("99.0.2", (now - timedelta(days=1)).isoformat())["coming"] is None  # never came out
+    for version, since in (("<b>", now.isoformat()), ("99.0.2", "soon"), ("99.0.2", "2026-12-25T10:00:00"), (5, None)):
+        assert seen(version, since)["coming"] is None

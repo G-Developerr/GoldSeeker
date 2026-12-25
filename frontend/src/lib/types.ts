@@ -1312,6 +1312,8 @@ export interface Updates {
   can_install: boolean;
   /** The new version goes in while the app stays open; otherwise the installer opens. */
   in_app: boolean;
+  /** Being tested now, not out yet. */
+  coming: string | null;
   /** A version that did not open here: the one before it came back by itself. */
   refused: string | null;
   /** Went in from inside the app a moment ago. */
