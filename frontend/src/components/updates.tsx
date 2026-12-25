@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Alert, Button, Card, Field, Input, ProgressBar } from "@/components/ui";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Alert, Button, Card, Field, Input, ProgressBar, Spinner } from "@/components/ui";
 import { del, post, put } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
@@ -16,7 +16,7 @@ const CHANGED = "gs:updates-changed";
 function useUpdates() {
   const api = useApi<Updates>("/api/updates");
   const { reload, data } = api;
-  const working = data?.work.stage === "downloading" || data?.work.stage === "opening";
+  const working = data !== null && data.work.stage !== "idle" && data.work.stage !== "failed";
   useEffect(() => {
     const again = () => void reload();
     const timer = window.setInterval(again, working ? 1000 : LOOK_AGAIN);
@@ -31,7 +31,77 @@ function useUpdates() {
 
 const changed = () => window.dispatchEvent(new Event(CHANGED));
 
+declare global {
+  interface Window {
+    /** The version this page belongs to: the desktop window asks before it loads the page again. */
+    __gsVersion?: string;
+  }
+}
+
+/** The version that answers now, or null while the engine changes over. */
+async function answering(): Promise<string | null> {
+  try {
+    const r = await fetch("/api/health", { cache: "no-store" });
+    return r.ok ? ((await r.json()) as { version: string }).version : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Follows the engine while it changes over, and loads this same page again once the new version answers. */
+function useNewVersion(data: Updates | null, working: boolean) {
+  const mine = useRef<string | null>(null);
+  const [other, setOther] = useState(false);
+  const current = data?.current;
+  useEffect(() => {
+    if (!current) return;
+    if (mine.current === null) window.__gsVersion = mine.current = current;
+    // Another window or the phone asked for it: what is being typed here is not thrown away.
+    else if (mine.current !== current) setOther(true);
+  }, [current]);
+  useEffect(() => {
+    if (!working) return;
+    const timer = window.setInterval(async () => {
+      const now = await answering();
+      if (now && mine.current && now !== mine.current) {
+        window.clearInterval(timer);
+        window.location.reload();
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [working]);
+  return other;
+}
+
+/** The app stays open and only waits: nothing behind this may be pressed while the engine changes over. */
+function ChangingOver() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 45_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <div role="status" className="fixed inset-0 z-50 flex animate-fade items-center justify-center bg-ink-950/80 px-4">
+      <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-2xl border border-gold-500/60 bg-ink-900 p-6 text-center shadow-2xl shadow-black/60">
+        <Spinner />
+        <p className="font-semibold text-ink-100">Ανανεώνεται…</p>
+        <p className="text-sm text-ink-300">
+          {slow ? "Αργεί λίγο παραπάνω. Άφησέ το, δεν χάνεται τίποτα." : "Λίγα δευτερόλεπτα. Μην κλείσεις κάτι, συνεχίζεις από εδώ."}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function Progress({ work }: { work: Updates["work"] }) {
+  if (work.stage === "checking")
+    return (
+      <div role="status" className="flex items-center gap-3 text-sm text-ink-200">
+        <Spinner /> <span>Δοκιμάζω τη νέα έκδοση στην άκρη. Συνεχίζεις κανονικά.</span>
+      </div>
+    );
+  if (work.stage === "restarting")
+    return <p role="status" className="text-sm text-ink-200">Ανανεώνεται…</p>;
   if (work.stage === "opening")
     return (
       <p role="status" className="text-sm text-ink-200">
@@ -49,6 +119,7 @@ function Progress({ work }: { work: Updates["work"] }) {
 /** On every page, under «Έξοδος»: a newer version goes in with one press, or the key that finds it is missing. */
 export function UpdatePopup({ me }: { me: Me }) {
   const { data, working } = useUpdates();
+  const other = useNewVersion(data, working);
   const act = useAction();
   const [later, setLater] = useState<string | null>(null);
   useEffect(() => {
@@ -56,37 +127,60 @@ export function UpdatePopup({ me }: { me: Me }) {
     const timer = window.setTimeout(() => setLater(null), ASK_AGAIN);
     return () => window.clearTimeout(timer);
   }, [later]);
-  if (!data?.can_install || me.remote || me.role !== "owner") return null;
+  if (!data) return null;
+  if (data.work.stage === "restarting") return <ChangingOver />;
+  if (other)
+    return (
+      <Corner title="Μπήκε νέα έκδοση" text="Αυτή η σελίδα είναι ακόμα από την παλιά.">
+        <Button className="flex-1" onClick={() => window.location.reload()}><span aria-hidden>↻</span> Reload</Button>
+      </Corner>
+    );
+  if (!data.can_install || me.remote || me.role !== "owner") return null;
   const failed = act.error ?? (data.work.stage === "failed" ? data.work.error : null);
-  const what = data.needs_key ? "key" : data.new?.version;
+  const what = data.needs_key ? "key" : (data.new?.version ?? data.refused);
   if (!what || (later === what && !working && !failed)) return null;
+  if (working) return <Corner><Progress work={data.work} /></Corner>;
   return (
-    <section
-      aria-label="Νέα έκδοση"
-      className="no-print enter fixed right-4 top-[calc(4.25rem+env(safe-area-inset-top))] z-20 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-gold-500 bg-ink-900 p-4 text-sm shadow-2xl shadow-black/60 lg:right-8"
+    <Corner
+      title={data.needs_key ? "Δεν βλέπω τις νέες εκδόσεις" : data.new ? `Νέα έκδοση ${what}` : `Έμεινες στην ${data.current}`}
+      text={
+        !data.needs_key && !data.new ? (data.error ?? "") :
+        data.needs_key ? "Λείπει ή έληξε το κλειδί ανάγνωσης."
+        : data.in_app ? "Μπαίνει εδώ μέσα, χωρίς να κλείσει τίποτα."
+        : "Αυτή αλλάζει και το ίδιο το πρόγραμμα: κλείνει, μπαίνει και ξανανοίγει μόνο του."
+      }
+      failed={failed}
     >
-      {working ? (
-        <Progress work={data.work} />
-      ) : (
-        <>
-          <p className="font-semibold text-ink-100">{data.needs_key ? "Δεν βλέπω τις νέες εκδόσεις" : `Νέα έκδοση ${what}`}</p>
-          <p className="mt-1 text-xs text-ink-300">
-            {data.needs_key ? "Λείπει ή έληξε το κλειδί ανάγνωσης." : "Κλείνει, μπαίνει και ξανανοίγει μόνο του. Τα δεδομένα σου μένουν."}
-          </p>
-          {failed && <p role="alert" className="mt-2 text-xs text-loss">{failed}</p>}
-          <div className="mt-3 flex items-center gap-3">
             {data.needs_key ? (
               <Link href="/health#upgrade" onClick={() => setLater(what)} className="flex-1 rounded-lg bg-gold-500 px-4 py-2 text-center font-semibold text-ink-950 hover:bg-gold-400">Βάλε κλειδί</Link>
-            ) : (
+            ) : data.new && (
               <Button className="flex-1" disabled={act.busy} onClick={() => void act.run(async () => { await post("/api/updates/install"); changed(); })}>
                 <span aria-hidden>↻</span> Reload
               </Button>
             )}
             <button type="button" className="p-1 text-xs text-ink-400 hover:text-ink-100" onClick={() => setLater(what)}>
-              Αργότερα
+              {data.new || data.needs_key ? "Αργότερα" : "Εντάξει"}
             </button>
-          </div>
+    </Corner>
+  );
+}
+
+/** At the top right of every page, under «Έξοδος». */
+function Corner({ title, text, failed, children }: { title?: string; text?: string; failed?: string | null; children: ReactNode }) {
+  return (
+    <section
+      aria-label="Νέα έκδοση"
+      className="no-print enter fixed right-4 top-[calc(4.25rem+env(safe-area-inset-top))] z-20 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-gold-500 bg-ink-900 p-4 text-sm shadow-2xl shadow-black/60 lg:right-8"
+    >
+      {title ? (
+        <>
+          <p className="font-semibold text-ink-100">{title}</p>
+          <p className="mt-1 text-xs text-ink-300">{text}</p>
+          {failed && <p role="alert" className="mt-2 text-xs text-loss">{failed}</p>}
+          <div className="mt-3 flex items-center gap-3">{children}</div>
         </>
+      ) : (
+        children
       )}
     </section>
   );

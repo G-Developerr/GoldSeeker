@@ -6,8 +6,11 @@
 - Nothing is downloaded or changed by itself: only the owner starts it, and only from this computer.
 - What came is compared with the announced size and SHA-256, once more just before it runs. Only a newer version is
   accepted, so an old one with a known fault cannot be put back this way.
-- The installer closes the app, replaces it and opens it again (`/REOPEN=1` in desktop/installer.iss). The data stay
-  where they are, and a change of the database keeps a copy first (app/upgrade.py).
+- Only the parts that change are downloaded, a few MB, and the app stays open: they are tried beside the running
+  version, the engine changes over, and the page loads again (app/parts.py). A version that does not open gives its
+  place back to the one before it. A change of the database keeps a copy first (app/upgrade.py).
+- Only when the program underneath changes too (Python, a library) the full installer is needed. It closes the app,
+  replaces it and opens it again (`/REOPEN=1` in desktop/installer.iss). The data stay where they are.
 - While that repository is private, a read-only key of the owner is needed. It is stored encrypted, never shown.
 """
 
@@ -15,11 +18,13 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import logging
 import re
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import asdict
 from datetime import datetime, timedelta
@@ -29,12 +34,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import background
+from app import background, parts
 from app.core.config import get_settings
 from app.core.db import utcnow
 from app.core.files import take_place
 from app.models import ProviderSecret, User
-from app.providers.updates_repo import Latest, NeedsKey, UpdatesError, UpdatesRepo
+from app.providers.updates_repo import Latest, NeedsKey, Package, UpdatesError, UpdatesRepo
 from app.services import app_settings, audit, channels, jobs, notifications
 
 log = logging.getLogger("goldseeker.updates")
@@ -44,6 +49,7 @@ TOKEN_RE = re.compile(r"^github_pat_[A-Za-z0-9_]{20,250}$")
 CHECK_EVERY = timedelta(minutes=10)
 RETRY = timedelta(minutes=5)
 FOLDER = "updates"
+LET_THE_PAGE_KNOW_S = 2.5  # it asks every second
 
 RepoFactory = Callable[[str | None], UpdatesRepo]
 Opener = Callable[[Path, Path], int]
@@ -119,7 +125,7 @@ def _state(db: Session) -> dict[str, Any]:
 
 
 def _keep(db: Session, found: Latest, now: datetime) -> None:
-    app_settings.set_setting(db, KEY, {"latest": {**asdict(found), "notes": list(found.notes)},
+    app_settings.set_setting(db, KEY, {"latest": json.loads(json.dumps(asdict(found))),
                                        "at": now.isoformat(), "error": None, "needs_key": False})
 
 
@@ -139,9 +145,17 @@ def look(db: Session, factory: RepoFactory = default_repo, now: datetime | None 
     return ok
 
 
-def found_newer(db: Session) -> dict[str, Any] | None:
-    latest = _state(db).get("latest")
-    return latest if latest and newer(latest["version"], running()) else None
+def found_newer(db: Session) -> Package | None:
+    """What this computer would download. The parts that were made for exactly this program come first: they go in
+    while the app stays open, on every system."""
+    latest = Latest.kept(_state(db).get("latest"))
+    if latest is None:
+        return None
+    inside = latest.parts
+    if (inside and background.current is not None and inside.base == parts.program().get("base")
+            and newer(inside.version, running())):
+        return inside
+    return latest.setup if newer(latest.setup.version, running()) else None
 
 
 _next_look: datetime | None = None
@@ -159,10 +173,10 @@ def tick(
     ok = look(db, factory, now)
     _next_look = now + (CHECK_EVERY if ok else RETRY)
     new = found_newer(db)
-    if ok and new:
+    if ok and new and new.version != _refused():
         for user in db.scalars(select(User).where(User.role == "owner")):
             notifications.notify(
-                db, user, "system", f"new_version:{new['version']}", f"Υπάρχει νέα έκδοση του GoldSeeker: {new['version']}",
+                db, user, "system", f"new_version:{new.version}", f"Υπάρχει νέα έκδοση του GoldSeeker: {new.version}",
                 "Πάτα «Reload» πάνω δεξιά στην εφαρμογή, στον υπολογιστή. Τα δεδομένα σου μένουν όπως είναι.",
                 link="/health#upgrade", window=timedelta(days=365), factory=notify_with, now=now,
             )
@@ -172,12 +186,15 @@ def tick(
 # ---------------------------------------------------------------- putting it in
 
 
+WORKING = ("downloading", "checking", "restarting", "opening")
+
+
 class Work:
     """The one update that may be running, as the screen sees it."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
-        self.stage = "idle"  # idle, downloading, opening, failed
+        self.stage = "idle"  # idle, downloading, checking, restarting, opening, failed
         self.done = self.total = 0
         self.error: str | None = None
 
@@ -186,7 +203,7 @@ class Work:
 
     def begin(self, total: int) -> bool:
         with self.lock:
-            if self.stage in ("downloading", "opening"):
+            if self.stage in WORKING:
                 return False
             self.stage, self.done, self.total, self.error = "downloading", 0, total, None
             return True
@@ -198,18 +215,29 @@ class Work:
 work = Work()
 
 
+def _refused() -> str | None:
+    return parts.refused(background.current.data_dir) if background.current is not None else None
+
+
 def can_install() -> bool:
-    """Only where the installer put it: the plain folder, a Mac and Linux follow the guide."""
+    """The full installer, only where it was used before: the plain folder, a Mac and Linux follow the guide."""
     return (sys.platform == "win32" and bool(getattr(sys, "frozen", False)) and background.current is not None
             and (Path(sys.executable).parent / "unins000.exe").is_file())
 
 
 def view(db: Session) -> dict[str, Any]:
     st, new = _state(db), found_newer(db)
+    error, gave_up = st.get("error"), None
+    if new and new.version == _refused():
+        error = (f"Η {new.version} δεν άνοιξε σωστά σε αυτόν τον υπολογιστή και γύρισα μόνο μου σε αυτήν που έχεις. "
+                 "Δεν χάθηκε τίποτα. Θα σου πω μόλις βγει διορθωμένη.")
+        new, gave_up = None, new.version
+    here = new is not None and new.base is not None
     return {
-        "current": running(), "supported": background.current is not None, "can_install": can_install(),
-        "new": {k: new[k] for k in ("version", "size", "notes")} if new else None,
-        "checked_at": st.get("at"), "error": st.get("error"), "needs_key": bool(st.get("needs_key")),
+        "current": running(), "supported": background.current is not None,
+        "can_install": here or can_install() or (new is None and bool(parts.program())), "in_app": here,
+        "new": {"version": new.version, "size": new.size, "notes": list(new.notes)} if new else None,
+        "refused": gave_up, "checked_at": st.get("at"), "error": error, "needs_key": bool(st.get("needs_key")),
         "has_key": token(db) is not None, "work": work.view(),
     }
 
@@ -219,12 +247,12 @@ def _sha256(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def fetch(api: UpdatesRepo, found: Latest, folder: Path) -> Path:
-    """The installer on this disk, whole and exactly the announced one; otherwise nothing is left."""
+def fetch(api: UpdatesRepo, found: Package, folder: Path) -> Path:
+    """The file on this disk, whole and exactly the announced one; otherwise nothing is left."""
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / found.file
     for old in folder.iterdir():  # only what this function writes
-        if old != target and old.name.startswith("GoldSeeker-Setup-") and old.suffix in (".exe", ".part"):
+        if old != target and old.name.startswith(("GoldSeeker-Setup-", "GoldSeeker-App-")) and old.suffix in (".exe", ".zip", ".part"):
             with contextlib.suppress(OSError):
                 old.unlink()
     if target.is_file() and target.stat().st_size == found.size and _sha256(target) == found.sha256:
@@ -263,7 +291,7 @@ def open_installer(setup: Path, data_dir: Path) -> int:
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()
 
 
-def _run(key: str | None, found: Latest, data_dir: Path, factory: RepoFactory,
+def _run(key: str | None, found: Package, data_dir: Path, factory: RepoFactory,
          opener: Opener) -> None:
     try:
         api = factory(key)
@@ -288,20 +316,49 @@ def _run(key: str | None, found: Latest, data_dir: Path, factory: RepoFactory,
         work.fail("Κάτι πήγε στραβά και δεν άλλαξε τίποτα. Δοκίμασε ξανά.")
 
 
+def _run_parts(key: str | None, found: Package, engine: background.Engine, factory: RepoFactory) -> None:
+    """Nothing of the running version is touched until the new one has opened beside it."""
+    data_dir = engine.data_dir
+    try:
+        api = factory(key)
+        try:
+            file = fetch(api, found, data_dir / FOLDER)
+        finally:
+            api.close()
+        work.stage = "checking"
+        parts.check(parts.unpack(file, data_dir, found.version), data_dir)
+        parts.activate(data_dir, found.version, file, found.sha256)
+        work.stage = "restarting"
+        time.sleep(LET_THE_PAGE_KNOW_S)
+        engine.restart()
+    except (UpdatesError, parts.PartsError) as e:
+        work.fail(str(e))
+    except OSError:
+        log.warning("The update did not go in", exc_info=True)
+        work.fail("Δεν γράφτηκε η νέα έκδοση στον δίσκο. Έλεγξε ότι υπάρχει χώρος και δοκίμασε ξανά. Δεν άλλαξε τίποτα.")
+    except Exception:
+        log.exception("The update did not go in")
+        work.fail("Κάτι πήγε στραβά και δεν άλλαξε τίποτα. Δοκίμασε ξανά.")
+
+
 def install(db: Session, user: User, factory: RepoFactory = default_repo,
             opener: Opener = open_installer) -> threading.Thread:
     """Starts it and returns: the screen follows `view`. The thread is returned for the tests."""
-    if not can_install() or background.current is None:
+    found = found_newer(db)
+    here = found is not None and found.base is not None
+    if background.current is None or not (here or can_install()):
         raise UpdateRefused("Σε αυτή την εγκατάσταση η νέα έκδοση μπαίνει με τον οδηγό, όχι με το κουμπί.")
-    new = found_newer(db)
-    if new is None:
+    if found is None or found.version == _refused():
         raise UpdateRefused("Έχεις ήδη την πιο νέα έκδοση.")
-    found = Latest(**{**new, "notes": tuple(new["notes"])})
     if not work.begin(found.size):
         raise UpdateRefused("Η ενημέρωση τρέχει ήδη.")
     audit.record(db, "updates.install", user_id=user.id, version=found.version)
     db.commit()
-    t = threading.Thread(target=_run, args=(token(db), found, background.current.data_dir, factory, opener),
-                         name="update", daemon=True)
+    if here:
+        t = threading.Thread(target=_run_parts, args=(token(db), found, background.current, factory),
+                             name="update", daemon=True)
+    else:
+        t = threading.Thread(target=_run, args=(token(db), found, background.current.data_dir, factory, opener),
+                             name="update", daemon=True)
     t.start()
     return t

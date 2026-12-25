@@ -153,6 +153,11 @@ tracking will use public addresses or read-only API keys only.
   newer version is accepted. The checksum comes from the same place as the file, so it protects from a broken download,
   not from somebody who controls that GitHub account: 2FA there matters. The read-only key is stored encrypted and never
   shown (covered by `tests/test_updates.py`).
+* An update inside the app (0.37, `app/parts.py`, `desktop/launcher.py`) runs code from the owner's own data folder, so it
+  goes through the same checks: owner only, fixed repository, size and SHA-256. Its zip may only hold `app`, `alembic`, `web`
+  and `icons`, with no path that leaves them. It is first opened in a separate process on a copy of the database (deleted
+  right after; financial columns stay ciphertext), without the research scheduler. Whoever can write in that folder can
+  already read the key that lies there, so this gives nobody a new way in (`tests/test_parts.py`, `desktop/inapp_test.py`).
 * Before a new version changes the database layout, the desktop app (0.17) copies the file to `before-update` in the
   data folder: owner-only permissions, financial columns still ciphertext, the last two kept. "Delete financial
   data" deletes these copies too (`app/upgrade.py`, `tests/test_desktop.py`).

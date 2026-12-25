@@ -192,5 +192,5 @@ export function Switch({ on, label, busy, onChange }: { on: boolean; label: stri
 }
 
 export function Spinner() {
-  return <div className="spinner h-5 w-5 rounded-full border-2 border-ink-600 border-t-gold-500" aria-label="Φόρτωση" />;
+  return <div className="spinner h-5 w-5 shrink-0 rounded-full border-2 border-ink-600 border-t-gold-500" aria-label="Φόρτωση" />;
 }

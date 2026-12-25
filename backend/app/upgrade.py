@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from app import parts
 from app.core.db import sqlite_url
 from app.core.files import remove, take_place
 
@@ -104,6 +105,27 @@ def _take_place(new: Path, db_file: Path) -> None:
     take_place(new, db_file)
 
 
+def _take_back(db_file: Path, at: str, known: set[str]) -> bool:
+    """A new version changed the layout and then never opened, so nothing was written with it: the copy
+    that was kept just before that is the database again."""
+    since = parts.undo_since(db_file.parent)
+    kept = next((c for c in copies(db_file.parent) if since is not None and c.stat().st_mtime >= since - 2
+                 and _revision(c) in known), None)
+    if kept is None:
+        return False
+    log.warning("Going back to the database as it was before the version that did not open: %s", kept.name)
+    work = db_file.with_name(db_file.name + ".updating")
+    _drop(work)
+    os.close(os.open(work, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    _copy(kept, work)
+    aside = kept.with_name(f"goldseeker-unfinished-{at}.db")  # nothing is thrown away, only put aside
+    _drop(aside)
+    os.close(os.open(aside, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    _copy(db_file, aside)
+    _take_place(work, db_file)
+    return True
+
+
 def upgrade(db_file: Path, cfg: Config) -> None:
     from alembic import command
     from alembic.script import ScriptDirectory
@@ -112,7 +134,10 @@ def upgrade(db_file: Path, cfg: Config) -> None:
     at = _revision(db_file)
     if at == script.get_current_head():
         return
-    if at is not None and at not in {r.revision for r in script.walk_revisions()}:
+    known = {r.revision for r in script.walk_revisions()}
+    if at is not None and at not in known and _take_back(db_file, at, known):
+        return upgrade(db_file, cfg)
+    if at is not None and at not in known:
         raise StartError(
             "Τα δεδομένα σου είναι από νεότερη έκδοση του GoldSeeker από αυτήν που άνοιξες. "
             "Εγκατέστησε ξανά τη νεότερη. Δεν άλλαξε τίποτα στα δεδομένα σου."
