@@ -406,6 +406,7 @@ Open: a try with a real Revolut X account.
 - [x] A stuck engine is replaced, and a port that belongs to another program is left to it (0.36.1)
 - [x] A limit that the financial profile itself fills says so, and where to look (0.36.2)
 - [x] «Σε ποιο να μπω;» in the daily digest: one answer with names, also when it is none (0.36.2, `services/entries.py`)
+- [x] A small window at the top right of every page puts the new version in with one press (0.36.3)
 - [x] The installer waits for an antivirus that reads the new program, and the app opens in one process while it does (0.36.0)
 
 Open: code signing (paid: only with the owner's OK), the button on Mac and Linux.

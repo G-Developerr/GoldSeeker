@@ -78,6 +78,10 @@ export default function HealthPage() {
         </div>
       </div>
 
+      <div id="upgrade" className="scroll-mt-24">
+        <UpdateCard />
+      </div>
+
       <SelfTestCard onDone={reload} />
 
       <BackgroundCard />
@@ -164,8 +168,7 @@ export default function HealthPage() {
         </div>
       </Card>
 
-      <div id="upgrade" className="scroll-mt-24">
-        <UpdateCard />
+      <div id="upgrade-guide" className="scroll-mt-24">
         <UpgradeGuide version={data.version} />
       </div>
 
