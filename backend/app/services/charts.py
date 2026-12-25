@@ -19,7 +19,9 @@ from app.providers.binance import Binance, Candle
 from app.services import chart_studies as studies
 from app.services.indicators import ema
 
-INTERVALS = {"4h": 300, "1d": 500, "1w": 300}  # candles per request
+# Candles per request, at most 1000: what the ranges of the chart show, and enough before it for the EMA200.
+# In weeks that is all the exchange has (Binance opened in August 2017).
+INTERVALS = {"4h": 800, "1d": 700, "1w": 1000}
 CACHE_TTL_S = 300.0
 _cache: dict[tuple[str, str], tuple[float, list[Candle]]] = {}
 _lock = threading.Lock()

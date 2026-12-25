@@ -139,6 +139,21 @@ test("the chart draws its reading aids when asked", async ({ page }) => {
   await expect(page.locator("main")).toContainText("Funding ανά 8 ώρες: +0,041%");
 });
 
+test("the chart goes back a month, a year or to the first price", async ({ page }) => {
+  await page.goto("/asset?id=sol");
+  const far = page.getByRole("group", { name: "Πόσο πίσω" });
+  const each = page.getByRole("group", { name: "Κάθε κερί" });
+  await expect(far.getByRole("button", { name: "6 μήνες" })).toHaveAttribute("aria-pressed", "true");
+  for (const [range, candle] of [["1 μήνας", "1 ημέρα"], ["3 μήνες", "1 ημέρα"], ["1 χρόνος", "1 ημέρα"], ["Από την αρχή", "1 εβδομάδα"]]) {
+    await far.getByRole("button", { name: range }).click();
+    await expect(far.getByRole("button", { name: range })).toHaveAttribute("aria-pressed", "true");
+    await expect(each.getByRole("button", { name: candle })).toHaveAttribute("aria-pressed", "true");
+  }
+  await expect(page.getByText(/Οι τιμές ξεκινούν την εβδομάδα/)).toBeVisible();
+  await each.getByRole("button", { name: "4 ώρες" }).click(); // they do not reach that far
+  await expect(far.getByRole("button", { name: "3 μήνες" })).toHaveAttribute("aria-pressed", "true");
+});
+
 test("the first page has the owner's coins, money, market and account in one place", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("main h1")).toHaveText("Ημερήσια Σύνοψη");

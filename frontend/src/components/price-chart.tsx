@@ -15,10 +15,14 @@ function tickMark(time: unknown, type: number): string {
   return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
 }
 const volFmt = (v: number) => new Intl.NumberFormat("el-GR", { notation: "compact", maximumFractionDigits: 1 }).format(v);
-/** How many of the newest candles to show at first (the rest is one scroll / zoom away). */
-const INITIAL_BARS = 180;
 const NARROW = 520; // px: phones
-const NARROW_BARS = 90;
+const DAY = 86_400;
+/** Past this many times the lowest price, a plain scale would flatten the first years into a line. */
+const WIDE = 15;
+
+/** From the first to the last coin price there is: does the scale count in percent? */
+export const inPercent = (candles: ChartCandle[], days: number | null) =>
+  days === null && candles.length > 0 && Math.max(...candles.map((c) => c.h)) > WIDE * Math.min(...candles.map((c) => c.l));
 
 export type ChartCandle = {
   t: number; // UTC seconds
@@ -142,18 +146,21 @@ export function PriceChart({
   levels,
   fibonacci,
   profile,
+  days,
   height = 420,
 }: {
   candles: ChartCandle[];
   levels?: ChartLevels;
   fibonacci?: Fibonacci | null;
   profile?: VolumeProfile | null;
+  /** How far back to show at first (the rest is one scroll / zoom away); null: from the first candle there is. */
+  days: number | null;
   height?: number;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const legend = useRef<HTMLDivElement>(null);
   /** Where the owner had scrolled or zoomed, for candles of the same length: newer figures keep the view. */
-  const view = useRef<{ step: number; first: number; bars: number; from: number; to: number } | null>(null);
+  const view = useRef<{ step: number; days: number | null; first: number; bars: number; from: number; to: number } | null>(null);
 
   useEffect(() => {
     const el = box.current;
@@ -170,7 +177,7 @@ export function PriceChart({
         layout: { background: { color: "transparent" }, textColor: COLORS.text, fontSize: 11, attributionLogo: false },
         grid: { vertLines: { color: COLORS.grid }, horzLines: { color: COLORS.grid } },
         rightPriceScale: { borderColor: COLORS.border },
-        timeScale: { borderColor: COLORS.border, timeVisible: true, secondsVisible: false, tickMarkFormatter: tickMark },
+        timeScale: { borderColor: COLORS.border, minBarSpacing: 0.3, timeVisible: true, secondsVisible: false, tickMarkFormatter: tickMark },
         crosshair: { mode: lc.CrosshairMode.Normal },
         localization: { locale: "el-GR", priceFormatter: narrow ? shortFmt : priceFmt },
         // A finger that moves up or down scrolls the page, not the price.
@@ -200,7 +207,10 @@ export function PriceChart({
         wickUpColor: COLORS.up,
         wickDownColor: COLORS.down,
       });
-      chart.priceScale("right").applyOptions({ scaleMargins: { top: 0.08, bottom: 0.22 } });
+      chart.priceScale("right").applyOptions({
+        scaleMargins: { top: 0.08, bottom: 0.22 },
+        mode: inPercent(candles, days) ? lc.PriceScaleMode.Logarithmic : lc.PriceScaleMode.Normal,
+      });
       series.setData(candles.map((c) => ({ time: time(c.t), open: c.o, high: c.h, low: c.l, close: c.c })));
 
       for (const e of EMA_LEGEND) {
@@ -261,9 +271,8 @@ export function PriceChart({
         show(i ?? candles.length - 1);
       });
 
-      const bars = narrow ? NARROW_BARS : INITIAL_BARS;
       const step = candles.length > 1 ? candles[1].t - candles[0].t : 0;
-      const kept = step > 0 && view.current?.step === step ? view.current : null;
+      const kept = step > 0 && view.current?.step === step && view.current.days === days ? view.current : null;
       if (kept) {
         // The list has a fixed length: each new candle pushes the oldest one out, so positions move by one.
         const dropped = Math.max(0, Math.round((candles[0].t - kept.first) / step));
@@ -271,15 +280,15 @@ export function PriceChart({
         // At the newest candle the view follows; further back it stays on the same dates.
         const shift = (kept.to >= kept.bars - 1 ? added : 0) - dropped;
         chart.timeScale().setVisibleLogicalRange({ from: kept.from + shift, to: kept.to + shift });
-      } else if (candles.length > bars + 40) {
-        chart.timeScale().setVisibleLogicalRange({ from: candles.length - bars, to: candles.length + 2 });
       } else {
-        chart.timeScale().fitContent();
+        const start = days === null ? 0 : candles.findIndex((c) => c.t >= candles[candles.length - 1].t - days * DAY);
+        if (start > 0) chart.timeScale().setVisibleLogicalRange({ from: start, to: candles.length + 1 });
+        else chart.timeScale().fitContent();
       }
       if (!kept) el.firstElementChild?.classList.add("animate-fade");
       cleanup = () => {
         const range = chart.timeScale().getVisibleLogicalRange();
-        view.current = range && { step, first: candles[0].t, bars: candles.length, from: range.from, to: range.to };
+        view.current = range && { step, days, first: candles[0].t, bars: candles.length, from: range.from, to: range.to };
         chart.remove();
       };
     });
@@ -288,7 +297,7 @@ export function PriceChart({
       disposed = true;
       cleanup();
     };
-  }, [candles, levels, fibonacci, profile, height]);
+  }, [candles, levels, fibonacci, profile, days, height]);
 
   return (
     <div className="relative">

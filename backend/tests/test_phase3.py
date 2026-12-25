@@ -263,6 +263,13 @@ def test_supply_change_from_own_snapshots(db: Session) -> None:
 # ---------------- Charts and sparklines ----------------
 
 
+def test_the_chart_reaches_as_far_as_its_ranges() -> None:
+    hours = {"4h": 4, "1d": 24, "1w": 168}
+    reach = {k: n * hours[k] / 24 for k, n in charts.INTERVALS.items()}
+    assert reach["4h"] >= 91 and reach["1d"] >= 365 + 200  # with the EMA200 from the first day shown
+    assert max(charts.INTERVALS.values()) <= 1000  # what the exchange gives in one answer
+
+
 def test_chart_api_in_euro(owner_client: TestClient) -> None:
     fm = FakeMarket(default_coins(), eur_per_usdt=0.5)
     c = _override(owner_client, fm)
