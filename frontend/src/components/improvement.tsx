@@ -87,7 +87,7 @@ export function RequestCard({
           <p className="whitespace-pre-wrap break-words">{item.reply}</p>
           {item.fixed_in && item.installed === false && (
             <p className="mt-2 text-xs text-ink-300">
-              Θέλει την έκδοση {item.fixed_in}. Πώς τη βάζεις: <Link href="/health#upgrade" className="text-gold-300 underline">οδηγός αναβάθμισης</Link>
+              Θέλει την έκδοση {item.fixed_in}. Πώς τη βάζεις: <Link href="/health#upgrade-guide" className="text-gold-300 underline">οδηγός αναβάθμισης</Link>
             </p>
           )}
         </div>
