@@ -74,8 +74,21 @@ def wait(what: str, condition: Callable[[], Any], timeout_s: float = 90) -> Any:
     return found
 
 
+def the_built_parts() -> Path:
+    return next((ROOT / "dist" / "app").glob("GoldSeeker-App-*.zip"))
+
+
+def show(version: str, data: bytes, base: str) -> None:
+    shelf.clear()
+    shelf[f"GoldSeeker-App-{version}.zip"] = data
+    shelf["latest.json"] = json.dumps({
+        "version": "0.36.4", "sha256": "0" * 64, "size": 1, "notes": [],
+        "app": {"version": version, "notes": ["Δοκιμή"], "base": base,
+                "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}}).encode()
+
+
 def put_on_shelf(version: str, change: Callable[[str, bytes], bytes] | None = None, more: dict[str, bytes] | None = None) -> None:
-    built = next((ROOT / "dist" / "app").glob("GoldSeeker-App-*.zip"))
+    built = the_built_parts()
     made = Path(tempfile.mkdtemp()) / "made.zip"
     with zipfile.ZipFile(built) as old, zipfile.ZipFile(made, "w", zipfile.ZIP_DEFLATED) as new:
         base = old.comment.decode()
@@ -87,12 +100,7 @@ def put_on_shelf(version: str, change: Callable[[str, bytes], bytes] | None = No
             new.writestr(i.filename, change(i.filename, data) if change else data)
         for name, data in (more or {}).items():
             new.writestr(name, data)
-    data = made.read_bytes()
-    shelf.clear()
-    shelf[f"GoldSeeker-App-{version}.zip"] = data
-    shelf["latest.json"] = json.dumps({
-        "version": "0.36.4", "sha256": "0" * 64, "size": 1, "notes": [],
-        "app": {"version": version, "notes": ["Δοκιμή"], "base": base, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}}).encode()
+    show(version, made.read_bytes(), base)
 
 
 def broken_import(name: str, data: bytes) -> bytes:
@@ -138,6 +146,10 @@ def main() -> int:
     threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", SHELF), Shelf).serve_forever, daemon=True).start()
     http = httpx.Client(base_url=f"http://127.0.0.1:{PORT}", headers={"x-goldseeker-csrf": "1"}, timeout=20, trust_env=False)
     window: subprocess.Popen[bytes] | None = None
+
+    def start_engine() -> None:
+        engine = subprocess.Popen([str(exe), "--background"], env=env)
+        threading.Thread(target=engine.wait, daemon=True).start()  # or macOS lists it for ever as our ended child
 
     def version() -> str | None:
         try:
@@ -195,11 +207,18 @@ def main() -> int:
         if window_too:
             window = subprocess.Popen([str(exe)], env=env)
         else:
-            subprocess.Popen([str(exe), "--background"], env=env)
+            start_engine()
         first = wait("the built app answers", version, 180)
         wait("its engine is ready", (data / "control.json").is_file)
         assert http.post("/api/auth/setup", json=OWNER).status_code in (200, 201)
         time.sleep(3)
+
+        ready = the_built_parts()
+        number = ready.stem.removeprefix("GoldSeeker-App-")
+        if number != first:  # parts of a later version, for a program that is already out: the very file, unchanged
+            with zipfile.ZipFile(ready) as z:
+                show(number, ready.read_bytes(), z.comment.decode())
+            goes_in(number)
 
         put_on_shelf("0.99.1")
         goes_in("0.99.1")
@@ -233,13 +252,13 @@ def main() -> int:
             window.terminate()
         assert subprocess.run([str(exe), "--quit"], env=env, timeout=90, check=False).returncode == 0
         assert version() is None
-        subprocess.Popen([str(exe), "--background"], env=env)
+        start_engine()
         wait("closed and opened again, it is still the new version", lambda: version() == "0.99.4", 120)
         assert subprocess.run([str(exe), "--quit"], env=env, timeout=90, check=False).returncode == 0
         (data / "app" / "0.99.4" / "web" / "404.html").unlink()  # a program that tidies up took a file
-        subprocess.Popen([str(exe), "--background"], env=env)
+        start_engine()
         wait("a version that lost a file repairs itself", lambda: version() == "0.99.4", 120)
-        assert first and http.get("/").status_code == 200
+        assert http.get("/").status_code == 200
         print("in-app update test passed")
         return 0
     finally:
