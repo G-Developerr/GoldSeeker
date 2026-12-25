@@ -296,7 +296,7 @@ def test_the_new_version_is_tried_on_a_copy(tmp_path: Path, monkeypatch: pytest.
     finally:
         for name in list(os.environ):
             if name.startswith("GOLDSEEKER_"):
-                monkeypatch.delenv(name)
+                del os.environ[name]  # not with monkeypatch: it would put these back at the end
         config.get_settings.cache_clear()
     assert len(asked) == 1 and "trial" in asked[0] and asked[0].endswith("false")
     assert file.read_bytes() == before and not (tmp_path / "app" / "trial").exists()
