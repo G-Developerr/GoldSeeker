@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const base = {
-  current: "0.36.0", supported: true, can_install: true, in_app: false, refused: null, checked_at: "2026-12-24T10:00:00+00:00", error: null, needs_key: false, has_key: false,
+  current: "0.36.0", supported: true, can_install: true, in_app: false, refused: null, just_in: null, checked_at: "2026-12-24T10:00:00+00:00", error: null, needs_key: false, has_key: false,
   new: { version: "0.37.0", size: 38_000_000, notes: ["Κάτι νέο"] }, work: { stage: "idle", done: 0, total: 0, error: null },
 };
 
@@ -83,6 +83,19 @@ test("a version that did not open says so once", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Reload" })).toBeHidden();
   await page.getByRole("button", { name: "Εντάξει" }).click();
   await expect(page.getByText("Έμεινες στην 0.36.0")).toBeHidden();
+});
+
+test("after an update the page says once what changed", async ({ page }) => {
+  await page.route("**/api/updates", (r) => r.fulfill({ json: { ...base, current: "0.37.1", new: null, just_in: { version: "0.37.1", notes: ["Κάτι νέο"] } } }));
+  await page.goto("/portfolio");
+  await expect(page.getByText("Ενημερώθηκε στην 0.37.1")).toBeVisible();
+  await expect(page.getByText("Κάτι νέο")).toBeVisible();
+  await page.getByRole("button", { name: "Εντάξει" }).click();
+  await expect(page.getByText("Ενημερώθηκε στην 0.37.1")).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(page.getByText("Ενημερώθηκε στην 0.37.1")).toBeHidden();
 });
 
 test("while the versions are private, the page asks for the key and explains it", async ({ page }) => {

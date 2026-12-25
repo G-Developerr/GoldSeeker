@@ -38,6 +38,16 @@ declare global {
   }
 }
 
+const SEEN = "gs-version-seen";
+
+function seen(version: string): boolean {
+  try {
+    return localStorage.getItem(SEEN) === version;
+  } catch {
+    return false;
+  }
+}
+
 /** The version that answers now, or null while the engine changes over. */
 async function answering(): Promise<string | null> {
   try {
@@ -138,7 +148,21 @@ export function UpdatePopup({ me }: { me: Me }) {
   if (!data.can_install || me.remote || me.role !== "owner") return null;
   const failed = act.error ?? (data.work.stage === "failed" ? data.work.error : null);
   const what = data.needs_key ? "key" : (data.new?.version ?? data.refused);
-  if (!what || (later === what && !working && !failed)) return null;
+  if (!what && !working && data.just_in && !seen(data.just_in.version) && later !== data.just_in.version) {
+    const { version, notes } = data.just_in;
+    const close = () => {
+      try {
+        localStorage.setItem(SEEN, version);
+      } catch {}
+      setLater(version);
+    };
+    return (
+      <Corner title={`Ενημερώθηκε στην ${version} ✓`} text={notes.length ? "Τι άλλαξε:" : "Συνεχίζεις κανονικά."} notes={notes}>
+        <Button className="flex-1" onClick={close}>Εντάξει</Button>
+      </Corner>
+    );
+  }
+  if (!what || (later === what && !working)) return null;
   if (working) return <Corner><Progress work={data.work} /></Corner>;
   return (
     <Corner
@@ -166,7 +190,7 @@ export function UpdatePopup({ me }: { me: Me }) {
 }
 
 /** At the top right of every page, under «Έξοδος». */
-function Corner({ title, text, failed, children }: { title?: string; text?: string; failed?: string | null; children: ReactNode }) {
+function Corner({ title, text, notes, failed, children }: { title?: string; text?: string; notes?: string[]; failed?: string | null; children: ReactNode }) {
   return (
     <section
       aria-label="Νέα έκδοση"
@@ -176,6 +200,11 @@ function Corner({ title, text, failed, children }: { title?: string; text?: stri
         <>
           <p className="font-semibold text-ink-100">{title}</p>
           <p className="mt-1 text-xs text-ink-300">{text}</p>
+          {!!notes?.length && (
+            <ul className="mt-1 list-disc space-y-1 pl-4 text-xs text-ink-200">
+              {notes.map((n) => <li key={n}>{n}</li>)}
+            </ul>
+          )}
           {failed && <p role="alert" className="mt-2 text-xs text-loss">{failed}</p>}
           <div className="mt-3 flex items-center gap-3">{children}</div>
         </>

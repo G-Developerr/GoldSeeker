@@ -1299,6 +1299,8 @@ export interface Updates {
   in_app: boolean;
   /** A version that did not open here: the one before it came back by itself. */
   refused: string | null;
+  /** Went in from inside the app a moment ago. */
+  just_in: { version: string; notes: string[] } | null;
   new: { version: string; size: number; notes: string[] } | null;
   checked_at: string | null;
   error: string | null;

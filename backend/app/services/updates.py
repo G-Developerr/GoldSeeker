@@ -225,6 +225,14 @@ def can_install() -> bool:
             and (Path(sys.executable).parent / "unins000.exe").is_file())
 
 
+def _just_in(db: Session) -> dict[str, Any] | None:
+    if background.current is None or not parts.just_in(background.current.data_dir, running()):
+        return None
+    latest = Latest.kept(_state(db).get("latest"))
+    inside = latest.parts if latest else None
+    return {"version": running(), "notes": list(inside.notes) if inside and inside.version == running() else []}
+
+
 def view(db: Session) -> dict[str, Any]:
     st, new = _state(db), found_newer(db)
     error, gave_up = st.get("error"), None
@@ -237,7 +245,7 @@ def view(db: Session) -> dict[str, Any]:
         "current": running(), "supported": background.current is not None,
         "can_install": here or can_install() or (new is None and bool(parts.program())), "in_app": here,
         "new": {"version": new.version, "size": new.size, "notes": list(new.notes)} if new else None,
-        "refused": gave_up, "checked_at": st.get("at"), "error": error, "needs_key": bool(st.get("needs_key")),
+        "refused": gave_up, "just_in": _just_in(db), "checked_at": st.get("at"), "error": error, "needs_key": bool(st.get("needs_key")),
         "has_key": token(db) is not None, "work": work.view(),
     }
 

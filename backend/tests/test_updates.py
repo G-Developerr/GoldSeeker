@@ -296,3 +296,13 @@ def test_only_this_computer_may_stand_in_for_github(monkeypatch: pytest.MonkeyPa
         repo = UpdatesRepo("a/b")
         assert str(repo.http.base_url).rstrip("/") == used
         repo.close()
+
+
+def test_the_page_says_what_just_went_in(owner_client: TestClient, shelf: Shelf, inside: list[str], db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    updates.look(db, shelf.make)
+    assert owner_client.get("/api/updates").json()["just_in"] is None
+    monkeypatch.setattr(parts, "just_in", lambda _d, _v: True)
+    assert owner_client.get("/api/updates").json()["just_in"]["notes"] == []  # those belong to another version
+    monkeypatch.setattr(updates, "running", lambda: "99.0.1")
+    v = owner_client.get("/api/updates").json()
+    assert v["just_in"] == {"version": "99.0.1", "notes": ["Μέσα"]}

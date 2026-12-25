@@ -409,6 +409,7 @@ Open: a try with a real Revolut X account.
 - [x] A small window at the top right of every page puts the new version in with one press (0.36.3)
 - [x] New versions go in while the app stays open: only the parts that change, tried beside the running version, and the one
       before comes back by itself (0.37.0, `app/parts.py`, `desktop/launcher.py`, `desktop/inapp_test.py`)
+- [x] After an update the page says once what changed (0.37.1)
 - [x] The installer waits for an antivirus that reads the new program, and the app opens in one process while it does (0.36.0)
 
 Open: code signing (paid: only with the owner's OK).
