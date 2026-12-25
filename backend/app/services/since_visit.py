@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from app.core.db import utcnow
 from app.core.locks import money_lock
 from app.models import Notification, ResearchCycle, User
-from app.services import benchmark, day_result, paper
+from app.services import benchmark, day_result, paper, updates
 from app.services import portfolio as port
 from app.services.app_settings import get_setting, set_setting
 
@@ -72,6 +72,12 @@ def _money(db: Session, user: User, src: paper.PriceSource, since: datetime, now
     return {"mine": d and {k: d[k] for k in ("eur", "pct", "missing")} | {"coins": d["coins"][:SHOWN]}, "btc_pct": quote("BTC", "bitcoin")[1]}
 
 
+def _went_in(n: Notification) -> bool:
+    """«Υπάρχει νέα έκδοση» about the version that already runs, or an older one, is no news."""
+    kind, _, version = n.dedup_key.partition(":")
+    return kind == "new_version" and not updates.newer(version, updates.running())
+
+
 def view(db: Session, user: User, src: paper.PriceSource, now: datetime | None = None) -> dict[str, Any] | None:
     """None on the first visit, or when the one before is too old to say anything useful about."""
     now = now or utcnow()
@@ -81,6 +87,7 @@ def view(db: Session, user: User, src: paper.PriceSource, now: datetime | None =
 
 def facts(db: Session, user: User, src: paper.PriceSource, since: datetime, now: datetime) -> dict[str, Any]:
     told = db.scalars(select(Notification).where(Notification.user_id == user.id, Notification.kind.not_in(SUMMARIES), Notification.created_at > since, Notification.created_at <= now)).all()
+    told = [n for n in told if not _went_in(n)]
     first = sorted(told, key=lambda n: (RANK.get(n.severity, 3), -n.created_at.timestamp()))
     once = list({n.title: n for n in reversed(first)}.values())[::-1]  # five headlines about one coin are one line
     scans = db.scalar(select(func.count()).select_from(ResearchCycle).where(ResearchCycle.status.in_(("completed", "partial")), ResearchCycle.started_at > since, ResearchCycle.started_at <= now)) or 0

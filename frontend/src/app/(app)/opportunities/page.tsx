@@ -24,7 +24,7 @@ function OpportunityCard({ item }: { item: OpportunityItem }) {
           <Link href={`/asset?id=${encodeURIComponent(a.coingecko_id)}`} className="hover:text-gold-300">
             {a.symbol} <span className="font-normal text-ink-400">· {a.name}</span>
           </Link>
-          <StatusBadge s={a.status} />
+          <StatusBadge s={a.status} reasons={a.reasons} />
         </span>
       }
       subtitle={

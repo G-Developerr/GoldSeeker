@@ -74,7 +74,7 @@ function Row({ it, onChanged }: { it: WatchItem; onChanged: () => void }) {
           <Link href={`/asset?id=${encodeURIComponent(it.coingecko_id)}`} className="hover:text-gold-300">
             {it.symbol} <span className="font-normal text-ink-400">· {it.name}</span>
           </Link>
-          <StatusBadge s={it.status} />
+          <StatusBadge s={it.status} reasons={it.reasons} />
           {it.stage === "candidate" && <Badge tone="gold">Υποψήφιος</Badge>}
         </span>
       }

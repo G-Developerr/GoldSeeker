@@ -39,7 +39,7 @@ export function Entry({ d }: { d: Digest }) {
                 <Link href={go ? `/check?coin=${encodeURIComponent(c.coingecko_id)}` : `/asset?id=${encodeURIComponent(c.coingecko_id)}`} className="lit block rounded-lg border border-ink-700 p-3 hover:border-gold-600">
                   <span className="flex items-center justify-between gap-2">
                     <span className="min-w-0 truncate font-semibold">{c.symbol} <span className="text-xs font-normal text-ink-400">{c.name}</span></span>
-                    <StatusBadge s={c.status} />
+                    <StatusBadge s={c.status} waitsForBtc={e.kind === "waiting"} />
                   </span>
                   <span className="mt-1.5 flex justify-between gap-2 text-xs text-ink-400">
                     <span>Τεχνικό σκορ <b className="tabular-nums text-ink-100">{c.technical_score ?? "—"}</b>, όριο {e.min_score}</span>

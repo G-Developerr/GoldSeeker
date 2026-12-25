@@ -137,7 +137,7 @@ function CoinCard({ c }: { c: DigestCoin }) {
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        {c.status && <StatusBadge s={c.status} />}
+        {c.status && <StatusBadge s={c.status} waitsForBtc={c.waits_for_btc} />}
         <Score label="Τεχνικό" v={c.technical_score} before={c.score_before} />
         {c.score_now !== null && <Score label="Τώρα" v={c.score_now} />}
         {c.composite_score !== null && <Score label="Συνολικό" v={c.composite_score} />}

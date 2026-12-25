@@ -419,3 +419,16 @@ def test_greek_amounts_in_messages() -> None:
     from app.core.format import eur
 
     assert eur(41834) == "41.834,00 €" and eur(0.0001234) == "0,0001234 €" and eur(None) == "άγνωστη"
+
+
+def test_a_month_without_real_money_is_not_a_used_up_budget(db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.services import risk
+
+    u = _user(db)
+    check = {"code": "monthly_budget", "state": "blocked", "used": 0.0, "limit": 0.0}
+    monkeypatch.setattr(risk, "overview", lambda *_: {"checks": [check]})
+    automation.check_risk(db, u, channels.default_factory)
+    assert db.scalars(select(Notification).where(Notification.kind == "risk")).all() == []
+    check |= {"used": 150.0, "limit": 150.0}
+    automation.check_risk(db, u, channels.default_factory)
+    assert [n.title for n in db.scalars(select(Notification).where(Notification.kind == "risk"))] == ["Ο μηνιαίος προϋπολογισμός κρυπτό εξαντλήθηκε"]

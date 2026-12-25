@@ -714,6 +714,7 @@ export interface WatchItem {
   price_stale: boolean | null;
   change_24h_pct: number | null;
   status: string | null;
+  reasons: string[];
   stage: string | null;
   technical_score: number | null;
   composite_score: number | null;
@@ -1821,6 +1822,7 @@ export interface DigestCoin {
   change_7d_pct: number | null;
   change_30d_pct: number | null;
   status: string | null;
+  waits_for_btc: boolean;
   status_before: string | null;
   technical_score: number | null;
   score_before: number | null;
