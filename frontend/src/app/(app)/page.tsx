@@ -7,6 +7,7 @@ import { Accuracy, Ahead, Market, Money, MyCoins, News, Safety, System } from "@
 import { Entry } from "@/components/entry";
 import { Glance, Parts, Top } from "@/components/digest-top";
 import { Since } from "@/components/since-visit";
+import { Closable, Tucks } from "@/components/tuck";
 import { ScanLive } from "@/components/scan-live";
 import { Badge, Card, PageHeader, Select, Spinner } from "@/components/ui";
 import { athens } from "@/lib/format";
@@ -43,33 +44,33 @@ export default function DigestPage() {
           <ScanLive onFinished={now.reload} />
           <DataState of={now}>
             {(d) => (
-              <>
-                <Parts />
+              <Tucks closed={d.closed} onChange={now.reload}>
+                <Parts closed={d.closed} />
                 <div className="mt-6 space-y-8">
+                  <div id="entry" className="scroll-mt-32"><Entry d={d} next={s?.enabled ? s.next_run_at : null} /></div>
                   <Top d={d} />
-                  <div id="entry" className="scroll-mt-32"><Entry d={d} /></div>
                   <Since />
                   <Glance d={d} />
                   <div id="coins" className="scroll-mt-32"><MyCoins d={d} /></div>
                   {/* Two columns that fill by themselves, so that a short card leaves no hole next to a tall one. */}
                   <div className="gap-6 lg:columns-2 [&>*]:mb-6 [&>*]:scroll-mt-32 [&>*]:break-inside-avoid">
-                    <div id="money"><Money m={d.money} /></div>
-                    <div id="ahead"><Ahead a={d.ahead} /></div>
-                    <Card title="Τι άλλαξε στην έρευνα" subtitle={kept.data?.report ? `Στη σύνοψη της ημέρας ${dayLabel(kept.data.report.day, true)}, σε σχέση με την προηγούμενη` : undefined}>
+                    <Closable id="money" card="money" title="Τα χρήματά σου"><Money m={d.money} /></Closable>
+                    <Closable id="ahead" card="ahead" title="Τι έρχεται"><Ahead a={d.ahead} /></Closable>
+                    <Closable card="changes" title="Τι άλλαξε στην έρευνα"><Card title="Τι άλλαξε στην έρευνα" subtitle={kept.data?.report ? `Στη σύνοψη της ημέρας ${dayLabel(kept.data.report.day, true)}, σε σχέση με την προηγούμενη` : undefined}>
                       <DataState of={kept}>
                         {(k) => (k.report ? <Changes diff={k.report.diff} labels={k.report.status_labels} /> : <p className="text-sm text-ink-300">Θα φανεί με την πρώτη σύνοψη: {athens(k.next_at)}</p>)}
                       </DataState>
-                    </Card>
-                    <Accuracy a={d.accuracy} />
-                    <div id="market">{d.market ? <Market m={d.market} /> : <Card title="Η αγορά"><p className="text-sm text-ink-300">Θα φανεί μετά την πρώτη ολοκληρωμένη σάρωση.</p></Card>}</div>
-                    <div id="news"><News d={d} /></div>
-                    <div id="system"><System d={d} next={s ? (s.enabled ? athens(s.next_run_at) : "Μόνο με το χέρι") : "—"} /></div>
-                    <Card title="Ο λογαριασμός σου" actions={<Badge tone={d.system.safety.done === d.system.safety.of ? "gain" : "warn"}>{`${d.system.safety.done} από ${d.system.safety.of}`}</Badge>}>
+                    </Card></Closable>
+                    <Closable card="accuracy" title="Πόσο σωστή ήταν η εφαρμογή"><Accuracy a={d.accuracy} /></Closable>
+                    <Closable id="market" card="market" title="Η αγορά">{d.market ? <Market m={d.market} /> : <Card title="Η αγορά"><p className="text-sm text-ink-300">Θα φανεί μετά την πρώτη ολοκληρωμένη σάρωση.</p></Card>}</Closable>
+                    <Closable id="news" card="news" title="Άλλες ειδήσεις που αξίζουν"><News d={d} /></Closable>
+                    <Closable id="system" card="system" title="Το σύστημα"><System d={d} next={s ? (s.enabled ? athens(s.next_run_at) : "Μόνο με το χέρι") : "—"} /></Closable>
+                    <Closable card="account" title="Ο λογαριασμός σου"><Card title="Ο λογαριασμός σου" actions={<Badge tone={d.system.safety.done === d.system.safety.of ? "gain" : "warn"}>{`${d.system.safety.done} από ${d.system.safety.of}`}</Badge>}>
                       <Safety s={d.system.safety} />
-                    </Card>
+                    </Card></Closable>
                   </div>
                 </div>
-              </>
+              </Tucks>
             )}
           </DataState>
         </div>

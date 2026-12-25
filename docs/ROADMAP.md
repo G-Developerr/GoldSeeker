@@ -411,7 +411,11 @@ Open: a try with a real Revolut X account.
       before comes back by itself (0.37.0, `app/parts.py`, `desktop/launcher.py`, `desktop/inapp_test.py`)
 - [x] After an update the page says once what changed (0.37.1)
 - [x] A coin that only Bitcoin holds back says so; no «used up» budget when nothing was spent (0.37.2)
-- [x] The chart goes back a month, three, six, a year or to the first price there is (0.37.3)
+- [x] The chart goes back a month, three, six, a year or to the first price there is (0.38.0)
+- [x] «Σε ποιο να μπω;» after every scan, first on the page and as a message; the best coins behind Bitcoin's door get every other
+      check, shown one by one (0.38.0, `services/entries.py`)
+- [x] A small ✕ on everything of the digest, with the way back in the notifications (0.38.0, `services/tuck.py`)
+- [x] A third virtual line: our rule without Bitcoin's door (0.38.0, `services/race.py`)
 - [x] The installer waits for an antivirus that reads the new program, and the app opens in one process while it does (0.36.0)
 
 Open: code signing (paid: only with the owner's OK).

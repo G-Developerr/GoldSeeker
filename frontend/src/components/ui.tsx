@@ -1,8 +1,13 @@
-import type { ComponentProps, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+"use client";
+
+import { createContext, useContext, type ComponentProps, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
 }
+
+/** The ✕ of the card around it (tuck.tsx): drawn once, never by a card inside the card. */
+export const CardClose = createContext<ReactNode>(null);
 
 export function Card({
   title,
@@ -17,18 +22,19 @@ export function Card({
   children: ReactNode;
   className?: string;
 }) {
+  const close = useContext(CardClose);
   return (
     <section className={cx("enter min-w-0 rounded-xl border border-ink-700 bg-ink-900/80 p-4 sm:p-5", className)}>
-      {(title || actions) && (
+      {(title || actions || close) && (
         <header className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-3 sm:flex-nowrap">
           <div className="min-w-0 flex-1 basis-40 sm:flex-initial sm:basis-auto">
             {title && <h2 className="text-sm font-semibold tracking-wide text-ink-100">{title}</h2>}
             {subtitle && <p className="mt-0.5 text-xs text-ink-400">{subtitle}</p>}
           </div>
-          {actions}
+          {close ? <div className="-mr-1.5 -mt-1 flex shrink-0 items-center gap-2">{actions}{close}</div> : actions}
         </header>
       )}
-      {children}
+      {close ? <CardClose.Provider value={null}>{children}</CardClose.Provider> : children}
     </section>
   );
 }

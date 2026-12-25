@@ -26,6 +26,7 @@ from app.services import (
     paper,
     reminders,
     research,
+    tuck,
     weekly,
 )
 
@@ -42,6 +43,26 @@ def get_channel_factory() -> channels.ChannelFactory:
 @router.get("/intelligence/digest")
 def get_digest(user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
     return digest.build(db, user)
+
+
+class CloseIn(BaseModel):
+    marks: list[str] = Field(min_length=1, max_length=200)
+    level: Literal["urgent", "important", "todo", "info"] = "info"
+    hidden: bool = True
+
+
+@router.get("/intelligence/digest/hidden")
+def get_put_away(user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return {"items": digest.put_away(db, user)}
+
+
+@router.post("/intelligence/digest/hidden")
+def put_away(body: CloseIn, user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, int]:
+    """The small ✕ of the digest, and «Επαναφορά» in the notifications."""
+    try:
+        return {"hidden": tuck.put(db, user, body.marks, body.hidden, body.level)}
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
 
 
 # ---- daily report ------------------------------------------------------------------------------

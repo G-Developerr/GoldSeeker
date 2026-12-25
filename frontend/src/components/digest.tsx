@@ -8,6 +8,7 @@ import type { AccountSafety, Digest, DigestCoin, DigestNews } from "@/lib/types"
 import { Pct } from "./learning";
 import { StatusBadge, changeTone } from "./market";
 import { scoreTone } from "./phase4";
+import { Close, useOpen } from "./tuck";
 import { Badge, Card, cx } from "./ui";
 import { Flash } from "./motion";
 import { Area } from "./visual";
@@ -89,6 +90,7 @@ function Shield() {
 
 function CoinCard({ c }: { c: DigestCoin }) {
   const h = c.holding;
+  const close = <Close marks={[c.mark]} title={`η κάρτα του ${c.symbol}`} className="-mr-2 -mt-1" />;
   const head = (
     <>
       <span className="min-w-0">
@@ -106,9 +108,9 @@ function CoinCard({ c }: { c: DigestCoin }) {
   return (
     <article className={cx("enter lit flex min-w-0 flex-col rounded-xl border bg-ink-900/80 p-4", c.level ? EDGE[c.level] : "border-ink-700")} aria-label={c.name}>
       {c.coingecko_id && c.has_page ? (
-        <Link href={asset(c.coingecko_id)} className="flex items-start justify-between gap-3 hover:opacity-80">{head}</Link>
+        <div className="flex items-start gap-1"><Link href={asset(c.coingecko_id)} className="flex min-w-0 flex-1 items-start justify-between gap-3 hover:opacity-80">{head}</Link>{close}</div>
       ) : (
-        <div className="flex items-start justify-between gap-3">{head}</div>
+        <div className="flex items-start gap-1"><div className="flex min-w-0 flex-1 items-start justify-between gap-3">{head}</div>{close}</div>
       )}
       {c.price_stale && <p className="mt-1 text-[11px] text-warn">{c.price_eur === null ? "Δεν έχω τιμή ακόμα" : `Τιμή από ${athens(c.price_at)}`}</p>}
 
@@ -162,35 +164,42 @@ function CoinCard({ c }: { c: DigestCoin }) {
   );
 }
 
-function Headline({ n }: { n: DigestNews }) {
-  return (
-    <li className="text-xs">
+function Headline({ n, closes }: { n: DigestNews; closes?: boolean }) {
+  const body = (
+    <div className="min-w-0 flex-1">
       <a href={n.url} target="_blank" rel="noopener noreferrer nofollow" className="break-words text-ink-200 hover:text-gold-300">{n.title}</a>
       <span className="mt-0.5 block text-[11px] text-ink-400">
         {n.flags_el.length > 0 && <b className={n.severity === "critical" ? "text-loss" : "text-warn"}>{n.flags_el.join(", ")} · </b>}
         {n.trust.also.length > 0 ? `${n.source}, ${n.trust.also.join(", ")}` : n.source}
         {n.trust.code !== "several" && n.trust.code !== "single" && ` (${n.trust.label.toLowerCase()})`} · {athens(n.published_at)}
       </span>
-    </li>
+    </div>
   );
+  return <li className="flex items-start gap-1 text-xs">{body}{closes && <Close marks={[`news:${n.id}`]} title={n.title} className="-mt-1" />}</li>;
 }
 
 const FIRST = 6;
 
 export function MyCoins({ d }: { d: Digest }) {
   const [all, setAll] = useState(false);
-  const held = d.coins.filter((c) => c.kinds.includes("real") || c.kinds.includes("wallet"));
-  const rest = d.coins.filter((c) => !held.includes(c));
+  const stays = useOpen();
+  const bought = (c: DigestCoin) => c.kinds.includes("real") || c.kinds.includes("wallet");
+  const open = d.coins.filter((c) => stays([c.mark]));
+  const held = open.filter(bought);
+  const rest = open.filter((c) => !bought(c));
+  const none = !d.coins.some(bought);
+  const away = d.coins.length - open.length;
+  if (!stays(["card:coins"])) return null;
   const shown = all ? rest : rest.slice(0, FIRST);
   const grid = "grid gap-4 md:grid-cols-2 xl:grid-cols-3";
   return (
     <section aria-label="Τα νομίσματά σου" className="space-y-6">
       <div>
-        <h2 className="text-base font-semibold text-ink-100">Τα αγορασμένα σου</h2>
+        <div className="flex items-center justify-between"><h2 className="text-base font-semibold text-ink-100">Τα αγορασμένα σου</h2><Close marks={["card:coins"]} title="Τα νομίσματά σου" /></div>
         <p className="mb-3 text-xs text-ink-400">Τιμές κάθε 5 λεπτά, επίπεδα και τεχνική εικόνα κάθε ώρα, πλήρης ανάλυση κάθε 3 ώρες. Σε μεγάλη κίνηση ή σπάσιμο επιπέδου έρχεται ειδοποίηση.</p>
         {held.length > 0 ? (
           <div className={grid}>{held.map((c) => <CoinCard key={c.coingecko_id ?? c.symbol} c={c} />)}</div>
-        ) : (
+        ) : !none ? <p className="text-sm text-ink-300">Τα έβγαλες από εδώ.</p> : (
           <Card>
             <p className="text-sm text-ink-200">Δεν έχεις γράψει ακόμα κάποια αγορά. Μόλις τη βάλεις στο Χαρτοφυλάκιο, το νόμισμα μπαίνει εδώ με την αξία, το κέρδος ή τη ζημιά του και πλήρη ανάλυση κάθε 3 ώρες.</p>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
@@ -213,9 +222,10 @@ export function MyCoins({ d }: { d: Digest }) {
           </>
         ) : (
           <p className="text-sm text-ink-300">
-            {held.length > 0 ? "Κανένα άλλο στη λίστα σου." : "Η λίστα σου είναι άδεια."} <Link href="/watchlist" className="text-gold-300 hover:underline">Βάλε όσα σε ενδιαφέρουν →</Link>
+            {away > 0 || held.length > 0 ? "Κανένα άλλο εδώ." : "Η λίστα σου είναι άδεια."} <Link href="/watchlist" className="text-gold-300 hover:underline">Βάλε όσα σε ενδιαφέρουν →</Link>
           </p>
         )}
+        {away > 0 && <p className="mt-3 text-xs text-ink-400">Έχεις βγάλει {count(away, "νόμισμα", "νομίσματα")}. <Link href="/notifications#hidden" className="text-gold-300 hover:underline">Δες τα →</Link></p>}
       </div>
     </section>
   );
@@ -306,7 +316,7 @@ export function Accuracy({ a }: { a: Digest["accuracy"] }) {
       )}
       {a.race.rows.length > 0 && (
         <div className="mt-4 border-t border-ink-800 pt-3">
-          <p className="mb-1 flex justify-between gap-3 text-xs text-ink-400"><span>Εικονικός αγώνας, {count(a.race.days ?? 0, "ημέρα", "ημέρες")}</span><Go href="/race">Δύο κανόνες</Go></p>
+          <p className="mb-1 flex justify-between gap-3 text-xs text-ink-400"><span>Εικονικός αγώνας, {count(a.race.days ?? 0, "ημέρα", "ημέρες")}</span><Go href="/race">Τρεις κανόνες</Go></p>
           <Rows rows={a.race.rows.map((r) => [r.label, <Pct key={r.key} v={r.return_pct} />])} />
           {a.race.early && <p className="mt-2 text-xs text-ink-400">Πολύ λίγες ημέρες για συμπέρασμα.</p>}
         </div>
@@ -365,9 +375,11 @@ export function Market({ m }: { m: NonNullable<Digest["market"]> }) {
 }
 
 export function News({ d }: { d: Digest }) {
+  const stays = useOpen();
+  const news = d.news.filter((n) => stays([`news:${n.id}`]));
   return (
     <Card title="Άλλες ειδήσεις που αξίζουν" subtitle="Το τελευταίο 24ωρο: κίνδυνοι, επίσημες ανακοινώσεις και όσα γράφουν πολλοί μαζί." actions={<Go href="/news">Όλες</Go>}>
-      {d.news.length ? <ul className="space-y-3">{d.news.map((n) => <Headline key={n.id} n={n} />)}</ul> : <p className="text-sm text-ink-300">Τίποτα που να ξεχωρίζει.</p>}
+      {news.length ? <ul className="space-y-3">{news.map((n) => <Headline key={n.id} n={n} closes />)}</ul> : <p className="text-sm text-ink-300">Τίποτα που να ξεχωρίζει.</p>}
     </Card>
   );
 }

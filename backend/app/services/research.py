@@ -617,37 +617,24 @@ def run_cycle(
         weights = scoring.get_weights(db)
         market["scoring"] = {"weights": weights, "engine": ENGINE_VERSION}
         final: list[AssetAssessment] = []
-        for a in sorted(analysed, key=lambda a: (-(a.technical_score or 0), -(a.data_quality or 0))):
-            if a.status != "WAIT FOR CONFIRMATION":
-                continue
+        held = 0
+
+        def full_check(a: AssetAssessment) -> scoring.Evaluation | None:
+            """Live spread, fundamentals, news and the score of all factors. None when it fails, with the
+            reason on the coin."""
             t = a.technical or {}
-            if a.venue_available is False:
-                continue  # reason "not_on_venue" already recorded
-            if a.price_eur is None:
-                a.reasons = [*a.reasons, "missing_data"]
-                continue
-            if t.get("eur_per_quote") is None:
-                a.reasons = [*a.reasons, "fx_unavailable"]
-                continue
-            if trend_reason:
-                a.reasons = [*a.reasons, trend_reason]
-                continue
-            if len(final) >= max_candidates:
-                a.reasons = [*a.reasons, "below_candidate_cap"]
-                continue
-            beat()
             try:
                 spread = providers.binance.spread_pct(a.candle_pair or "")
             except ProviderError:
                 a.reasons = [*a.reasons, "spread_unknown"]
-                continue  # liquidity unverified: not published
+                return None  # liquidity unverified: not published
             if spread is None:  # empty or one-sided order book
                 a.reasons, a.status = [*a.reasons, "empty_order_book"], "HIGH RISK"
-                continue
+                return None
             a.technical = {**t, "spread_pct": round(spread, 4)}
             if spread > MAX_SPREAD_PCT:
                 a.reasons, a.status = [*a.reasons, "wide_spread"], "HIGH RISK"
-                continue
+                return None
             f_flags, f_errors = _fundamental_flags(db, a.coingecko_id, phase3)
             ev = scoring.evaluate(
                 technical_status=a.status,
@@ -667,6 +654,35 @@ def run_cycle(
             a.evaluation = {**ev.to_dict(), "fundamentals_errors": f_errors}
             if ev.vetoes:
                 a.reasons, a.status = [*a.reasons, "risk_veto"], "HIGH RISK"
+                return None
+            return ev
+
+        for a in sorted(analysed, key=lambda a: (-(a.technical_score or 0), -(a.data_quality or 0))):
+            if a.status != "WAIT FOR CONFIRMATION":
+                continue
+            t = a.technical or {}
+            if a.venue_available is False:
+                continue  # reason "not_on_venue" already recorded
+            if a.price_eur is None:
+                a.reasons = [*a.reasons, "missing_data"]
+                continue
+            if t.get("eur_per_quote") is None:
+                a.reasons = [*a.reasons, "fx_unavailable"]
+                continue
+            if trend_reason:
+                # Bitcoin closes the door for all. The best few still get every other check, so that the owner
+                # sees what stands behind it: the answer is kept in the evaluation, the coin stays "waiting".
+                a.reasons = [*a.reasons, trend_reason]
+                if held < cfg.max_candidates:
+                    beat()
+                    held += full_check(a) is not None
+                continue
+            if len(final) >= max_candidates:
+                a.reasons = [*a.reasons, "below_candidate_cap"]
+                continue
+            beat()
+            ev = full_check(a)
+            if ev is None:
                 continue
             a.status = ev.status
             final.append(a)

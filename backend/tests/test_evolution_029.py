@@ -25,6 +25,7 @@ from app.services import (
     outcomes,
     pulse,
     race,
+    rule,
     slow_trend,
     supply,
     truth,
@@ -310,9 +311,10 @@ def test_the_race_starts_on_its_day_and_is_the_same_every_time(monkeypatch: pyte
     four = race.compute(src, race.START + timedelta(days=3))
     six = race.compute(src, race.START + timedelta(days=5))
     assert four["days"] == 4 and six["points"][:4] == four["points"] and six["points"][0]["day"] == "2026-12-21"
-    assert six["rule"]["coins"] == 3 and six["missing"] == []
+    assert six["rule"]["coins"] == six["open"]["coins"] == 3 and six["missing"] == []
+    assert race.OPEN_RULE == {**rule.LIVE_RULE, "btc_regime": False}  # nothing else differs
     assert "πολύ νωρίς" in race.verdict(six) and "προηγείται" not in race.verdict(six).split("δεν λέω")[0]
-    long = {**six, "days": 200, "slow": {"return_pct": 5, "drawdown_pct": 2}, "rule": {"return_pct": 1, "drawdown_pct": 9}, "btc": {"return_pct": 3, "drawdown_pct": 20}}
+    long = {**six, "days": 200, "slow": {"return_pct": 5, "drawdown_pct": 2}, "rule": {"return_pct": 1, "drawdown_pct": 9}, "open": {"return_pct": 2, "drawdown_pct": 9}, "btc": {"return_pct": 3, "drawdown_pct": 20}}
     assert "προηγείται η αργή τάση" in race.verdict(long) and "τύχη" in race.verdict(long)
 
 

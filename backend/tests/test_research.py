@@ -316,6 +316,10 @@ def test_no_candidates_while_bitcoin_is_below_its_ema200(seeded: Session) -> Non
     assert c.candidates == 0  # seven healthy pullbacks, and still nothing is published
     held = [a for a in _assets(seeded, c).values() if "btc_below_ema200" in a.reasons]
     assert held and all(a.status == "WAIT FOR CONFIRMATION" for a in held)
+    # behind the closed door they still get every other check, and nothing of it is published
+    assert all(a.evaluation and a.composite_score is not None and a.stage == "analysed" for a in held)
+    assert all("spread_pct" in a.technical for a in held)
+    assert seeded.scalars(select(SignalLedgerEntry)).all() == []
     assert "κάτω από τον EMA200" in (c.summary_text or "")
     assert "δεν πέρασε όλους" not in (c.summary_text or "")  # not the reason this time
 

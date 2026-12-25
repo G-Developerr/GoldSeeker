@@ -65,6 +65,7 @@ def opportunities(user: User = Depends(current_user), db: Session = Depends(get_
     vetoed = [a for a in assets if "risk_veto" in (a.reasons or [])]
     ctx = sizing.build_context(db, user)
     watched = set(db.scalars(select(WatchlistItem.coingecko_id).where(WatchlistItem.user_id == user.id)).all())
+    trend = ((c.market or {}).get("btc_trend") or {}).get("state")
     return {
         "cycle": _cycle_out(c),
         "items": [_item(db, ctx, a, watched) for a in cands],
@@ -72,9 +73,9 @@ def opportunities(user: User = Depends(current_user), db: Session = Depends(get_
             {"asset": {**_asset_out(a), "composite_score": a.composite_score}, "evaluation": scoring.explain(a.evaluation)}
             for a in vetoed
         ],
-        # A good technical picture, held back by Bitcoin's trend before anything else was asked. Seen, never proposed.
+        # A good technical picture, held back by Bitcoin's trend, with every other check. Seen, never proposed.
         "waiting": [
-            {**_asset_out(a), "composite_score": a.composite_score}
+            {**_asset_out(a), "composite_score": a.composite_score, "passes": entries.passes(a), "checks": entries.checks(a, trend)}
             for a in entries.waiting(db, list(assets))
         ],
         "has_profile": ctx.summary is not None,

@@ -24,7 +24,7 @@ from app.services.app_settings import get_setting, set_setting
 SAME_VISIT = timedelta(hours=3)
 TOO_LONG = timedelta(days=60)
 SHOWN = 4
-SUMMARIES = ("daily", "update")  # they only gather what stands here one by one
+SUMMARIES = ("daily", "update", "entry")  # they only gather what stands here one by one, or on top of the page
 RANK = {"critical": 0, "warning": 1, "info": 2}
 
 
@@ -86,7 +86,7 @@ def view(db: Session, user: User, src: paper.PriceSource, now: datetime | None =
 
 
 def facts(db: Session, user: User, src: paper.PriceSource, since: datetime, now: datetime) -> dict[str, Any]:
-    told = db.scalars(select(Notification).where(Notification.user_id == user.id, Notification.kind.not_in(SUMMARIES), Notification.created_at > since, Notification.created_at <= now)).all()
+    told = db.scalars(select(Notification).where(Notification.user_id == user.id, Notification.kind.not_in(SUMMARIES), Notification.created_at > since, Notification.created_at <= now, Notification.read_at.is_(None))).all()
     told = [n for n in told if not _went_in(n)]
     first = sorted(told, key=lambda n: (RANK.get(n.severity, 3), -n.created_at.timestamp()))
     once = list({n.title: n for n in reversed(first)}.values())[::-1]  # five headlines about one coin are one line
@@ -94,5 +94,5 @@ def facts(db: Session, user: User, src: paper.PriceSource, since: datetime, now:
     return {
         "since": since, "hours": round((now - since).total_seconds() / 3600, 1), "scans": scans, **_money(db, user, src, since, now),
         "told": len(told), "serious": sum(n.severity in ("critical", "warning") for n in told),
-        "messages": [{"id": n.id, "title": n.title, "severity": n.severity, "link": n.link, "at": n.created_at} for n in once[:SHOWN]],
+        "messages": [{"id": n.id, "title": n.title, "severity": n.severity, "link": n.link, "at": n.created_at, "ids": [x.id for x in told if x.title == n.title]} for n in once[:SHOWN]],
     }  # fmt: skip

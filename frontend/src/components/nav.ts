@@ -42,7 +42,7 @@ export const NAV: NavGroup[] = [
       { href: "/paper", label: "Paper Trading", icon: "M3 10l14-6-5 13-3-5z", words: "εικονικα χρηματα εξασκηση ψευτικα stop" },
       { href: "/journal", label: "Ημερολόγιο αποφάσεων", icon: "M5 3h10v14H5zM8 3v14M10.5 7h2.5M10.5 10h2.5", words: "σκεπτικο γιατι λογοι μαθημα journal" },
       { href: "/truth", label: "Πίνακας Αλήθειας", icon: "M4 4h12v12H4zM4 8h12M9 8v8M11.5 12l1 1 2-2.5", words: "σηματα κερδη ζημιες χασουρες αποτελεσμα ολα truth" },
-      { href: "/race", label: "Δύο κανόνες", icon: "M3 15c4 0 4-9 8-9h6M3 9c4 0 5 6 9 6h5", words: "συγκριση αργη ταση κανονας αγωνας slow trend race" },
+      { href: "/race", label: "Τρεις κανόνες", icon: "M3 15c4 0 4-9 8-9h6M3 9c4 0 5 6 9 6h5", words: "συγκριση αργη ταση κανονας αγωνας slow trend race" },
       { href: "/learning", label: "Ακρίβεια Σημάτων", icon: "M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM10 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", words: "αποτελεσματα ποσοστο brier" },
       { href: "/backtesting", label: "Backtesting Lab", icon: "M8 3h4M9 3v5l-5 8h12l-5-8V3", words: "δοκιμη ιστορικο παρελθον" },
       { href: "/reports", label: "Ιστορικές Αναφορές", icon: "M4 4h12v12H4zM7 13v-3M10 13V7M13 13v-5", words: "μηνας αναφορα reports" },

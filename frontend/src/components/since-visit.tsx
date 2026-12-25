@@ -5,8 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { Result } from "./digest";
 import { Pct, signTone } from "./learning";
 import { cx } from "./ui";
+import { X } from "./tuck";
 import { post } from "@/lib/api";
 import { athens, change, count, signed } from "@/lib/format";
+import { NOTIFICATIONS_CHANGED } from "@/lib/hooks";
 import type { SinceVisit } from "@/lib/types";
 
 const AGAIN = 3 * 3600_000; // the server counts openings closer than this as one visit
@@ -18,6 +20,15 @@ function ago(hours: number): string {
 
 /** What changed while the owner was away. Asked once when the page opens, and again when somebody comes back to a
  * window that stayed open for hours. */
+const CLOSED = "gs-since-closed";
+const wasClosed = (since: string) => {
+  try {
+    return localStorage.getItem(CLOSED) === since;
+  } catch {
+    return false;
+  }
+};
+
 export function Since() {
   const [v, setV] = useState<SinceVisit | null>(null);
   const asked = useRef(0);
@@ -27,7 +38,7 @@ export function Since() {
       if (document.visibilityState !== "visible" || Date.now() - asked.current < AGAIN) return;
       asked.current = Date.now();
       post<SinceVisit | null>("/api/today/visit", {})
-        .then((r) => here && setV(r))
+        .then((r) => here && setV(r && wasClosed(r.since) ? null : r))
         .catch(() => undefined); // the rest of the page says when the app does not answer
     };
     ask();
@@ -42,11 +53,25 @@ export function Since() {
   }, []);
   if (!v || (!v.mine && v.told === 0)) return null;
   const m = v.mine;
+  const close = () => {
+    try {
+      localStorage.setItem(CLOSED, v.since);
+    } catch {
+      // storage disabled: it is back with the next opening
+    }
+    setV(null);
+  };
+  /** Read and out of the list; it stays in the notifications. */
+  const read = (n: SinceVisit["messages"][number]) => {
+    setV({ ...v, told: v.told - n.ids.length, serious: v.serious - (n.severity === "info" ? 0 : n.ids.length), messages: v.messages.filter((x) => x.id !== n.id) });
+    void Promise.all(n.ids.map((id) => post(`/api/notifications/${id}/read`))).then(() => window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED)), () => undefined);
+  };
   return (
     <section aria-label="Από την τελευταία σου επίσκεψη" className="enter min-w-0 rounded-xl border border-gold-600/40 bg-ink-900/80 p-4 sm:p-5">
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <header className="flex items-center gap-x-4">
         <h2 className="text-sm font-semibold text-ink-100">Όσο έλειπες</h2>
-        <p className="text-xs text-ink-400">από {athens(v.since)} · {ago(v.hours)} · {count(v.scans, "σάρωση", "σαρώσεις")}</p>
+        <p className="min-w-0 flex-1 text-right text-xs text-ink-400">από {athens(v.since)} · {ago(v.hours)} · {count(v.scans, "σάρωση", "σαρώσεις")}</p>
+        <X onClick={close} label="Κλείσε το «Όσο έλειπες»" className="-my-1 -mr-1.5" />
       </header>
       <div className={cx("mt-3 grid gap-5", m && v.messages.length > 0 && "lg:grid-cols-[1fr_1.4fr]")}>
         {m && (
@@ -69,10 +94,11 @@ export function Since() {
             <p className="text-xs text-ink-400">{count(v.told, "ειδοποίηση", "ειδοποιήσεις")}{v.serious > 0 && v.serious < v.told && <>, {count(v.serious, "σημαντική", "σημαντικές")}</>}</p>
             <ul className="mt-1.5 space-y-1.5 text-sm">
               {v.messages.map((n, i) => (
-                <li key={n.id} className="flex animate-rise items-baseline gap-2.5" style={{ animationDelay: `${60 + i * 50}ms` }}>
-                  <span aria-hidden className={cx("h-1.5 w-1.5 shrink-0 -translate-y-0.5 rounded-full", n.severity === "critical" ? "bg-loss" : n.severity === "warning" ? "bg-warn" : "bg-ink-500")} />
+                <li key={n.id} className="flex animate-rise items-center gap-2.5" style={{ animationDelay: `${60 + i * 50}ms` }}>
+                  <span aria-hidden className={cx("h-1.5 w-1.5 shrink-0 rounded-full", n.severity === "critical" ? "bg-loss" : n.severity === "warning" ? "bg-warn" : "bg-ink-500")} />
                   <Link href={n.link || "/notifications"} className="min-w-0 flex-1 break-words text-ink-200 hover:text-gold-300">{n.title}</Link>
                   <span className="shrink-0 text-xs tabular-nums text-ink-400">{athens(n.at)}</span>
+                  <X onClick={() => read(n)} label={`Βγάλε από εδώ: ${n.title}`} className="-my-1" />
                 </li>
               ))}
             </ul>

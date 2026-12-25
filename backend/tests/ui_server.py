@@ -142,14 +142,15 @@ def _race() -> dict[str, object]:
     from app.services import race
 
     days = [date.today() - timedelta(days=130 - i) for i in range(130)]
-    points = [{"day": d.isoformat(), "slow": round(i * 0.05, 2), "rule": round(i * 0.09 - 4 + 3 * (i % 17) / 17, 2), "btc": round(12 * (i % 60) / 60 - 5, 2)} for i, d in enumerate(days)]
+    points = [{"day": d.isoformat(), "slow": round(i * 0.05, 2), "rule": round(i * 0.09 - 4 + 3 * (i % 17) / 17, 2), "open": round(i * 0.07 - 5 + 4 * (i % 23) / 23, 2), "btc": round(12 * (i % 60) / 60 - 5, 2)} for i, d in enumerate(days)]
     trades = [{"symbol": "SOL", "entry": days[90].isoformat(), "exit": None, "score": 71, "return_pct": 4.2, "reason": None},
               {"symbol": "ADA", "entry": days[20].isoformat(), "exit": days[31].isoformat(), "score": 68, "return_pct": -9.4, "reason": "Stop"}]  # fmt: skip
     return {"race": {
         "version": race.VERSION, "start": days[0].isoformat(), "end": days[-1].isoformat(), "days": 130, "points": points,
         "slow": {"return_pct": 6.45, "drawdown_pct": 1.2, "trades": 14, "held": {"BTC": 9.3, "ETH": 4.1}, "invested_pct": 16.0},
         "rule": {"return_pct": 9.4, "drawdown_pct": 7.7, "trades": 1, "open": 1, "btc_above": True, "coins": 37},
-        "btc": {"return_pct": -3.2, "drawdown_pct": 17.0}, "rule_trades": trades, "missing": ["KSM"],
+        "open": {"return_pct": 6.1, "drawdown_pct": 9.8, "trades": 2, "open": 1, "coins": 37},
+        "btc": {"return_pct": -3.2, "drawdown_pct": 17.0}, "rule_trades": trades, "open_trades": [*trades, {"symbol": "PEPE", "entry": days[12].isoformat(), "exit": days[19].isoformat(), "score": 77, "return_pct": 6.3, "reason": "Κινούμενο stop"}], "missing": ["KSM"],
     }}  # fmt: skip
 
 
