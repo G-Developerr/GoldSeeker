@@ -58,13 +58,13 @@ function Between({ c }: { c: DigestCoin }) {
   if (!low || !high || !p || high <= low) return null;
   const at = Math.min(100, Math.max(0, ((p - low) / (high - low)) * 100));
   return (
-    <div className="mt-3" role="img" aria-label={`Ακύρωση ${price(low)}, τώρα ${price(p)}, αντίσταση ${price(high)}`}>
+    <div className="mt-3" role="img" aria-label={`Κάτω όριο ${price(low)}, τώρα ${price(p)}, πάνω όριο ${price(high)}`}>
       <div className="relative h-1.5 rounded-full bg-linear-to-r from-loss/60 via-ink-600 to-gain/60">
         <span className="absolute top-1/2 h-3.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gold-300 ring-2 ring-ink-900" style={{ left: `${at}%` }} />
       </div>
       <div className="mt-1.5 flex justify-between gap-3 text-[11px] tabular-nums text-ink-400">
-        <span>Ακύρωση {price(low)}</span>
-        <span className="text-right">Αντίσταση {price(high)}</span>
+        <span>Κάτω όριο {price(low)}</span>
+        <span className="text-right">Πάνω όριο {price(high)}</span>
       </div>
     </div>
   );
@@ -140,16 +140,16 @@ function CoinCard({ c }: { c: DigestCoin }) {
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         {c.status && <StatusBadge s={c.status} waitsForBtc={c.waits_for_btc} />}
-        <Score label="Τεχνικό" v={c.technical_score} before={c.score_before} />
+        <Score label="Εικόνα τιμής" v={c.technical_score} before={c.score_before} />
         {c.score_now !== null && <Score label="Τώρα" v={c.score_now} />}
-        {c.composite_score !== null && <Score label="Συνολικό" v={c.composite_score} />}
+        {c.composite_score !== null && <Score label="Συνολικός βαθμός" v={c.composite_score} />}
         {c.funding?.crowded && c.funding.crowded !== "even" && <Badge tone="warn">{c.funding.crowded === "buyers" ? "Πολλοί ποντάρουν στην άνοδο" : "Πολλοί ποντάρουν στην πτώση"}</Badge>}
       </div>
       {(c.vetoes_el.length > 0 || c.red_flags.length > 0) && (
         <p className="mt-2 text-xs text-warn">{[...c.vetoes_el, ...c.red_flags.map((f) => f.label)].join(" · ")}</p>
       )}
 
-      {c.checked_at && <p className="mt-2 text-[11px] text-ink-400">Επίπεδα και εικόνα από τον ωριαίο έλεγχο, {athens(c.checked_at)}</p>}
+      {c.checked_at && <p className="mt-2 text-[11px] text-ink-400">Όρια και εικόνα από τον ωριαίο έλεγχο, {athens(c.checked_at)}</p>}
 
       <div className="mt-auto pt-3">
         {c.news.length > 0 ? (
@@ -196,7 +196,7 @@ export function MyCoins({ d }: { d: Digest }) {
     <section aria-label="Τα νομίσματά σου" className="space-y-6">
       <div>
         <div className="flex items-center justify-between"><h2 className="text-base font-semibold text-ink-100">Τα αγορασμένα σου</h2><Close marks={["card:coins"]} title="Τα νομίσματά σου" /></div>
-        <p className="mb-3 text-xs text-ink-400">Τιμές κάθε 5 λεπτά, επίπεδα και τεχνική εικόνα κάθε ώρα, πλήρης ανάλυση κάθε 3 ώρες. Σε μεγάλη κίνηση ή σπάσιμο επιπέδου έρχεται ειδοποίηση.</p>
+        <p className="mb-3 text-xs text-ink-400">Τιμές κάθε 5 λεπτά, όρια και εικόνα τιμής κάθε ώρα, πλήρης ανάλυση κάθε 3 ώρες. Σε μεγάλη κίνηση ή σπάσιμο ορίου έρχεται ειδοποίηση.</p>
         {held.length > 0 ? (
           <div className={grid}>{held.map((c) => <CoinCard key={c.coingecko_id ?? c.symbol} c={c} />)}</div>
         ) : !none ? <p className="text-sm text-ink-300">Τα έβγαλες από εδώ.</p> : (
@@ -341,7 +341,7 @@ export function Market({ m }: { m: NonNullable<Digest["market"]> }) {
   const sectors = (rows: { label: string; change_7d_pct: number }[]) => rows.map((s) => `${s.label} ${change(s.change_7d_pct)}`).join(" · ");
   const rows: [ReactNode, ReactNode][] = [
     ["Κλίμα", <Badge key="r" tone={regime.tone}>{regime.label}</Badge>],
-    ["Τάση του Bitcoin", m.btc_trend === "above" || m.btc_trend === "below" ? `${m.btc_trend === "above" ? "Ανοδική" : "Πτωτική"}, ${m.btc_gap_pct == null ? "" : `${number1(Math.abs(m.btc_gap_pct))}% `}${m.btc_trend === "above" ? "πάνω" : "κάτω"} από τον EMA200` : "Άγνωστη"],
+    ["Τάση του Bitcoin", m.btc_trend === "above" || m.btc_trend === "below" ? `${m.btc_trend === "above" ? "Ανοδική" : "Πτωτική"}, ${m.btc_gap_pct == null ? "" : `${number1(Math.abs(m.btc_gap_pct))}% `}${m.btc_trend === "above" ? "πάνω" : "κάτω"} από τον μέσο όρο 200 ημερών` : "Άγνωστη"],
     ["Όλη η αγορά", <>{compactMoney(m.total_cap_eur)} <Pct v={m.total_change_24h_pct} /></>],
   ];
   if (m.btc_dominance_pct !== null) rows.push(["Μερίδιο του Bitcoin στην αγορά", `${number1(m.btc_dominance_pct)}%`]);

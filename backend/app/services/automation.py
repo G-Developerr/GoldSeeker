@@ -233,7 +233,7 @@ def check_holdings(db: Session, user: User, factory: channels.ChannelFactory) ->
             title = f"{h['symbol']}: {watchlist.ALERT_TITLE['invalidated']}"
             sent = notifications.notify(
                 db, user, "holding", f"hold:inv:{cg}", title,
-                "Ένα νόμισμα που έχεις έπεσε κάτω από το επίπεδο ακύρωσης της τεχνικής εικόνας. "
+                "Ένα νόμισμα που έχεις έπεσε κάτω από την τιμή όπου χαλάει η καλή του εικόνα. "
                 "Το GoldSeeker δεν πουλάει ποτέ μόνο του: δες το στο Χαρτοφυλάκιο και αποφάσισε εσύ.",
                 severity="warning", link="/portfolio", window=HOLDING_WINDOW, factory=factory,
             )

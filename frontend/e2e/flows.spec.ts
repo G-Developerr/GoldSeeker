@@ -183,7 +183,7 @@ test("the digest answers which coin to enter, also when it is none", async ({ pa
   await page.goto("/");
   const card = page.locator("#entry");
   await expect(card).toContainText("Σε ποιο να μπω;");
-  await expect(card).toContainText(/Τώρα σε κανένα|Σε κανένα ακόμα|Πέρασαν όλα τα φίλτρα/);
+  await expect(card).toContainText(/Τώρα σε κανένα|Σε κανένα ακόμα|Πέρασαν όλους τους ελέγχους/);
   await expect(card.getByRole("link").nth(1)).toBeVisible();
 });
 

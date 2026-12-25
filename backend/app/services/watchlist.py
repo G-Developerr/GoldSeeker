@@ -130,8 +130,8 @@ def update(db: Session, user: User, item_id: int, changes: dict[str, Any]) -> Wa
 ALERT_TITLE = {
     "below": "έπεσε στο όριο τιμής που όρισες",
     "above": "έφτασε στο όριο τιμής που όρισες",
-    "invalidated": "κάτω από το επίπεδο ακύρωσης",
-    "near_invalidation": "πολύ κοντά στο επίπεδο ακύρωσης",
+    "invalidated": "έσπασε το κάτω όριό του",
+    "near_invalidation": "πολύ κοντά στο κάτω όριό του",
 }
 
 
@@ -172,9 +172,9 @@ def items(db: Session, user: User, now: datetime | None = None) -> list[dict[str
             if it.alert_above_eur is not None and price >= it.alert_above_eur:
                 alerts.append({"code": "above", "label": f"Η τιμή έφτασε σε ή πάνω από {coin_price(it.alert_above_eur)} που όρισες"})
             if inv and price <= inv:
-                alerts.append({"code": "invalidated", "label": f"Κάτω από το προηγούμενο επίπεδο ακύρωσης ({coin_price(inv)}): η τεχνική ιδέα ακυρώθηκε"})
+                alerts.append({"code": "invalidated", "label": f"Έσπασε το προηγούμενο κάτω όριό του ({coin_price(inv)}): η καλή εικόνα χάλασε"})
             elif inv and price <= inv * NEAR_INVALIDATION:
-                alerts.append({"code": "near_invalidation", "label": f"Πολύ κοντά στο προηγούμενο επίπεδο ακύρωσης ({coin_price(inv)}, έως 3%)"})
+                alerts.append({"code": "near_invalidation", "label": f"Πολύ κοντά στο προηγούμενο κάτω όριό του ({coin_price(inv)}, έως 3%)"})
         ev = (latest.evaluation or {}) if latest else {}
         out.append(
             {

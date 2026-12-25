@@ -255,16 +255,16 @@ def _judge(c: dict[str, Any]) -> list[tuple[str, str]]:
         old = at is not None and utcnow() - at >= guard.NEWS_FOR  # news once, then a reminder
         back = price is not None and not c["price_stale"] and price > stop  # it broke, was kept, and the price came back
         if back and at is not None:
-            add("important", f"έσπασε το κινούμενο stop στις {athens_local(at):%d/%m} και η τιμή ξαναγύρισε πάνω του")
+            add("important", f"έσπασε το stop του στις {athens_local(at):%d/%m} και η τιμή ξαναγύρισε πάνω του")
         else:
-            add("important" if old else "urgent", f"κάτω από το κινούμενο stop από τις {athens_local(at):%d/%m}" if old else "έπεσε κάτω από το κινούμενο stop")
+            add("important" if old else "urgent", f"κάτω από το stop του από τις {athens_local(at):%d/%m}" if old else "έπεσε κάτω από το stop του")
     elif stop and price is not None and not c["price_stale"] and price <= stop * (1 + guard.NEAR / 100):
-        add("important", "πολύ κοντά στο κινούμενο stop")
+        add("important", "πολύ κοντά στο stop του")
     elif price is not None and not c["price_stale"] and inv and not (stop and stop >= inv):
         if price <= inv:
-            add("urgent" if held else "important", "κάτω από το επίπεδο ακύρωσης")
+            add("urgent" if held else "important", "έσπασε το κάτω όριό του")
         elif price <= inv * (1 + NEAR / 100):
-            add("important" if held else "info", "πολύ κοντά στο επίπεδο ακύρωσης")
+            add("important" if held else "info", "πολύ κοντά στο κάτω όριό του")
     for code in ("below", "above"):
         if code in codes:
             add("urgent", watchlist.ALERT_TITLE[code])
@@ -292,10 +292,10 @@ def _judge(c: dict[str, Any]) -> list[tuple[str, str]]:
         add("important", "η έρευνα το βλέπει ως υψηλό ρίσκο")
     now_, was = c["technical_score"], c["score_before"]
     if now_ is not None and was is not None and abs(now_ - was) >= SCORE_MOVE:
-        add("info", f"τεχνικό σκορ {was} → {now_}")
+        add("info", f"η εικόνα της τιμής πήγε από {was} σε {now_} στα 100")
     res = c["resistance_eur"]
     if held and price is not None and res and price < res <= price * (1 + NEAR / 100):
-        add("info", "κοντά στην αντίσταση")
+        add("info", "κοντά στο πάνω όριό του")
     if held and c["funding"] and c["funding"]["crowded"] == "buyers":
         add("info", "πολλοί ποντάρουν με δανεικά στην άνοδο")
     found.sort(key=lambda x: LEVELS.index(x[0]))
@@ -308,15 +308,15 @@ def _sentence(c: dict[str, Any]) -> str:
         return c["missing"] if c["missing"].endswith(".") else f"Δεν αναλύθηκε: {c['missing']}."
     parts = []
     if c["above_ema200"] is not None:
-        parts.append("Μακροπρόθεσμα ανοδικό" if c["above_ema200"] else "Μακροπρόθεσμα πτωτικό")
+        parts.append("Τους τελευταίους μήνες ανεβαίνει" if c["above_ema200"] else "Τους τελευταίους μήνες πέφτει")
     price, inv, res = c["price_eur"], c["invalidation_eur"], c["resistance_eur"]
     if price and c["stop_eur"]:
         parts.append(f"{_plain((price / c['stop_eur'] - 1) * 100)} πάνω από το stop σου ({coin_price(c['stop_eur'])})" if not c["stop_broken"] else f"έσπασε το stop σου ({coin_price(c['stop_eur'])})")
     elif price and inv:
-        parts.append(f"{_plain((price / inv - 1) * 100)} πάνω από την ακύρωση ({coin_price(inv)})" if price > inv else f"έσπασε την ακύρωση ({coin_price(inv)})")
+        parts.append(f"{_plain((price / inv - 1) * 100)} πάνω από το κάτω όριό του ({coin_price(inv)})" if price > inv else f"έσπασε το κάτω όριό του ({coin_price(inv)})")
     if price and res and res > price:
-        parts.append(f"αντίσταση στα {coin_price(res)}, {_plain((res / price - 1) * 100)} πιο ψηλά")
-    return (", ".join(parts) + "." if parts else "") or "Χωρίς ξεκάθαρα επίπεδα τώρα."
+        parts.append(f"πάνω όριο στα {coin_price(res)}, {_plain((res / price - 1) * 100)} πιο ψηλά")
+    return (", ".join(parts) + "." if parts else "") or "Χωρίς ξεκάθαρα όρια τώρα."
 
 
 def _plain(v: float) -> str:
@@ -329,10 +329,10 @@ OWNED = {"real": "το έχεις αγορασμένο", "wallet": "σε πορ�
 # The same thing said of many coins is one thing: "6 coins are under their stop", with the six inside it.
 FOLD = 3
 KINDS = {
-    "stop": ("κάτω από το κινούμενο stop τους", "/guard", "Φύλακας"),
-    "near_stop": ("πολύ κοντά στο κινούμενο stop τους", "/guard", "Φύλακας"),
-    "level": ("κάτω από το επίπεδο ακύρωσης", "/portfolio", "Χαρτοφυλάκιο"),
-    "near_level": ("πολύ κοντά στο επίπεδο ακύρωσης", "/portfolio", "Χαρτοφυλάκιο"),
+    "stop": ("έπεσαν κάτω από το stop τους", "/guard", "Φύλακας"),
+    "near_stop": ("είναι πολύ κοντά στο stop τους", "/guard", "Φύλακας"),
+    "level": ("έσπασαν το κάτω όριό τους", "/portfolio", "Χαρτοφυλάκιο"),
+    "near_level": ("είναι πολύ κοντά στο κάτω όριό τους", "/portfolio", "Χαρτοφυλάκιο"),
     "up": (f"ανέβηκαν πάνω από {BIG_MOVE:.0f}% σε 24 ώρες", "/market", "Αγορά"),
     "down": (f"έπεσαν πάνω από {BIG_MOVE:.0f}% σε 24 ώρες", "/market", "Αγορά"),
 }
@@ -343,9 +343,9 @@ def _kind(c: dict[str, Any]) -> str | None:
     if len(c["strong"]) != 1:
         return None
     text, day = c["strong"][0], c["change_24h_pct"]
-    if "κινούμενο stop" in text:
+    if "stop του" in text:
         return "near_stop" if text.startswith("πολύ κοντά") else None if "ξαναγύρισε" in text else "stop"
-    if "επίπεδο ακύρωσης" in text:
+    if "κάτω όριό του" in text:
         return "near_level" if text.startswith("πολύ κοντά") else "level"
     if text.endswith("σε 24 ώρες") and day is not None and abs(day) >= BIG_MOVE:
         return "up" if day > 0 else "down"
@@ -492,10 +492,10 @@ def _market_items(db: Session, cycle: ResearchCycle, before: ResearchCycle | Non
     trend, trend_was = (m.get("btc_trend") or {}).get("state"), (was.get("btc_trend") or {}).get("state")
     if trend in ("above", "below") and trend_was in ("above", "below") and trend != trend_was:
         up = trend == "above"
-        out.append(_item("important", "market", f"Το Bitcoin πέρασε {'πάνω' if up else 'κάτω'} από τον EMA200",
-                         "Ο κανόνας της εφαρμογής επιτρέπει ξανά νέα σήματα." if up else "Ο κανόνας της εφαρμογής σταματά τα νέα σήματα μέχρι να ξαναπεράσει πάνω.", "/research", "Κέντρο Έρευνας"))
+        out.append(_item("important", "market", f"Το Bitcoin πέρασε {'πάνω' if up else 'κάτω'} από τον μέσο όρο 200 ημερών",
+                         "Η εφαρμογή μπορεί ξανά να προτείνει αγορές." if up else "Η εφαρμογή δεν προτείνει νέες αγορές μέχρι να ξαναπεράσει πάνω.", "/research", "Κέντρο Έρευνας"))
     elif (gap := (m.get("btc_trend") or {}).get("gap_pct")) is not None and abs(gap) < NEAR_TREND:
-        out.append(_item("info", "market", f"Το Bitcoin είναι μόλις {_plain(gap)} {'πάνω' if trend == 'above' else 'κάτω'} από τον EMA200",
+        out.append(_item("info", "market", f"Το Bitcoin είναι μόλις {_plain(gap)} {'πάνω' if trend == 'above' else 'κάτω'} από τον μέσο όρο 200 ημερών",
                          "Εκεί αλλάζει η γνώμη του κανόνα για όλη την αγορά: μην πάρεις βιαστικές αποφάσεις πριν ξεκαθαρίσει.", "/market", "Αγορά"))
     if m.get("regime") and was.get("regime") and m["regime"] != was["regime"]:
         el = daily_report.REGIME_EL
@@ -505,10 +505,10 @@ def _market_items(db: Session, cycle: ResearchCycle, before: ResearchCycle | Non
         out.append(_item("important", "market", f"Το Bitcoin {'ανέβηκε' if btc.change_24h_pct > 0 else 'έπεσε'} {_plain(btc.change_24h_pct)} σε 24 ώρες", "Συνήθως παρασύρει και τα υπόλοιπα νομίσματα.", "/market", "Αγορά"))
     up = [a for a in candidates if a.status in daily_report.UPGRADED]
     if up:
-        out.append(_item("important", "research", f"Πέρασαν όλα τα φίλτρα: {', '.join(a.symbol for a in up)}", "Αποτέλεσμα έρευνας, όχι εντολή αγοράς. Δες πρώτα τους λόγους και τα όριά σου.", "/opportunities", "Διάβασε γιατί"))
+        out.append(_item("important", "research", f"Πέρασαν όλους τους ελέγχους: {', '.join(a.symbol for a in up)}", "Αποτέλεσμα έρευνας, όχι εντολή αγοράς. Δες πρώτα τους λόγους και τα όριά σου.", "/opportunities", "Διάβασε γιατί"))
     new = [a.symbol for a in candidates if a.coingecko_id not in old and a not in up]
     if new:
-        out.append(_item("info", "research", f"{'Νέος υποψήφιος' if len(new) == 1 else 'Νέοι υποψήφιοι'} της έρευνας: {', '.join(new)}", "Περιμένουν επιβεβαίωση.", "/opportunities", "Άνοιγμα"))
+        out.append(_item("info", "research", f"{'Ξεχώρισε' if len(new) == 1 else 'Ξεχώρισαν'} σήμερα: {', '.join(new)}", "Θέλει κι άλλους ελέγχους πριν αξίζει αγορά." if len(new) == 1 else "Θέλουν κι άλλους ελέγχους πριν αξίζουν αγορά.", "/opportunities", "Άνοιγμα"))
     return out
 
 
@@ -610,15 +610,15 @@ def _brief(coins: list[dict[str, Any]], money: dict[str, Any], cycle: ResearchCy
             text += f" Πιο έντονη κίνηση: {top['symbol']} {_pct(top['change_24h_pct'])}."
         out.append(text)
     if market is not None:
-        side = {"above": "πάνω από τον EMA200 (ανοδική τάση)", "below": "κάτω από τον EMA200 (πτωτική τάση)"}.get(market["btc_trend"] or "")
+        side = {"above": "πάνω από τον μέσο όρο 200 ημερών, άρα σε ανοδική τάση", "below": "κάτω από τον μέσο όρο 200 ημερών, άρα σε πτωτική τάση"}.get(market["btc_trend"] or "")
         text = f"Κλίμα αγοράς: {daily_report.REGIME_EL.get(market['regime'] or 'unknown', 'άγνωστο')}."
         out.append(text + (f" Το Bitcoin είναι {side}." if side else ""))
     if cycle is not None:
-        out.append(f"Η έρευνα ξεχώρισε {_n(candidates, 'υποψήφιο', 'υποψήφια')} από {cycle.universe_size} νομίσματα." if candidates
-                   else "Η έρευνα δεν βγάζει νέα σήματα όσο το Bitcoin είναι κάτω από τον EMA200." if market and market["btc_trend"] == "below"
-                   else "Η έρευνα δεν βρήκε υποψήφιο: τίποτα δεν πέρασε όλα τα φίλτρα.")
+        out.append(f"Η έρευνα ξεχώρισε {_n(candidates, 'νόμισμα', 'νομίσματα')} από τα {cycle.universe_size} που κοίταξε." if candidates
+                   else "Όσο το Bitcoin είναι σε πτωτική τάση, η έρευνα δεν προτείνει νέες αγορές." if market and market["btc_trend"] == "below"
+                   else "Η έρευνα δεν βρήκε κάτι που να αξίζει: κανένα δεν πέρασε όλους τους ελέγχους.")
     if money["has_profile"] and not money["real_money_allowed"]:
-        out.append("Φάση αποθεματικού: μόνο εικονικές αγορές προς το παρόν.")
+        out.append("Πρώτα γεμίζει το αποθεματικό σου: προς το παρόν μόνο αγορές με εικονικά χρήματα.")
     return out
 
 

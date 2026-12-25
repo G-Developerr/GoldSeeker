@@ -79,7 +79,7 @@ def test_a_bought_coin_that_broke_its_level_comes_first(db: Session) -> None:
     scan(db, 25, {"SOL": {"technical_score": 60}, "ADA": {}})
     scan(db, 1, {"SOL": {"price_eur": 70.0, "status": "AVOID", "technical_score": 30}, "ADA": {"change_24h_pct": 12.0}})
     d = digest.build(db, u)
-    assert d["verdict"]["tone"] == "urgent" and d["top"][0]["title"].startswith("SOL: κάτω από το επίπεδο ακύρωσης")
+    assert d["verdict"]["tone"] == "urgent" and d["top"][0]["title"].startswith("SOL: έσπασε το κάτω όριό του")
     sol, ada = d["coins"]
     assert (sol["kinds"], ada["kinds"]) == (["real"], ["watch"])
     assert (sol["status_before"], sol["status"], sol["score_before"], sol["technical_score"]) == ("HOLD / MONITOR", "AVOID", 60, 30)
@@ -95,7 +95,7 @@ def test_calm_coins_are_shown_but_not_shouted(db: Session) -> None:
     scan(db, 1, {"SOL": {}})
     d = digest.build(db, u)
     assert d["coins"][0]["level"] is None and not any(t.startswith("SOL") for t in titles(d))
-    assert "Μακροπρόθεσμα ανοδικό" in d["coins"][0]["text"] and "25,0% πάνω από την ακύρωση" in d["coins"][0]["text"]
+    assert "Τους τελευταίους μήνες ανεβαίνει" in d["coins"][0]["text"] and "25,0% πάνω από το κάτω όριό του" in d["coins"][0]["text"]
 
 
 def test_which_one_to_enter_has_an_answer_with_names(db: Session) -> None:
@@ -126,7 +126,7 @@ def test_an_old_price_never_raises_an_alarm(db: Session) -> None:
     real(db, u, "buy", 9, "2", "110", "sol", "SOL")
     scan(db, 30, {"SOL": {"price_eur": 70.0}})
     d = digest.build(db, u)
-    assert d["coins"][0]["price_stale"] and not any("ακύρωσης" in t for t in titles(d))
+    assert d["coins"][0]["price_stale"] and not any("όριό του" in t for t in titles(d))
 
 
 @pytest.mark.parametrize(
@@ -163,8 +163,8 @@ def test_limits_approvals_and_changes_of_the_market_are_there(db: Session) -> No
     scan(db, 1, {"SOL": {"stage": "candidate", "status": "POTENTIAL OPPORTUNITY"}}, {"regime": "risk_off", "btc_trend": {"state": "below"}})
     got = digest.build(db, u)
     important = titles(got, "important")
-    assert "Κανόνας #1: κάτι ζητά έγκριση για έξοδο" in important and "Το Bitcoin πέρασε κάτω από τον EMA200" in important
-    assert "Πέρασαν όλα τα φίλτρα: SOL" in important and any("κλίμα της αγοράς" in t for t in titles(got, "info"))
+    assert "Κανόνας #1: κάτι ζητά έγκριση για έξοδο" in important and "Το Bitcoin πέρασε κάτω από τον μέσο όρο 200 ημερών" in important
+    assert "Πέρασαν όλους τους ελέγχους: SOL" in important and any("κλίμα της αγοράς" in t for t in titles(got, "info"))
     order = [digest.LEVELS.index(i["level"]) for i in got["top"]]
     assert order == sorted(order)
 
@@ -174,11 +174,11 @@ def test_the_message_of_the_morning_names_coins_and_never_amounts(db: Session) -
     real(db, u, "buy", 3, "2", "1234.5", "sol", "SOL")
     scan(db, 1, {"SOL": {"price_eur": 70.0}}, now=NOON)
     lines = digest.message(db, u, NOON)
-    assert lines[0].startswith("SOL: κάτω από") and not any("€" in x or "2FA" in x or "κόστος" in x for x in lines)
+    assert lines[0].startswith("SOL: έσπασε το κάτω όριό") and not any("€" in x or "2FA" in x or "κόστος" in x for x in lines)
     f = Fakes()
     automation.ensure_daily_report(db, NOON, factory=f)
     body = db.scalars(select(Notification).where(Notification.kind == "daily")).one().body
-    assert body.startswith("SOL: κάτω από") and "€" not in body.split("\n")[0]
+    assert body.startswith("SOL: έσπασε το κάτω όριό") and "€" not in body.split("\n")[0]
 
 
 def test_the_assistant_reads_the_same_list(db: Session) -> None:

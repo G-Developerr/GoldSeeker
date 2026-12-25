@@ -263,7 +263,7 @@ def news(db: Session, user: User, now: datetime | None = None) -> list[News]:
         price = h["price_eur"] if not h["price_stale"] else None
         under = s.broken_at is None and price is not None and price <= s.stop_eur
         if under or (s.broken_at is not None and now - s.broken_at < NEWS_FOR):
-            out.append(News(f"guard:broken:{key}", s.symbol, s.coingecko_id, "broken", "έπεσε κάτω από το κινούμενο stop"))
+            out.append(News(f"guard:broken:{key}", s.symbol, s.coingecko_id, "broken", "έπεσε κάτω από το stop του"))
         elif s.broken_at is None and _locked(h, s, portfolio.active_venue(db)):
             out.append(News(f"guard:safe:{key}", s.symbol, s.coingecko_id, "safe", "το stop πέρασε πάνω από όσα πλήρωσες"))
     return out

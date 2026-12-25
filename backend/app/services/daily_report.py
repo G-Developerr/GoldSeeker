@@ -216,17 +216,17 @@ def headlines(data: dict[str, Any], diff: dict[str, Any]) -> list[str]:
     out: list[str] = []
     cyc = data["cycle"]
     if cyc.get("stale"):
-        out.append("Προσοχή: ο τελευταίος κύκλος έρευνας είναι παλαιότερος από 26 ώρες. Ο υπολογιστής ήταν κλειστός ή σε αναστολή;")
+        out.append("Προσοχή: η τελευταία σάρωση έγινε πριν από περισσότερες από 26 ώρες. Ο υπολογιστής ήταν κλειστός ή σε αναστολή;")
     cands = data["candidates"]
     up = [c["symbol"] for c in cands if c["status"] in UPGRADED]
     if cands:
-        out.append(f"{len(cands)} υποψήφιοι για έρευνα" + (f", από τους οποίους {len(up)} με αναβάθμιση: {', '.join(up)}." if up else ", κανένας ακόμα με αναβάθμιση (πιθανή ευκαιρία)."))
+        out.append(f"{len(cands)} {'νόμισμα ξεχώρισε' if len(cands) == 1 else 'νομίσματα ξεχώρισαν'}" + (f", και από αυτά πέρασαν όλους τους ελέγχους {len(up)}: {', '.join(up)}." if up else ", κανένα όμως δεν πέρασε ακόμα όλους τους ελέγχους."))
     elif cyc.get("btc_trend") == "below":
-        out.append("Κανένας υποψήφιος: το Bitcoin έκλεισε κάτω από τον EMA200 και ο κανόνας της εφαρμογής δεν βγάζει νέα σήματα μέχρι να ξανακλείσει πάνω του.")
+        out.append("Κανένα νόμισμα για αγορά: το Bitcoin είναι κάτω από τον μέσο όρο 200 ημερών, δηλαδή σε πτωτική τάση. Η εφαρμογή περιμένει να ξαναπεράσει πάνω.")
     elif cyc.get("btc_trend") == "unknown":
-        out.append("Κανένας υποψήφιος: η τάση του Bitcoin ήταν άγνωστη στην τελευταία σάρωση, και χωρίς αυτήν δεν βγαίνουν νέα σήματα.")
+        out.append("Κανένα νόμισμα για αγορά: η τάση του Bitcoin ήταν άγνωστη στην τελευταία σάρωση, και χωρίς αυτήν δεν προτείνω αγορές.")
     else:
-        out.append("Κανένας υποψήφιος σήμερα: τίποτα δεν πέρασε όλα τα φίλτρα. Αυτό είναι κι αυτό αποτέλεσμα.")
+        out.append("Κανένα νόμισμα για αγορά σήμερα: κανένα δεν πέρασε όλους τους ελέγχους.")
     if not diff.get("first"):
         if diff["new"]:
             out.append("Νέοι: " + ", ".join(x["symbol"] for x in diff["new"]) + ".")
@@ -235,7 +235,7 @@ def headlines(data: dict[str, Any], diff: dict[str, Any]) -> list[str]:
         for x in diff["status_changes"][:5]:
             out.append(f"{x['symbol']}: από «{_st(x['from'])}» σε «{_st(x['to'])}».")
         if diff["invalidated"]:
-            out.append("Έσπασαν το επίπεδο ακύρωσης από χθες: " + ", ".join(x["symbol"] for x in diff["invalidated"]) + ".")
+            out.append("Έσπασαν το κάτω όριό τους από χθες: " + ", ".join(x["symbol"] for x in diff["invalidated"]) + ".")
         if diff["regime"]:
             r = diff["regime"]
             out.append(f"Το κλίμα της αγοράς άλλαξε από {REGIME_EL.get(r['from'] or 'unknown', r['from'])} σε {REGIME_EL.get(r['to'] or 'unknown', r['to'])}.")
@@ -247,7 +247,7 @@ def headlines(data: dict[str, Any], diff: dict[str, Any]) -> list[str]:
         out.append(f"Κρίσιμες ειδήσεις το τελευταίο 24ωρο για: {', '.join(syms[:8])} (δες τις κόκκινες σημαίες).")
     c24 = data["cycles_24h"]
     if c24["failed"]:
-        out.append(f"{c24['failed']} από {c24['total']} κύκλους έρευνας {'απέτυχε' if c24['failed'] == 1 else 'απέτυχαν'} το τελευταίο 24ωρο.")
+        out.append(f"{c24['failed']} από {c24['total']} σαρώσεις {'απέτυχε' if c24['failed'] == 1 else 'απέτυχαν'} το τελευταίο 24ωρο.")
     return out
 
 
