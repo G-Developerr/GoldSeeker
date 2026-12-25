@@ -305,12 +305,12 @@ def estimate_round_trip(v: Venue, amount_eur: Decimal, order_type: str = "limit"
 
 
 def compare_fees(db: Session, amount_eur: Decimal, order_type: str = "limit") -> list[FeeEstimate]:
-    """Fee estimates for enabled venues, cheapest first.
+    """Fee estimates for every venue, cheapest first.
 
     Complete estimates (fees and spread known) rank first, then those without a spread
     estimate (their total is a lower bound), then unknown fees.
     """
-    estimates = [estimate_round_trip(v, amount_eur, order_type) for v in list_venues(db) if v.enabled]
+    estimates = [estimate_round_trip(v, amount_eur, order_type) for v in list_venues(db)]
     return sorted(
         estimates,
         key=lambda e: (

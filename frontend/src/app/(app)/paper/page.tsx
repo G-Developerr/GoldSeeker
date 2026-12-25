@@ -345,7 +345,7 @@ function PaperPage() {
           </Card>
 
           <div className="mb-6 grid gap-6 lg:grid-cols-2">
-            <Card title="Εξέλιξη αξίας" subtitle={`Μία μέτρηση την ημέρα. Drawdown τώρα ${percent(s.drawdown_pct)}, μέγιστο ${percent(s.max_drawdown_pct)}.`}>
+            <Card title="Εξέλιξη αξίας" subtitle={`Μία μέτρηση την ημέρα. Πτώση από το καλύτερο σημείο: τώρα ${percent(s.drawdown_pct)}, μέγιστο ${percent(s.max_drawdown_pct)}.`}>
               <LineChart
                 labels={s.equity_curve.map((e) => shortDay(e.day))}
                 series={[{ name: "Λογαριασμός", color: "#e9c25a", values: s.equity_curve.map((e) => (Number(e.equity) / Number(s.start_eur) - 1) * 100) }]}

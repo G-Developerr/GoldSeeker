@@ -147,8 +147,12 @@ _NUMBER_WORDS = {
 }  # fmt: skip
 
 
+_CRYPTO_COM = re.compile(r"\bcrypto[ .]com\b", re.IGNORECASE)  # a company, not the word «crypto»
+
+
 def tokenize(text: str) -> list[Token]:
     out: list[Token] = []
+    text = _CRYPTO_COM.sub("cryptocom", text)
     for m in _TOKEN.finditer(text):
         raw = m.group(0)
         f = fold(raw)
@@ -453,7 +457,7 @@ NOT_COINS = frozenset(
     "kathena kathenas take profit".split()) | frozenset(
     "options rsi ema macd atr stop loss trailing score top api claude ollama gpt ai bot app pc etf sec fed usd eur euro news paper trading "
     "backtest portfolio watchlist budget max min live ok okay market cap tvl fdv supply risk buy sell hold long short crypto coin coins token "
-    "tokens altcoin altcoins alts meme defi nft web wallet revolut binance kraken coinbase exchange fee fees spread slippage staking dca "
+    "tokens altcoin altcoins alts meme defi nft web wallet revolut binance kraken cryptocom coinbase exchange fee fees spread slippage staking dca "
     "drawdown profit factor win rate support resistance target entry hack scam rug pump dump moon bull bear run signal signals report update "
     "backup error version help hello hi hey info project github volume dominance x vs the for one all new now me it is in on at to go my "
     "mou sou tou tis tin ton ti to ta na se me kai den gia pos poso posa pou pote poia poio poies ola oti otan apo mia ena sto stin ston sta "

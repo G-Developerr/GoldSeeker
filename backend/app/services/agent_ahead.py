@@ -318,7 +318,7 @@ def trend_days(ctx: Ctx) -> Section:
     """For how long Bitcoin has been on this side of its EMA200, from daily closes."""
     links = [("Κέντρο Έρευνας", "/research")]
     if ctx.plan.coins and ctx.plan.coins != ["BTC"]:
-        return Section("Τις μέρες τις μετράω μόνο για το Bitcoin, γιατί από αυτό εξαρτάται ο κανόνας. Για άλλο νόμισμα δες το γράφημά του.", links, ["Πόσες μέρες είμαστε κάτω από τον EMA200;"], [])
+        return Section("Τις μέρες τις μετράω μόνο για το Bitcoin, γιατί από αυτό εξαρτάται ο κανόνας. Για άλλο νόμισμα δες το γράφημά του.", links, ["Πόσες μέρες είμαστε κάτω από τον μέσο όρο των 200 ημερών;"], [])
     end = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     fetch = history.binance_source(ctx.live.binance)
     candles = history.safe(lambda: fetch("BTCUSDT", "1d", end - timedelta(days=900), end)) if ctx.live.binance is not None else None
@@ -331,10 +331,10 @@ def trend_days(ctx: Ctx) -> Section:
     n = next((i for i, (_, state) in enumerate(reversed(days)) if state != up), None)
     side = "πάνω από" if up else "κάτω από"
     if n is None:
-        text = f"Το Bitcoin κλείνει {side} τον EMA200 όλες τις {len(days)} ημέρες που μέτρησα."
+        text = f"Το Bitcoin κλείνει {side} τον μέσο όρο των 200 ημερών όλες τις {len(days)} ημέρες που μέτρησα."
     else:
         first = days[-n][0]
-        text = f"Το Bitcoin κλείνει {side} τον EMA200 {'εδώ και ' + count(n, 'ημέρα', 'ημέρες') if n > 1 else 'από χθες'}, από τις {first:%d/%m/%Y}."
+        text = f"Το Bitcoin κλείνει {side} τον μέσο όρο των 200 ημερών {'εδώ και ' + count(n, 'ημέρα', 'ημέρες') if n > 1 else 'από χθες'}, από τις {first:%d/%m/%Y}."
     spells: list[int] = []
     for i, (_, state) in enumerate(days):
         if i and state == days[i - 1][1]:
@@ -354,7 +354,7 @@ def _sides(days: list[tuple[Any, bool]]) -> list[bool]:
 
 def trend_told(ctx: Ctx) -> Section:
     s = sk.btc_trend(ctx)
-    return Section("Γίνεται ήδη μόνο του: την ημέρα που το Bitcoin θα κλείσει από την άλλη πλευρά του EMA200 σου έρχεται ειδοποίηση. Δεν χρειάζεται να ρυθμίσεις κάτι.\n" + s.text.split("\n")[0], [("Ειδοποιήσεις", "/notifications"), *s.links[:1]], ["Πόσες μέρες είμαστε κάτω από τον EMA200;"], s.sources)
+    return Section("Γίνεται ήδη μόνο του: την ημέρα που το Bitcoin θα κλείσει από την άλλη πλευρά του μέσου όρου των 200 ημερών σου έρχεται ειδοποίηση. Δεν χρειάζεται να ρυθμίσεις κάτι.\n" + s.text.split("\n")[0], [("Ειδοποιήσεις", "/notifications"), *s.links[:1]], ["Πόσες μέρες είμαστε κάτω από τον μέσο όρο των 200 ημερών;"], s.sources)
 
 
 def stronger(ctx: Ctx) -> Section:

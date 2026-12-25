@@ -31,6 +31,8 @@ PROVIDERS: tuple[ProviderInfo, ...] = (
                  "https://docs.kraken.com/api/"),
     ProviderInfo("cryptocom_public", "Crypto.com Exchange public data", "market", False, 2,
                  "https://exchange-docs.crypto.com/", "Listings only."),
+    ProviderInfo("revolut_x_public", "Revolut X public data", "market", False, 2,
+                 "https://developer.revolut.com/docs/x-api/", "Listings only. No key."),
     ProviderInfo("binance_data_archive", "Binance historical data archive", "market", False, 6,
                  "https://data.binance.vision/", "Bulk historical candles for backtesting."),
     ProviderInfo("defillama", "DeFiLlama", "fundamentals", False, 3,

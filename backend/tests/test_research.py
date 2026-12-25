@@ -11,13 +11,16 @@ from app.core.db import utcnow
 from app.models import AssetAssessment, ResearchCycle, SignalLedgerEntry, Venue
 from app.models.market import ImmutableRecordError
 from app.services import listings, research, scheduler
-from app.services.venues import seed_venues
+from app.services.venues import activate, seed_venues, set_enabled
 from tests.market_fakes import Coin, FakeMarket, default_coins
 
 
 @pytest.fixture
 def seeded(db: Session) -> Session:
+    """The active platform is the simple Revolut app: it publishes no list of coins, so the owner gives it."""
     seed_venues(db)
+    activate(db, "revolut_app", None)  # type: ignore[arg-type]
+    set_enabled(db, "revolut_x", False, None)  # type: ignore[arg-type]
     return db
 
 
@@ -36,8 +39,8 @@ def _assets(db: Session, cycle: ResearchCycle) -> dict[str, AssetAssessment]:
 
 def test_full_cycle_with_unknown_venue_listings(seeded: Session) -> None:
     c = _run(seeded, FakeMarket(default_coins()))
-    assert c.status == "completed"  # Revolut X listing unknown -> data warning, not a guess
-    assert any(w.startswith("venue_listing_unknown:revolut_x") for w in c.data_warnings)
+    assert c.status == "completed"  # the list of the Revolut app is unknown -> data warning, not a guess
+    assert any(w.startswith("venue_listing_unknown:revolut_app") for w in c.data_warnings)
     assert c.universe_size == 11
     a = _assets(seeded, c)
     assert len(a) == 11  # every asset's outcome is recorded
@@ -56,7 +59,7 @@ def test_full_cycle_with_unknown_venue_listings(seeded: Session) -> None:
     assert c.candidates == 2
     ledger = seeded.scalars(select(SignalLedgerEntry)).all()
     assert {e.symbol for e in ledger} == {"SOL", "ADA"}
-    assert all(e.venue_key == "revolut_x" and e.price_eur_at_publication > 0 for e in ledger)
+    assert all(e.venue_key == "revolut_app" and e.price_eur_at_publication > 0 for e in ledger)
     assert c.market["regime"] in ("risk_on", "neutral")
     assert c.market["btc_dominance_pct"] == 56.4
     assert "Υποψήφια" in (c.summary_text or "") and "δεν είναι πρόταση αγοράς" in (c.summary_text or "")
@@ -64,7 +67,7 @@ def test_full_cycle_with_unknown_venue_listings(seeded: Session) -> None:
 
 
 def test_owner_listing_restricts_to_buyable_assets(seeded: Session) -> None:
-    listings.set_owner_listings(seeded, "revolut_x", "btc, eth, ada", user_id=None)  # type: ignore[arg-type]
+    listings.set_owner_listings(seeded, "revolut_app", "btc, eth, ada", user_id=None)  # type: ignore[arg-type]
     c = _run(seeded, FakeMarket(default_coins()))
     assert c.status == "completed" and c.data_warnings == []
     a = _assets(seeded, c)
@@ -199,7 +202,8 @@ def _api(owner_client: TestClient, fm: FakeMarket) -> TestClient:
 
 
 def test_research_api_flow(owner_client: TestClient) -> None:
-    c = _api(owner_client, FakeMarket(default_coins()))
+    pairs = [f"{c.symbol}/USD" for c in default_coins()]
+    c = _api(owner_client, FakeMarket(default_coins(), revolut_x=pairs))
     assert c.get("/api/research/cycles/latest").json() is None
     assert c.get("/api/market/overview").json() == {"cycle": None, "assets": []}
     r = c.post("/api/research/run")
@@ -263,23 +267,35 @@ def test_research_requires_login(client: TestClient) -> None:
 
 def test_listing_api(owner_client: TestClient) -> None:
     c = _api(owner_client, FakeMarket(default_coins()))
-    r = c.put("/api/venues/revolut_x/listings", json={"symbols": "btc eth, sol;ada"})
+    r = c.put("/api/venues/revolut_app/listings", json={"symbols": "btc eth, sol;ada"})
     assert r.status_code == 200 and r.json()["count"] == 4
-    assert c.get("/api/venues/revolut_x/listings").json() == {
-        "venue_key": "revolut_x",
+    assert c.get("/api/venues/revolut_app/listings").json() == {
+        "venue_key": "revolut_app",
         "known": True,
         "symbols": ["ADA", "BTC", "ETH", "SOL"],
     }
-    assert c.put("/api/venues/revolut_x/listings", json={"symbols": "BTC, <script>"}).status_code == 400
+    assert c.put("/api/venues/revolut_app/listings", json={"symbols": "BTC, <script>"}).status_code == 400
     assert c.put("/api/venues/kraken/listings", json={"symbols": "BTC"}).status_code == 400  # API-synced
     assert c.put("/api/venues/nope/listings", json={"symbols": "BTC"}).status_code == 400
     r = c.post("/api/venues/kraken/listings/sync")
     assert r.status_code == 200 and r.json()["count"] == 3
-    assert c.post("/api/venues/revolut_x/listings/sync").status_code == 400
+    assert c.post("/api/venues/revolut_app/listings/sync").status_code == 400
     summary = c.get("/api/venues/listings/summary").json()
-    assert summary["venues"]["kraken"]["count"] == 3 and summary["venues"]["revolut_x"]["source"] == "owner"
+    assert summary["venues"]["kraken"]["count"] == 3 and summary["venues"]["revolut_app"]["source"] == "owner"
     actions = [a["action"] for a in c.get("/api/audit").json()]
     assert "venue.listings_set" in actions and "venue.listings_synced" in actions
+
+
+def test_the_coins_of_revolut_x_come_by_themselves(db: Session) -> None:
+    seed_venues(db)  # Revolut X is the active platform
+    fm = FakeMarket(default_coins(), revolut_x=["BTC/USD", "ETH/EUR", "ADA/USD", "SOL/GBP"])
+    c = _run(db, fm)
+    assert c.status == "completed" and c.data_warnings == []
+    assert listings.get_listed(db, "revolut_x") == {"BTC", "ETH", "ADA"}  # nobody here pays with pounds
+    a = _assets(db, c)
+    assert a["ADA"].venue_available is True and "not_on_venue" in a["SOL"].reasons
+    down = _run(db, FakeMarket(default_coins()))  # the list is fresh: the exchange is not asked again
+    assert down.data_warnings == [] and listings.get_listed(db, "revolut_x") == {"BTC", "ETH", "ADA"}
 
 
 def test_listing_sync_provider_outage(owner_client: TestClient) -> None:
@@ -320,7 +336,7 @@ def test_no_candidates_while_bitcoin_is_below_its_ema200(seeded: Session) -> Non
     assert all(a.evaluation and a.composite_score is not None and a.stage == "analysed" for a in held)
     assert all("spread_pct" in a.technical for a in held)
     assert seeded.scalars(select(SignalLedgerEntry)).all() == []
-    assert "κάτω από τον EMA200" in (c.summary_text or "")
+    assert "κάτω από τον μέσο όρο των 200 ημερών" in (c.summary_text or "")
     assert "δεν πέρασε όλους" not in (c.summary_text or "")  # not the reason this time
 
 
@@ -334,7 +350,7 @@ def test_unknown_bitcoin_trend_publishes_nothing(seeded: Session) -> None:
 def test_normal_market_keeps_default_rules(seeded: Session) -> None:
     c = _run(seeded, FakeMarket(default_coins()))
     assert c.market["candidate_rules"] == {"min_score": 65, "max_candidates": 10}
-    assert c.market["btc_trend"]["state"] == "above" and "EMA200" not in (c.summary_text or "")
+    assert c.market["btc_trend"]["state"] == "above" and "200 ημερών" not in (c.summary_text or "")
 
 
 def test_api_listings_refresh_automatically_when_stale(seeded: Session) -> None:
@@ -351,10 +367,10 @@ def test_api_listings_refresh_automatically_when_stale(seeded: Session) -> None:
     assert "api.kraken.com/0/public/AssetPairs" in fm.calls
     a = _assets(seeded, c)
     assert a["SOL"].venue_available is True  # buyable on Kraken
-    # Not on Kraken, but Revolut X's list is unknown: "unknown", never assumed unavailable.
+    # Not on Kraken, but the Revolut app's list is unknown: "unknown", never assumed unavailable.
     assert a["ADA"].venue_available is None
     fm.calls.clear()
-    listings.set_owner_listings(seeded, "revolut_x", "BTC ETH", user_id=None)  # type: ignore[arg-type]
+    listings.set_owner_listings(seeded, "revolut_app", "BTC ETH", user_id=None)  # type: ignore[arg-type]
     c2 = _run(seeded, fm)
     assert "api.kraken.com/0/public/AssetPairs" not in fm.calls  # fresh: not re-fetched
     a2 = _assets(seeded, c2)
@@ -435,7 +451,7 @@ def test_unverifiable_or_empty_order_book_is_never_published(seeded: Session) ->
 
 
 def test_every_unpublished_wait_asset_says_why(seeded: Session) -> None:
-    listings.set_owner_listings(seeded, "revolut_x", "ETH ADA SOL", user_id=None)  # type: ignore[arg-type]
+    listings.set_owner_listings(seeded, "revolut_app", "ETH ADA SOL", user_id=None)  # type: ignore[arg-type]
     coins = [Coin("BTC", "pullback", 1.5e12, 3e10)] + default_coins()[1:]
     c = _run(seeded, FakeMarket(coins), max_candidates=1)
     a = _assets(seeded, c)

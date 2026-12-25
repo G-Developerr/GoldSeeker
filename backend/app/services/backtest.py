@@ -77,7 +77,7 @@ LIMIT_EL = {
     "fee_pct": "Χρέωση ανά κίνηση (%)",
     "slippage_pct": "Slippage (%)",
 }
-EXIT_EL = {"stop": "Stop", "target": "Στόχος", "trail": "Κινούμενο stop", "regime": "BTC κάτω από EMA200",
+EXIT_EL = {"stop": "Stop", "target": "Στόχος", "trail": "Κινούμενο stop", "regime": "Bitcoin κάτω από τον μέσο όρο 200 ημερών",
            "time": "Λήξη χρόνου", "end": "Τέλος παραθύρου"}
 
 

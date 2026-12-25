@@ -11,7 +11,7 @@ from app.core.db import session_factory, utcnow
 from app.models import ProviderStatus
 from app.providers.binance import Binance
 from app.providers.coingecko import CoinGecko
-from app.providers.listings import CryptoCom, Kraken
+from app.providers.listings import CryptoCom, Kraken, RevolutXMarket
 
 
 def record_status(provider_key: str, ok: bool, error: str | None, latency_ms: float) -> None:
@@ -49,9 +49,10 @@ class Providers:
     binance: Binance
     kraken: Kraken
     cryptocom: CryptoCom
+    revolut_x: RevolutXMarket
 
     def close(self) -> None:
-        for p in (self.coingecko, self.binance, self.kraken, self.cryptocom):
+        for p in (self.coingecko, self.binance, self.kraken, self.cryptocom, self.revolut_x):
             p.close()
 
 
@@ -62,4 +63,5 @@ def default_providers() -> Providers:
         binance=Binance(on_status=record_status),
         kraken=Kraken(on_status=record_status),
         cryptocom=CryptoCom(on_status=record_status),
+        revolut_x=RevolutXMarket(on_status=record_status),
     )

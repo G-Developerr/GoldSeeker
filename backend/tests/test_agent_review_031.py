@@ -249,6 +249,11 @@ def test_another_platform_is_not_answered_with_mine(db: Session, u: User) -> Non
     assert "Kraken" in says(db, u, "ποια νομίσματα έχει η kraken;")
     text = says(db, u, "είναι ασφαλές το binance;")
     assert "Binance, που δεν είναι η ενεργή" in text and "Revolut" not in text
+    for q, name, fee in (("τι χρεώνει το crypto.com;", "Crypto.com Exchange", "0,50%"), ("τι χρεώσεις έχει η εφαρμογή crypto.com;", "Crypto.com App", "0,80%"),
+                         ("τι χρεώσεις έχει η binance;", "Binance", "0,10%"), ("τι χρεώσεις έχει η πλατφόρμα μου;", "Revolut X", "0,09%")):
+        text = says(db, u, q)
+        assert text.startswith(f"{name}:") and fee in text and "δημόσια σελίδα" in text, (q, text)
+    assert "Crypto.com Exchange" in says(db, u, "ποια νομίσματα έχει το crypto.com;")
 
 
 # ---------------------------------------------------------------- which question it was

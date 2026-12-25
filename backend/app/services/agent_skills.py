@@ -627,7 +627,7 @@ def _picture(t: dict[str, Any]) -> str:
     p, e50, e200 = t.get("price"), t.get("ema_50"), t.get("ema_200")
     out = []
     if p and e200:
-        out.append("πάνω από τον EMA200 (μακροπρόθεσμα ανοδικό)" if p > e200 else "κάτω από τον EMA200 (μακροπρόθεσμα πτωτικό)")
+        out.append("πάνω από τον μέσο όρο των 200 ημερών (μακροπρόθεσμα ανοδικό)" if p > e200 else "κάτω από τον μέσο όρο των 200 ημερών (μακροπρόθεσμα πτωτικό)")
     if p and e50:
         out.append("πάνω από τον EMA50" if p > e50 else "κάτω από τον EMA50")
     r = t.get("rsi_14")
@@ -855,7 +855,7 @@ def compare(ctx: Ctx) -> Section:
     for a in assets:
         p, e = t(a, "price"), t(a, "ema_200")
         if p and e:
-            trend.append(f"{a.symbol} {'πάνω' if p > e else 'κάτω'} από τον EMA200")
+            trend.append(f"{a.symbol} {'πάνω' if p > e else 'κάτω'} από τον μέσο όρο των 200 ημερών")
     if trend:
         lines.append("• Τάση: " + " · ".join(trend))
     for a in assets:
@@ -935,7 +935,7 @@ def screen(ctx: Ctx) -> Section:
     if ema:
         want_above = not nlu.has(tk, f"{BELOW} ema*|εμα*|απο")
         rows = [a for a in rows if (a.technical or {}).get("ema_200") and ((a.technical["price"] > a.technical["ema_200"]) == want_above)]  # type: ignore[index]
-        notes.append(f"{'πάνω' if want_above else 'κάτω'} από τον EMA200")
+        notes.append(f"{'πάνω' if want_above else 'κάτω'} από τον μέσο όρο των 200 ημερών")
         if not others:
             main = METRICS[1]
     number = ctx.plan.number if ctx.plan.number is not None else ctx.plan.percent if ctx.plan.percent is not None else ctx.plan.amount_eur
@@ -1030,7 +1030,7 @@ def market(ctx: Ctx) -> Section:
         if (a := ctx.asset(s)) is not None:
             lines.append("• " + _price_line(ctx, a)[0])
     if ctx.trend.get("state") == "below":
-        lines.append(f"Το Bitcoin είναι {plain_pct(abs(ctx.trend['gap_pct']))} κάτω από τον EMA200, γι' αυτό δεν βγαίνουν νέα σήματα.")
+        lines.append(f"Το Bitcoin είναι {plain_pct(abs(ctx.trend['gap_pct']))} κάτω από τον μέσο όρο των 200 ημερών, γι' αυτό δεν βγαίνουν νέα σήματα.")
     lines.append(cycle_line(ctx))
     return Section("\n".join(lines), [("Αγορά", "/market"), ("Κέντρο Έρευνας", "/research")], ["Γιατί κινήθηκε έτσι η αγορά;", "Ποια ανέβηκαν πιο πολύ σήμερα;", "Τι άλλαξε από χθες;"], ["Σάρωση", "CoinGecko", "Binance"])
 
@@ -1104,14 +1104,14 @@ def btc_trend(ctx: Ctx) -> Section:
     if state == "below":
         need = (t["ema_200"] / t["close"] - 1) * 100
         lines = [
-            f"Δεν βγάζω νέα σήματα γιατί το Bitcoin έκλεισε {plain_pct(abs(t['gap_pct']))} κάτω από τον EMA200 (τον μέσο όρο 200 ημερών).",
+            f"Δεν βγάζω νέα σήματα γιατί το Bitcoin έκλεισε {plain_pct(abs(t['gap_pct']))} κάτω από τον EMA200 (τον μέσο όρο των 200 ημερών).",
             f"Θα ξαναρχίσουν μόλις κλείσει ημέρα πάνω του. Με τον σημερινό μέσο όρο θέλει περίπου {pct(need)}. Ο μέσος όρος όμως κατεβαίνει κι αυτός όσο περνούν οι μέρες, άρα στην πράξη θα χρειαστεί μικρότερη άνοδος.",
             *_waited(ctx),
             "Πότε θα γίνει δεν το ξέρει κανείς. Θα σου έρθει ειδοποίηση την ημέρα που θα αλλάξει.",
             "Γιατί έτσι: στη μελέτη σε 45 νομίσματα ο κανόνας αυτός έχασε πολύ λιγότερα από τον παλιό (−0,8% αντί −32% στα 2024–2026).",
         ]
     elif state == "above":
-        lines = [f"Το Bitcoin είναι {plain_pct(abs(t['gap_pct']))} πάνω από τον EMA200, άρα επιτρέπονται νέα σήματα."]
+        lines = [f"Το Bitcoin είναι {plain_pct(abs(t['gap_pct']))} πάνω από τον μέσο όρο των 200 ημερών, άρα επιτρέπονται νέα σήματα."]
         lines.append(f"Στην τελευταία σάρωση βγήκαν {count(ctx.cycle.candidates or 0, 'υποψήφιο', 'υποψήφια')}." if ctx.cycle.candidates else "Απλώς κανένα νόμισμα δεν πέρασε όλους τους ελέγχους αυτή τη φορά.")
     else:
         lines = ["Η τάση του Bitcoin ήταν άγνωστη στην τελευταία σάρωση (δεν ήρθαν τα δεδομένα του). Χωρίς αυτήν δεν βγάζω σήματα: το άγνωστο δεν το θεωρώ ποτέ καλό."]
@@ -1128,7 +1128,7 @@ def candidates(ctx: Ctx) -> Section:
     lines = [cycle_line(ctx), ""]
     if not rows:
         if ctx.trend.get("state") == "below":
-            lines.append("Κανένα υποψήφιο τώρα: το Bitcoin έκλεισε κάτω από τον EMA200 και ο κανόνας λέει να περιμένουμε. Κρατάμε μετρητά.")
+            lines.append("Κανένα υποψήφιο τώρα: το Bitcoin έκλεισε κάτω από τον μέσο όρο των 200 ημερών και ο κανόνας λέει να περιμένουμε. Κρατάμε μετρητά.")
         elif ctx.trend.get("state") == "unknown":
             lines.append("Κανένα υποψήφιο: η τάση του Bitcoin ήταν άγνωστη και χωρίς αυτήν δεν βγάζω σήματα.")
         else:
@@ -1191,7 +1191,7 @@ def changes(ctx: Ctx) -> Section:
             lines.append(f"• Το κλίμα άλλαξε από {REGIME_EL.get(pm.get('regime') or 'unknown')} σε {REGIME_EL.get(cm.get('regime') or 'unknown')}.")
         ps, cs = (pm.get("btc_trend") or {}).get("state"), ctx.trend.get("state")
         if ps and cs and ps != cs and cs != "unknown":
-            lines.append(f"• Το Bitcoin πέρασε {'πάνω' if cs == 'above' else 'κάτω'} από τον EMA200.")
+            lines.append(f"• Το Bitcoin πέρασε {'πάνω' if cs == 'above' else 'κάτω'} από τον μέσο όρο των 200 ημερών.")
         now_c = {a.symbol for a in ctx.rows if a.stage == "candidate"}
         old_c = {a.symbol for a in old.values() if a.stage == "candidate"}
         if now_c - old_c:
@@ -1791,9 +1791,9 @@ def new_supply(ctx: Ctx) -> Section:
 def rule_info(ctx: Ctx) -> Section:
     lines = [
         "Ο κανόνας της εφαρμογής:",
-        "• Αγορά: μόνο όταν το Bitcoin κλείνει πάνω από τον EMA200, το νόμισμα έχει τεχνικό σκορ τουλάχιστον 65 και περνάει τους ελέγχους ρίσκου.",
+        "• Αγορά: μόνο όταν το Bitcoin κλείνει πάνω από τον μέσο όρο των 200 ημερών, το νόμισμα έχει τεχνικό σκορ τουλάχιστον 65 και περνάει τους ελέγχους ρίσκου.",
         "• Stop: ξεκινάει από το επίπεδο ακύρωσης και μετά ανεβαίνει μόνο του, 3×ATR κάτω από το ψηλότερο σημείο. Δεν κατεβαίνει ποτέ.",
-        "• Πώληση: όταν χτυπήσει το stop, όταν το Bitcoin κλείσει κάτω από τον EMA200, ή μετά από 120 ημέρες.",
+        "• Πώληση: όταν χτυπήσει το stop, όταν το Bitcoin κλείσει κάτω από τον μέσο όρο των 200 ημερών, ή μετά από 120 ημέρες.",
         "Στο παρελθόν (45 νομίσματα, με χρεώσεις): +252,9% το 2018–2023 και −0,8% το 2024–2026. Η αγορά και κράτηση BTC έκανε +464,9% και +9,8%, αλλά με πτώση 77% και 65% στη διαδρομή, αντί για 28% και 33%.",
     ]
     run = ctx.db.scalar(select(BacktestRun).where(BacktestRun.user_id == ctx.user.id, BacktestRun.status == "done").order_by(BacktestRun.id.desc()).limit(1))
@@ -1960,7 +1960,7 @@ def forecast(ctx: Ctx) -> Section:
             lines.append(f"• {a.symbol}: {rate(a.price_eur)}, 7ημ {pct(a.change_7d_pct)}. Δεν έχω τεχνική ανάλυση γι' αυτό.")
     if ctx.trend.get("state") in ("above", "below"):
         up = ctx.trend["state"] == "above"
-        lines.append(f"• Η μεγάλη τάση: το Bitcoin είναι {'πάνω' if up else 'κάτω'} από τον EMA200 ({pct(ctx.trend['gap_pct'])}), άρα {'ευνοϊκή' if up else 'δυσμενής'}.")
+        lines.append(f"• Η μεγάλη τάση: το Bitcoin είναι {'πάνω' if up else 'κάτω'} από τον μέσο όρο των 200 ημερών ({pct(ctx.trend['gap_pct'])}), άρα {'ευνοϊκή' if up else 'δυσμενής'}.")
     lines.append("Σίγουρο κέρδος δεν υπάρχει. Αυτό που ελέγχεις είναι πόσα θα χάσεις αν κάνεις λάθος.")
     s = ctx.plan.coins[0] if ctx.plan.coins else "BTC"
     return Section("\n".join(lines), links or [("Αγορά", "/market")], [f"Αν βάλω 100€ στο {s} και πέσει 20%;", "Πόσο ακριβή είναι τα σήματα;"], ["Σάρωση"])
@@ -2045,8 +2045,12 @@ def scenario(ctx: Ctx) -> Section:
 
 def fees(ctx: Ctx) -> Section:
     links = [("Πλατφόρμες Αγοράς", "/venues")]
-    v = portfolio_svc.active_venue(ctx.db)
+    from app.services.agent_answers import _asked_venue
+
+    v, own, called = _asked_venue(ctx)
     amt = Decimal(str(ctx.plan.amount_eur or (ctx.plan.number if ctx.plan.number and ctx.plan.number >= 5 else 100)))
+    if v is None and not own:
+        return Section(f"Την πλατφόρμα {called} δεν την έχω στην εφαρμογή, οπότε δεν ξέρω τι χρεώνει.", links, ["Τι χρεώσεις έχει η πλατφόρμα μου;"])
     if v is None:
         return Section("Δεν έχεις ενεργή πλατφόρμα αγοράς. Διάλεξε μία και θα σου πω τι χρεώνει.", links)
     lines = [f"{v.name}:"]
@@ -2364,7 +2368,7 @@ def concept(ctx: Ctx) -> Section:
     if keys == ["rsi"] and t.get("rsi_14") is not None:
         lines.append(f"Για παράδειγμα, το RSI του BTC τώρα είναι {num(t['rsi_14'], 0)}.")
     elif keys == ["ema"] and ctx.trend.get("gap_pct") is not None:
-        lines.append(f"Τώρα το BTC είναι {pct(ctx.trend['gap_pct'])} από τον EMA200 του.")
+        lines.append(f"Τώρα το BTC είναι {pct(ctx.trend['gap_pct'])} από τον μέσο όρο του των 200 ημερών.")
     elif keys == ["dominance"] and ctx.cycle and (ctx.cycle.market or {}).get("btc_dominance_pct") is not None:
         lines.append(f"Τώρα είναι {plain_pct(ctx.cycle.market['btc_dominance_pct'])}.")
     more = [k for k in ("stop", "rsi", "drawdown", "spread", "mcap") if k not in keys][:2]

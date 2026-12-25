@@ -502,7 +502,12 @@ test("a paper trade is never stopped by a fee to look up, and says when the rule
   await page.goto("/venues");
   await expect(page.getByText("Άγνωστες χρεώσεις")).toHaveCount(0);
   await expect(page.getByText("Από τη δημόσια σελίδα της πλατφόρμας", { exact: false }).first()).toBeVisible();
-  await expect(page.getByText("Crypto.com App", { exact: true })).toBeVisible();
+  await expect(page.getByText("Crypto.com App", { exact: true }).first()).toBeVisible();
+  const rows = page.getByRole("table").last().getByRole("row");
+  await expect(rows).toHaveCount(7); // the comparison comes by itself, with every platform
+  await expect(rows.nth(1)).toContainText("Revolut X φθηνότερη");
+  await page.getByLabel("Ποσό €").fill("1000");
+  await expect(rows.last()).toContainText("29,80 €");
 
   await page.route("**/api/learning/paper/rule", (r) => r.fulfill({ json: { state: "below" } }));
   await page.goto("/paper");

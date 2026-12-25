@@ -16,7 +16,7 @@ function Distance({ gap }: { gap: number }) {
   const reach = Math.max(25, Math.ceil((Math.abs(gap) * 1.25) / 5) * 5);
   const at = Math.max(-1, Math.min(1, gap / reach)) * 50;
   return (
-    <div className="my-5 px-1" role="img" aria-label={`Το Bitcoin είναι ${number1(Math.abs(gap))}% ${gap < 0 ? "κάτω" : "πάνω"} από τον EMA200`}>
+    <div className="my-5 px-1" role="img" aria-label={`Το Bitcoin είναι ${number1(Math.abs(gap))}% ${gap < 0 ? "κάτω" : "πάνω"} από τον μέσο όρο των 200 ημερών`}>
       <div className="relative h-2.5 rounded-full" style={{ background: "linear-gradient(90deg, color-mix(in srgb, var(--color-loss) 55%, transparent), var(--color-ink-700) 50%, color-mix(in srgb, var(--color-gain) 55%, transparent))" }}>
         <span className="absolute -inset-y-2 left-1/2 w-0.5 -translate-x-1/2 rounded bg-ink-200" />
         <span className="gate-walk absolute inset-0" style={{ transform: `translateX(${at}%)` }}>
@@ -25,7 +25,7 @@ function Distance({ gap }: { gap: number }) {
       </div>
       <div className="mt-3 flex justify-between text-xs text-ink-400">
         <span>−{reach}%</span>
-        <span>EMA200</span>
+        <span>Μέσος όρος</span>
         <span>+{reach}%</span>
       </div>
     </div>
@@ -38,7 +38,7 @@ function Before({ g }: { g: BtcGate }) {
   if (!b.long || b.median === null || b.longest === null) return null;
   return (
     <p className="text-sm text-ink-300">
-      Από το {year} το Bitcoin έμεινε κάτω από τον EMA200 για {b.long_days} ημέρες ή περισσότερο {count(b.long, "φορά", "φορές")}. Οι μισές κράτησαν ως {b.median} ημέρες, η μεγαλύτερη {b.longest}.
+      Από το {year} το Bitcoin έμεινε κάτω από τον μέσο όρο των 200 ημερών για {b.long_days} ημέρες ή περισσότερο {count(b.long, "φορά", "φορές")}. Οι μισές κράτησαν ως {b.median} ημέρες, η μεγαλύτερη {b.longest}.
       {" "}Είναι λίγες φορές: δείχνουν τι έχει γίνει, όχι πότε θα τελειώσει τώρα.
     </p>
   );
@@ -49,7 +49,7 @@ export function GateCard({ waiting }: { waiting: WaitingRow[] }) {
   const api = useApi<BtcGate | null>("/api/opportunities/gate");
   if (!api.loading && !api.error && !api.data) return null;
   return (
-    <Card title="Η πόρτα του κανόνα: Bitcoin και EMA200" subtitle="Νέα σήματα βγαίνουν μόνο όσο το Bitcoin κλείνει την ημέρα πάνω από τον μέσο όρο 200 ημερών (EMA200)." className="mb-6">
+    <Card title="Η πόρτα του κανόνα: Bitcoin και μέσος όρος 200 ημερών" subtitle="Νέα σήματα βγαίνουν μόνο όσο το Bitcoin κλείνει την ημέρα πάνω από τον μέσο όρο 200 ημερών (EMA200)." className="mb-6">
       <DataState of={api}>
         {(g) => (
           <>
@@ -65,7 +65,7 @@ export function GateCard({ waiting }: { waiting: WaitingRow[] }) {
               )}
             </p>
             <Distance gap={g.gap_pct} />
-            <BetweenChart points={g.points.map((p) => ({ day: p.day, value: p.close, base: p.ema, more: (p.close / p.ema - 1) * 100 }))} names={["Bitcoin", "EMA200", "Απόσταση"]} label="Κλείσιμο του Bitcoin και EMA200, τον τελευταίο χρόνο" show={dollars} showMore={change} unit=" $" />
+            <BetweenChart points={g.points.map((p) => ({ day: p.day, value: p.close, base: p.ema, more: (p.close / p.ema - 1) * 100 }))} names={["Bitcoin", "Μέσος όρος 200 ημερών", "Απόσταση"]} label="Κλείσιμο του Bitcoin και μέσος όρος 200 ημερών, τον τελευταίο χρόνο" show={dollars} showMore={change} unit=" $" />
             <div className="mt-4 space-y-3">
               <Before g={g} />
               {waiting.length > 0 && (

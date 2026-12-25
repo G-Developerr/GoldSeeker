@@ -48,7 +48,7 @@ the background cycles are not affected. Paid adapters must also call
 `spend_guard.authorize_spend` before any billable request.
 
 Network hosts used: `api.coingecko.com`, `data-api.binance.vision`,
-`api.kraken.com`, `api.crypto.com`, `api.llama.fi`, `futures.kraken.com`, `fapi.binance.com`; for watched
+`api.kraken.com`, `api.crypto.com`, `revx.revolut.com`, `api.llama.fi`, `futures.kraken.com`, `fapi.binance.com`; for watched
 addresses only `api.ethplorer.io`, `api.mainnet-beta.solana.com`, `mempool.space`. Optional: a free CoinGecko Demo key in
 `GOLDSEEKER_COINGECKO_API_KEY`.
 

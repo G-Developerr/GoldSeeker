@@ -766,7 +766,7 @@ def test_errors_the_owner_sees_are_greek(client: TestClient, db: Session) -> Non
     d = client.post("/api/privacy/delete-financial-data", json={"password": "x", "confirm": "DELETE"}).json()["detail"]
     assert "Χρειάζονται" in d
     with pytest.raises(listings.ListingError, match="Μη έγκυρα"):
-        listings.set_owner_listings(db, "revolut_x", "BTC $$$", 1)
+        listings.set_owner_listings(db, "revolut_app", "BTC $$$", 1)
     with pytest.raises(backtest.BacktestError, match=r"^Χρέωση ανά κίνηση \(%\): βάλε τιμή από 0 έως 2$"):
         backtest.validate({"symbols": ["BTC"], "fee_pct": 9})
     assert set(backtest.LIMIT_EL) == set(backtest.LIMITS)

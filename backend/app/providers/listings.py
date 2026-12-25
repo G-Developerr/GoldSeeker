@@ -1,8 +1,8 @@
 """Which assets each venue lists, from public endpoints (no API keys).
 
-Revolut X / Revolut app: no public listing endpoint is used; the owner maintains
-that list in the dashboard. Assets on a venue without listing data are marked
-"availability unverified" instead of being assumed available.
+The simple Revolut and Crypto.com apps publish no list: the owner maintains it in
+the dashboard. Assets on a venue without listing data are marked "availability
+unverified" instead of being assumed available.
 """
 
 from __future__ import annotations
@@ -69,6 +69,27 @@ class CryptoCom(HttpProvider):
             if i.get("tradable") is False:
                 continue
             base, quote = str(i.get("base_ccy", "")).upper(), str(i.get("quote_ccy", "")).upper()
+            if base and quote in QUOTES_OF_INTEREST:
+                bases.add(base)
+        return bases
+
+
+class RevolutXMarket(HttpProvider):
+    """The exchange's public prices: no key, nothing about any account. Only the names of the coins are read.
+    Format from developer.revolut.com ("Get all tickers"), checked against the live answer on 2026-12-25."""
+
+    key = "revolut_x_public"
+    base_url = "https://revx.revolut.com"
+    requests_per_second = 1.0
+
+    def listed_bases(self) -> set[str]:
+        f = self.get_json("/api/1.0/public/tickers", {"region": "EEA"})
+        data = f.data.get("data") if isinstance(f.data, dict) else None
+        require(isinstance(data, list), self.key, "tickers")
+        bases = set()
+        for t in data:
+            symbol = t.get("symbol") if isinstance(t, dict) and t.get("region", "EEA") == "EEA" else None
+            base, _, quote = symbol.upper().partition("/") if isinstance(symbol, str) else ("", "", "")
             if base and quote in QUOTES_OF_INTEREST:
                 bases.add(base)
         return bases

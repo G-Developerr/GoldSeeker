@@ -16,7 +16,7 @@ import httpx
 
 from app.providers.binance import Binance
 from app.providers.coingecko import CoinGecko
-from app.providers.listings import CryptoCom, Kraken
+from app.providers.listings import CryptoCom, Kraken, RevolutXMarket
 from app.providers.registry import Providers
 
 DAY_MS = 86_400_000
@@ -115,6 +115,7 @@ class FakeMarket:
     spreads: dict[str, float] = field(default_factory=dict)  # pair -> spread %
     calls: list[str] = field(default_factory=list)
     eur_per_usdt: float = 1.0  # CoinGecko prices are in EUR, Binance candles in USDT
+    revolut_x: list[str] | None = None  # its public pairs, or no answer
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         host, path = request.url.host, request.url.path
@@ -284,6 +285,8 @@ class FakeMarket:
                     },
                 }
             )
+        if host == "revx.revolut.com" and self.revolut_x is not None:
+            return _json({"data": [{"symbol": s, "region": "EEA"} for s in self.revolut_x]})
         return httpx.Response(404)
 
     def providers(self, on_status: Callable | None = None) -> Providers:
@@ -295,7 +298,8 @@ class FakeMarket:
             "on_status": on_status,
         }
         return Providers(
-            coingecko=CoinGecko(**kw), binance=Binance(**kw), kraken=Kraken(**kw), cryptocom=CryptoCom(**kw)
+            coingecko=CoinGecko(**kw), binance=Binance(**kw), kraken=Kraken(**kw), cryptocom=CryptoCom(**kw),
+            revolut_x=RevolutXMarket(**kw),
         )
 
     def factory(self, record: bool = False) -> Callable[[], Providers]:

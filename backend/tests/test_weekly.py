@@ -126,7 +126,7 @@ def test_market_research_and_signal_results(db: Session) -> None:
     db.commit()
     src = flat(BTCUSDT=lambda t: 100.0 if t <= START + timedelta(hours=1) else 110.0)
     d = weekly.compose(db, u, src, START, END)
-    assert "Bitcoin +10,0%, Ethereum 0% σε ευρώ" in section(d, "market") and "κάτω από τον EMA200" in section(d, "market")
+    assert "Bitcoin +10,0%, Ethereum 0% σε ευρώ" in section(d, "market") and "κάτω από τον μέσο όρο των 200 ημερών" in section(d, "market")
     research = section(d, "research")
     assert "Έκανα 3 σαρώσεις, 1 απέτυχε" in research and "1 νέο σήμα: SOL" in research
     results = section(d, "results")

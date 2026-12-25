@@ -59,7 +59,7 @@ MIN_TRADE = Decimal("1")
 CHECK_EVERY = timedelta(minutes=5)
 MAX_LOOKBACK = timedelta(days=90)  # a longer time with the app closed is not searched for hits
 REASON_EL = {"manual": "Χειροκίνητα", "auto": "Αυτόματος πιλότος", "stop": "Stop (αυτόματα)", "target": "Στόχος (αυτόματα)",
-             "trail": "Κινούμενο stop (αυτόματα)", "regime": "BTC κάτω από EMA200 (αυτόματα)"}
+             "trail": "Κινούμενο stop (αυτόματα)", "regime": "Bitcoin κάτω από τον μέσο όρο 200 ημερών (αυτόματα)"}
 
 
 class PaperError(ValueError):

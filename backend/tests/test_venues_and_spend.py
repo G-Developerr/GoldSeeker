@@ -47,11 +47,11 @@ def test_switch_active_venue(owner_client):
 
 
 def test_fee_compare_cheapest_first_and_unknown_last(owner_client):
-    owner_client.post("/api/venues/revolut_app/enabled", json={"enabled": True})
     owner_client.post("/api/venues", json={"key": "other", "name": "Άλλη"})
-    owner_client.post("/api/venues/other/enabled", json={"enabled": True})
     rows = owner_client.get("/api/venues/fees/compare?amount=60").json()
-    assert [r["venue_key"] for r in rows] == ["revolut_x", "revolut_app", "other"]
+    order = ["revolut_x", "binance", "crypto_com", "kraken", "crypto_com_app", "revolut_app", "other"]
+    assert [r["venue_key"] for r in rows] == order  # also those that are not enabled
+    rows = [r for r in rows if r["venue_key"] in ("revolut_x", "revolut_app", "other")]
     assert rows[0]["round_trip_eur"] == "0.00"  # limit order, 0% maker
     assert rows[1]["round_trip_eur"] == "2.98"  # 1.49% x 60 = 0.894, but the least for 50 to 150 € is 1.49
     assert rows[2]["known"] is False and rows[2]["reason"] == "fees_unknown"
