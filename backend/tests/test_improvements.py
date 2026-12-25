@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import Any
 
 import httpx
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.api.improvements import get_issues_factory
 from app.api.system import APP_VERSION
+from app.core.db import utcnow
 from app.main import create_app
 from app.models import ImprovementRequest, JobStatus, Notification, ProviderSecret, User
 from app.providers.github_issues import Issues
@@ -160,17 +162,124 @@ def test_an_edited_text_is_checked_before_it_goes(owner_client: TestClient, gith
 
 def test_by_hand_without_a_key(owner_client: TestClient, github: GitHubStub, db: Session) -> None:
     c, d = owner_client, _draft(owner_client, "βάλε σκούρο θέμα")
-    assert c.post(f"/api/improvements/{d['id']}/sent").json()["status"] == "sent"
+    r = c.post(f"/api/improvements/{d['id']}/sent")
+    assert r.status_code == 400 and "Δεν το βρίσκω στο GitHub" in r.json()["detail"]  # «το έστειλα», but it is not there
+    assert c.get("/api/improvements").json()["items"][0]["status"] == "draft"
     uid = db.query(ImprovementRequest).one().uid
     db.rollback()
     github.issues.append({"number": 1, "body": f"κείμενο\n<!-- goldseeker-request: {uid} -->", "state": "open"})
-    assert c.post("/api/improvements/refresh").json()["items"][0]["url"].endswith("/issues/1")
+    s = c.post(f"/api/improvements/{d['id']}/sent").json()
+    assert s["status"] == "sent" and s["url"].endswith("/issues/1")
+
+
+def test_marked_as_sent_but_never_arrived(owner_client: TestClient, github: GitHubStub, db: Session) -> None:
+    """Until 0.38 «Το έστειλα» was believed. What GitHub does not have says so again, and leaves with the next key."""
+    c, d = owner_client, _draft(owner_client, "βάλε σκούρο θέμα")
+    row = db.query(ImprovementRequest).one()
+    row.status, row.sent_at = "sent", utcnow() - timedelta(hours=1)
+    db.commit()
+    assert improvements.tick(db, issues=github.make) == 1
+    db.expire_all()
+    item = c.get("/api/improvements").json()["items"][0]
+    assert (item["status"], item["lost"], item["wanted"], github.issues) == ("draft", True, True, [])
+    c.put("/api/improvements/token", json={"token": TOKEN})
+    db.expire_all()
+    improvements.tick(db, issues=github.make)
+    db.expire_all()
+    item = c.get("/api/improvements").json()["items"][0]
+    assert (item["id"], item["status"], item["lost"], len(github.issues)) == (d["id"], "sent", False, 1)
+
+
+def test_the_key_of_the_updates_is_enough(owner_client: TestClient, github: GitHubStub, db: Session) -> None:
+    c = owner_client
+    db.add(ProviderSecret(provider_key="app_updates", secret=TOKEN))
+    db.commit()
+    assert {k: c.get("/api/improvements").json()[k] for k in ("connected", "key", "refused", "proven")} == {"connected": True, "key": "updates", "refused": False, "proven": False}
+    github.status = 403  # it only reads the other repository
+    r = c.post("/api/improvements/send", json={"kind": "idea", "words": "βάλε σκούρο θέμα"}).json()
+    assert r["refused"] and "μία αλλαγή στο GitHub" in r["problem"] and r["item"]["status"] == "draft" and r["item"]["wanted"]
+    github.status = 0  # the owner gave it the right: it leaves by itself, not at once and not twice
+    db.expire_all()
+    assert improvements.tick(db, issues=github.make) is jobs.SKIPPED and github.issues == []
+    later = utcnow() + timedelta(minutes=20)
+    improvements.tick(db, now=later, issues=github.make)
+    assert len(github.issues) == 1
+    db.expire_all()
+    seen = c.get("/api/improvements").json()
+    assert (seen["refused"], seen["proven"]) == (False, True)
+    assert improvements.send_wanted(db, _owner(db), later + timedelta(hours=1), github.make) == 0 and len(github.issues) == 1
+
+
+def test_one_press_writes_and_sends(owner_client: TestClient, github: GitHubStub) -> None:
+    c = owner_client
+    r = c.post("/api/improvements/send", json={"kind": "idea", "words": "βάλε σκούρο θέμα"}).json()
+    assert r["item"]["status"] == "draft" and "Δεν έχεις συνδέσει" in r["problem"] and github.issues == []
+    c.put("/api/improvements/token", json={"token": TOKEN})
+    a = c.post("/api/agent/chat", json={"message": "πόσο ζυγίζει ένας ελέφαντας"}).json()["answer"]
+    r = c.post("/api/improvements/send", json={"kind": "missing", "message_id": a["id"]}).json()
+    assert r["problem"] is None and r["item"]["status"] == "sent" and "ελέφαντας" in github.issues[0]["body"]
+
+
+@pytest.mark.parametrize("q, words", [
+    ("Ναι στειλτο", ""), ("ναι, στείλ' το", ""), ("στείλε το", ""), ("στείλτο στο Claude", ""), ("στείλε το αίτημα", ""), ("οκ στείλε", ""),
+    ("ναι στείλε το αίτημα στο Claude τώρα", ""), ("θέλω να το στείλεις", ""),
+    ("στείλε αίτημα: βάλε σκούρο θέμα", "βάλε σκούρο θέμα"), ("Στείλε στο Claude να φτιάξει σκούρο θέμα", "να φτιάξει σκούρο θέμα"),
+    ("θέλω να στείλεις ένα αίτημα στο Claude ότι θέλω μεγαλύτερα γράμματα", "θέλω μεγαλύτερα γράμματα"),
+    ("στείλε αίτημα", None), ("μην το στείλεις", None), ("στείλε μου ειδοποίηση αν πέσει το BTC", None), ("στείλε το BTC στο πορτοφόλι", None),
+    ("πώς στέλνω αίτημα;", None), ("στείλε το αίτημα στο email μου", None), ("ναι", None), ("τι έγινε με το αίτημα που έστειλες;", None),
+    ("στείλε το report στο email", None), ("να στείλω 50 ευρώ στο Revolut;", None),
+])  # fmt: skip
+def test_an_order_to_send(q: str, words: str | None) -> None:
+    assert nlu.to_send(q) == words
+    assert (nlu.understand(q, ["πώς πάει η αγορά;"], COINS).intents == ["send"]) == (words is not None)
+
+
+def test_send_it_said_in_the_chat(owner_client: TestClient, github: GitHubStub) -> None:
+    c = owner_client
+
+    def say(q: str) -> dict[str, Any]:
+        return c.post("/api/agent/chat", json={"message": q}).json()["answer"]
+
+    assert "ποιο αίτημα" in say("ναι στείλτο")["content"]  # nothing was talked about
+    say("πόσο ζυγίζει ένας ελέφαντας")
+    a = say("Ναι στειλτο")
+    assert "Δεν έφυγε ακόμα" in a["content"] and a["request"] and github.issues == []  # no key: ready under the answer
+    c.put("/api/improvements/token", json={"token": TOKEN})
+    b = say("στείλ' το")
+    assert b["content"].startswith("Στάλθηκε") and b["request"] == a["request"] and "ελέφαντας" in github.issues[0]["body"]
+    assert "ήδη" in say("στείλτο")["content"] and len(github.issues) == 1
+    assert say("στείλε αίτημα: βάλε 250€ όριο στα γραφήματα")["content"].startswith("Στάλθηκε")
+    assert len(github.issues) == 2 and "250" not in github.issues[1]["body"].split("## Τεχνικά")[0]
+
+
+def test_only_the_owner_sends(owner_client: TestClient, github: GitHubStub, db: Session) -> None:
+    owner_client.put("/api/improvements/token", json={"token": TOKEN})
+    github.seen.clear()
+    _owner(db).role = "viewer"
+    db.commit()
+    body = {"kind": "idea", "words": "βάλε σκούρο θέμα"}
+    assert owner_client.post("/api/improvements/send", json=body).status_code == 403
+    assert owner_client.post("/api/agent/chat", json={"message": "στείλε αίτημα: βάλε σκούρο θέμα"}).status_code == 403
+    assert github.seen == []
+
+
+@pytest.mark.parametrize("q", ["Μπορουμε να τα γραφουμε καπως ετσι πιο απλα η πιο σωστα εκει για να τα καταλαβαινω;", "πες το πιο απλά", "δεν κατάλαβα", "τι εννοείς;"])
+def test_the_last_answer_in_easier_words(owner_client: TestClient, q: str) -> None:
+    c = owner_client
+    c.post("/api/agent/chat", json={"message": "τι είναι το RSI;"})
+    a = c.post("/api/agent/chat", json={"message": q}).json()["answer"]
+    assert "Με απλά λόγια" in a["content"] and "RSI" in a["content"] and a["offer"] == "idea"
+
+
+@pytest.mark.parametrize("q", ["δεν κατάλαβα τι είναι το drawdown", "γιατί δεν καταλαβαίνω πότε πέφτει το SOL;", "πες μου πιο απλά πώς πάει η αγορά"])
+def test_a_question_of_its_own_is_not_the_last_answer(q: str) -> None:
+    assert nlu.understand(q, ["τι είναι το RSI;"], COINS).intents != ["simpler"]
 
 
 def test_reply_that_cannot_be_read_without_a_key(owner_client: TestClient, github: GitHubStub) -> None:
     c, d = owner_client, _draft(owner_client, "βάλε σκούρο θέμα")
-    c.post(f"/api/improvements/{d['id']}/sent")
-    github.status = 404  # a private repository
+    github.status = 404  # a private repository: nobody can look, so the owner is believed
+    assert c.post(f"/api/improvements/{d['id']}/sent").json()["status"] == "sent"
     r = c.post("/api/improvements/refresh")
     assert r.status_code == 400 and "Χωρίς σύνδεση" in r.json()["detail"]
 
@@ -266,7 +375,7 @@ def test_background_check_is_quiet(owner_client: TestClient, github: GitHubStub,
     ("το κουμπί δεν κάνει τίποτα", "broken"), ("η εφαρμογή κολλάει", "broken"), ("βγάζει σφάλμα η εξαγωγή", "broken"),
     ("δεν δουλεύει το backup", "broken"),
     ("θέλω να προσθέσεις μια λειτουργία για στόχους", "idea"), ("έχω μια ιδέα για την εφαρμογή", "idea"),
-    ("στείλε στο Claude να φτιάξει σκούρο θέμα", "idea"), ("πες στον προγραμματιστή να αλλάξει το μενού", "idea"),
+    ("πες στον προγραμματιστή να αλλάξει το μενού", "idea"),
     ("χάλασε το γράφημα του BTC", "broken"), ("γιατί δεν φορτώνει;", "broken"),
     ("λέει λάθος τιμή στο BTC", "broken"), ("αυτό που είπες είναι λάθος", "broken"), ("στείλε αίτημα", "idea"),
     ("τι έγινε με τα αιτήματά μου;", "status"), ("διορθώθηκε αυτό που ζήτησα;", "status"),

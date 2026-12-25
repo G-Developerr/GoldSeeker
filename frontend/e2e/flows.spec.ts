@@ -275,6 +275,58 @@ test("a sale is counted before it is made", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Πριν αγοράσεις" })).toBeVisible();
 });
 
+test("a time that has passed says which one it is, and offers the one that was meant", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-25T09:58:00Z")); // 11:58 in Athens
+  await page.goto("/notifications#reminders");
+  await page.getByRole("button", { name: "Νέα υπενθύμιση" }).click();
+  const form = page.locator("#reminders form");
+  await expect(form.getByText("Telegram")).toHaveCount(0); // nothing leaves the app, so nothing about it
+  await form.getByLabel("Τι να σου θυμίσω").fill("να δω την αγορά");
+  await form.getByLabel("Πότε (ώρα Ελλάδας): ημέρα").fill("2026-12-25");
+  await form.getByLabel("Πότε (ώρα Ελλάδας): ώρα").selectOption("00");
+  await form.getByLabel("Πότε (ώρα Ελλάδας): λεπτά").selectOption("20");
+  await expect(form).toContainText("Σήμερα στις 00:20, μετά τα μεσάνυχτα");
+  await form.getByRole("button", { name: "Βάλε την υπενθύμιση" }).click();
+  await expect(form).toContainText("έχει περάσει. Τώρα είναι 11:58");
+  await form.getByRole("button", { name: "Εννοώ 12:20, το μεσημέρι" }).click();
+  await expect(form).toContainText("Σήμερα στις 12:20, το μεσημέρι");
+  await expect(form.getByRole("alert")).toHaveCount(0);
+});
+
+test("something new comes out in the corner of any page, and leaves when it was seen", async ({ page }) => {
+  const item = { id: 990001, kind: "reminder", kind_el: "Υπενθυμίσεις", severity: "info", title: "Να δω τα stop μου", body: "", link: "/notifications#reminders", created_at: new Date().toISOString(), read: false, deliveries: {}, delivery_error: null };
+  let fresh: unknown[] = [];
+  await page.route("**/api/notifications/unread-count", (r) => r.fulfill({ json: { unread: fresh.length, scanning: false, fresh } }));
+  await page.route("**/api/notifications/990001/read", (r) => { fresh = []; return r.fulfill({ json: { ok: true } }); });
+  await page.goto("/portfolio");
+  await expect(page.locator("main h1")).toBeVisible();
+  const box = page.getByRole("alert", { name: "Νέα ειδοποίηση" });
+  await expect(box).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("gs-notifications-told"))).not.toBeNull();
+  fresh = [item];
+  await page.evaluate(() => window.dispatchEvent(new Event("gs:notifications-changed")));
+  await expect(box).toContainText("Να δω τα stop μου");
+  await box.getByRole("button", { name: "Εντάξει" }).click();
+  await expect(box).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("main h1")).toBeVisible();
+  await expect(box).toHaveCount(0);
+});
+
+test("a request goes from the chat, and says the truth when it could not leave", async ({ page }, info) => {
+  await page.goto("/agent");
+  const box = page.locator("main textarea, main form input").last();
+  await box.fill(`στείλε αίτημα: θέλω μεγαλύτερα γράμματα στα γραφήματα ${info.project.name}`);
+  await box.press("Enter");
+  const main = page.locator("main");
+  await expect(main).toContainText("Δεν έφυγε ακόμα");
+  await expect(main).toContainText("Δεν στάλθηκε ακόμα");
+  await expect(main.getByRole("link", { name: "Άνοιγμα στο GitHub" }).last()).toBeVisible();
+  await box.fill("πόσο ζυγίζει ένας ελέφαντας");
+  await box.press("Enter");
+  await expect(main.getByRole("button", { name: "Στείλ' το στο Claude" }).last()).toBeVisible();
+});
+
 test("a reminder is said to the assistant, saved, moved and erased", async ({ page }, info) => {
   const words = `να δω τα stop μου ${info.project.name}`;
   await page.goto("/agent");
@@ -287,7 +339,7 @@ test("a reminder is said to the assistant, saved, moved and erased", async ({ pa
 
   await page.goto("/notifications#reminders");
   const row = page.locator("#reminders li").filter({ hasText: words });
-  await expect(row).toContainText("9:00 π.μ.");
+  await expect(row).toContainText("09:00");
   await row.getByRole("button", { name: "Αλλαγή" }).click();
   const form = page.locator("#reminders li form");
   await form.getByLabel("Επανάληψη").selectOption("week");

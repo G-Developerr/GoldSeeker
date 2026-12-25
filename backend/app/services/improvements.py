@@ -5,7 +5,9 @@ The assistant (or the app, when something fails by itself) writes a draft: what 
 be done, and the technical facts that help. The owner reads it, may change it, and sends it as a GitHub issue of
 the app's own repository; Claude Code works from there. The reply comes back here.
 
-What leaves this computer is exactly the text on the screen, and only when the owner presses send:
+What leaves this computer is exactly the text on the screen, and only when the owner asks for it: with the button, or by
+writing «στείλ' το» to the assistant. What could not leave then (no internet, a key without the right) is kept as wanted
+and leaves by itself later. "Sent" is said only when the request was seen on GitHub, or nobody could look:
 - amounts, coin quantities, long numbers, emails, keys, addresses and the user name are taken out of the draft;
 - the assistant's answer is never in it, nor anything from the financial profile or the portfolio;
 - an error is described by its type and the place in the code, not by the data it was working on.
@@ -30,10 +32,11 @@ from sqlalchemy.orm import Session
 from app import background
 from app.core.config import get_settings
 from app.core.db import utcnow
-from app.models import ImprovementRequest, JobStatus, ProviderSecret, User
-from app.providers.github_issues import LABEL, TOKEN_RE, Issues, IssuesError, IssuesUnavailable
+from app.models import AgentMessage, ImprovementRequest, JobStatus, ProviderSecret, User
+from app.providers.github_issues import LABEL, TOKEN_RE, Issues, IssuesError, IssuesRefused, IssuesUnavailable
 from app.services import agent_nlu as nlu
 from app.services import audit, channels, jobs, notifications
+from app.services.app_settings import get_setting, set_setting
 from app.services.wallets import REFUSED_EL, secret_in
 
 log = logging.getLogger("goldseeker.improvements")
@@ -237,6 +240,51 @@ def draft(db: Session, user: User, kind: str, words: str, *, page: str | None = 
     return row
 
 
+def asked_at(db: Session, message_id: int) -> tuple[str, bool]:
+    """(the owner's question above an answer, whether the assistant thought that it had answered it)"""
+    answer = db.get(AgentMessage, message_id)
+    if answer is None or answer.role != "agent":
+        raise LookupError("Δεν βρέθηκε αυτή η απάντηση")
+
+    def before(i: int) -> AgentMessage | None:
+        return db.scalar(select(AgentMessage).where(AgentMessage.id < i, AgentMessage.role == "user").order_by(AgentMessage.id.desc()).limit(1))
+
+    q = before(answer.id)
+    if q is None:
+        raise LookupError("Δεν βρέθηκε η ερώτηση")
+    words = q.text
+    if about_last_answer(words) and (first := before(q.id)) is not None:  # «αυτό που είπες είναι λάθος»: which one?
+        words = f"{words}\nΣτην ερώτηση: {first.text}"
+    return words, not answer.extra.get("offer")
+
+
+def talked_about(db: Session, user: User) -> ImprovementRequest | None:
+    """«Στείλ' το»: the newest of what was offered in the conversation and of what was written, within a day."""
+    since = utcnow() - timedelta(days=1)
+    row = db.scalar(
+        select(ImprovementRequest)
+        .where(ImprovementRequest.user_id == user.id, ImprovementRequest.auto.is_(False), ImprovementRequest.status.in_(OPEN), ImprovementRequest.last_at >= since)
+        .order_by(ImprovementRequest.last_at.desc()).limit(1)
+    )
+    said = db.scalars(select(AgentMessage).where(AgentMessage.role == "agent", AgentMessage.created_at >= since).order_by(AgentMessage.id.desc()).limit(6)).all()
+    for m in said:
+        if row is not None and row.last_at >= m.created_at:
+            break
+        if (made := m.extra.get("request")) is not None:
+            named = db.get(ImprovementRequest, made)
+            if named is not None and named.user_id == user.id:
+                row = named
+                break
+        elif m.extra.get("offer"):
+            words, answered = asked_at(db, m.id)
+            return draft(db, user, m.extra["offer"], words, answered=answered)
+    if row is not None and row.status == "sent" and row.issue_number is None:
+        # Marked as sent by hand. If GitHub does not have it, it leaves now.
+        row.status, row.sent_at, row.data = "draft", None, {**row.data, "tried": True}
+        db.commit()
+    return row
+
+
 # ---------------------------------------------------------------- noticed by the app itself
 
 def _place(exc: BaseException) -> str:
@@ -322,9 +370,30 @@ def watch_jobs(db: Session, factory: channels.ChannelFactory = channels.default_
 
 # ---------------------------------------------------------------- sending
 
+REFUSED = "improvements.refused"  # the last answer to "may this key write?" was no
+RETRY = timedelta(minutes=15)
+ARRIVES_WITHIN = timedelta(minutes=10)
+KEY_FIX_EL = "Το κλειδί σου διαβάζει, αλλά δεν επιτρέπεται να στείλει αιτήματα. Θέλει μία αλλαγή στο GitHub: δες τα βήματα. Μετά φεύγει μόνο του."
+
+
 def token(db: Session) -> str | None:
     row = db.get(ProviderSecret, TOKEN_KEY)
     return row.secret if row else None
+
+
+def key_for(db: Session) -> tuple[str | None, str | None]:
+    """(key, whose): the one given for the requests, or else the one that already brings the new versions."""
+    if own := token(db):
+        return own, "own"
+    from app.services import updates
+
+    borrowed = updates.token(db)
+    return borrowed, "updates" if borrowed else None
+
+
+def _refused(db: Session, yes: bool) -> None:
+    if get_setting(db, REFUSED, None) is not yes:
+        set_setting(db, REFUSED, yes)
 
 
 def save_token(db: Session, user: User, raw: str, factory: IssuesFactory = default_issues) -> dict[str, Any]:
@@ -344,6 +413,7 @@ def save_token(db: Session, user: User, raw: str, factory: IssuesFactory = defau
         db.add(ProviderSecret(provider_key=TOKEN_KEY, secret=raw))
     else:
         row.secret = raw
+    _refused(db, False)
     audit.record(db, "improvement.key_saved", user_id=user.id)
     db.commit()
     return {"private": repo.get("private") if isinstance(repo.get("private"), bool) else None}
@@ -353,6 +423,7 @@ def delete_token(db: Session, user: User) -> None:
     row = db.get(ProviderSecret, TOKEN_KEY)
     if row is not None:
         db.delete(row)
+        set_setting(db, REFUSED, None)  # what is left has not been tried yet
         audit.record(db, "improvement.key_deleted", user_id=user.id)
         db.commit()
 
@@ -376,7 +447,7 @@ def edit(db: Session, user: User, request_id: int, title: str, text: str) -> Imp
     if len(title) > TITLE_MAX or len(text) > TEXT_MAX:
         raise ImprovementError("Το κείμενο είναι πολύ μεγάλο")
     first = row.data.get("first") or f"{row.data['title']}\n{row.data['text'].split(MARK)[0]}"
-    row.data = {**row.data, "first": first, "title": title, "text": f"{_plain(text)}\n\n{MARK} {row.uid} -->"}
+    row.data = {**{k: v for k, v in row.data.items() if k != "wanted"}, "first": first, "title": title, "text": f"{_plain(text)}\n\n{MARK} {row.uid} -->"}
     db.commit()
     return row
 
@@ -384,6 +455,7 @@ def edit(db: Session, user: User, request_id: int, title: str, text: str) -> Imp
 def _sent(db: Session, user: User, row: ImprovementRequest, number: int | None) -> None:
     now = utcnow()
     row.status, row.issue_number, row.sent_at, row.last_at = "sent", number, row.sent_at or now, now
+    row.data = {k: v for k, v in row.data.items() if k not in ("wanted", "lost")}
     audit.record(db, "improvement.sent", user_id=user.id, kind=row.kind, issue=number)
     db.commit()
 
@@ -392,9 +464,11 @@ def send(db: Session, user: User, request_id: int, factory: IssuesFactory = defa
     row = mine(db, user, request_id)
     if row.status != "draft":
         return row
-    key = token(db)
+    key, whose = key_for(db)
     if key is None:
-        raise ImprovementError("Δεν έχεις συνδέσει το GitHub ακόμα")
+        row.data = {**row.data, "wanted": True}  # it leaves by itself once there is a key
+        db.commit()
+        raise ImprovementError("Δεν έχεις συνδέσει το GitHub ακόμα. Γίνεται μία φορά, στα «Αιτήματα βελτίωσης», και μετά φεύγουν όλα μόνα τους.")
     if left := left_in(row, user):
         raise ImprovementError(f"Το κείμενο περιέχει {' και '.join(left)}. Σβήσ' το πρώτα από την «Αλλαγή κειμένου».")
     api = factory(key)
@@ -402,23 +476,86 @@ def send(db: Session, user: User, request_id: int, factory: IssuesFactory = defa
         # The answer to an earlier try may have been lost on the way: never the same request twice.
         number = api.find(f"{MARK} {row.uid}") if row.data.get("tried") else None
         if number is None:
-            row.data = {**row.data, "tried": True}
+            row.data = {**row.data, "tried": True, "wanted": True, "tried_at": utcnow().isoformat()}
             db.commit()
             number = api.create(row.data["title"], row.data["text"])
+    except IssuesUnavailable as e:
+        raise ImprovementError(f"{e} Το κρατάω και θα φύγει μόνο του.") from e
+    except IssuesRefused as e:
+        _refused(db, True)
+        db.commit()
+        raise ImprovementError(KEY_FIX_EL if whose == "updates" else str(e)) from e
     except IssuesError as e:
         raise ImprovementError(str(e)) from e
     finally:
         api.close()
+    _refused(db, False)
     _sent(db, user, row, number)
     return row
 
 
-def sent_by_hand(db: Session, user: User, request_id: int) -> ImprovementRequest:
-    """The owner submitted it on GitHub's own page."""
+def _find(db: Session, uid: str, factory: IssuesFactory) -> int | None:
+    """Is it on GitHub? A public repository needs no key, a private one does. Raises when nobody could look."""
+    key, _ = key_for(db)
+    api = factory(key)
+    try:
+        return api.find(f"{MARK} {uid}")
+    except IssuesUnavailable:
+        raise
+    except IssuesError:
+        if key is None:
+            raise
+    finally:
+        api.close()
+    api = factory(None)
+    try:
+        return api.find(f"{MARK} {uid}")
+    finally:
+        api.close()
+
+
+def sent_by_hand(db: Session, user: User, request_id: int, factory: IssuesFactory = default_issues) -> ImprovementRequest:
+    """The owner says that it was submitted on GitHub's own page: it is looked for there."""
     row = mine(db, user, request_id)
-    if row.status == "draft":
-        _sent(db, user, row, None)
+    if row.status != "draft":
+        return row
+    try:
+        number = _find(db, row.uid, factory)
+    except IssuesError:
+        _sent(db, user, row, None)  # nobody could look: `refresh` does it later
+        return row
+    if number is None:
+        raise ImprovementError("Δεν το βρίσκω στο GitHub, άρα δεν στάλθηκε ακόμα. Στη σελίδα που άνοιξε πάτα το πράσινο «Create» και μετά ξανά εδώ.")
+    _sent(db, user, row, number)
     return row
+
+
+def _never_arrived(row: ImprovementRequest, now: datetime) -> bool:
+    """Marked as sent by hand, and GitHub does not have it: it says so again, instead of «στάλθηκε»."""
+    if row.issue_number is not None or now - (row.sent_at or row.created_at) < ARRIVES_WITHIN:
+        return False
+    row.status, row.sent_at = "draft", None
+    row.data = {**row.data, "lost": True, "wanted": True, "tried": True}
+    return True
+
+
+def send_wanted(db: Session, user: User, now: datetime, factory: IssuesFactory = default_issues) -> int:
+    """What the owner has asked to be sent and could not leave then."""
+    if key_for(db)[0] is None:
+        return 0
+    n = 0
+    for row in db.scalars(select(ImprovementRequest).where(ImprovementRequest.user_id == user.id, ImprovementRequest.status == "draft").order_by(ImprovementRequest.id)).all():
+        at = row.data.get("tried_at")
+        if not row.data.get("wanted") or (at and now - datetime.fromisoformat(at) < RETRY):
+            continue
+        try:
+            send(db, user, row.id, factory)
+            n += 1
+        except ImprovementError:
+            row.data = {**row.data, "tried_at": now.isoformat()}
+            db.commit()
+            break  # the same thing would stop the next one too
+    return n
 
 
 def remove(db: Session, user: User, request_id: int) -> None:
@@ -453,8 +590,17 @@ def refresh(
     rows = db.scalars(select(ImprovementRequest).where(ImprovementRequest.user_id == user.id, ImprovementRequest.status == "sent")).all()
     if not rows:
         return 0
-    key = token(db)
+    key, whose = key_for(db)
     api, changed = factory(key), 0
+    if whose == "updates":  # it may be limited to the other repository; a public one is read without it
+        try:
+            api.repository()
+        except IssuesUnavailable:
+            api.close()
+            raise
+        except IssuesError:
+            api.close()
+            key, api = None, factory(None)
     owner = get_settings().improvements_repo.split("/")[0].lower()
     try:
         for row in rows:
@@ -462,6 +608,7 @@ def refresh(
             if row.issue_number is None:
                 row.issue_number = api.find(f"{MARK} {row.uid}")
             if row.issue_number is None:
+                changed += _never_arrived(row, row.checked_at)
                 continue
             issue = api.get(row.issue_number)
             # Anyone may comment on a public repository: only the owner's account answers here.
@@ -499,15 +646,16 @@ def tick(db: Session, now: datetime | None = None, factory: channels.ChannelFact
     now = now or utcnow()
     done = watch_jobs(db, factory)
     user = _owner(db)
-    if user is not None and token(db) is not None:
+    if user is not None:
+        done += send_wanted(db, user, now, issues)
         newest = db.scalar(select(func.max(ImprovementRequest.checked_at)).where(ImprovementRequest.user_id == user.id))
         waiting = db.scalar(select(func.count()).select_from(ImprovementRequest).where(ImprovementRequest.user_id == user.id, ImprovementRequest.status == "sent"))
         if waiting and (newest is None or now - newest >= CHECK_EVERY):
             try:
                 refresh(db, user, issues, factory)
                 done += 1
-            except IssuesUnavailable:
-                pass  # no internet for a while: the next round
+            except (IssuesError, ImprovementError):
+                pass  # no internet for a while, or nobody may look: the next round
     return done or jobs.SKIPPED
 
 
@@ -522,6 +670,7 @@ def out(row: ImprovementRequest, user: User) -> dict[str, Any]:
         "title": row.data["title"], "text": text, "findings": left_in(row, user) if row.status == "draft" else [],
         "url": f"https://github.com/{get_settings().improvements_repo}/issues/{row.issue_number}" if row.issue_number else None,
         "compose_url": compose_url(row) if row.status == "draft" else None,
+        "wanted": row.status == "draft" and bool(row.data.get("wanted")), "lost": row.status == "draft" and bool(row.data.get("lost")),
         "reply": row.data.get("reply"), "reply_at": row.data.get("reply_at"), "fixed_in": row.fixed_in,
         "installed": _as_tuple(APP_VERSION) >= _as_tuple(row.fixed_in) if row.fixed_in else None,
         "created_at": row.created_at, "last_at": row.last_at, "sent_at": row.sent_at,
@@ -530,4 +679,5 @@ def out(row: ImprovementRequest, user: User) -> dict[str, Any]:
 
 def overview(db: Session, user: User) -> dict[str, Any]:
     rows = db.scalars(select(ImprovementRequest).where(ImprovementRequest.user_id == user.id).order_by(ImprovementRequest.last_at.desc()).limit(100)).all()
-    return {"connected": token(db) is not None, "repo": get_settings().improvements_repo, "items": [out(r, user) for r in rows]}
+    key, whose = key_for(db)
+    return {"connected": key is not None, "key": whose, "refused": key is not None and get_setting(db, REFUSED, None) is True, "proven": whose == "own" or key is not None and get_setting(db, REFUSED, None) is False, "repo": get_settings().improvements_repo, "items": [out(r, user) for r in rows]}

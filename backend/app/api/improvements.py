@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import RowId, owner_user, secret_rate_limit
 from app.core.db import get_db
-from app.models import AgentMessage, User
+from app.models import User
 from app.providers.github_issues import IssuesError
 from app.services import improvements
 
@@ -56,23 +56,6 @@ class TokenIn(BaseModel):
     token: str = Field(min_length=20, max_length=300)
 
 
-def _question(db: Session, message_id: int) -> tuple[str, bool]:
-    answer = db.get(AgentMessage, message_id)
-    if answer is None or answer.role != "agent":
-        raise LookupError("Δεν βρέθηκε αυτή η απάντηση")
-    q = (db.query(AgentMessage).filter(AgentMessage.id < answer.id, AgentMessage.role == "user")
-         .order_by(AgentMessage.id.desc()).first())
-    if q is None:
-        raise LookupError("Δεν βρέθηκε η ερώτηση")
-    words = q.text
-    if improvements.about_last_answer(words):  # «αυτό που είπες είναι λάθος»: which one?
-        before = (db.query(AgentMessage).filter(AgentMessage.id < q.id, AgentMessage.role == "user")
-                  .order_by(AgentMessage.id.desc()).first())
-        if before is not None:
-            words = f"{words}\nΣτην ερώτηση: {before.text}"
-    return words, not answer.extra.get("offer")
-
-
 @router.get("")
 def overview(user: User = Depends(owner_user), db: Session = Depends(get_db)) -> dict[str, Any]:
     return improvements.overview(db, user)
@@ -83,8 +66,23 @@ def create(body: DraftIn, user: User = Depends(owner_user), db: Session = Depend
     with _greek_errors():
         words, answered = body.words or "", False
         if body.message_id is not None:
-            words, answered = _question(db, body.message_id)
+            words, answered = improvements.asked_at(db, body.message_id)
         return improvements.out(improvements.draft(db, user, body.kind, words, answered=answered), user)
+
+
+@router.post("/send")
+def create_and_send(body: DraftIn, user: User = Depends(owner_user), db: Session = Depends(get_db),
+                    factory: improvements.IssuesFactory = Depends(get_issues_factory)) -> dict[str, Any]:
+    """One press. When it cannot leave, the written request comes back with the reason."""
+    item, problem = create(body, user, db), None
+    try:
+        item = improvements.out(improvements.send(db, user, item["id"], factory), user)
+    except improvements.ImprovementError as e:
+        problem = str(e)
+    seen = improvements.overview(db, user)
+    item = next((i for i in seen["items"] if i["id"] == item["id"]), item)
+    link = {k: seen[k] for k in ("connected", "refused", "proven", "key")}
+    return {"item": item, "problem": problem, **link}
 
 
 @router.post("/page-error")
@@ -136,10 +134,9 @@ def send(request_id: RowId, user: User = Depends(owner_user), db: Session = Depe
 
 
 @router.post("/{request_id}/sent")
-def sent(
-    request_id: RowId, user: User = Depends(owner_user), db: Session = Depends(get_db)
-) -> dict[str, Any]:
-    return _one(improvements.sent_by_hand, db, user, request_id)
+def sent(request_id: RowId, user: User = Depends(owner_user), db: Session = Depends(get_db),
+         factory: improvements.IssuesFactory = Depends(get_issues_factory)) -> dict[str, Any]:
+    return _one(improvements.sent_by_hand, db, user, request_id, factory)
 
 
 @router.delete("/{request_id}")

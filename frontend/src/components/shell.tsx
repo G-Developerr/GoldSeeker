@@ -9,9 +9,10 @@ import { ACCOUNT_CHANGED, NOTIFICATIONS_CHANGED, REFRESH, toLogin, useApi } from
 import { badge, renew } from "@/lib/push";
 import { useArrivals } from "@/lib/arrivals";
 import { useSpotlight } from "@/lib/spotlight";
-import type { AgentStatus, Me } from "@/lib/types";
+import type { AgentStatus, Me, NotificationItem } from "@/lib/types";
 import { AGENT_RENAMED, AgentAvatar } from "./agent";
 import { BrandMark } from "./brand";
+import { HeadsUp } from "./heads-up";
 import { useInstalled } from "./install-card";
 import { NAV } from "./nav";
 import { NavIcon, Palette } from "./palette";
@@ -211,6 +212,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [agentName, setAgentName] = useState("Τζίνι");
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [fresh, setFresh] = useState<NotificationItem[] | null>(null);
   const [scanning, setScanning] = useState(false);
   const [rings, setRings] = useState(0); // the bell swings when something new came, not when something was read
   const heard = useRef<number | null>(null);
@@ -287,15 +289,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Unread notifications: checked every minute and right after the inbox changes.
+  // Unread notifications: checked twice a minute and right after the inbox changes.
   useEffect(() => {
     if (!me) return;
     let alive = true;
     const load = () =>
-      get<{ unread: number; scanning: boolean }>("/api/notifications/unread-count")
+      get<{ unread: number; scanning: boolean; fresh: NotificationItem[] }>("/api/notifications/unread-count")
         .then((r) => {
           if (!alive) return;
           setUnread(r.unread);
+          setFresh(r.fresh);
           setScanning(r.scanning);
           if (heard.current !== null && r.unread > heard.current) setRings((n) => n + 1);
           heard.current = r.unread;
@@ -316,7 +319,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         });
     void load();
     let tick = 0;
-    const timer = window.setInterval(() => (++tick % 6 === 0 || wasAway.current) && void load(), 10_000);
+    const timer = window.setInterval(() => (++tick % 3 === 0 || wasAway.current) && void load(), 10_000);
     window.addEventListener(NOTIFICATIONS_CHANGED, load);
     window.addEventListener(REFRESH, load);
     return () => {
@@ -485,7 +488,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
-      <UpdatePopup me={me} />
+      <div className="no-print pointer-events-none fixed right-4 top-[calc(4.25rem+env(safe-area-inset-top))] z-20 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 lg:right-8">
+        <UpdatePopup me={me} />
+        <HeadsUp fresh={fresh} />
+      </div>
       <BottomBar agentName={agentName} unread={unread} onMenu={() => setOpen(true)} />
     </div>
   );

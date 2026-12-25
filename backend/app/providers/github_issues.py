@@ -25,6 +25,10 @@ class IssuesUnavailable(IssuesError):
     """No answer: it may or may not have arrived."""
 
 
+class IssuesRefused(IssuesError):
+    """The key is good, but it may not touch the issues of this repository."""
+
+
 class Issues:
     def __init__(self, repo: str, token: str | None = None, transport: httpx.BaseTransport | None = None) -> None:
         self.repo = repo
@@ -47,7 +51,7 @@ class Issues:
         if r.status_code == 401:
             raise IssuesError("Το κλειδί του GitHub δεν ισχύει ή έληξε. Βάλε καινούριο.")
         if r.status_code in (301, 302, 307, 308, 403, 404):
-            raise IssuesError("Το κλειδί δεν έχει πρόσβαση στα Issues του GoldSeeker. Θέλει το αποθετήριο GoldSeeker και δικαίωμα Issues: Read and write.")
+            raise IssuesRefused("Το κλειδί δεν έχει πρόσβαση στα Issues του GoldSeeker. Θέλει το αποθετήριο GoldSeeker και δικαίωμα Issues: Read and write.")
         if r.status_code not in (200, 201):
             raise IssuesError(f"Το GitHub δεν το δέχτηκε (σφάλμα {r.status_code}).")
         try:

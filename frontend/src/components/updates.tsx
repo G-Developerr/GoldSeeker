@@ -91,7 +91,7 @@ function ChangingOver() {
     return () => window.clearTimeout(timer);
   }, []);
   return (
-    <div role="status" className="fixed inset-0 z-50 flex animate-fade items-center justify-center bg-ink-950/80 px-4">
+    <div role="status" className="pointer-events-auto fixed inset-0 z-50 flex animate-fade items-center justify-center bg-ink-950/80 px-4">
       <div className="flex w-full max-w-xs flex-col items-center gap-3 rounded-2xl border border-gold-500/60 bg-ink-900 p-6 text-center shadow-2xl shadow-black/60">
         <Spinner />
         <p className="font-semibold text-ink-100">Ανανεώνεται…</p>
@@ -189,12 +189,12 @@ export function UpdatePopup({ me }: { me: Me }) {
   );
 }
 
-/** At the top right of every page, under «Έξοδος». */
+/** At the top right of every page, under «Έξοδος» (its place is in shell.tsx). */
 function Corner({ title, text, notes, failed, children }: { title?: string; text?: string; notes?: string[]; failed?: string | null; children: ReactNode }) {
   return (
     <section
       aria-label="Νέα έκδοση"
-      className="no-print enter fixed right-4 top-[calc(4.25rem+env(safe-area-inset-top))] z-20 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-gold-500 bg-ink-900 p-4 text-sm shadow-2xl shadow-black/60 lg:right-8"
+      className="enter pointer-events-auto rounded-xl border border-gold-500 bg-ink-900 p-4 text-sm shadow-2xl shadow-black/60"
     >
       {title ? (
         <>

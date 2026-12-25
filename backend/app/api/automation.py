@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import RowId, current_user, owner_user
 from app.api.learning import get_price_factory
 from app.core.db import get_db, utcnow
-from app.models import AgentMessage, DailyReport, User
+from app.models import AgentMessage, DailyReport, Notification, User
 from app.services import (
     audit,
     channels,
@@ -132,6 +132,13 @@ def preview_weekly(
 
 # ---- notifications -----------------------------------------------------------------------------
 
+def _seen(db: Session, user: User, n: Notification) -> dict[str, Any]:
+    d = notifications.out(n)
+    if words := reminders.in_app(db, user, n):
+        d |= {"title": words, "body": "Υπενθύμιση που ζήτησες."}
+    return d
+
+
 @router.get("/notifications")
 def list_notifications(
     unread_only: bool = False,
@@ -140,15 +147,17 @@ def list_notifications(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     return {
-        "items": [notifications.out(n) for n in notifications.items(db, user, limit, unread_only)],
+        "items": [_seen(db, user, n) for n in notifications.items(db, user, limit, unread_only)],
         "unread": notifications.unread_count(db, user),
     }
 
 
 @router.get("/notifications/unread-count")
 def unread(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Asked once a minute by every open window. `scanning`: the assistant's eye looks around while it is true."""
-    return {"unread": notifications.unread_count(db, user), "scanning": research.running(db) is not None}
+    """Asked twice a minute by every open window. `scanning`: the assistant's eye looks around while it is true.
+    `fresh`: what the window shows in its corner."""
+    return {"unread": notifications.unread_count(db, user), "scanning": research.running(db) is not None,
+            "fresh": [_seen(db, user, n) for n in notifications.fresh(db, user)]}
 
 
 @router.post("/notifications/{notification_id}/read")

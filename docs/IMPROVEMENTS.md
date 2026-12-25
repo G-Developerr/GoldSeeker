@@ -1,6 +1,6 @@
 # Requests from the app
 
-The owner's requests arrive as issues in this repository. The app writes the draft, the owner sends it
+The owner's requests arrive as issues in this repository. The app writes the draft, the owner sends it with the button or by telling the assistant «στείλ' το»
 (`backend/app/services/improvements.py`). This is how a coding agent works on them.
 
 1. List the open ones: `gh api "repos/G-Developerr/GoldSeeker/issues?state=open"`. A request has

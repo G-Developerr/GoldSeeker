@@ -6,7 +6,7 @@ import { Alert, Badge, Button, cx, Field, Input } from "@/components/ui";
 import { del, patch, post } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
-import type { Improvement } from "@/lib/types";
+import type { GitHubLink, Improvement } from "@/lib/types";
 
 const STATUS: Record<Improvement["status"], { label: string; tone: "default" | "gold" | "gain" | "warn" }> = {
   draft: { label: "Δεν στάλθηκε ακόμα", tone: "warn" },
@@ -21,13 +21,13 @@ const linkButton =
 /** One request: the exact text that would leave, and what may be done with it. Nothing goes before the owner presses. */
 export function RequestCard({
   item,
-  connected,
+  link,
   open: startsOpen,
   onChange,
   onRemoved,
 }: {
   item: Improvement;
-  connected: boolean;
+  link: GitHubLink;
   open: boolean;
   onChange: (i: Improvement) => void;
   onRemoved: () => void;
@@ -39,6 +39,7 @@ export function RequestCard({
   const action = useAction();
   const s = STATUS[item.status];
   const draft = item.status === "draft";
+  const byHand = !link.connected || link.refused;
   const path = `/api/improvements/${item.id}`;
 
   async function change(fn: () => Promise<Improvement>) {
@@ -72,7 +73,7 @@ export function RequestCard({
         <span className="min-w-0">
           <span className="block break-words font-medium text-ink-100">{item.title}</span>
           <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-400">
-            <Badge tone={s.tone}>{item.fixed_in && item.status === "fixed" ? `${s.label} στην ${item.fixed_in}` : s.label}</Badge>
+            <Badge tone={s.tone}>{draft && item.lost ? "Δεν έφτασε" : item.fixed_in && item.status === "fixed" ? `${s.label} στην ${item.fixed_in}` : s.label}</Badge>
             {item.auto && <Badge>Το είδε μόνη της η εφαρμογή</Badge>}
             {item.count > 1 && <span>{item.count} φορές</span>}
             <span>{athens(item.last_at)}</span>
@@ -80,6 +81,14 @@ export function RequestCard({
         </span>
         <span className="shrink-0 text-xs text-gold-300">{open ? "Κλείσιμο" : "Δες το"}</span>
       </button>
+
+      {draft && (item.lost || item.wanted) && (
+        <p className="mt-2 text-xs text-ink-300">
+          {item.lost && "Έγραφε «Στάλθηκε», αλλά στο GitHub δεν υπάρχει. "}
+          {link.refused ? "Λείπει μόνο η άδεια του κλειδιού. " : byHand ? "Θέλει μία σύνδεση, μία φορά. " : "Φεύγει μόνο του σε λίγα λεπτά. "}
+          {byHand && <Link href="/improvements#connect" className="text-gold-300 underline">Δες πώς</Link>}
+        </p>
+      )}
 
       {item.reply && (
         <div className="mt-3 rounded-lg border border-gold-600/50 bg-gold-500/5 px-3.5 py-2.5 text-sm text-ink-100">
@@ -124,21 +133,21 @@ export function RequestCard({
               )}
               {draft && (
                 <p className="text-xs text-ink-400">
-                  Φεύγει ακριβώς αυτό το κείμενο και μόνο όταν το πατήσεις. Όσο το αποθετήριο στο GitHub είναι δημόσιο, μπορεί να το διαβάσει οποιοσδήποτε.
+                  Φεύγει ακριβώς αυτό το κείμενο. Όσο το αποθετήριο στο GitHub είναι δημόσιο, μπορεί να το διαβάσει οποιοσδήποτε.
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-2">
-                {draft && connected && (
+                {draft && link.connected && (
                   <Button onClick={() => void change(() => post<Improvement>(`${path}/send`))} disabled={action.busy || item.findings.length > 0}>
-                    {action.busy ? "Στέλνω…" : "Στείλ' το"}
+                    {action.busy ? "Στέλνω…" : "Στείλ' το στο Claude"}
                   </Button>
                 )}
-                {draft && !connected && item.compose_url && item.findings.length === 0 && (
+                {draft && byHand && item.compose_url && item.findings.length === 0 && (
                   <a href={item.compose_url} target="_blank" rel="noopener noreferrer" onClick={() => setWentOut(true)} className={cx(linkButton, !wentOut && "border-gold-500 text-gold-300")}>
                     Άνοιγμα στο GitHub
                   </a>
                 )}
-                {draft && wentOut && !connected && (
+                {draft && wentOut && byHand && (
                   <Button onClick={() => void change(() => post<Improvement>(`${path}/sent`))} disabled={action.busy}>Το έστειλα</Button>
                 )}
                 {item.url && (
@@ -148,8 +157,8 @@ export function RequestCard({
                 <Button variant="ghost" onClick={() => void copy()}>{copied ? "Αντιγράφηκε" : "Αντιγραφή"}</Button>
                 <Button variant="danger" onClick={() => void remove()} disabled={action.busy}>Διαγραφή</Button>
               </div>
-              {draft && wentOut && !connected && (
-                <p className="text-xs text-ink-400">Στη σελίδα που άνοιξε πάτα το πράσινο κουμπί «Create». Μετά γύρισε εδώ και πάτα «Το έστειλα».</p>
+              {draft && wentOut && byHand && (
+                <p className="text-xs text-ink-400">Στη σελίδα που άνοιξε πάτα το πράσινο κουμπί «Create». Μετά γύρισε εδώ και πάτα «Το έστειλα»: κοιτάζω αν έφτασε.</p>
               )}
             </>
           )}

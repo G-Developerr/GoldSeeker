@@ -401,6 +401,7 @@ def chat(
     llm_factory: LLMFactory = default_llm,
     claude_factory: ClaudeFactory = claude_ai.ClaudeChat,
     live_factory: skills.LiveFactory = skills.default_live,
+    issues_factory: improvements.IssuesFactory = improvements.default_issues,
 ) -> tuple[AgentMessage, AgentMessage]:
     secret = wallets.secret_in(question)  # before it is cut
     question = question.strip()[:MAX_QUESTION_CHARS]
@@ -414,15 +415,15 @@ def chat(
     cycle = skills.latest_cycle(db)
     asked = db.scalars(select(AgentMessage).where(AgentMessage.role == "user").order_by(AgentMessage.id.desc()).limit(4)).all()
     plan = nlu.understand(question, [m.text for m in reversed(asked)], skills.known_coins(db, cycle))
-    ctx = skills.Ctx(db, user, plan, name, live_factory, cycle)
+    ctx = skills.Ctx(db, user, plan, name, live_factory, cycle, issues_factory)
     try:
         found = skills.run(ctx)
     except Exception as exc:  # noqa: BLE001 - an answer that says so, and a request for the fix
         log.exception("The assistant could not answer")
         row = improvements.crashed(db, f"Απάντηση βοηθού ({', '.join(plan.intents)})", exc, user=user, words=None if own_money else question)
         found = skills.Answer(
-            "Κάτι χάλασε μέσα μου και δεν μπορώ να απαντήσω σε αυτό τώρα." + (" Έγραψα ήδη τι πρέπει να διορθωθεί: δες το και στείλ' το με ένα πάτημα." if row else ""),
-            [{"label": "Αιτήματα βελτίωσης", "href": "/improvements"}], [], [], True,
+            "Κάτι χάλασε μέσα μου και δεν μπορώ να απαντήσω σε αυτό τώρα." + (" Έγραψα ήδη τι πρέπει να διορθωθεί: δες το από κάτω και στείλ' το." if row else ""),
+            [{"label": "Αιτήματα βελτίωσης", "href": "/improvements"}], [], [], True, request=row.id if row else None,
         )  # fmt: skip
     finally:
         ctx.close()
@@ -433,7 +434,7 @@ def chat(
     brain = get_brain(db)
     llm = get_llm(db, llm_factory) if brain in ("auto", "ollama") and not private else None
     order: list[str]
-    if private or brain == "local":
+    if private or brain == "local" or plan.intents == ["send"]:
         order = []
     elif brain == "claude":
         order = ["claude"]
@@ -470,7 +471,7 @@ def chat(
 
     a_row = _add(
         db, "agent", reply.text, private, brain=reply.brain, model=reply.model, cost_eur=reply.cost_eur, note=reply.note,
-        meta={"links": found.links, "ask": found.ask, "sources": found.sources, "offer": found.offer, "remind": found.remind},
+        meta={"links": found.links, "ask": found.ask, "sources": found.sources, "offer": found.offer, "remind": found.remind, "request": found.request},
     )  # fmt: skip
     db.commit()
     return q_row, a_row
