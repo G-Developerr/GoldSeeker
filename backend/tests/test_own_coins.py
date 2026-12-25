@@ -19,7 +19,7 @@ from app.models import (
 from app.services import own_coins, plain, research
 from app.services.venues import seed_venues
 from tests.market_fakes import Coin, FakeMarket, default_coins
-from tests.test_benchmark import real
+from tests.test_benchmark import lately as real
 from tests.test_phase6 import _user
 
 

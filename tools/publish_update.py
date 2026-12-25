@@ -2,6 +2,7 @@
 """Put finished files where the app looks for updates (the GoldSeeker-Updates repository).
 
     python3 tools/publish_update.py ../goldseeker-updates GoldSeeker-App-1.2.3.zip [GoldSeeker-Setup-1.2.3.exe]
+    python3 tools/publish_update.py ../goldseeker-updates --coming 1.2.4   (its tests just started; "none" takes it back)
 
 The zip holds the parts that change with every version and goes in while the app stays open. The installer is needed
 only when the program underneath changed too (Python, a library, desktop/launcher.py): without a new one, the zip must
@@ -19,6 +20,7 @@ import re
 import shutil
 import sys
 import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -53,7 +55,22 @@ def put(file: Path, target: Path, kind: str, version: str, notes: list[str]) -> 
     return {"version": version, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data), "notes": notes}
 
 
+def say_coming(target: Path, version: str) -> int:
+    """Only a line for the screen: nothing new can be downloaded because of it."""
+    file = target / "latest.json"
+    latest = json.loads(file.read_text(encoding="utf-8"))
+    latest.pop("coming", None)
+    if version != "none":
+        if not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,3}", version):
+            raise SystemExit("not a version")
+        latest["coming"] = {"version": version, "since": datetime.now(UTC).isoformat(timespec="seconds")}
+    file.write_text(json.dumps(latest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return 0
+
+
 def main() -> int:
+    if sys.argv[2] == "--coming":
+        return say_coming(Path(sys.argv[1]), sys.argv[3])
     target, app = Path(sys.argv[1]), Path(sys.argv[2])
     setup = Path(sys.argv[3]) if len(sys.argv) > 3 else None
     version, notes = what_is_new()
@@ -72,6 +89,7 @@ def main() -> int:
     elif setup.read_bytes()[:2] != b"MZ":
         raise SystemExit("not a Windows program")
     latest = put(setup, target, "GoldSeeker-Setup-{}.exe", version, notes) if setup else kept
+    latest.pop("coming", None)  # it is out
     latest["app"] = {**put(app, target, "GoldSeeker-App-{}.zip", version, notes), "base": base}
     (target / "latest.json").write_text(json.dumps(latest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (target / "README.md").write_text(README, encoding="utf-8")

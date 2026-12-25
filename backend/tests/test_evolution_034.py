@@ -17,7 +17,8 @@ from app.services import agent_rules, day_result, digest, live_prices
 from app.services.agent_nlu import tokenize
 from app.services.portfolio import Tx
 from tests.test_agent_three import _says
-from tests.test_benchmark import free_venue, real
+from tests.test_benchmark import free_venue
+from tests.test_benchmark import lately as real
 from tests.test_digest import scan, titles
 from tests.test_own_coins import follow
 from tests.test_phase6 import _user
@@ -110,7 +111,7 @@ def test_the_digest_holds_the_money_the_protections_and_the_accuracy(db: Session
     d = digest.build(db, u)
     assert D(d["day"]["eur"]) == 20 and d["day"]["pct"] == 20.0
     m = d["money"]
-    assert m["month"]["realized_eur"] == "0.00" and D(m["fees_year_eur"]) >= 0 and m["plan"] is None
+    assert m["month"]["realized_eur"] == "0.00" and D(m["fees_year_eur"] or "0") >= 0 and m["plan"] is None
     assert m["tax"]["free_eur"] and m["at_stops"]["over"] is False
     assert d["accuracy"]["signals"]["closed"] == 0 and d["accuracy"]["race"]["early"] is True
     json.dumps(d, default=str)

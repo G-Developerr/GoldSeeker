@@ -13,6 +13,7 @@ import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -45,18 +46,27 @@ class Package:
 
 
 @dataclass(frozen=True)
+class Coming:
+    """A version that is still being tested. There is nothing to download yet: it is only said."""
+    version: str
+    since: str
+
+
+@dataclass(frozen=True)
 class Latest:
     """The two may have different numbers: a version that changes only parts has no installer of its own."""
     setup: Package
     parts: Package | None = None
+    coming: Coming | None = None
 
     @classmethod
     def kept(cls, d: Any) -> Latest | None:
         """From `asdict`, as it is stored. None for what an older version of the app had stored."""
         try:
-            setup, inside = d["setup"], d["parts"]
+            setup, inside, coming = d["setup"], d["parts"], d.get("coming")
             return cls(Package(**{**setup, "notes": tuple(setup["notes"])}),
-                       Package(**{**inside, "notes": tuple(inside["notes"])}) if inside else None)
+                       Package(**{**inside, "notes": tuple(inside["notes"])}) if inside else None,
+                       Coming(**coming) if coming else None)
         except (KeyError, TypeError):
             return None
 
@@ -75,6 +85,18 @@ def _package(d: Any, name: str, parts: bool = False) -> Package | None:
     return Package(version, name.format(version), sha, size, lines, base if parts else None)
 
 
+def _coming(d: Any) -> Coming | None:
+    if not isinstance(d, dict):
+        return None
+    version, since = d.get("version"), d.get("since")
+    if not (isinstance(version, str) and VERSION_RE.match(version) and isinstance(since, str)):
+        return None
+    try:
+        return Coming(version, since) if datetime.fromisoformat(since).tzinfo else None
+    except ValueError:
+        return None
+
+
 def read_manifest(raw: bytes) -> Latest:
     try:
         d: Any = json.loads(raw)
@@ -83,7 +105,7 @@ def read_manifest(raw: bytes) -> Latest:
     setup = _package(d, "GoldSeeker-Setup-{}.exe")
     if setup is None:
         raise UpdatesError("Ο κατάλογος των εκδόσεων δεν διαβάζεται.")
-    return Latest(setup, _package(d.get("app"), "GoldSeeker-App-{}.zip", parts=True))
+    return Latest(setup, _package(d.get("app"), "GoldSeeker-App-{}.zip", parts=True), _coming(d.get("coming")))
 
 
 class UpdatesRepo:

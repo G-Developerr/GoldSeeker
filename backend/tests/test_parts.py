@@ -269,9 +269,10 @@ def test_the_window_starts_the_engine_when_nobody_did(tmp_path: Path, monkeypatc
 
 def test_a_change_that_never_ends_does_not_keep_the_window(tmp_path: Path) -> None:
     parts.mark_restart(tmp_path)
-    old = time.time() - parts.MARK_S - 1
-    os.utime(tmp_path / "app" / parts.MARK, (old, old))
-    assert parts.restarting(tmp_path) is None
+    for off in (-parts.MARK_S - 1, 3600):  # the second: the clock was set back an hour
+        at = time.time() + off
+        os.utime(tmp_path / "app" / parts.MARK, (at, at))
+        assert parts.restarting(tmp_path) is None
 
 
 def test_the_new_version_is_tried_on_a_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

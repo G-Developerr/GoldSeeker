@@ -22,7 +22,7 @@ from app.providers.binance import Candle
 from app.providers.coingecko import MarketRow
 from app.services import automation, autopaper, digest, guard, notifications, paper, portfolio, research
 from app.services.venues import seed_venues
-from tests.test_benchmark import real
+from tests.test_benchmark import lately as real
 from tests.test_digest import scan
 from tests.test_evolution_029 import waves
 from tests.test_guard_030 import DAY, NOW, _bought, _kept, _price, _sent, days, opened
