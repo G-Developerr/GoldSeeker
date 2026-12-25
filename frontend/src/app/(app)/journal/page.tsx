@@ -126,7 +126,7 @@ function Entry({ e, options, onChanged }: { e: JournalEntry; options: JournalDat
       {e.system?.status && (
         <p className="mt-1 text-xs text-ink-400">
           Η έρευνα εκείνη τη στιγμή: {STATUS[e.system.status] ?? e.system.status}{e.system.score !== null && `, σκορ ${e.system.score}`}
-          {e.system.btc_trend === "below" && ", Bitcoin κάτω από τον EMA200"}{e.system.btc_trend === "above" && ", Bitcoin πάνω από τον EMA200"}.
+          {e.system.btc_trend === "below" && ", Bitcoin κάτω από τον μέσο όρο των 200 ημερών"}{e.system.btc_trend === "above" && ", Bitcoin πάνω από τον μέσο όρο των 200 ημερών"}.
         </p>
       )}
       <div className="mt-3 grid gap-2 sm:grid-cols-3">

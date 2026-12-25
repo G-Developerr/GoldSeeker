@@ -181,7 +181,7 @@ export function Report({ r }: { r: DailyReport }) {
         )}
         {r.vetoed.length > 0 && (
           <p className="mt-3 text-xs text-ink-400">
-            Αποκλείστηκαν από veto ρίσκου: {r.vetoed.map((v) => `${v.symbol} (${v.vetoes_el.join(", ")})`).join(" · ")}
+            Κόπηκαν για σοβαρό ρίσκο: {r.vetoed.map((v) => `${v.symbol} (${v.vetoes_el.join(", ")})`).join(" · ")}
           </p>
         )}
       </Card>

@@ -15,7 +15,7 @@ from app.services.agent_nlu import MOVE, Token, has, says
 HOLD = "νομισμα|νομισματα|νομισματων|κρυπτο|coin|coins|θεση|θεσεισ|αγορα|αγορεσ|αγορασ"
 VIRTUAL = "εικονικ*|paper|demo|πειπερ|ψευτικ*"
 FEES = "χρεωσεισ|χρεωση|προμηθειεσ|προμηθεια|προμηθειων|fees|fee|commission"
-PLATFORM = "revolut*|ρεβολουτ|πλατφορμα*|binance|kraken|coinbase|ανταλλακτηριο*|exchange"
+PLATFORM = "revolut*|ρεβολουτ|πλατφορμα*|binance|kraken|cryptocom|coinbase|ανταλλακτηριο*|exchange"
 
 
 MINE_ = "μου|μασ|εχω|εκανα|εχουμε"

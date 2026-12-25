@@ -69,7 +69,7 @@ def similar(a: AssetAssessment, btc_state: str | None) -> dict[str, Any] | None:
     up = btc_state == "above"
     key = band((target - price) / (price - stop))
     g = GROUPS[(up, key)]
-    like = f"{BAND_EL[key]}, Bitcoin {'πάνω' if up else 'κάτω'} από τον EMA200"
+    like = f"{BAND_EL[key]}, Bitcoin {'πάνω' if up else 'κάτω'} από τον μέσο όρο των 200 ημερών"
     enough = g.cases >= MIN_CASES and g.months >= MIN_MONTHS
     out: dict[str, Any] = {
         "enough": enough, "cases": g.cases, "months": g.months, "min_cases": MIN_CASES, "like": like,

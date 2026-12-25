@@ -149,9 +149,9 @@ def _market(src: paper.PriceSource, start: datetime, end: datetime, cycles: list
         lines.append(f"Το κλίμα της αγοράς πήγε από {REGIME_EL[a]} σε {REGIME_EL[b]}." if a and a != b else f"Κλίμα της αγοράς στο τέλος της εβδομάδας: {REGIME_EL[b]}.")
     trend = _trend(last)
     if trend == "below":
-        lines.append("Το Bitcoin είναι κάτω από τον EMA200, οπότε ο κανόνας δεν βγάζει νέα σήματα. Η αναμονή είναι μέρος του σχεδίου.")
+        lines.append("Το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών, οπότε ο κανόνας δεν βγάζει νέα σήματα. Η αναμονή είναι μέρος του σχεδίου.")
     elif trend == "above":
-        lines.append("Το Bitcoin είναι πάνω από τον EMA200, οπότε ο κανόνας επιτρέπει νέα σήματα.")
+        lines.append("Το Bitcoin είναι πάνω από τον μέσο όρο των 200 ημερών, οπότε ο κανόνας επιτρέπει νέα σήματα.")
     return {"btc_pct": btc, "eth_pct": eth, "btc_trend": trend, "regime": b}, lines
 
 

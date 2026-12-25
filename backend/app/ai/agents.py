@@ -55,7 +55,7 @@ def deterministic_summary(
     trend = (market.get("btc_trend") or {}).get("state")
     if trend == "below":
         lines.append(
-            "Το Bitcoin έκλεισε κάτω από τον EMA200, γι' αυτό δεν βγαίνουν νέα υποψήφια. "
+            "Το Bitcoin έκλεισε κάτω από τον μέσο όρο των 200 ημερών, γι' αυτό δεν βγαίνουν νέα υποψήφια. "
             "Έτσι λειτουργεί ο κανόνας της εφαρμογής: κράτα μετρητά μέχρι να ξανακλείσει πάνω του."
         )
     elif trend == "unknown":

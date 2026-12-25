@@ -1,7 +1,7 @@
 "use client";
 
 import { Glossary } from "@/components/glossary";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { LoadFailed, Stale, Trouble } from "@/components/data-state";
 import { Skeleton } from "@/components/motion";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
@@ -23,10 +23,11 @@ export default function VenuesPage() {
   const edit = useAction();
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<VenueForm | null>(null);
-  const [amount, setAmount] = useState("60");
-  const asked = useRef(0);
-  const [orderType, setOrderType] = useState<"limit" | "market">("limit");
-  const [fees, setFees] = useState<FeeEstimate[] | null>(null);
+  const [amount, setAmount] = useState("100");
+  const [orderType, setOrderType] = useState<"limit" | "market">("market");
+  const compared = useApi<FeeEstimate[]>(Number(num(amount)) > 0 ? `/api/venues/fees/compare?amount=${encodeURIComponent(num(amount) ?? "")}&order_type=${orderType}` : null);
+  const fees = compared.data;
+  const spreads = fees?.some((f) => f.known && f.reason !== "spread_not_included");
 
   if (loading && !data) return <Skeleton />;
   if (!data) return <LoadFailed of={page} />;
@@ -36,8 +37,7 @@ export default function VenuesPage() {
   async function doAct(fn: () => Promise<unknown>) {
     const ok = await act.run(fn);
     if (ok !== undefined) {
-      await reload();
-      setFees(null);
+      await Promise.all([reload(), compared.reload()]);
     }
   }
 
@@ -65,22 +65,10 @@ export default function VenuesPage() {
     );
     if (ok === undefined) return; // the form stays open with what was typed
     setEditing(null);
-    setFees(null);
-    await reload();
+    await Promise.all([reload(), compared.reload()]);
   }
 
   const fee = (v: string | null) => `${number(v, 4)}%`; // 0,075% is not 0,08%
-
-  function forget() {
-    asked.current++;
-    setFees(null);
-  }
-
-  async function compare() {
-    const turn = ++asked.current;
-    const r = await act.run(() => get<FeeEstimate[]>(`/api/venues/fees/compare?amount=${encodeURIComponent(num(amount) ?? "0")}&order_type=${orderType}`));
-    if (r && turn === asked.current) setFees(r); // not when the amount changed in the meantime
-  }
 
   return (
     <>
@@ -190,33 +178,33 @@ export default function VenuesPage() {
 
       <ListingsCard venues={data.venues} />
 
-      <Card title="Σύγκριση χρεώσεων" subtitle="Κόστος αγοράς και πώλησης ίδιου ποσού, στις ενεργοποιημένες πλατφόρμες. Στρογγυλοποίηση προς τα πάνω." className="mt-6">
+      <Card title="Σύγκριση χρεώσεων" subtitle="Πόσο κοστίζει να αγοράσεις και μετά να πουλήσεις το ίδιο ποσό, σε κάθε πλατφόρμα. Πρώτη η φθηνότερη." className="mt-6">
         <div className="flex flex-wrap items-end gap-3">
-          <Field label="Ποσό €"><Input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); forget(); }} className="w-32" /></Field>
+          <Field label="Ποσό €"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-32" /></Field>
           <Field label="Τύπος εντολής">
-            <Select value={orderType} onChange={(e) => { setOrderType(e.target.value as "limit" | "market"); forget(); }} className="w-40">
-              <option value="limit">Limit (maker)</option>
-              <option value="market">Market (taker)</option>
+            <Select value={orderType} onChange={(e) => setOrderType(e.target.value as "limit" | "market")} className="w-64">
+              <option value="market">Άμεση αγορά (taker)</option>
+              <option value="limit">Με δική σου τιμή (maker)</option>
             </Select>
           </Field>
-          <Button onClick={compare} disabled={act.busy}>Υπολογισμός</Button>
         </div>
+        {compared.error && <div className="mt-3"><Alert tone="critical">{compared.error}</Alert></div>}
         {fees && (
           <div className="overflow-x-auto">
           <table className="mt-4 w-full text-sm">
             <thead className="text-left text-xs text-ink-400">
-              <tr><th className="py-1.5">Πλατφόρμα</th><th>Αγορά</th><th>Πώληση</th><th>Spread</th><th>Σύνολο</th></tr>
+              <tr><th className="py-1.5">Πλατφόρμα</th><th>Σύνολο</th><th>Αγορά</th><th>Πώληση</th>{spreads && <th>Spread</th>}</tr>
             </thead>
             <tbody>
               {fees.map((f, i) => (
                 <tr key={f.venue_key} className="border-t border-ink-800">
-                  <td className="py-2">{name(f.venue_key)} {i === 0 && f.known && !f.reason && <Badge tone="gain">φθηνότερη</Badge>}</td>
+                  <td className="py-2">{name(f.venue_key)} {i === 0 && f.known && fees.every((x) => !x.known || Number(x.round_trip_eur) >= Number(f.round_trip_eur)) && <Badge tone="gain">φθηνότερη</Badge>}</td>
                   {f.known ? (
                     <>
+                      <td className="font-semibold tabular-nums">{money(f.round_trip_eur)} <span className="text-xs text-ink-400">({fee(f.round_trip_pct)})</span></td>
                       <td className="tabular-nums">{money(f.buy_fee_eur)}</td>
                       <td className="tabular-nums">{money(f.sell_fee_eur)}</td>
-                      <td className="tabular-nums">{f.reason === "spread_not_included" ? <span className="text-ink-400">δεν περιλαμβάνεται</span> : money(f.spread_cost_eur)}</td>
-                      <td className="font-semibold tabular-nums">{money(f.round_trip_eur)} <span className="text-xs text-ink-400">({fee(f.round_trip_pct)})</span></td>
+                      {spreads && <td className="tabular-nums">{f.reason === "spread_not_included" ? <span className="text-ink-400">άγνωστο</span> : money(f.spread_cost_eur)}</td>}
                     </>
                   ) : (
                     <td colSpan={4} className="text-warn">Άγνωστες χρεώσεις. Δεν κάνουμε εκτίμηση.</td>
@@ -225,6 +213,7 @@ export default function VenuesPage() {
               ))}
             </tbody>
           </table>
+          <p className="mt-2 text-xs text-ink-400">Μόνο οι χρεώσεις. Το spread, η μικρή διαφορά ανάμεσα στην τιμή αγοράς και πώλησης, μπαίνει μόνο όπου το έχεις γράψει.</p>
           </div>
         )}
       </Card>
@@ -287,14 +276,14 @@ function ListingsCard({ venues }: { venues: Venue[] }) {
                   <span className="font-medium">{v.name}</span>{" "}
                   {info ? (
                     <span className="text-xs text-ink-400">
-                      · {count(info.count, "νόμισμα", "νομίσματα")} · {info.source === "api" ? "από δημόσιο API" : "από εσένα"} · {athens(info.updated_at)}
+                      · {count(info.count, "νόμισμα", "νομίσματα")} · {info.source === "api" ? "από την ίδια την πλατφόρμα" : "από εσένα"} · {athens(info.updated_at)}
                     </span>
                   ) : summary.data ? (
-                    <Badge tone="warn">Άγνωστη λίστα</Badge>
+                    api.has(v.key) ? <span className="text-xs text-ink-400">· μπαίνει μόνη της στην επόμενη σάρωση</span> : <Badge tone="warn">Άγνωστη λίστα</Badge>
                   ) : null}
                 </div>
                 {api.has(v.key) ? (
-                  <Button variant="ghost" onClick={() => sync(v.key)} disabled={act.busy}>Ενημέρωση από API</Button>
+                  <Button variant="ghost" onClick={() => sync(v.key)} disabled={act.busy}>Ενημέρωση τώρα</Button>
                 ) : (
                   <Button variant="ghost" onClick={() => (editing === v.key ? setEditing(null) : openEditor(v.key))} disabled={act.busy}>
                     {info ? "Επεξεργασία λίστας" : "Συμπλήρωση λίστας"}

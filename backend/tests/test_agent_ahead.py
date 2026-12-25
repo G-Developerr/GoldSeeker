@@ -199,7 +199,7 @@ def test_days_under_the_average(db: Session, u: User, monkeypatch: pytest.Monkey
         binance = object()  # type: ignore[assignment]
 
     said = says(db, u, "πόσες μέρες είμαστε κάτω από τον ema200;", Up)
-    assert "κάτω από τον EMA200 εδώ και 20 ημέρες, από τις 31/01/2026" in said
+    assert "κάτω από τον μέσο όρο των 200 ημερών εδώ και 20 ημέρες, από τις 31/01/2026" in said
     monkeypatch.setattr(rule, "regime_by_day", lambda _: {})
     monkeypatch.setattr(skills, "btc_trend", lambda ctx: skills.Section("Είναι κάτω."))
     assert "Δεν ήρθε τώρα το ιστορικό" in says(db, u, "πόσες μέρες είμαστε κάτω από τον ema200;")

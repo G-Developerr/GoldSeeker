@@ -81,13 +81,13 @@ RISK_WINDOW = timedelta(days=32)
 CYCLE_FAILED_WINDOW = timedelta(hours=6)
 OPP_STATUS_EL = {"POTENTIAL OPPORTUNITY": "Πιθανή ευκαιρία", "STRONG RESEARCH CANDIDATE": "Ισχυρός υποψήφιος"}
 WATCH_SEVERITY = {"below": "warning", "invalidated": "warning", "above": "info", "near_invalidation": "info"}
-PAPER_CLOSE_EL = {"stop": "στο stop", "target": "στον στόχο", "trail": "στο κινούμενο stop", "regime": "επειδή το BTC έκλεισε κάτω από τον EMA200"}
+PAPER_CLOSE_EL = {"stop": "στο stop", "target": "στον στόχο", "trail": "στο κινούμενο stop", "regime": "επειδή το BTC έκλεισε κάτω από τον μέσο όρο των 200 ημερών"}
 BTC_TREND_WINDOW = timedelta(hours=20)
 BTC_TREND_TEXT = {
-    "below": ("warning", "Το Bitcoin έκλεισε κάτω από τον EMA200",
+    "below": ("warning", "Το Bitcoin έκλεισε κάτω από τον μέσο όρο των 200 ημερών",
               "Ο κανόνας της εφαρμογής σταματά τα νέα σήματα και βγαίνει από θέσεις. "
               "Το GoldSeeker δεν πουλάει ποτέ μόνο του: αν έχεις ανοιχτές θέσεις, δες τις και αποφάσισε εσύ."),
-    "above": ("info", "Το Bitcoin ξανάκλεισε πάνω από τον EMA200",
+    "above": ("info", "Το Bitcoin ξανάκλεισε πάνω από τον μέσο όρο των 200 ημερών",
               "Ο κανόνας της εφαρμογής επιτρέπει ξανά νέα σήματα, αν κάποιο νόμισμα περάσει όλους τους ελέγχους."),
 }
 RISK_TEXT = {
@@ -430,7 +430,7 @@ def check_btc_trend(db: Session, user: User, cycle: ResearchCycle, factory: chan
     severity, title, body = BTC_TREND_TEXT[state]
     if notifications.notify(db, user, "risk", f"btc_trend:{state}", title, body, severity=severity, link="/research",
                             window=BTC_TREND_WINDOW, factory=factory):
-        digest.remember(db, user, "market", f"Το Bitcoin πέρασε {'πάνω' if state == 'above' else 'κάτω'} από τον EMA200")
+        digest.remember(db, user, "market", f"Το Bitcoin πέρασε {'πάνω' if state == 'above' else 'κάτω'} από τον μέσο όρο των 200 ημερών")
 
 
 def _near_trend(db: Session, user: User, cycle: ResearchCycle, factory: channels.ChannelFactory) -> None:
@@ -440,7 +440,7 @@ def _near_trend(db: Session, user: User, cycle: ResearchCycle, factory: channels
     now = utcnow()
     if gap is None or abs(gap) >= NEAR_TREND or _told_lately(db, user, "btc_trend:", now - NEAR_TREND_WINDOW):
         return
-    title = f"Το Bitcoin είναι κοντά στην αλλαγή τάσης ({abs(gap):.1f}% {'πάνω' if up else 'κάτω'} από τον EMA200)".replace(".", ",")
+    title = f"Το Bitcoin είναι κοντά στην αλλαγή τάσης ({abs(gap):.1f}% {'πάνω' if up else 'κάτω'} από τον μέσο όρο των 200 ημερών)".replace(".", ",")
     body = ("Αν κλείσει από κάτω, ο κανόνας σταματά τα νέα σήματα και βγαίνει από θέσεις. Δεν είναι ώρα για βιαστική αγορά: περίμενε να ξεκαθαρίσει."
             if up else "Αν κλείσει από πάνω, ο κανόνας επιτρέπει ξανά νέα σήματα. Μέχρι τότε δεν αλλάζει τίποτα.")
     notifications.notify(db, user, "risk", "btc_near", title, body, severity="info", link="/market", window=NEAR_TREND_WINDOW, factory=factory, now=now)

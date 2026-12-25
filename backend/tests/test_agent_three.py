@@ -240,7 +240,7 @@ def test_the_platform_list_is_never_guessed(db: Session) -> None:
 def test_why_a_coin_is_not_a_candidate(db: Session) -> None:
     text = _says(db, _owner(db), "γιατί απορρίφθηκε το SOL;")
     assert text.startswith("SOL, από τη σάρωση") and "Τεχνικό σκορ" in text
-    assert text.count("EMA200") <= 1  # one reason is said once
+    assert text.count("μέσο όρο των 200 ημερών") <= 1  # one reason is said once
 
 
 def test_the_signals_of_the_week(db: Session) -> None:

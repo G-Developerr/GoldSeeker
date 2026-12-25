@@ -60,7 +60,7 @@ export function Rows<T>({
           <button
             type="button"
             onClick={() => onChange(items.filter((_, i) => i !== idx))}
-            className="justify-self-start rounded-lg px-2 py-1 text-xs text-ink-400 hover:text-loss sm:col-span-1 sm:justify-self-end"
+            className="justify-self-start rounded-lg px-2 py-1 text-xs text-ink-400 hover:text-loss pointer-coarse:min-w-11 pointer-coarse:text-base sm:col-span-1 sm:justify-self-end"
             aria-label="Αφαίρεση"
           >
             ✕

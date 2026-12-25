@@ -34,7 +34,7 @@ from app.providers.coingecko import CoinGecko
 from app.providers.defillama import DefiLlama
 from app.providers.futures import BinanceFutures, KrakenFutures, closed_here
 from app.providers.github import GitHub
-from app.providers.listings import CryptoCom, Kraken
+from app.providers.listings import CryptoCom, Kraken, RevolutXMarket
 from app.providers.registry import record_status
 from app.providers.rss import FEEDS, RssFeed
 from app.schemas.finance import ExpenseItem, FinancialProfile, IncomeItem, Objectives
@@ -189,6 +189,7 @@ SOURCES: tuple[Source, ...] = (
     Source("coingecko", "CoinGecko", "αγορά και κεφαλαιοποίηση", lambda **k: CoinGecko(api_key=get_settings().coingecko_api_key or None, **k), "/simple/price", {"ids": "bitcoin", "vs_currencies": "usd"}),
     Source("kraken", "Kraken", "πού κυκλοφορεί ένα νόμισμα", Kraken, "/0/public/Time"),
     Source("cryptocom", "Crypto.com", "πού κυκλοφορεί ένα νόμισμα", CryptoCom, "/exchange/v1/public/get-tickers", {"instrument_name": "BTC_USD"}),
+    Source("revolut_x", "Revolut X", "πού κυκλοφορεί ένα νόμισμα", RevolutXMarket, "/api/1.0/public/tickers", {"symbols": "BTC-USD"}),
     Source("defillama", "DefiLlama", "θεμελιώδη", DefiLlama, "/v2/chains"),
     Source("github", "GitHub", "δραστηριότητα κώδικα", GitHub, "/rate_limit"),
     Source("kraken_futures", "Kraken Futures", "funding και ανοιχτές θέσεις", KrakenFutures, "/derivatives/api/v3/tickers"),

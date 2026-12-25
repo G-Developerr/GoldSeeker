@@ -23,14 +23,14 @@ const STAGE_EL = (s: string | null) => {
 
 const paramsText = (p: StrategyParams) =>
   p.trail_atr
-    ? `σκορ ≥ ${p.min_score} · κινούμενο stop ${p.trail_atr}×ATR${p.btc_regime ? " · μόνο με BTC πάνω από EMA200" : ""}`
+    ? `σκορ ≥ ${p.min_score} · κινούμενο stop ${p.trail_atr}×ATR${p.btc_regime ? " · μόνο με Bitcoin πάνω από τον μέσο όρο 200 ημερών" : ""}`
     : `σκορ ≥ ${p.min_score} · έως ${p.max_hold} ημ. · ${p.use_target ? "με στόχο" : "χωρίς στόχο"}`;
 
 const EXIT_LABEL: Record<string, string> = {
   stop: "stop",
   trail: "κινούμενο stop",
   target: "στόχος",
-  regime: "BTC κάτω από EMA200",
+  regime: "Bitcoin κάτω από τον μέσο όρο 200 ημερών",
   time: "λήξη χρόνου",
   end: "τέλος παραθύρου",
 };

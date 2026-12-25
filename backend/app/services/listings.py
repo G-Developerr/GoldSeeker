@@ -13,7 +13,7 @@ from app.models import VenueListing
 from app.services import audit
 
 # Venues whose listings come from a public API. Others are maintained by the owner.
-API_VENUES = {"binance", "kraken", "crypto_com"}
+API_VENUES = {"binance", "kraken", "crypto_com", "revolut_x"}
 SYMBOL_RE = re.compile(r"^[A-Z0-9]{1,20}$")
 
 
@@ -61,6 +61,8 @@ def sync_from_api(db: Session, venue_key: str, providers: object) -> int:
         symbols = p.kraken.listed_bases()  # type: ignore[attr-defined]
     elif venue_key == "crypto_com":
         symbols = p.cryptocom.listed_bases()  # type: ignore[attr-defined]
+    elif venue_key == "revolut_x":
+        symbols = p.revolut_x.listed_bases()  # type: ignore[attr-defined]
     else:
         raise ListingError("Δεν υπάρχει δημόσια πηγή λίστας για αυτή την πλατφόρμα")
     if not symbols:

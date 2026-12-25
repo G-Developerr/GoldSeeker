@@ -46,7 +46,7 @@ function Now({ d }: { d: NonNullable<Race["data"]> }) {
     <>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Αργή τάση" value={<Pct v={d.slow.return_pct} />} hint={`${down(d.slow.drawdown_pct)}. ${held.length ? `Έχει τώρα ${held.map(([c, w]) => `${number1(w)}% ${c}`).join(", ")}` : "Τώρα όλα σε μετρητά"}`} />
-        <Stat label="Ο κανόνας μας" value={<Pct v={d.rule.return_pct} />} hint={`${down(d.rule.drawdown_pct)}. ${d.rule.open ? count(d.rule.open, "ανοιχτή θέση", "ανοιχτές θέσεις") : "Τώρα όλα σε μετρητά"}${d.rule.btc_above === false ? ": περιμένει το Bitcoin πάνω από τον EMA200" : ""}`} />
+        <Stat label="Ο κανόνας μας" value={<Pct v={d.rule.return_pct} />} hint={`${down(d.rule.drawdown_pct)}. ${d.rule.open ? count(d.rule.open, "ανοιχτή θέση", "ανοιχτές θέσεις") : "Τώρα όλα σε μετρητά"}${d.rule.btc_above === false ? ": περιμένει το Bitcoin πάνω από τον μέσο όρο των 200 ημερών" : ""}`} />
         <Stat label="Χωρίς να περιμένει το Bitcoin" value={<Pct v={d.open.return_pct} />} hint={`${down(d.open.drawdown_pct)}. ${d.open.open ? count(d.open.open, "ανοιχτή θέση", "ανοιχτές θέσεις") : "Τώρα όλα σε μετρητά"}. Κατά τα άλλα ο κανόνας μας`} />
         <Stat label="Μόνο Bitcoin" value={<Pct v={d.btc.return_pct} />} hint={`${down(d.btc.drawdown_pct)}. Αγορά την πρώτη ημέρα και κράτηση`} />
       </div>

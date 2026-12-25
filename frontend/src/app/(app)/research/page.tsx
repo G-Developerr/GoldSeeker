@@ -287,8 +287,8 @@ function CycleView({
 
       {c.market.btc_trend?.state === "below" && (
         <Alert tone="warning">
-          Το Bitcoin έκλεισε {percent(Math.abs(c.market.btc_trend.gap_pct ?? 0))} κάτω από τον
-          EMA200: η εφαρμογή δεν βγάζει νέα υποψήφια μέχρι να ξανακλείσει
+          Το Bitcoin έκλεισε {percent(Math.abs(c.market.btc_trend.gap_pct ?? 0))} κάτω από τον μέσο όρο των
+          200 ημερών: η εφαρμογή δεν βγάζει νέα υποψήφια μέχρι να ξανακλείσει
           πάνω του. Τα μετρητά είναι κι αυτά θέση.
         </Alert>
       )}

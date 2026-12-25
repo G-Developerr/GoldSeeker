@@ -444,7 +444,7 @@ def keep(ctx: Ctx) -> Section:
     if nlu.says(ctx.plan.tokens, "φοβαμαι|χανω"):
         lines.append("Σταμάτα πρώτα να προσθέτεις χρήματα μέχρι να αποφασίσεις για αυτά που έχεις.")
     if out:
-        lines.append("Η μεγάλη τάση είναι πτωτική: το Bitcoin είναι κάτω από τον EMA200. Τότε ο κανόνας βγαίνει από όλα, ακόμα και αν στέκει το stop.")
+        lines.append("Η μεγάλη τάση είναι πτωτική: το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών. Τότε ο κανόνας βγαίνει από όλα, ακόμα και αν στέκει το stop.")
     lines += _aged([held[c["symbol"]] for c in mine[:8] if c["symbol"] in held])
     if broken:
         lines.append("Μην αγοράσεις κι άλλο για να «ρίξεις τον μέσο όρο»: μεγαλώνει τη ζημιά αν συνεχίσει. Αν κρατήσεις, γράψε στο ημερολόγιο γιατί και σε ποια τιμή θα αλλάξεις γνώμη.")
@@ -488,7 +488,7 @@ def pilot(ctx: Ctx) -> Section:
             lines.append("Ανοιχτά τώρα: " + ", ".join(f"{p['symbol']} {pct(p.get('unrealized_pct'))}" for p in opened) + ".")
         lines.append(f"Όλος ο εικονικός λογαριασμός: {pct(view.get('return_pct'))}.")
     elif s["on"]:
-        lines.append("Δεν έχει αγοράσει τίποτα ακόμα." + (" Όσο το Bitcoin είναι κάτω από τον EMA200 δεν βγαίνουν σήματα, άρα περιμένει. Αυτό είναι μέρος του κανόνα, όχι βλάβη." if ctx.trend.get("state") == "below" else " Περιμένει το επόμενο σήμα."))
+        lines.append("Δεν έχει αγοράσει τίποτα ακόμα." + (" Όσο το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών δεν βγαίνουν σήματα, άρα περιμένει. Αυτό είναι μέρος του κανόνα, όχι βλάβη." if ctx.trend.get("state") == "below" else " Περιμένει το επόμενο σήμα."))
         lines.append(f"Ρισκάρει έως {plain_pct(s['risk_pct'], 1)} του λογαριασμού σε κάθε αγορά και κρατάει έως {s['most_open']} θέσεις.")
     last = s.get("last") or {}
     if s["on"] and isinstance(last, dict) and last.get("why"):
@@ -763,8 +763,8 @@ def _verdict(ctx: Ctx, a: AssetAssessment) -> str:
         held = entries.TREND & set(a.reasons or [])
         lines.append(f"Χωρίς το Bitcoin: {why}" if held else f"Κατάσταση «{STATUS_EL.get(a.status or '', a.status or '—')}»: {why}")
     trend = ctx.trend.get("state")
-    if trend in ("below", "unknown") and not any("EMA200" in x and "Bitcoin" in x for x in lines):
-        lines.append("✗ Το Bitcoin είναι κάτω από τον EMA200: όσο ισχύει αυτό, δεν βγαίνει σήμα για κανένα νόμισμα." if trend == "below" else "✗ Η τάση του Bitcoin είναι άγνωστη: χωρίς αυτήν δεν βγαίνει σήμα.")
+    if trend in ("below", "unknown") and not any("μέσο όρο των 200 ημερών" in x and "Bitcoin" in x for x in lines):
+        lines.append("✗ Το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών: όσο ισχύει αυτό, δεν βγαίνει σήμα για κανένα νόμισμα." if trend == "below" else "✗ Η τάση του Bitcoin είναι άγνωστη: χωρίς αυτήν δεν βγαίνει σήμα.")
     if a.venue_available is None:
         lines.append("? Δεν ξέρω αν το έχει η πλατφόρμα σου.")
     return "\n".join(lines)
@@ -783,7 +783,7 @@ def week_signals(ctx: Ctx, days: int) -> Section:
         last = max((s.created_at for s in every), default=None)
         text = f"Δεν βγήκε κανένα σήμα {name}." + (f" Το τελευταίο ήταν στις {last.astimezone(ATHENS):%d/%m/%Y}." if last else " Δεν έχει βγει ακόμα κανένα από τότε που την έχεις.")
         if ctx.trend.get("state") == "below":
-            text += " Το Bitcoin είναι κάτω από τον EMA200 και ο κανόνας λέει να περιμένουμε."
+            text += " Το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών και ο κανόνας λέει να περιμένουμε."
         return Section(text, links, ["Πότε θα ξαναβγούν σήματα;", "Πόσο ακριβή είναι τα σήματα;"], ["Μητρώο σημάτων"])
     results = {r["id"]: r for r in truth.view(ctx.db)["rows"]}
     lines = [f"Σήματα {name}: {len(rows)}."]
@@ -892,7 +892,7 @@ def amount(ctx: Ctx) -> Section:
     cost = port.venue_svc.estimate_round_trip(venue, amt, "limit") if venue else None
     below = ctx.trend.get("state") == "below"
     n = ctx.cycle.candidates if ctx.cycle else 0
-    lines.append(f"Με {eur(amt)}, αυτή τη στιγμή: " + ("τίποτα. Το Bitcoin είναι κάτω από τον EMA200 και ο κανόνας λέει να μείνουν σε ευρώ." if below else "δες τα υποψήφια, αλλά πρώτα τα όριά σου." if n else "κράτα τα. Κανένα νόμισμα δεν πέρασε όλους τους ελέγχους." if ctx.cycle else "κράτα τα. Δεν έχει γίνει ακόμα σάρωση, οπότε δεν ξέρω τι αξίζει."))
+    lines.append(f"Με {eur(amt)}, αυτή τη στιγμή: " + ("τίποτα. Το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών και ο κανόνας λέει να μείνουν σε ευρώ." if below else "δες τα υποψήφια, αλλά πρώτα τα όριά σου." if n else "κράτα τα. Κανένα νόμισμα δεν πέρασε όλους τους ελέγχους." if ctx.cycle else "κράτα τα. Δεν έχει γίνει ακόμα σάρωση, οπότε δεν ξέρω τι αξίζει."))
     if venue and cost and cost.known:
         lines.append(f"Η αγορά και η πώληση στο {venue.name} με εντολή limit θα κόστιζε {eur(cost.round_trip_eur)}" + (" συν το spread." if cost.reason == "spread_not_included" else "."))
     if amt > 100:
@@ -932,18 +932,30 @@ MICA = {"owner_verified": "Έχεις σημειώσει ότι έλεγξες �
 def _asked_venue(ctx: Ctx) -> tuple[Any, bool, str]:
     """(the platform in the question, is it the owner's active one, its name). None: named, but not in the app."""
     active = port.active_venue(ctx.db)
-    word = next((w for w in ("revolut", "binance", "kraken", "coinbase") if nlu.has(ctx.plan.tokens, w)), None)
+    word = _venue_word(ctx)
     if word is None or (active is not None and active.key.startswith(word)):
         return active, True, active.name if active else ""
     v = next((x for x in port.venue_svc.list_venues(ctx.db) if x.key.startswith(word)), None)
     return v, False, v.name if v else word.capitalize()
 
 
+def _venue_word(ctx: Ctx) -> str | None:
+    """How the key of the platform in the question starts."""
+    named = next((w for w in ("revolut", "binance", "kraken", "cryptocom", "coinbase") if nlu.says(ctx.plan.tokens, w)), None)
+    if named in ("revolut", "cryptocom"):  # two platforms of one company: «app», or «x» / «exchange», says which
+        key = "revolut" if named == "revolut" else "crypto_com"
+        if nlu.says(ctx.plan.tokens, "app|εφαρμογη"):
+            return f"{key}_app"
+        return "revolut_x" if key == "revolut" and nlu.says(ctx.plan.tokens, "x") else key
+    return named
+
+
 def venue(ctx: Ctx) -> Section:
     v, own_, called = _asked_venue(ctx)
     links = [("Πλατφόρμες Αγοράς", "/venues"), ("Ειδήσεις", "/news")]
     name = called or "η πλατφόρμα"
-    key = next((w for w in ("revolut", "binance", "kraken", "coinbase") if nlu.has(ctx.plan.tokens, w)), (v.key.split("_")[0] if v else ""))
+    key = v.key if v else _venue_word(ctx) or ""
+    key = "crypto.com" if key.startswith("crypto_com") else key.split("_")[0]
     lines = [f"Δεν βάζω βαθμό ασφάλειας σε εταιρείες: δεν έχω τρόπο να τον αποδείξω. Τι ξέρω για {f'την πλατφόρμα σου ({name})' if own_ else f'{name}, που δεν είναι η ενεργή πλατφόρμα σου'}:" if v or not own_ else "Δεν βάζω βαθμό ασφάλειας σε εταιρείες: δεν έχω τρόπο να τον αποδείξω."]
     if v:
         lines.append("• " + MICA.get(v.mica_status, "Την άδειά της στην Ευρωπαϊκή Ένωση (MiCA) δεν την έχω ελέγξει. Φαίνεται δωρεάν στο δημόσιο μητρώο της ESMA."))
@@ -1035,7 +1047,7 @@ PLAIN: dict[str, tuple[str, list[tuple[str, str]], list[str]]] = {
     "hours": ("Ποτέ: το crypto αγοράζεται και πουλιέται όλο το 24ωρο, Σαββατοκύριακα και αργίες μαζί. Η ημέρα του γραφήματος κλείνει στις 02:00 τον χειμώνα και στις 03:00 το καλοκαίρι, ώρα Ελλάδας, και τότε μετράνε τα stop και ο EMA200.\nΤα Σαββατοκύριακα ο όγκος είναι συνήθως μικρότερος, άρα οι απότομες κινήσεις πιο εύκολες.", [("Αγορά", "/market")], ["Πότε είναι η επόμενη σάρωση;"]),
     "how_trade": ("Αγορά και πώληση κάνεις εσύ, στην πλατφόρμα σου: ανοίγεις την εφαρμογή της, διαλέγεις το νόμισμα και το ποσό και επιβεβαιώνεις. Εγώ δεν στέλνω εντολές.\nΠριν από κάθε αγορά πέρασε από το «Πριν αγοράσεις»: δείχνει αν το ποσό χωράει στα όριά σου και αν κάτι τη σταματάει. Μετά γράψε την κίνηση στο Χαρτοφυλάκιο.", [("Πριν αγοράσεις", "/check"), ("Χαρτοφυλάκιο", "/portfolio")], ["Πώς προσθέτω αγορά;", "Τι χρεώσεις έχει η πλατφόρμα μου;"]),
     "legal": ("Ναι, η αγορά κρυπτονομισμάτων είναι νόμιμη στην Ελλάδα και σε όλη την ΕΕ. Οι πλατφόρμες χρειάζονται άδεια με τον κανονισμό MiCA: για τη δική σου το βλέπεις στις Πλατφόρμες Αγοράς.\nΑπό το 2027 τα κέρδη από πωλήσεις φορολογούνται όταν περάσουν τα 500 € τον χρόνο. Δεν είμαι φοροτεχνικός: η σελίδα «Φόρος & αποδεικτικά» κάνει μόνο εκτίμηση.", [("Πλατφόρμες Αγοράς", "/venues"), ("Φόρος & αποδεικτικά", "/tax")], ["Πόσο φόρο θα πληρώσω;", "Είναι ασφαλής η πλατφόρμα μου;"]),
-    "fast": ("Γρήγορο κέρδος χωρίς μεγάλο ρίσκο δεν υπάρχει, και όποιος το υπόσχεται πουλάει κάτι. Στη μελέτη μου ακόμα και ο κανόνας που κράτησα πετυχαίνει περίπου 3 στις 10 φορές.\nΑυτό που μπορεί να γίνει γρήγορα είναι να μη χάσεις: μικρά ποσά, stop σε κάθε αγορά, και καμία αγορά όταν το Bitcoin είναι κάτω από τον EMA200.", [("Πίνακας Αλήθειας", "/truth"), ("Διαχείριση Ρίσκου", "/risk")], ["Πώς θα βγάλω 200 ευρώ τον μήνα;", "Τι βρήκες σήμερα;"]),
+    "fast": ("Γρήγορο κέρδος χωρίς μεγάλο ρίσκο δεν υπάρχει, και όποιος το υπόσχεται πουλάει κάτι. Στη μελέτη μου ακόμα και ο κανόνας που κράτησα πετυχαίνει περίπου 3 στις 10 φορές.\nΑυτό που μπορεί να γίνει γρήγορα είναι να μη χάσεις: μικρά ποσά, stop σε κάθε αγορά, και καμία αγορά όταν το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών.", [("Πίνακας Αλήθειας", "/truth"), ("Διαχείριση Ρίσκου", "/risk")], ["Πώς θα βγάλω 200 ευρώ τον μήνα;", "Τι βρήκες σήμερα;"]),
     "set_stop": ("Δεν βάζω εντολές στην πλατφόρμα σου. Το stop του Φύλακα το υπολογίζω μόνος μου από τις τιμές, για να μην κατεβαίνει ποτέ πάνω στην ένταση.\nΑν θέλεις δικό σου επίπεδο:\n• στην Παρακολούθηση βάζεις ειδοποίηση κάτω από μια τιμή και σου το λέω μόλις φτάσει εκεί\n• αν η πλατφόρμα σου έχει εντολή stop, βάλ' τη εκεί: δουλεύει και με κλειστό υπολογιστή.", [("Παρακολούθηση", "/watchlist"), ("Φύλακας", "/guard")], ["Πού είναι τα stop μου;"]),
     "stop_moves": ("Μία φορά τη μέρα, όταν κλείνει η ημέρα της αγοράς (στις 02:00 τον χειμώνα, 03:00 το καλοκαίρι). Αν το νόμισμα έκανε νέο ψηλό, το stop ανεβαίνει· αλλιώς μένει εκεί που είναι. Δεν κατεβαίνει ποτέ.\nΑν η τιμή πέσει κάτω από το stop, στο λέω μέσα σε λίγα λεπτά, όσο τρέχει η εφαρμογή.", [("Φύλακας", "/guard")], ["Πού είναι τα stop μου;"]),
     "halving": ("Το τελευταίο halving έγινε στις 20 Απριλίου 2024. Το επόμενο έρχεται στο μπλοκ 1.050.000, γύρω στην άνοιξη του 2028. Η ακριβής μέρα εξαρτάται από το πόσο γρήγορα βγαίνουν τα μπλοκ.\nΣτο παρελθόν ακολούθησε άνοδος μέσα στον επόμενο χρόνο, αλλά έγινε μόνο τέσσερις φορές: πολύ λίγες για να στηριχτείς.", [], ["Τι είναι το halving;", "Πώς πάει το Bitcoin;"]),
@@ -1097,13 +1109,13 @@ def my_place(ctx: Ctx) -> Section:
     lines = ["Εγώ δεν έχω λεφτά ούτε αγωνία, οπότε θα ακολουθούσα απλώς τον κανόνα. Σήμερα λέει:"]
     state = ctx.trend.get("state")
     n = ctx.cycle.candidates if ctx.cycle else 0
-    lines.append("• Νέες αγορές: καμία. Το Bitcoin είναι κάτω από τον EMA200." if state == "below" else "• Νέες αγορές: καμία, γιατί δεν ξέρω την τάση του Bitcoin." if state != "above" else f"• Νέες αγορές: {'έλεγχος στα υποψήφια, μέσα στα όριά σου.' if n else 'καμία, δεν πέρασε κανένα νόμισμα.'}")
+    lines.append("• Νέες αγορές: καμία. Το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών." if state == "below" else "• Νέες αγορές: καμία, γιατί δεν ξέρω την τάση του Bitcoin." if state != "above" else f"• Νέες αγορές: {'έλεγχος στα υποψήφια, μέσα στα όριά σου.' if n else 'καμία, δεν πέρασε κανένα νόμισμα.'}")
     broken = [c["symbol"] for c in v["coins"] if c["state"] == "broken"]
     fine = [c["symbol"] for c in v["coins"] if c["state"] in ("ok", "near")]
     if broken:
         lines.append(f"• {', '.join(broken)}: έσπασε το stop, άρα έξοδος.")
     if fine and state == "below":
-        lines.append(f"• {', '.join(fine)}: έξοδος κι εδώ, ακόμα και αν στέκει το stop. Κάτω από τον EMA200 ο κανόνας δεν κρατάει θέσεις.")
+        lines.append(f"• {', '.join(fine)}: έξοδος κι εδώ, ακόμα και αν στέκει το stop. Κάτω από τον μέσο όρο των 200 ημερών ο κανόνας δεν κρατάει θέσεις.")
     elif fine:
         lines.append(f"• {', '.join(fine)}: {'μένουν' if len(fine) > 1 else 'μένει'}, με το stop του Φύλακα.")
     rest = [c["symbol"] for c in v["coins"] if c["state"] in ("unknown", "stale")]
@@ -1197,7 +1209,7 @@ def cash(ctx: Ctx) -> Section:
     else:
         lines.append("Πρώτα ένα αποθεματικό για έκτακτες ανάγκες, έξω από crypto. Πόσο ακριβώς στο λέω μόλις συμπληρώσεις το Οικονομικό Προφίλ.")
     if trend.get("state") == "below":
-        lines.append("Τώρα που το Bitcoin είναι κάτω από τον EMA200, ο κανόνας δεν κάνει νέες αγορές: ό,τι προορίζεται για crypto περιμένει κι αυτό σε ρευστό.")
+        lines.append("Τώρα που το Bitcoin είναι κάτω από τον μέσο όρο των 200 ημερών, ο κανόνας δεν κάνει νέες αγορές: ό,τι προορίζεται για crypto περιμένει κι αυτό σε ρευστό.")
     return Section("\n".join(lines), [("Διαχείριση Ρίσκου", "/risk"), ("Οικονομικό Προφίλ", "/finance")], ["Πόσα μπορώ να βάλω;", "Πότε θα ξαναβγούν σήματα;"], ["Το προφίλ σου (μόνο σε αυτόν τον υπολογιστή)"], True)
 
 
