@@ -16,5 +16,10 @@ Commands:
 - Frontend: `cd frontend && npm run lint && npm run typecheck && npm run build`
 - Screens: `cd frontend && GOLDSEEKER_DESKTOP=1 NEXT_PUBLIC_GOLDSEEKER_DESKTOP=1 npm run build && npm run e2e -- --trace off`
   (starts the real app with made-up data, `backend/tests/ui_server.py`; `python` must have the backend's packages)
+- Phone (docs/PHONE.md): after the build above, from the root `python phone/build.py ../site`, then
+  `cd frontend && GOLDSEEKER_PHONE_SITE=<that folder> npx playwright test -c playwright.phone.config.ts --trace off`
+- The backend also runs inside a phone (`app/core/device.on_phone()`): one thread, no sockets. A new endpoint that writes is
+  refused there until it is in `phone_app.ALLOWED` or in the list of `tests/test_phone_program.py`; a new table of the owner's
+  goes in `phone_data.KINDS` or `LEFT_OUT`.
 - Next.js 16 differs from older versions: check `frontend/node_modules/next/dist/docs/` before
   using unfamiliar APIs.

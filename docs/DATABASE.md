@@ -169,5 +169,8 @@ are moved there when the app starts.
 | `monthly_plans` | One row per owner; `data` (`EncryptedJSON`): amount, share of Bitcoin, day. `told_month` keeps the reminder to one a month |
 | `proof_documents` | Papers of purchases. `content` (`EncryptedText`) is the file, read only when it is asked for; `data` (`EncryptedJSON`): name, kind, the transactions it covers |
 
+No table for the phone (0.45): the GitHub key and the key of the lock are the encrypted row `phone_link` of `provider_secrets`, what waits for the
+owner's yes is the row `phone_inbox`, and what is known about each phone (last look, answered entries) the setting `phone_link`.
+
 The key pair of Revolut X is in `provider_secrets` (encrypted). `ref` in a transaction's encrypted data is the exchange's order, so that
 the same order is not counted twice.

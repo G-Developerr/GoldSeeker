@@ -68,7 +68,7 @@ export function UpgradeGuide({ version }: { version: string }) {
           </ul>
         </details>
         <p className="mt-3 text-xs text-ink-400">
-          Στο κινητό και στο τάμπλετ δεν κάνεις τίποτα: παίρνουν τη νέα έκδοση από τον υπολογιστή.
+          Στο κινητό και στο τάμπλετ δεν κάνεις τίποτα: η νέα έκδοση πάει μόνη της και εκεί.
           {desktop && !desktop.supported && " Αν το τρέχεις σε server με Docker, τα βήματα είναι στο αρχείο docs/DEPLOYMENT.md."}
         </p>
       </Card>

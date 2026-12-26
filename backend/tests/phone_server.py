@@ -4,14 +4,19 @@ and the free host with the page (phone/build.py), a GitHub kept in memory and th
 
     python tests/phone_server.py 8797 8798 <folder of the page>     (from backend/)
 
-The browser of the test sends what the phone asks of api.github.com and of the sources to `/test/…` here.
+The browser of the test goes out through a proxy, on the port before the computer's, that answers for every other
+address: so the browser's own rules for such requests are tested too.
 """
 
 from __future__ import annotations
 
 import json
+import ssl
 import sys
+import tempfile
 import threading
+from datetime import timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -34,7 +39,13 @@ SECRET = pyotp.random_base32()
 HUB = FakeGitHub()
 KINDS = {".mjs": "text/javascript", ".js": "text/javascript", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json", ".txt": "text/plain"}
 MIRROR = "/G-Developerr/GoldSeeker-iPhone/mirror/"
-OPEN = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
+# What the real ones allow a page of another address to send. `Authorization` must be named: `*` does not cover it.
+GITHUB_ALLOWS = {
+    "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE", "access-control-max-age": "86400",
+    "access-control-allow-headers": "Authorization, Content-Type, If-Match, If-Modified-Since, If-None-Match, If-Unmodified-Since, "
+    "Accept-Encoding, X-GitHub-OTP, X-Requested-With, User-Agent, GraphQL-Features, X-Github-Next-Global-ID, X-GitHub-Api-Version, X-Fetch-Nonce",
+}  # fmt: skip
+SOURCE_ALLOWS = {"access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type"}
 
 
 async def page(request: Request) -> Response:
@@ -47,15 +58,18 @@ async def page(request: Request) -> Response:
     return FileResponse(SITE / "404.html", status_code=404)
 
 
-async def outside(request: Request) -> Response:
+# ------------------------------------------------------------------ the rest of the world
+
+
+def outside(method: str, url: str, auth: str | None, body: bytes) -> tuple[int, dict[str, str], bytes]:
     """What the phone asked of the world."""
-    if request.method == "OPTIONS":
-        return Response(headers=OPEN)
-    url, body = request.headers["x-test-url"], await request.body()
     at = urlsplit(url)
-    if at.hostname == "api.github.com" and at.path.startswith(f"/repos/{REPO}"):
-        code, answer = HUB.answer(request.method, at.path, dict(httpx.URL(url).params), request.headers.get("authorization"), body)
-        return Response(answer, code, headers=OPEN)
+    own = at.hostname == "api.github.com" and at.path.startswith(f"/repos/{REPO}")
+    if method == "OPTIONS":
+        return 204, GITHUB_ALLOWS if own else SOURCE_ALLOWS, b""
+    if own:
+        code, answer = HUB.answer(method, at.path, dict(httpx.URL(url).params), auth, body)
+        return code, {"content-type": "application/json"}, answer
     if at.hostname == "raw.githubusercontent.com":
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "phone"))
         import mirror
@@ -65,11 +79,66 @@ async def outside(request: Request) -> Response:
         name = at.path.removeprefix(MIRROR)
         if name == "index.json":
             files = {u: {"file": str(i), "at": utcnow().isoformat(), "hours": h, "type": "application/octet-stream"} for i, (u, h) in enumerate(mirror.SOURCES.items())}
-            return Response(json.dumps({"files": files}), headers=OPEN)
+            return 200, {}, json.dumps({"files": files}).encode()
         url = list(mirror.SOURCES)[int(name)]
-    r = ui_server._market(httpx.Request(request.method, url, content=body))
-    kept = {k: v for k, v in r.headers.items() if k.lower() == "content-type"}
-    return Response(r.content, r.status_code, headers=kept | OPEN)
+    r = ui_server._market(httpx.Request(method, url, content=body))
+    return r.status_code, {k: v for k, v in r.headers.items() if k.lower() == "content-type"}, r.content
+
+
+def _certificate() -> ssl.SSLContext:
+    """Made now, for every name: the browser of the test is told to accept it."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    from app.core.db import utcnow
+
+    key, name = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "the rest of the world")])
+    made = x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(x509.random_serial_number())
+    made = made.not_valid_before(utcnow() - timedelta(days=1)).not_valid_after(utcnow() + timedelta(days=30))
+    made = made.add_extension(x509.SubjectAlternativeName([x509.DNSName("api.github.com"), x509.DNSName("raw.githubusercontent.com")]), False)
+    pem = made.sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.PEM)
+    pem += key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "both.pem").write_bytes(pem)
+        tls.load_cert_chain(Path(d) / "both.pem")
+    return tls
+
+
+class Way(BaseHTTPRequestHandler):
+    """The way out of the phone's browser."""
+
+    protocol_version, tls, host = "HTTP/1.1", _certificate(), ""
+
+    def do_CONNECT(self) -> None:
+        self.host = self.path.rsplit(":", 1)[0]
+        self.send_response(200)
+        self.end_headers()
+        try:
+            self.connection = self.tls.wrap_socket(self.connection, server_side=True)
+        except OSError:  # Chromium first refuses the certificate, then asks again
+            self.close_connection = True
+            return
+        self.rfile, self.wfile = self.connection.makefile("rb"), self.connection.makefile("wb", 0)  # type: ignore[assignment]
+        self.close_connection = False
+
+    def answer(self) -> None:
+        body = self.rfile.read(int(self.headers.get("content-length") or 0))
+        code, headers, answer = outside(self.command, f"https://{self.host}{self.path}", self.headers.get("authorization"), body)
+        self.send_response(code)
+        for k, v in (headers | {"access-control-allow-origin": "*"} | ({} if code == 204 else {"content-length": str(len(answer))})).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(answer)
+
+    do_GET = do_POST = do_PATCH = do_DELETE = do_OPTIONS = answer
+
+    def log_message(self, *_: object) -> None:
+        pass
+
+
+# ------------------------------------------------------------------ what the tests ask
 
 
 async def code(_: Request) -> Response:
@@ -104,10 +173,10 @@ def main() -> None:
         user.totp_secret, user.totp_enabled = SECRET, True
         db.commit()
     host = Starlette(routes=[
-        Route("/test/out", outside, methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"]), Route("/test/code", code), Route("/test/github", github),
-        Route(BASE + "{path:path}", page),
+        Route("/test/code", code), Route("/test/github", github), Route(BASE + "{path:path}", page),
     ])  # fmt: skip
     threading.Thread(target=lambda: uvicorn.run(host, host="127.0.0.1", port=PORT, log_level="warning"), daemon=True).start()
+    threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", ui_server.PORT - 1), Way).serve_forever, daemon=True).start()
     print(f"Computer http://127.0.0.1:{ui_server.PORT}, phone http://127.0.0.1:{PORT}{BASE}", flush=True)
     uvicorn.run(computer, host="127.0.0.1", port=ui_server.PORT, log_level="warning")
 

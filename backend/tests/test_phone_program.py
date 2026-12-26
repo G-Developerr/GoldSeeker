@@ -10,8 +10,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.db import Base
 from app.main import create_app
 from app.services.phone_app import allowed
+from app.services.phone_data import KINDS, LEFT_OUT
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "phone"))
@@ -39,6 +41,21 @@ def test_every_write_is_placed_on_purpose() -> None:
             if method not in ("get", "head") and not allowed(method.upper(), re.sub(r"\{[^}]+\}", "1", path)):
                 blocked.add(path)
     assert blocked == ON_COMPUTER
+
+
+# Written by the app itself on each device: scans, prices, results, Rule #1. What the owner writes is in phone_data.KINDS.
+# A new table must be put here, in KINDS or in LEFT_OUT, on purpose: otherwise what the owner writes in it on the phone is
+# lost when the computer's next copy arrives.
+BY_ITSELF = {
+    "asset_assessments", "asset_fundamentals", "asset_price_history", "asset_sparklines", "backtest_runs", "daily_reports", "market_pictures", "news_items",
+    "paper_snapshots", "portfolio_snapshots", "provider_budgets", "provider_status", "research_cycles", "signal_ledger", "signal_outcomes", "spend_ledger",
+    "spend_requests", "supply_snapshots", "users", "weekly_reviews",
+}  # fmt: skip
+
+
+def test_every_table_is_placed_on_purpose() -> None:
+    assert set(Base.metadata.tables) == BY_ITSELF | set(KINDS) | LEFT_OUT
+    assert not BY_ITSELF & set(KINDS) and not BY_ITSELF & LEFT_OUT and not set(KINDS) & LEFT_OUT
 
 
 def test_spending_and_keys_never_open_on_a_phone(owner_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:

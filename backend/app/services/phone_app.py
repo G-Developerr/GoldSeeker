@@ -199,7 +199,8 @@ class Phone:
         if data.get("over"):
             self.wipe()
             return "over"
-        if self.st.get("base") and data["made_at"] <= self.st["base"]:
+        base = self.st.get("base")  # one from the future was made with a wrong clock: it must not block the next ones
+        if base and data["made_at"] <= base <= (utcnow() + timedelta(minutes=10)).isoformat():
             return "same"
         _remove(self.folder / NEXT)
         from sqlalchemy import create_engine

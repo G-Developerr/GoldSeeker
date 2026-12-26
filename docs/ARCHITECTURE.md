@@ -297,6 +297,10 @@ the pages) is one zip of 2-3 MB, unpacked to `<data>/app/<version>`. The launche
 (`base`: a hash of the requirements, the Python version and `SHELL`), and the one before it when a new one does not open twice or fails
 at once. The engine hands over to a new process on the same port; the window follows it (`desktop.follow_engine`) and stays open.
 
+0.45: the same backend and the same pages also run by themselves inside a phone's browser (Python for WebAssembly), on a copy of the
+data that travels locked through the owner's private GitHub repository. The computer stays the main one. See [PHONE.md](PHONE.md).
+`sys.platform == "emscripten"` (`app/core/device.py`) is the only question the backend asks to know where it runs.
+
 `backend/app/upgrade.py` updates a second file, which takes the place
 of the database only when it is finished, so an update cut off half way leaves everything as it was.
 

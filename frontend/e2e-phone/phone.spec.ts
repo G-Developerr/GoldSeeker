@@ -1,21 +1,10 @@
-import { type BrowserContext, expect, type Page, type Route, test } from "@playwright/test";
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { NAV } from "../src/components/nav";
 
 const COMPUTER = "http://127.0.0.1:8797";
 const HOST = "http://127.0.0.1:8798";
 const PHONE = `${HOST}/GoldSeeker-iPhone`;
 const GITHUB_KEY = `github_pat_${"A1b2C3d4".repeat(6)}`; // made up, as in backend/tests/fake_github.py
-
-/** What the phone asks of the world is answered by backend/tests/phone_server.py. */
-async function world(route: Route) {
-  const r = route.request();
-  const a = await fetch(`${HOST}/test/out`, {
-    method: r.method(),
-    headers: { "x-test-url": r.url(), authorization: r.headers().authorization ?? "" },
-    body: (r.postDataBuffer() ?? undefined) as BodyInit | undefined,
-  });
-  await route.fulfill({ status: a.status, headers: Object.fromEntries(a.headers), body: Buffer.from(await a.arrayBuffer()) });
-}
 
 const github = async (query = "") => (await (await fetch(`${HOST}/test/github${query}`)).json()) as { branches: string[] };
 const code = async () => (await fetch(`${HOST}/test/code`)).text();
@@ -44,8 +33,8 @@ async function phoneOpens() {
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ browser, contextOptions }) => {
-  phone = await browser.newContext(contextOptions);
-  await phone.route((u) => u.hostname !== "127.0.0.1", world);
+  // What the phone asks of the world is answered by backend/tests/phone_server.py.
+  phone = await browser.newContext({ ...contextOptions, proxy: { server: "http://127.0.0.1:8796", bypass: "127.0.0.1" }, ignoreHTTPSErrors: true });
   await phone.addInitScript(() => localStorage.setItem("goldseeker:nav-folded", "[]")); // every link of the menu is there
   p = await phone.newPage();
   p.on("console", (m) => m.type() === "error" && !/net::ERR_/.test(m.text()) && errors.push(m.text()));

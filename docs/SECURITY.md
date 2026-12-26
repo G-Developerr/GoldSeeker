@@ -53,7 +53,31 @@ tracking will use public addresses or read-only API keys only.
 * The desktop app keeps working with its window closed. It still listens on `127.0.0.1` only. Stopping it
   needs the owner's login, the tray icon, or a random token kept in the data folder (`control.json`).
   Messages next to the clock show the notification's title only, never amounts.
-* **Phone and tablet access (0.16.0) is off until the owner turns it on**, on the computer itself, with password
+* **GoldSeeker inside the phone (0.45) is off until the owner turns it on**, on the computer itself, with password and
+  2FA code. How it works: [PHONE.md](PHONE.md). What protects it:
+  * The copy is packed, then locked with AES-256-GCM under a random 256-bit key that exists only on the computer (encrypted in
+    `provider_secrets`) and in the paired phone. GitHub holds locked bytes and the time of the last write. Each file is bound to the
+    branch it was written for, so one cannot be passed off as another, and an older copy is not taken after a newer one.
+  * Never in the copy: password, 2FA key, sign-ins, saved keys of other services, audit log, backups.
+  * The repository must be private: the app checks before it sends anything. The key that writes there is fine-grained
+    (`github_pat_` only), meant for that one repository, and goes to `api.github.com` alone, without following redirects.
+  * The pairing code (QR) holds that key and the key of the lock. It is shown only right after password and 2FA, never stored as
+    a picture and never logged. Whoever photographs it can read the copy; closing the link ends that once the GitHub key is deleted.
+  * **The phone cannot change the computer.** What was written there arrives as a list of single changes, is checked, and waits. Only
+    the owner, at the computer, adds it, after a safety backup, one entry at a time, and only where it still fits. A row that
+    changed on the computer in the meantime keeps what the computer has. Nothing in the phone's file can name a table or a
+    setting outside a fixed list (`phone_data.KINDS`), so a stolen phone or key cannot reach users, passwords, limits of Rule #1 or keys.
+  * On the phone the data lies in the storage of that one Home Screen app, closed to other sites and apps and behind the
+    phone's own lock. The app there has no password of its own, and says so. A lost phone: «Κλείσιμο σύνδεσης» on the computer empties it
+    the next time it opens with internet; erasing it from iCloud works without that.
+  * The public page holds the program and nothing else. `tools/publish_phone.py` refuses any file that is not part of the build or
+    looks like a key. The phone compares every downloaded file with its SHA-256 before it uses it. The list of those hashes comes from
+    the same place, so this protects from a broken download, not from somebody who controls that GitHub account: 2FA there matters.
+  * News and futures prices, which a browser may not ask directly, come from a public copy (`phone/mirror.py`): impersonal,
+    the same for everybody, with the time each was read. It is third-party data, handled like the original.
+  * Settings that touch money or safety (Rule #1 budgets, keys, account, backups, updates) answer «Αυτό γίνεται μόνο στον
+    υπολογιστή» on the phone (`phone_app.ALLOWED`, `tests/test_phone_program.py`).
+* **Seeing the computer from another device over Tailscale (0.16.0) is off until the owner turns it on**, on the computer itself, with password
   and a 2FA code. The app still listens on `127.0.0.1` only; Tailscale Serve on the same computer passes on
   requests that come over the owner's private network with https. `services/remote.py` checks every request
   and lets one in only when access is on, the host is this computer's own `ts.net` name, it came over https,

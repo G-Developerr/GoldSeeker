@@ -258,6 +258,24 @@ def test_a_wrong_key_or_a_swapped_file_does_not_open(db: Session, pair: tuple[Us
             phone_data.unlock(k, who, b)
 
 
+def test_an_older_copy_is_not_taken_but_a_wrong_clock_does_not_block(db: Session, pair: tuple[User, Handset], hub: FakeGitHub, make: phone_link.Factory, monkeypatch: pytest.MonkeyPatch) -> None:
+    u, phone = pair
+    first = hub.refs["pc"]
+    _buy(db, u, "ETH", "1", "2000")
+    phone_link.sync(db, make, force=True)
+    assert phone.pull() == "taken" and phone.pull() == "same"
+    now, hub.refs["pc"] = hub.refs["pc"], first
+    assert phone.pull() == "same" and phone.see(lambda d, _: len(_sizes(d))) == 2
+    hub.refs["pc"] = now
+    with monkeypatch.context() as m:
+        m.setattr(phone_data, "utcnow", lambda: utcnow() + timedelta(days=400))  # the computer thinks that it is next year
+        phone_link.sync(db, make, force=True)
+        assert phone.pull() == "taken"
+    _buy(db, u, "ETH", "2", "2000")
+    phone_link.sync(db, make, force=True)
+    assert phone.pull() == "taken" and phone.see(lambda d, _: len(_sizes(d))) == 3
+
+
 # ---------------------------------------------------------------- what comes back
 
 

@@ -4,7 +4,8 @@
 
 Without the owner's data: an empty app («Δοκιμή χωρίς σύνδεση»). It checks that the whole program comes down and opens,
 that every page of the menu answers, that something written is still there after the page is closed and the host is
-gone (as without internet), and, with --internet, that a scan asks the real sources. Only the standard library.
+gone (as without internet), and, with --internet, that GitHub hears the key of a pairing (a made-up one, so it says no)
+and that a scan asks the real sources. Only the standard library.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import http.server
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -60,6 +62,28 @@ class Host(http.server.SimpleHTTPRequestHandler):
 
 
 # ------------------------------------------------------------------ the iPhone
+
+
+def driver() -> subprocess.Popen:
+    p = subprocess.Popen(["safaridriver", "-p", str(DRIVER)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    for _ in range(90):
+        if p.poll() is not None:
+            raise RuntimeError(f"safaridriver stopped: {p.stdout.read() if p.stdout else ''}")
+        with contextlib.suppress(OSError), urllib.request.urlopen(f"http://127.0.0.1:{DRIVER}/status", timeout=20):
+            return p
+        time.sleep(1)
+    p.terminate()
+    raise RuntimeError("safaridriver does not answer")
+
+
+def memory() -> str:
+    """The most memory a page's process has had: what iOS counts when it decides to stop an app."""
+    most = 0.0
+    for pid in subprocess.run(["pgrep", "-f", "CoreSimulator.*WebContent"], check=False, capture_output=True, text=True).stdout.split():
+        out = subprocess.run(["sudo", "-n", "footprint", pid], check=False, capture_output=True, text=True).stdout
+        for n, unit in re.findall(r"phys_footprint(?:_peak)?: ([\d.]+) (KB|MB|GB)", out):
+            most = max(most, float(n) * {"KB": 1 / 1024, "MB": 1, "GB": 1024}[unit])
+    return f"at most {most:.0f} MB of memory" if most else "memory unknown"
 
 
 def xcrun(*args: str, timeout: int = 600) -> str:
@@ -117,6 +141,17 @@ class Safari:
         if not self.run("const b = [...document.querySelectorAll('button,a')].find((b) => b.innerText.trim() === arguments[0]); b?.click(); return !!b", name):
             raise RuntimeError(f"no button «{name}»:\n{self.text()[-900:]}")
 
+    def show(self, code: str) -> None:
+        """The code of a pairing, as a photo of it."""
+        s = """const bits = Uint8Array.from(atob(arguments[0]), (c) => c.charCodeAt(0)), n = Math.floor(Math.sqrt(bits.length * 8)), k = 8, edge = 4 * k;
+            const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = n * k + 2 * edge;
+            g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.width); g.fillStyle = '#000';
+            for (let i = 0; i < n * n; i++) if (bits[i >> 3] & (128 >> (i & 7))) g.fillRect(edge + (i % n) * k, edge + Math.floor(i / n) * k, k, k);
+            const input = document.querySelector('input[type=file]'), files = new DataTransfer(), done = arguments[1];
+            c.toBlob((b) => { files.items.add(new File([b], 'code.png', { type: 'image/png' })); input.files = files.files;
+              input.dispatchEvent(new Event('change', { bubbles: true })); done(true); })"""
+        self.ask("POST", "/execute/async", {"script": s, "args": [code]})
+
     def write(self, where: str, text: str) -> None:
         """As a person types it: React sees the change only through the element's own setter."""
         s = """const i = document.querySelector(arguments[0]); if (!i) return false;
@@ -126,6 +161,13 @@ class Safari:
             raise RuntimeError(f"nowhere to write: {where}")
 
 
+# {"goldseeker":1,"repo":"G-Developerr/GoldSeeker-Data","token":"github_pat_…","key":"AAAA…"}: made up, opens nothing.
+CODE = (
+    "/goRjkS/wWxZClfQbo1ZPjRrt1sk7Ksl26PPv3FC7BZtcQuRB/qqqqqq/gBBPFbBAPvAu+Tq1Rj3oGnulSaPtU6YcPsiYA3QJTz7ZXpxuGzMCSr4"
+    "QWOKcNbU3R5rIgtIolr/HWT5/5OceBsnLDm5+G9sf4kwlK8DWGM9axI9F6lpQSfTnMGj/ia/oOv/0cm8ZoMQyoCyrh6snHepGkrEc/nw+sC/YDti"
+    "06gKHn1lZXe7vIqJOvIqIC1gy03ky3MaiUnJimv1/nOZKiCxCE0QOqv8DQETzqIUrI/WsRJmkhcz8nkHp+UwzqkaB7xHb47i5XdzSSLi8K/uSf6A"
+    "R6sY5MQ/tZCszKpwTWBHUPErr+Q+c9/t1UkZvGZG6+GLF+TRBRZkXMJp/o14lIoTgA=="
+)
 NOTE = "να δω πώς πάει η δοκιμή"
 PROBLEM = "document.querySelectorAll('details').forEach((d) => (d.open = true)); return document.querySelector('pre')?.innerText ?? ''"
 FAILED = ("Το GoldSeeker δεν άνοιξε",)
@@ -143,8 +185,7 @@ def main() -> None:
     say(f"{name} starts")
     subprocess.run(["xcrun", "simctl", "boot", udid], check=False, capture_output=True)
     xcrun("bootstatus", udid, "-b")
-    driver = subprocess.Popen(["safaridriver", "-p", str(DRIVER)])
-    time.sleep(3)
+    say("it is on")
 
     def picture(what: str) -> None:
         if pictures:
@@ -152,9 +193,19 @@ def main() -> None:
             xcrun("io", udid, "screenshot", str(pictures / f"{what}.png"))
 
     failed = None
-    s = None
+    s = d = None
     try:
-        s = Safari(udid)
+        d = driver()
+        for left in (2, 1, 0):
+            try:
+                s = Safari(udid)
+                break
+            except RuntimeError as e:  # the simulator is still busy with its first minutes
+                if not left:
+                    raise
+                say(f"once more: {str(e)[:200]}")
+                time.sleep(20)
+        assert s
         say("Safari is open")
         s.go(f"http://localhost:{PORT}{BASE}")
         s.until("Προσθήκη στην οθόνη Αφετηρίας")
@@ -164,7 +215,14 @@ def main() -> None:
         s.press("Άνοιγμα εδώ, χωρίς εγκατάσταση")
         say(f"opened the first time in {s.until('Σύνδεση με τον υπολογιστή σου', 240, FAILED):.1f}s")
         say("kept on the phone: " + str(s.run("return !!navigator.serviceWorker?.controller")))
+        say(memory())
         picture("2-pairing")
+        if "--internet" in sys.argv:
+            s.show(CODE)
+            s.until("Το GitHub δεν δέχεται πια το κλειδί", 60, ("Δεν βρήκα τον κωδικό", "δεν έχει στείλει ακόμα αντίγραφο"))
+            say("GitHub heard the key of the pairing")
+            s.press("Σύνδεση από την αρχή")
+            s.until("Σύνδεση με τον υπολογιστή σου")
         s.press("Δοκιμή χωρίς σύνδεση, με άδεια εφαρμογή")
         say(f"the app is here in {s.until('Ημερήσια Σύνοψη', 90, FAILED):.1f}s")
         time.sleep(3)
@@ -206,6 +264,7 @@ def main() -> None:
             s.press("Έρευνα τώρα")
             s.until("Ψάχνω την αγορά…", 20)
             say(f"a real scan took {s.until('Έρευνα τώρα', 900):.0f}s, " + ("but did not finish" if "δεν τελείωσε εδώ" in s.text() else "finished"))
+            say(memory())
             picture("5-after-scan")
             s.run(LINK, BASE + "research")
             time.sleep(4)
@@ -231,7 +290,8 @@ def main() -> None:
         if s:
             with contextlib.suppress(Exception):  # it is over anyway
                 s.ask("DELETE", "")
-        driver.terminate()
+        if d:
+            d.terminate()
     if failed:
         say(f"FAILED {failed}")
     if pictures:
