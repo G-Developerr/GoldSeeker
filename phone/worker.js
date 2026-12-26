@@ -6,6 +6,27 @@ const PACKAGES = ["fastapi", "sqlalchemy", "cryptography", "argon2-cffi", "httpx
 const here = (name) => new URL(`./${name}`, import.meta.url).href;
 let py;
 
+// ---- the compiled parts: the second engine takes them from the first, so they are in the memory once
+
+const { instantiate, instantiateStreaming } = WebAssembly;
+const compiled = new Map();
+
+async function once(key, source, imports, first) {
+  const had = compiled.get(key);
+  if (had) return { module: had, instance: await instantiate(had, imports) };
+  const made = await first(source, imports);
+  compiled.set(key, made.module);
+  return made;
+}
+
+const hash = async (bytes) => new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).join();
+WebAssembly.instantiateStreaming = (source, imports) => {
+  if (compiled.has("engine")) Promise.resolve(source).then((r) => r.body?.cancel()).catch(() => undefined); // not needed again
+  return once("engine", source, imports, instantiateStreaming);
+};
+WebAssembly.instantiate = async (source, imports) =>
+  source instanceof WebAssembly.Module ? instantiate(source, imports) : once(await hash(source), source, imports, instantiate);
+
 // ---- what stays on the device
 
 const idb = (mode, act) =>
@@ -199,6 +220,7 @@ let ready = null;
 
 onmessage = async ({ data: m }) => {
   if (m.work) {
+    for (const [key, module] of m.compiled ?? []) compiled.set(key, module);
     try {
       await engine(async () => m.files);
       fn("work")(JSON.stringify(m.work));
@@ -214,6 +236,9 @@ onmessage = async ({ data: m }) => {
       const version = await fn("start")();
       await keep();
       postMessage({ opened: shown(), version });
+      try {
+        postMessage({ compiled });
+      } catch {} // a browser that does not hand them over: the second engine compiles its own
     });
     ready.catch((e) => postMessage({ failed: String(e).slice(-2000) }));
     return;

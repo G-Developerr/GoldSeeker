@@ -65,6 +65,7 @@ export function onPhone(listener: () => void) {
 // ---- the engine
 
 let engine: Worker | null = null;
+let compiled: unknown; // the engine's compiled parts, which the second one uses too
 let count = 0;
 const waiting = new Map<number, { ok: (v: unknown) => void; no: (e: Error) => void }>();
 
@@ -223,7 +224,7 @@ export async function work(jobs: string[]): Promise<void> {
         }
       };
       second.onerror = () => end(null);
-      second.postMessage({ work: jobs, files: from.files });
+      second.postMessage({ work: jobs, files: from.files, compiled });
     });
     second.terminate();
     await rpc("take", { db, upto: from.upto, base: from.base }).catch(() => undefined);
@@ -289,7 +290,7 @@ export async function open() {
   void navigator.storage?.persist?.().catch(() => false);
   engine = newWorker();
   engine.onerror = (e) => set({ stage: "failed", problem: e.message || null });
-  engine.onmessage = ({ data }: MessageEvent<{ id?: number; value?: unknown; error?: string; step?: PhoneState["step"]; opened?: PhoneView; failed?: string; heavy?: string[] }>) => {
+  engine.onmessage = ({ data }: MessageEvent<{ id?: number; value?: unknown; error?: string; step?: PhoneState["step"]; opened?: PhoneView; compiled?: unknown; failed?: string; heavy?: string[] }>) => {
     if (data.id !== undefined) {
       const w = waiting.get(data.id);
       waiting.delete(data.id);
@@ -297,6 +298,7 @@ export async function open() {
       else w?.ok(data.value);
     } else if (data.step) set({ step: data.step });
     else if (data.heavy) void work(data.heavy);
+    else if (data.compiled) compiled = data.compiled;
     else if (data.failed) set({ stage: "failed", problem: data.failed });
     else if (data.opened) {
       set({ stage: "running", view: data.opened });

@@ -68,8 +68,12 @@ def unpacked(archive: Path, wanted: Callable[[str], bool]) -> Iterator[tuple[str
                 yield name, tar.extractfile(m).read()  # type: ignore[union-attr]
 
 
+def ready(engine: Path, archives: dict[Path, str]) -> None:
+    subprocess.run(["node", str(HERE / "ready.mjs"), str(engine), *(f"{f}={root}" for f, root in archives.items())], check=True)
+
+
 def engine(archive: Path | None, out: Path) -> None:
-    kept = ROOT / "build" / f"pyodide-{PYODIDE}"  # taken out of the big archive once
+    kept = ROOT / "build" / f"pyodide-{PYODIDE}-ready"  # taken out of the big archive once
     if not (kept / "ready").is_file():
         archive = pyodide(archive)
         kept.mkdir(parents=True, exist_ok=True)
@@ -87,6 +91,9 @@ def engine(archive: Path | None, out: Path) -> None:
         if missing := wanted - {f.name for f in kept.iterdir()}:
             sys.exit(f"Not in the archive: {missing}")
         lock["packages"] = {k: p for k, p in lock["packages"].items() if p["file_name"] in names}
+        ready(kept, {kept / "python_stdlib.zip": "/lib/python314.zip"} | {kept / n: "/lib/python3.14/site-packages" for n in sorted(names)})
+        for p in lock["packages"].values():
+            p["sha256"] = hashlib.sha256((kept / p["file_name"]).read_bytes()).hexdigest()
         (kept / "pyodide-lock.json").write_text(json.dumps(lock, sort_keys=True), "utf-8")
         (kept / "ready").touch()
     for f in kept.iterdir():
@@ -179,6 +186,7 @@ def main() -> None:
     inside.mkdir()
     engine(a.pyodide, inside)
     (inside / "goldseeker.zip").write_bytes(program())
+    ready(inside, {inside / "goldseeker.zip": "/gs"})
     for name in ("boot.py", "worker.js"):
         shutil.copyfile(HERE / name, inside / name)
     finish(a.out, version)

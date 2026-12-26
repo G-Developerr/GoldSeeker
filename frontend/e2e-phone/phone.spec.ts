@@ -153,14 +153,17 @@ test("the answer of the computer comes back, and what changed there is seen here
   await expect(p.locator("main")).toContainText("11,75");
 });
 
-test("without internet it opens from the phone, with everything in it", async () => {
+test("without internet it opens from the phone, with everything in it", async ({ browserName }) => {
   await github("?down=1");
-  await phone.setOffline(true);
+  await fetch(`${HOST}/test/host?down=1`);
+  // Playwright's WebKit cannot open a page offline, not even from the phone itself.
+  if (browserName === "chromium") await phone.setOffline(true);
   await p.reload();
   await phoneOpens();
   await visit("/watchlist");
   await expect(p.locator("main")).toContainText("11,75");
   await phone.setOffline(false);
+  await fetch(`${HOST}/test/host?down=0`);
   await github("?down=0");
 });
 

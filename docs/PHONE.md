@@ -13,7 +13,7 @@ owner's yes.
 | The page | public repository `GoldSeeker-iPhone`, branch `gh-pages`, served by GitHub Pages | Files only: the same frontend and backend that run on the computer, and Python for browsers (Pyodide). No data, no key |
 | The locked copy | private repository `GoldSeeker-Data`, branch `pc` | One file, AES-256-GCM. Written by the computer after every change and every scan |
 | What the phone wrote | the same private repository, branch `phone-<number>` | One locked file for each phone: the actions the computer has not answered yet |
-| Public sources | `GoldSeeker-iPhone`, branch `mirror` | News feeds and futures prices, which a browser may not ask directly. Copied every half hour by a free GitHub Action (`phone/mirror.py`) |
+| Public sources | `GoldSeeker-iPhone`, branch `mirror` | News (title, link, date and the summary of the feed, never an article) and futures prices, which a browser may not ask directly. Copied every half hour by a free GitHub Action (`phone/mirror.py`) |
 
 The names of the repositories are the settings `phone_data_repo` and `phone_page` (`backend/app/core/config.py`).
 
@@ -23,7 +23,10 @@ The names of the repositories are the settings `phone_data_repo` and `phone_page
   app opens without internet. A newer version comes in quietly and takes over when the owner presses «Reload».
 * `phone/worker.js` runs Python in a Web Worker, so that the page never freezes. `phone/boot.py` puts in place what a browser does
   not have (threads, sockets) and hands every request of the page to the same FastAPI app. A second worker, which ends with its job,
-  does the scan.
+  does the scan. It loads only what a scan needs and uses the compiled parts of the first, because iOS closes a page that takes too
+  much memory.
+* `phone/ready.mjs` turns every `.py` into bytecode while the page is built, with the same Python that will read it. Without it the phone
+  would do that work at every opening.
 * `backend/app/services/phone_app.py`: the data on the phone, the pairing, what may be changed there (`ALLOWED`).
   `backend/app/services/agent_phone.py`: what the assistant says differently there.
 * `frontend/src/lib/phone.ts` and `components/phone.tsx`: installing, opening, pairing, syncing. `PHONE` (`lib/where.ts`) is fixed when
@@ -80,6 +83,10 @@ python tools/publish_phone.py ../site ../GoldSeeker-iPhone    # a local copy of 
 ```
 
 It checks every file and writes two branches without history, so the public repository does not grow.
+
+GitHub switches the scheduled copy of the public sources off after 60 days without any activity in the repository, and says so by mail.
+Each publishing of a new version counts as activity; Actions → Public sources → Enable switches it on again. Without it the phone shows
+the news and futures prices as unavailable, nothing else changes.
 
 The first time only: a public repository `GoldSeeker-iPhone` (Pages is free for public repositories; Settings → Pages → branch
 `gh-pages`), and a private one `GoldSeeker-Data` with one file in it, so that it is not empty. Both stay under the owner's account.

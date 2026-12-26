@@ -93,6 +93,12 @@ def _name(n: str) -> type:
 _no_ai.__getattr__ = _name  # type: ignore[method-assign]
 sys.modules["anthropic"] = _no_ai
 
+# Nobody signs in on the phone. Making a password hash, which the app does once at its start, takes 64 MB of memory
+# that a browser never gives back.
+import argon2
+
+argon2.PasswordHasher.hash = lambda self, password, **_: "!"  # type: ignore[method-assign, assignment]
+
 # ------------------------------------------------------------------ the internet
 
 import httpx
@@ -165,7 +171,6 @@ desktop.configure_environment(DATA, 8765, Path("/web"))
 os.environ["GOLDSEEKER_FRONTEND_DIR"] = ""
 os.environ["GOLDSEEKER_RESEARCH_SCHEDULER_ENABLED"] = "false"
 
-from app.api.system import APP_VERSION
 from app.core.db import get_engine
 from app.services import landscape, phone_app, race, scheduler
 from sqlalchemy import text
@@ -180,17 +185,31 @@ def _hand_over(cycle_id: int, *_: Any) -> None:
     heavy.append(f"scan:{cycle_id}")
 
 
+def _version() -> str:
+    from app.api.system import APP_VERSION  # brings the whole API, which the second engine does without
+
+    return APP_VERSION
+
+
+def _let_go() -> None:
+    """The files of what Python has already read: a phone keeps them in memory too."""
+    for m in list(sys.modules.values()):
+        file = getattr(m, "__file__", None) or ""
+        if file.endswith((".pyc", ".so")) and file.startswith(("/gs/", "/lib/python3.14/site-packages/")):
+            Path(file).unlink(missing_ok=True)
+
+
 async def start() -> str:
     """The app that answers the page."""
     global _app, _life
     phone.open()
     scheduler.run_started_cycle = _hand_over  # «Σάρωση τώρα» goes to the second engine
-    from app.main import create_app
+    from app.main import app as _app
 
-    _app = create_app()
     _life = _app.router.lifespan_context(_app)
     await _life.__aenter__()
-    return APP_VERSION
+    _let_go()
+    return _version()
 
 
 async def call(method: str, path: str, query: str, headers: str, body: Any) -> Any:
@@ -237,7 +256,7 @@ def tick() -> None:
 
 
 def view() -> str:
-    return json.dumps({**phone.view(), "version": APP_VERSION})
+    return json.dumps({**phone.view(), "version": _version()})
 
 
 def do(what: str, value: Any = None) -> str:
@@ -286,6 +305,7 @@ def due() -> bool:
 def work(jobs_json: str) -> None:
     """In the second engine only: it has its own copy of the data and ends with it."""
     phone.open()
+    _let_go()
     for job in json.loads(jobs_json):
         if job == "due":
             phone_app.scan()

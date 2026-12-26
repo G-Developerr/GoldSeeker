@@ -268,10 +268,10 @@ def main() -> None:
             picture("5-after-scan")
             s.run(LINK, BASE + "research")
             time.sleep(4)
-            say("research: " + " | ".join(s.text().split("\n"))[-1500:])
+            say("research: " + " | ".join(s.text().split("\n"))[-900:])
             s.run(LINK, BASE + "data-sources")
             time.sleep(4)
-            say("sources: " + " | ".join(s.text().split("\n"))[-2500:])
+            say("sources: " + " | ".join(s.text().split("\n"))[-1500:])
 
         host.shutdown()
         host.server_close()

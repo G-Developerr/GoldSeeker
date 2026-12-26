@@ -48,8 +48,13 @@ GITHUB_ALLOWS = {
 SOURCE_ALLOWS = {"access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type"}
 
 
+_away = False  # the free host does not answer
+
+
 async def page(request: Request) -> Response:
     """As GitHub Pages does it: `/devices` is `devices.html`, what does not exist is `404.html`."""
+    if _away:
+        return Response(status_code=503)
     path = request.url.path.removeprefix(BASE)
     for name in (path or "index.html", f"{path}.html"):
         f = (SITE / name).resolve()
@@ -81,6 +86,7 @@ def outside(method: str, url: str, auth: str | None, body: bytes) -> tuple[int, 
             files = {u: {"file": str(i), "at": utcnow().isoformat(), "hours": h, "type": "application/octet-stream"} for i, (u, h) in enumerate(mirror.SOURCES.items())}
             return 200, {}, json.dumps({"files": files}).encode()
         url = list(mirror.SOURCES)[int(name)]
+        return 200, {}, mirror.shape(url, ui_server._market(httpx.Request(method, url)).content)
     r = ui_server._market(httpx.Request(method, url, content=body))
     return r.status_code, {k: v for k, v in r.headers.items() if k.lower() == "content-type"}, r.content
 
@@ -160,6 +166,13 @@ async def github(request: Request) -> Response:
     return Response(json.dumps({"branches": sorted(HUB.refs)}))
 
 
+async def free_host(request: Request) -> Response:
+    """`down=1`: the page's own address does not answer."""
+    global _away
+    _away = request.query_params["down"] == "1"
+    return Response()
+
+
 def main() -> None:
     from app.api.phone import get_repo
     from app.core.db import session_factory
@@ -173,7 +186,7 @@ def main() -> None:
         user.totp_secret, user.totp_enabled = SECRET, True
         db.commit()
     host = Starlette(routes=[
-        Route("/test/code", code), Route("/test/github", github), Route(BASE + "{path:path}", page),
+        Route("/test/code", code), Route("/test/github", github), Route("/test/host", free_host), Route(BASE + "{path:path}", page),
     ])  # fmt: skip
     threading.Thread(target=lambda: uvicorn.run(host, host="127.0.0.1", port=PORT, log_level="warning"), daemon=True).start()
     threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", ui_server.PORT - 1), Way).serve_forever, daemon=True).start()
