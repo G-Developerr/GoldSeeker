@@ -6,7 +6,7 @@ import { ApiError, get, post } from "@/lib/api";
 import { returnTo } from "@/lib/hooks";
 import { PHONE } from "@/lib/where";
 import { BrandMark } from "@/components/brand";
-import { Alert, Button, Field, Input, Spinner } from "@/components/ui";
+import { Alert, Button, CodeInput, Field, Input, PasswordInput, Spinner } from "@/components/ui";
 
 // Only the username is remembered in this browser; the password is never stored by the app
 // (the browser's / window's own password manager may offer to save it).
@@ -121,23 +121,22 @@ export default function LoginPage() {
               <Input autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} name="username" value={username} onChange={(e) => setUsername(e.target.value)} required minLength={3} />
             </Field>
             <Field label="Κωδικός" hint={setupRequired ? "Τουλάχιστον 12 χαρακτήρες, με 3 από: πεζά, κεφαλαία, αριθμούς, σύμβολα." : undefined}>
-              <Input
-                type="password"
+              <PasswordInput
                 name="password"
                 autoComplete={setupRequired ? "new-password" : "current-password"}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onType={setPassword}
                 required
               />
             </Field>
             {setupRequired && (
               <Field label="Επανάληψη κωδικού">
-                <Input type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} required />
+                <PasswordInput autoComplete="new-password" value={password2} onType={setPassword2} required />
               </Field>
             )}
             {needTotp && (
               <Field label="Κωδικός 2FA (6 ψηφία)">
-                <Input inputMode="numeric" autoComplete="one-time-code" value={totp} onChange={(e) => setTotp(e.target.value)} maxLength={6} autoFocus required />
+                <CodeInput value={totp} onType={setTotp} autoFocus required />
               </Field>
             )}
             <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink-200">

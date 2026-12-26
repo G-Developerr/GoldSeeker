@@ -77,7 +77,7 @@ test("a yes counts for what was on the screen, and a no takes it off the phone t
 
 async function buy(page: Page, eur: string) {
   const form = page.locator("main");
-  await form.getByLabel("Νόμισμα").first().selectOption("sol");
+  await form.getByRole("combobox", { name: "Νόμισμα" }).first().selectOption("sol");
   await form.getByLabel("Πόσα νομίσματα").fill("0,4");
   await form.getByLabel("Πόσα € έδωσες συνολικά").fill(eur);
   await form.getByLabel("Χρέωση (€)").fill("0,10");

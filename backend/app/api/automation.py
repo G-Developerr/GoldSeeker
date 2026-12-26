@@ -22,6 +22,7 @@ from app.services import (
     channels,
     daily_report,
     digest,
+    live_prices,
     notifications,
     paper,
     reminders,
@@ -155,9 +156,9 @@ def list_notifications(
 @router.get("/notifications/unread-count")
 def unread(user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict[str, Any]:
     """Asked twice a minute by every open window. `scanning`: the assistant's eye looks around while it is true.
-    `fresh`: what the window shows in its corner."""
+    `fresh`: what the window shows in its corner. `prices_at`: when it changes, the page loads its figures again."""
     return {"unread": notifications.unread_count(db, user), "scanning": research.running(db) is not None,
-            "fresh": [_seen(db, user, n) for n in notifications.fresh(db, user)]}
+            "fresh": [_seen(db, user, n) for n in notifications.fresh(db, user)], "prices_at": live_prices.checked_at()}
 
 
 @router.post("/notifications/{notification_id}/read")

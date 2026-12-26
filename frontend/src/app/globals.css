@@ -231,6 +231,10 @@ input::-webkit-date-and-time-value {
   input, select, textarea {
     transition: border-color 0.16s;
   }
+  /* PasswordInput has its own eye; Edge would add a second one. */
+  ::-ms-reveal {
+    display: none;
+  }
 }
 
 /* Columns of a table never touch. Cells with their own pr-* or pl-* keep theirs. */

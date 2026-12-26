@@ -218,6 +218,8 @@ class FakeMarket:
                     return httpx.Response(400)
                 if sym == "EURUSDT":
                     days = [1 / self.eur_per_usdt] * 1000
+                    if q["interval"] == "5m":
+                        return _json([[int(q["endTime"]) + 1 - 300_000, *klines_payload(days[:1])[0][1:]]])
                     return _json(_in_range(days, q))
                 coin = next(c for c in self.coins if f"{c.symbol}USDT" == sym)
                 if "startTime" in q and q["interval"] == "1d":
@@ -227,6 +229,9 @@ class FakeMarket:
                 closes = series(coin.kind, n)
                 parts = {"5m": 288, "15m": 96, "1h": 24, "4h": 6, "1d": 1}
                 ms = 7 * DAY_MS if q["interval"] == "1w" else DAY_MS // parts[q["interval"]]
+                if q["interval"] == "5m" and q["limit"] == "1":  # the price at a full five minutes
+                    last = klines_payload(series(coin.kind, coin.days), ms)[-1]
+                    return _json([[int(q["endTime"]) + 1 - ms, *last[1:]]])
                 return _json(klines_payload(closes, ms))
             if path == "/api/v3/ticker/price" and "symbols" in q:
                 at = f"https://{host}{path}?symbol="

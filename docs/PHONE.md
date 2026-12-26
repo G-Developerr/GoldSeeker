@@ -56,6 +56,11 @@ Both devices number their rows by themselves, so on the phone every row keeps th
 written there takes numbers that the computer never reaches (`services/phone_numbers.py`): a page that was open meanwhile changes its own
 row or none. The numbers themselves do not travel.
 
+Prices do not travel: each device asks the exchange itself, so the phone has them with the computer off too. Both ask for the price
+at the last full five minutes of the clock (`live_prices.mark`), never for «now», so they show the same figure whenever they ask. An
+open page loads its figures again when a new price came (`prices_at`). What asks for this very second stays its own: a paper buy or
+sale, and the last candle of a chart.
+
 Small things (messages with the assistant, notifications that were read) are shown together, without a question for each.
 
 ## When something goes wrong

@@ -242,6 +242,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [notOut, setNotOut] = useState(false); // sign-out did not reach the computer
   const loadedAt = useRef(0);
   const wasAway = useRef(false);
+  const pricesAt = useRef<string | null | undefined>(undefined); // of the figures on the screen
   const router = useRouter();
   const pathname = usePathname();
   const menu = useRef<HTMLElement>(null);
@@ -315,7 +316,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!me) return;
     let alive = true;
     const load = () =>
-      get<{ unread: number; scanning: boolean; fresh: NotificationItem[] }>("/api/notifications/unread-count")
+      get<{ unread: number; scanning: boolean; fresh: NotificationItem[]; prices_at: string | null }>("/api/notifications/unread-count")
         .then((r) => {
           if (!alive) return;
           setUnread(r.unread);
@@ -324,10 +325,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           if (heard.current !== null && r.unread > heard.current) setRings((n) => n + 1);
           heard.current = r.unread;
           badge(r.unread);
-          if (!wasAway.current) return;
+          const priced = pricesAt.current !== undefined && r.prices_at !== null && r.prices_at !== pricesAt.current;
+          pricesAt.current = r.prices_at;
+          if (!wasAway.current && (!priced || document.hidden)) return;
           wasAway.current = false;
           setAway(false);
-          window.dispatchEvent(new Event(REFRESH)); // back again: so are the figures
+          loadedAt.current = Date.now();
+          window.dispatchEvent(new Event(REFRESH)); // back again, or new prices: so are the figures
         })
         .catch((e: unknown) => {
           if (!alive) return;

@@ -46,7 +46,7 @@ def remote_on(body: TurnOnIn, request: Request, user: User = Depends(owner_user)
               db: Session = Depends(get_db)) -> dict:
     r = _remote(request)
     try:
-        auth.confirm_owner(db, user, body.password, body.code)
+        auth.confirm_owner(db, user, body.password, body.code, here=True)
         r.turn_on()
     except auth.AuthError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e

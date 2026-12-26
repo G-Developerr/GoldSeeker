@@ -10,7 +10,7 @@ import { saveByMenu, savesByMenu } from "@/lib/save";
 import type { BackupRunRow, BackupsOverview } from "@/lib/types";
 import { LoadFailed } from "./data-state";
 import { SaveLink } from "@/components/save-link";
-import { Alert, Badge, Button, Card, Field, Input, Select } from "./ui";
+import { Alert, Badge, Button, Card, Field, Input, PasswordInput, Select } from "./ui";
 
 const SCHEDULE_LABEL: Record<string, string> = { daily: "Κάθε μέρα", weekly: "Κάθε εβδομάδα", off: "Κλειστά (μόνο χειροκίνητα)" };
 const KIND_LABEL: Record<string, string> = { backup: "Backup", drill: "Δοκιμή επαναφοράς", restore: "Επαναφορά" };
@@ -198,7 +198,7 @@ export function BackupsCard() {
                   Επαναφορά από: <span className="font-mono text-xs">{target.kind === "file" ? target.name : target.label}</span>
                 </div>
                 <Field label="Ο κωδικός σου">
-                  <Input type="password" autoComplete="current-password" value={confirm.password} onChange={(e) => setConfirm({ ...confirm, password: e.target.value })} />
+                  <PasswordInput autoComplete="current-password" value={confirm.password} onType={(x) => setConfirm({ ...confirm, password: x })} />
                 </Field>
                 <Field label={`Γράψε ${data.confirm_text} για επιβεβαίωση`}>
                   <Input value={confirm.text} onChange={(e) => setConfirm({ ...confirm, text: e.target.value })} />
@@ -231,7 +231,7 @@ export function BackupsCard() {
               <div className="flex items-end gap-2">
                 <div className="flex-1">
                   <Field label="Ο κωδικός σου">
-                    <Input type="password" autoComplete="current-password" value={keyPw} onChange={(e) => setKeyPw(e.target.value)} />
+                    <PasswordInput autoComplete="current-password" value={keyPw} onType={setKeyPw} />
                   </Field>
                 </div>
                 <Button variant="ghost" onClick={showKey} disabled={act.busy || !keyPw}>Εμφάνιση</Button>

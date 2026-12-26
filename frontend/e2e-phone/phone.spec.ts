@@ -33,10 +33,20 @@ test("the computer opens the link and shows the code only after the password and
   await card(c).getByLabel("Ο κωδικός σου στο GoldSeeker").fill("not-the-password");
   await card(c).getByLabel("Κωδικός 2FA (6 ψηφία)").fill(await code());
   await card(c).getByRole("button", { name: "Άνοιγμα σύνδεσης" }).click();
-  await expect(card(c).getByRole("alert")).toBeVisible();
+  await expect(card(c).getByRole("alert")).toContainText("Λάθος κωδικός πρόσβασης");
   await expect(card(c).getByAltText("Κωδικός σύνδεσης για το κινητό")).toHaveCount(0);
-  await card(c).getByLabel("Ο κωδικός σου στο GoldSeeker").fill(PASSWORD);
-  await card(c).getByLabel("Κωδικός 2FA (6 ψηφία)").fill(await code());
+  const password = card(c).getByLabel("Ο κωδικός σου στο GoldSeeker");
+  await password.fill("κωδικος");
+  await expect(card(c).getByRole("status").filter({ hasText: "ελληνικά γράμματα" })).toBeVisible();
+  await password.fill(PASSWORD);
+  await expect(card(c).getByText("ελληνικά γράμματα")).toHaveCount(0);
+  await expect(password).toHaveAttribute("type", "password");
+  await card(c).getByRole("button", { name: "Δείξε τι γράφω" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await card(c).getByRole("button", { name: "Δείξε τι γράφω" }).click();
+  const digits = await code(); // as the authenticator shows them, with a gap
+  await card(c).getByLabel("Κωδικός 2FA (6 ψηφία)").pressSequentially(`${digits.slice(0, 3)} ${digits.slice(3)}`);
+  await expect(card(c).getByLabel("Κωδικός 2FA (6 ψηφία)")).toHaveValue(digits);
   await card(c).getByRole("button", { name: "Άνοιγμα σύνδεσης" }).click();
   await expect(card(c).getByAltText("Κωδικός σύνδεσης για το κινητό")).toBeVisible();
   expect((await github()).branches).toContain("pc");

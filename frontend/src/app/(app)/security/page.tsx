@@ -6,7 +6,7 @@ import { DataState } from "@/components/data-state";
 import { Safety } from "@/components/digest";
 import { SessionsCard } from "@/components/sessions";
 import { SaveLink } from "@/components/save-link";
-import { Alert, Badge, Button, Card, Field, Input, PageHeader } from "@/components/ui";
+import { Alert, Badge, Button, Card, CodeInput, Field, Input, PageHeader, PasswordInput } from "@/components/ui";
 import { post } from "@/lib/api";
 import { athens, count } from "@/lib/format";
 import { auditDetail, auditLabel } from "@/lib/audit";
@@ -115,8 +115,8 @@ export default function SecurityPage() {
             <div className="space-y-3">
               <p className="text-sm text-ink-300">Για απενεργοποίηση χρειάζεται ο κωδικός σου και ένας τρέχων κωδικός 2FA.</p>
               <p className="text-xs text-ink-400">Δεν έχεις γραμμένο το κλειδί του 2FA; Απενεργοποίησέ το και ενεργοποίησέ το ξανά: θα σου το δείξει. Χωρίς αυτό, αν χάσεις το κινητό δεν ξαναμπαίνεις.</p>
-              <Field label="Κωδικός"><Input type="password" value={disable.password} onChange={(e) => setDisable({ ...disable, password: e.target.value })} /></Field>
-              <Field label="Κωδικός 2FA"><Input inputMode="numeric" maxLength={6} value={disable.code} onChange={(e) => setDisable({ ...disable, code: e.target.value })} /></Field>
+              <Field label="Κωδικός"><PasswordInput value={disable.password} onType={(x) => setDisable({ ...disable, password: x })} /></Field>
+              <Field label="Κωδικός 2FA"><CodeInput value={disable.code} onType={(x) => setDisable({ ...disable, code: x })} /></Field>
               <Button variant="danger" onClick={disableTotp} disabled={act.busy}>Απενεργοποίηση 2FA</Button>
             </div>
           ) : qr ? (
@@ -128,7 +128,7 @@ export default function SecurityPage() {
                 <b>Γράψε και αυτό το κλειδί σε χαρτί.</b> Αν χάσεις το κινητό, μόνο με αυτό ξαναμπαίνεις: το βάζεις σε εφαρμογή κωδικών σε άλλη συσκευή. Μην το βγάλεις φωτογραφία.
                 <code className="mt-2 block select-all break-all font-mono text-gold-300">{(new URL(qr.uri).searchParams.get("secret") ?? "").replace(/(.{4})(?=.)/g, "$1 ")}</code>
               </div>
-              <Field label="Κωδικός 2FA"><Input inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+              <Field label="Κωδικός 2FA"><CodeInput value={code} onType={setCode} /></Field>
               <Button onClick={confirmTotp} disabled={act.busy || code.length !== 6}>Επιβεβαίωση</Button>
             </div>
           ) : (
@@ -142,9 +142,9 @@ export default function SecurityPage() {
 
         <Card title="Αλλαγή κωδικού">
           <div className="space-y-3">
-            <Field label="Τρέχων κωδικός"><Input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
-            <Field label="Νέος κωδικός" hint="Τουλάχιστον 12 χαρακτήρες, με 3 από τα 4: μικρά, κεφαλαία, αριθμούς, σύμβολα."><Input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
-            <Field label="Επανάληψη νέου"><Input type="password" autoComplete="new-password" value={pw.next2} onChange={(e) => setPw({ ...pw, next2: e.target.value })} /></Field>
+            <Field label="Τρέχων κωδικός"><PasswordInput autoComplete="current-password" value={pw.current} onType={(x) => setPw({ ...pw, current: x })} /></Field>
+            <Field label="Νέος κωδικός" hint="Τουλάχιστον 12 χαρακτήρες, με 3 από τα 4: μικρά, κεφαλαία, αριθμούς, σύμβολα."><PasswordInput autoComplete="new-password" value={pw.next} onType={(x) => setPw({ ...pw, next: x })} /></Field>
+            <Field label="Επανάληψη νέου"><PasswordInput autoComplete="new-password" value={pw.next2} onType={(x) => setPw({ ...pw, next2: x })} /></Field>
             <Button onClick={changePassword} disabled={act.busy || !pw.current || !pw.next}>Αλλαγή</Button>
           </div>
           {note("password")}
@@ -161,7 +161,7 @@ export default function SecurityPage() {
             </div>
             <div className="space-y-2">
               <h3 className="text-sm font-medium text-loss">Οριστική διαγραφή οικονομικών στοιχείων</h3>
-              <Field label="Κωδικός"><Input type="password" value={del.password} onChange={(e) => setDel({ ...del, password: e.target.value })} /></Field>
+              <Field label="Κωδικός"><PasswordInput value={del.password} onType={(x) => setDel({ ...del, password: x })} /></Field>
               <Field label='Γράψε DELETE για επιβεβαίωση'><Input value={del.confirm} onChange={(e) => setDel({ ...del, confirm: e.target.value })} /></Field>
               <label className="flex items-start gap-2 text-sm text-ink-300">
                 <input type="checkbox" className="mt-1" checked={del.backups} onChange={(e) => setDel({ ...del, backups: e.target.checked })} />
