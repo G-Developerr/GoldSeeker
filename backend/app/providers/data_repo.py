@@ -50,7 +50,7 @@ class DataRepo:
             raise NoAnswer("Το GitHub είναι απασχολημένο τώρα. Θα ξαναδοκιμάσω μόνο μου.")
         if r.status_code == 401:
             raise Refused("Το κλειδί του GitHub δεν ισχύει ή έληξε. Βάλε καινούριο.")
-        if r.status_code == 404 and missing:
+        if missing and r.status_code in (404, 422):  # 422: a branch to delete that is not there
             return None
         if r.status_code in (301, 302, 307, 308, 403, 404):
             raise Refused(f"Το κλειδί δεν έχει πρόσβαση στο {self.repo}. Θέλει αυτό το αποθετήριο και δικαίωμα Contents: Read and write.")
@@ -75,7 +75,7 @@ class DataRepo:
 
     def heads(self) -> dict[str, str]:
         """Branch -> what it holds now (a number that changes with every write)."""
-        r = self._call("GET", "/git/matching-refs/heads/")
+        r = self._call("GET", "/git/matching-refs/heads")
         rows = r.json() if r is not None else []
         return {str(d["ref"]).removeprefix("refs/heads/"): str(d["object"]["sha"]) for d in rows if isinstance(d, dict) and isinstance(d.get("object"), dict)}
 

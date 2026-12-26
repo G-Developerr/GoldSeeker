@@ -37,7 +37,8 @@ test.beforeAll(async ({ browser, contextOptions }) => {
   phone = await browser.newContext({ ...contextOptions, proxy: { server: "http://127.0.0.1:8796", bypass: "127.0.0.1" }, ignoreHTTPSErrors: true });
   await phone.addInitScript(() => localStorage.setItem("goldseeker:nav-folded", "[]")); // every link of the menu is there
   p = await phone.newPage();
-  p.on("console", (m) => m.type() === "error" && !/net::ERR_/.test(m.text()) && errors.push(m.text()));
+  // On GitHub a branch that is not there yet is a 404, and Safari's engine writes that down as an error.
+  p.on("console", (m) => m.type() === "error" && !/net::ERR_/.test(m.text()) && !m.location().url.startsWith("https://api.github.com/") && errors.push(`${m.text()} ${m.location().url}`));
   p.on("pageerror", (e) => errors.push(e.message));
   computer = await browser.newContext({ locale: "el-GR", timezoneId: "Europe/Athens", viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
   c = await computer.newPage();

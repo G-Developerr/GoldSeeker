@@ -41,7 +41,7 @@ class FakeGitHub:
         rest, d = m[1] or "", json.loads(body) if body else {}
         if method == "GET" and rest == "":
             return js(200, {"private": self.private})
-        if method == "GET" and rest == "/git/matching-refs/heads/":
+        if method == "GET" and rest == "/git/matching-refs/heads":
             return js(200, [{"ref": f"refs/heads/{b}", "object": {"sha": s}} for b, s in self.refs.items()])
         if method == "GET" and (m := re.match(r"^/git/ref/heads/([\w-]+)$", rest)):
             return js(200, {"object": {"sha": self.refs[m[1]]}}) if m[1] in self.refs else js(404, {})
@@ -65,7 +65,7 @@ class FakeGitHub:
             return js(201, {})
         if m := re.match(r"^/git/refs/heads/([\w-]+)$", rest):
             if m[1] not in self.refs:
-                return js(422 if method == "PATCH" else 404, {})
+                return js(422, {"message": "Reference does not exist"})
             if method == "PATCH":
                 self.refs[m[1]] = d["sha"]
                 return js(200, {})

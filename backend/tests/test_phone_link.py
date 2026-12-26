@@ -648,6 +648,11 @@ def test_off_erases_the_phone_and_the_copy(db: Session, pair: tuple[User, Handse
     assert phone_link.tick(db, factory=make) is not None  # skipped, never an error
 
 
+def test_a_branch_that_is_already_gone_is_no_error(hub: FakeGitHub, make: phone_link.Factory) -> None:
+    make(TOKEN).drop("phone-0123456789abcdef")
+    assert hub.seen[-1][0] == "DELETE"
+
+
 def test_off_works_without_internet(db: Session, pair: tuple[User, Handset], hub: FakeGitHub, make: phone_link.Factory) -> None:
     hub.down = True
     assert phone_link.turn_off(db, pair[0], make) is False and not phone_link.linked(db)
