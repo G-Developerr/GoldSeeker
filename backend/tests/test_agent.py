@@ -452,16 +452,18 @@ def test_levels_mention_a_break_of_the_earlier_level(owner_client: TestClient, m
 
 
 @pytest.mark.parametrize("q, word, link", [
-    ("πώς το ανοίγω στο κινητό;", "Tailscale", "/devices"),
+    ("πώς το ανοίγω στο κινητό;", "κωδικό QR", "/devices"),
     ("δουλεύει σε iPhone;", "iPhone", "/devices"),
     ("έχει εφαρμογή για android;", "Android", "/devices"),
     ("παίζει σε Mac;", "Linux", "/devices"),
-    ("έχασα το κινητό μου, τι κάνω;", "Αποσύνδεση", "/devices"),
-    ("τι κάνω αν χαθεί το κινητό;", "Αποσύνδεση", "/devices"),
+    ("έχασα το κινητό μου, τι κάνω;", "Κλείσιμο σύνδεσης", "/devices"),
+    ("τι κάνω αν χαθεί το κινητό;", "Κλείσιμο σύνδεσης", "/devices"),
     ("στείλε μου ειδοποιήσεις στο κινητό", "Telegram", "/notifications"),
     ("πως βαζω 2fa στο κινητο", "QR", "/security"),
     ("άλλαξα κινητό και δεν έχω τους κωδικούς 2fa", "κλειδί", "/security"),
-    ("θέλω να βλέπω το χαρτοφυλάκιο από το κινητό", "Tailscale", "/devices"),
+    ("θέλω να βλέπω το χαρτοφυλάκιο από το κινητό", "και με κλειστό τον υπολογιστή", "/devices"),
+    ("χάλασε ο υπολογιστής μου, χάνω τα πάντα;", "κλειδί ανάκτησης", "/security#backups"),
+    ("πώς μεταφέρω τα δεδομένα μου σε άλλον υπολογιστή;", "κλειδί ανάκτησης", "/security#backups"),
     ("τρέχει η έρευνα όταν κλείνω το laptop;", "Όχι:", "/health"),
     ("δουλεύεις με κλειστό laptop;", "Όχι:", "/health"),
     ("τρέχεις όταν ο mac είναι σε αναστολή;", "Όχι:", "/health"),
@@ -469,6 +471,7 @@ def test_levels_mention_a_break_of_the_earlier_level(owner_client: TestClient, m
 def test_other_devices(owner_client: TestClient, q: str, word: str, link: str) -> None:
     a = _ask(_agent_client(owner_client), q)
     assert word in a["content"] and link in [x["href"] for x in a["links"]]
+    assert "Με αυτή τη σειρά:\n1. Ο λογαριασμός" not in a["content"]  # not today's list under the answer
 
 
 @pytest.mark.parametrize("q", ["τι είναι ο κινητός μέσος όρος;", "πόσο έχει το BTC;", "κινήθηκε κάτι σήμερα;",

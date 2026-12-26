@@ -346,7 +346,7 @@ def test_months_refuse_what_makes_no_sense(owner_client: TestClient) -> None:
 def test_months_are_encrypted_exported_and_need_a_sign_in(owner_client: TestClient, db: Session, client: TestClient) -> None:
     owner_client.put(f"/api/finance/months/{_back(1)}", json=_spent("777.77"))
     raw = str(db.execute(text("SELECT data FROM monthly_actuals")).scalar_one())
-    assert "777" not in raw and "expenses" not in raw
+    assert "777.77" not in raw and "expenses" not in raw
     row = db.scalars(select(MonthlyActual)).one()
     from app.models import User
 

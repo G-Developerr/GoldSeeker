@@ -29,6 +29,7 @@ from app import desktop  # noqa: E402
 desktop.configure_environment(DATA, PORT, desktop.web_dir())
 
 import httpx  # noqa: E402
+from fastapi import FastAPI  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
 from tests.market_fakes import Coin, FakeMarket, default_coins  # noqa: E402
@@ -235,8 +236,7 @@ def _pictures() -> None:
         _by_itself(db)
 
 
-def main() -> None:
-    import uvicorn
+def prepare() -> FastAPI:
     from fastapi.testclient import TestClient
 
     from app.core.config import get_settings
@@ -250,8 +250,15 @@ def main() -> None:
     with TestClient(create_app(), base_url=f"http://127.0.0.1:{PORT}", headers={"X-GoldSeeker-CSRF": "1"}) as c:
         _seed(c.request)
     _pictures()
+    return create_app()
+
+
+def main() -> None:
+    import uvicorn
+
+    app = prepare()
     print(f"Screens for the tests: http://127.0.0.1:{PORT} ({DATA})", flush=True)
-    uvicorn.run(create_app(), host="127.0.0.1", port=PORT, log_level="warning")
+    uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
 
 
 if __name__ == "__main__":

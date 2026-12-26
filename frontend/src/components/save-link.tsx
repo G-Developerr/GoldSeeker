@@ -1,7 +1,8 @@
 "use client";
 
 import { type MouseEvent, type ReactNode, useState } from "react";
-import { fetchFile, saveByMenu, savesByMenu } from "@/lib/save";
+import { download, fetchFile, NoFile, saveByMenu, savesByMenu } from "@/lib/save";
+import { PHONE } from "@/lib/where";
 
 /** A link that saves a file, on every device. */
 export function SaveLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
@@ -10,17 +11,18 @@ export function SaveLink({ href, className, children }: { href: string; classNam
   const file = ready?.href === href ? ready.file : null;
 
   async function save(e: MouseEvent) {
-    if (!savesByMenu()) return; // an ordinary download
+    if (!PHONE && !savesByMenu()) return; // an ordinary download
     e.preventDefault();
     if (state === "busy") return;
     setState("busy");
     try {
       const f = file ?? (await fetchFile(href));
-      setReady((await saveByMenu(f)) ? null : { href, file: f });
+      setReady((savesByMenu() ? await saveByMenu(f) : download(f)) ? null : { href, file: f });
       setState("idle");
-    } catch {
+    } catch (x) {
       setReady(null);
       setState("failed");
+      if (x instanceof NoFile && x.told) window.alert(x.told);
     }
   }
 

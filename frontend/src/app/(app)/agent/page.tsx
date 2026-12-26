@@ -5,6 +5,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { AGENT_RENAMED, AgentAvatar, BRAIN_LABEL } from "@/components/agent";
 import { Trouble } from "@/components/data-state";
 import { RequestCard } from "@/components/improvement";
+import { OnComputer } from "@/components/on-computer";
 import { ReminderDraft } from "@/components/reminders";
 import { Alert, Badge, Button, Card, cx, DrawnCheck, Field, Input, Select, Spinner } from "@/components/ui";
 import { Slider } from "@/components/motion";
@@ -173,7 +174,7 @@ function Bubble({ m, name, isNew, draft, onAsk }: { m: AgentMessage; name: strin
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-2 px-1 text-[11px] text-ink-400">
           <span>{name}</span>
-          {m.private && <Badge tone="gain">Ιδιωτικό: έμεινε στον υπολογιστή σου</Badge>}
+          {m.private && <Badge tone="gain">Ιδιωτικό: έμεινε στη συσκευή σου</Badge>}
           {m.brain && <Badge tone={brainTone(m.brain)}>{BRAIN_LABEL[m.brain] ?? m.brain}</Badge>}
           {m.cost_eur && Number(m.cost_eur) > 0 && <span>κόστος {spent(m.cost_eur)}</span>}
           {m.created_at && <span>{athens(m.created_at)}</span>}
@@ -282,6 +283,7 @@ function Settings({ status, onChanged }: { status: AgentStatus; onChanged: () =>
     <div className="space-y-4">
       {action.error && <Alert tone="critical">{action.error}</Alert>}
       {saved && <Alert tone="success">{saved}</Alert>}
+      <OnComputer what="Το όνομα του βοηθού, ο τρόπος που απαντάει και το κλειδί του Claude αλλάζουν στον υπολογιστή.">
       <Card title="Όνομα και τρόπος απάντησης">
         <form onSubmit={saveName} className="flex flex-wrap items-end gap-3">
           <div className="min-w-48 flex-1">
@@ -372,6 +374,7 @@ function Settings({ status, onChanged }: { status: AgentStatus; onChanged: () =>
           Κατάσταση: {status.claude_ready ? "έτοιμο — το Claude απαντάει μέσα στο όριο που ενέκρινες." : "ανενεργό — απαντάω δωρεάν με τα δεδομένα της εφαρμογής."}
         </p>
       </Card>
+      </OnComputer>
 
       <Card title="Ιστορικό">
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-ink-300">

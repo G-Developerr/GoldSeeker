@@ -61,8 +61,8 @@ export function PushCard({ onChanged }: { onChanged?: () => void }) {
                 </Alert>
               ) : support === "no" ? (
                 <p className="text-ink-300">
-                  Ανοίγουν από το ίδιο το κινητό ή το τάμπλετ: μπες από εκεί σε αυτή τη σελίδα. Αν δεν το έχεις συνδέσει ακόμα, ξεκίνα από το{" "}
-                  <Link href="/devices" className="text-gold-300 underline">Κινητό &amp; τάμπλετ</Link>.
+                  Γίνεται μόνο σε κινητό ή τάμπλετ που βλέπει αυτόν τον υπολογιστή με Tailscale: μπες από εκεί σε αυτή τη σελίδα. Πώς ανοίγει:{" "}
+                  <Link href="/devices" className="text-gold-300 underline">Κινητό &amp; τάμπλετ</Link>, «Άλλος τρόπος».
                 </p>
               ) : (
                 !here && <Button onClick={() => void act.run(() => turnOn(s.key)).then(took)} disabled={act.busy}>Ενεργοποίηση σε αυτή τη συσκευή</Button>

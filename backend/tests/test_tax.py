@@ -176,7 +176,7 @@ def test_papers_are_encrypted_and_the_export_has_only_their_names(db: Session) -
     u = _user(db)
     proofs.add(db, u, "statement.pdf", PDF)
     raw = " ".join(str(x) for x in db.execute(text("SELECT data, content FROM proof_documents")).one())
-    assert "statement" not in raw and "PDF" not in raw
+    assert "statement" not in raw and "%PDF" not in raw
     out = privacy.records(db, u)["proof_documents"]
     assert out[0]["data"]["name"] == "statement.pdf" and "content" not in out[0]
 

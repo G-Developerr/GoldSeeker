@@ -125,7 +125,7 @@ function Folder() {
   return (
     <Card
       title="Ο φάκελος με τα αποδεικτικά"
-      subtitle="Statements και αποδείξεις, κρυπτογραφημένα στον υπολογιστή σου και μέσα σε κάθε backup."
+      subtitle="Statements και αποδείξεις, κρυπτογραφημένα στις δικές σου συσκευές και μέσα σε κάθε backup."
       actions={own.data && own.data.documents.length > 0 && <SaveLink href="/api/tax/folder.zip" className={ghost}>Λήψη όλων για τον λογιστή</SaveLink>}
     >
       <DataState of={own}>

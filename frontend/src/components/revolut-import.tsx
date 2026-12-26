@@ -72,7 +72,7 @@ export function RevolutImport({ onSaved }: { onSaved: () => Promise<void> | void
           <b className="font-medium text-ink-200">Kraken:</b> στο History → Export διάλεξε Trades (όχι Ledgers), μορφή CSV, και άνοιξε το αρχείο .zip που θα κατέβει.
         </p>
         <p className="mt-2 text-ink-400">
-          Το αρχείο διαβάζεται μόνο στον υπολογιστή σου. Φυλάγεται μόνο αν το ζητήσεις, ως αποδεικτικό. Οι ώρες του Revolut X θεωρούνται ώρα Ελλάδας, των άλλων δύο UTC.
+          Το αρχείο διαβάζεται μόνο εδώ, στη συσκευή σου. Φυλάγεται μόνο αν το ζητήσεις, ως αποδεικτικό. Οι ώρες του Revolut X θεωρούνται ώρα Ελλάδας, των άλλων δύο UTC.
         </p>
       </details>
       <FilePick label="Αρχείο CSV" accept={[".csv", ".txt"]} disabled={act.busy} onFiles={([file]) => void pick(file)} />

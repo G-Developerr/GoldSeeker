@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { athens, change, compactMoney, count, money, number1, price, quantity, sign } from "@/lib/format";
 import { REGIME_LABEL } from "@/lib/labels";
+import { PHONE } from "@/lib/where";
 import type { AccountSafety, Digest, DigestCoin, DigestNews } from "@/lib/types";
 import { Pct } from "./learning";
 import { StatusBadge, changeTone } from "./market";
@@ -411,13 +412,13 @@ const HEALTH = { ok: ["Όλα δουλεύουν", "text-gain"], unknown: ["Λί
 export function System({ d, next }: { d: Digest; next: ReactNode }) {
   const [label, tone] = HEALTH[d.system.status];
   return (
-    <Card title="Το σύστημα" actions={<Go href="/health">Υγεία</Go>}>
+    <Card title="Το σύστημα" actions={PHONE ? undefined : <Go href="/health">Υγεία</Go>}>
       <Rows
         rows={[
           ["Κατάσταση", <span key="s" className={tone}>{label}</span>],
           ["Τελευταία σάρωση", d.scan ? athens(d.scan.at) : "Καμία ακόμα"],
           ["Επόμενη σάρωση", next],
-          ["Τελευταίο backup", d.system.backup_at ? athens(d.system.backup_at) : "Κανένα"],
+          ...(PHONE ? [] : [["Τελευταίο backup", d.system.backup_at ? athens(d.system.backup_at) : "Κανένα"] as [string, ReactNode]]),
           ["Αδιάβαστες ειδοποιήσεις", <Link key="n" href="/notifications" className="hover:text-gold-300">{d.system.unread}</Link>],
         ]}
       />

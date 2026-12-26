@@ -91,6 +91,7 @@ EXCLUDED = {"user_sessions", "job_status", "job_failures", "backup_runs"}
 SCHEDULES = {"daily": timedelta(days=1), "weekly": timedelta(days=7), "off": None}
 DRILL_EVERY = timedelta(days=7)
 KEEP_DEFAULT, KEEP_MIN, KEEP_MAX = 14, 3, 365
+KEEP_PHONE = 5  # made before something of the phone is added; they do not push out the daily ones
 CONFIRM_TEXT = "ΕΠΑΝΑΦΟΡΑ"
 CHUNK = 500
 INTERRUPTED = "Διακόπηκε: η εφαρμογή έκλεισε πριν τελειώσει"
@@ -454,10 +455,11 @@ def file_path(db: Session, name: str) -> Path:
     return p
 
 
-def _apply_retention(folder: Path, keep: int, just_written: Path) -> list[str]:
-    """Keep the newest `keep` files. The one just written always counts as the newest, even if the
+def _apply_retention(db: Session, folder: Path, keep: int, just_written: Path, for_phone: bool) -> list[str]:
+    """Keep the newest `keep` files of the same sort. The one just written always counts as the newest, even if the
     clock was wrong and other names carry a later date."""
-    files = sorted((p for p in folder.iterdir() if NAME_RE.match(p.name) and p.name != just_written.name),
+    phone = set(db.scalars(select(BackupRun.file_name).where(BackupRun.kind == "backup", BackupRun.trigger == "phone")))
+    files = sorted((p for p in folder.iterdir() if NAME_RE.match(p.name) and p.name != just_written.name and (p.name in phone) is for_phone),
                    key=lambda p: p.name, reverse=True)
     removed = []
     for p in files[max(0, keep - 1):]:
@@ -501,7 +503,8 @@ def create(db: Session, trigger: str = "manual", now: datetime | None = None) ->
                 os.fsync(f.fileno())
             take_place(tmp, path)
             # A safety backup deletes nothing: the owner may be restoring the oldest file.
-            removed = [] if trigger == "pre_restore" else _apply_retention(folder, cfg["keep"], path)
+            for_phone = trigger == "phone"
+            removed = [] if trigger == "pre_restore" else _apply_retention(db, folder, KEEP_PHONE if for_phone else cfg["keep"], path, for_phone)
             if not path.is_file() or path.stat().st_size != len(blob):
                 raise BackupError("Το αρχείο του backup δεν βρέθηκε μετά την εγγραφή.")
         except BackupError as e:
@@ -651,6 +654,27 @@ def _access_now(conn: Connection) -> tuple[dict[int, dict[str, Any]], set[str]]:
     return signs, set(conn.execute(select(keys.c.provider_key)).scalars())
 
 
+def _of_phone(column: Any) -> Any:
+    return column.startswith("phone_", autoescape=True)  # services/phone_link.py
+
+
+def _phone_now(conn: Connection) -> dict[str, list[dict[str, Any]]]:
+    out = {}
+    for name, key in (("provider_secrets", "provider_key"), ("app_settings", "key")):
+        t = _raw_table(Base.metadata.tables[name], MetaData())
+        out[name] = [dict(r) for r in conn.execute(select(t).where(_of_phone(t.c[key]))).mappings()]
+    return out
+
+
+def _keep_phone(conn: Connection, now: dict[str, list[dict[str, Any]]]) -> None:
+    """The link with the phone belongs to today: a restore neither brings an old one back nor cuts this one."""
+    for name, key in (("provider_secrets", "provider_key"), ("app_settings", "key")):
+        t = _raw_table(Base.metadata.tables[name], MetaData())
+        conn.execute(t.delete().where(_of_phone(t.c[key])))
+        if now[name]:
+            conn.execute(t.insert(), now[name])
+
+
 def _keep_access(conn: Connection, signs: dict[int, dict[str, Any]], keys: set[str]) -> list[str]:
     """A restore brings back data, not an old password, a 2FA that was off then, or a phone that was
     signed out since. Returns the services whose saved key came back with the backup."""
@@ -669,6 +693,13 @@ def restore(
     db: Session, blob: bytes, trigger: str = "upload", now: datetime | None = None, file_name: str | None = None
 ) -> BackupRun:
     """Replace all data with the backup's. Takes a safety backup first. Raises BackupError."""
+    from app.services import phone_link
+
+    with phone_link.rows:  # nothing of the phone is added, and nothing is written about it, until it ends
+        return _restore(db, blob, trigger, now, file_name)
+
+
+def _restore(db: Session, blob: bytes, trigger: str, now: datetime | None, file_name: str | None) -> BackupRun:
     data, res = verify(blob)  # never touch the real database with a file that fails the drill
     current = _alembic_rev(db.connection())
     db.rollback()
@@ -692,12 +723,14 @@ def restore(
                 md = MetaData()
                 paid, agreed = _spend_now(conn)
                 signs, keys = _access_now(conn)
+                phone = _phone_now(conn)
                 conn.execute(Base.metadata.tables["user_sessions"].delete())
                 for t in reversed(tables()):
                     conn.execute(_raw_table(t, md).delete())
                 rows = _load(conn, data)
                 _reset_sequences(conn)
                 revoked = _keep_rule_one(conn, paid, agreed)
+                _keep_phone(conn, phone)
                 keys_back = _keep_access(conn, signs, keys)
         except Exception as e:  # noqa: BLE001
             log.exception("Restore failed")

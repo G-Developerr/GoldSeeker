@@ -7,6 +7,7 @@ import { Alert, Button, Card, Field, Input, PageHeader, Select } from "@/compone
 import { del, post, put } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import type { GitHubLink, Improvement, Improvements } from "@/lib/types";
+import { PHONE } from "@/lib/where";
 
 const KINDS: { value: Improvement["kind"]; label: string }[] = [
   { value: "idea", label: "Θέλω κάτι καινούριο" },
@@ -41,7 +42,7 @@ function NewRequest({ onMade }: { onMade: (i: Improvement) => void }) {
   }
 
   return (
-    <Card title="Πες το με δικά σου λόγια" subtitle="Εγώ το γράφω καθαρά, με όσα χρειάζονται για να φτιαχτεί, και πάει κατευθείαν στο Claude.">
+    <Card title="Πες το με δικά σου λόγια" subtitle={`Εγώ το γράφω καθαρά, με όσα χρειάζονται για να φτιαχτεί, και ${PHONE ? "φεύγει για το Claude μόλις πεις ναι στον υπολογιστή" : "πάει κατευθείαν στο Claude"}.`}>
       <form onSubmit={send} className="space-y-3">
         <Field label="Τι είναι">
           <Select value={kind} onChange={(e) => setKind(e.target.value as Improvement["kind"])}>
@@ -186,7 +187,7 @@ export default function ImprovementsPage() {
       <PageHeader
         title="Αιτήματα βελτίωσης"
         subtitle="Ό,τι λείπει ή χάλασε, γραμμένο έτοιμο για το Claude που φτιάχνει την εφαρμογή. Η απάντηση γυρίζει εδώ."
-        actions={waiting && <Button variant="ghost" onClick={() => void look()} disabled={check.busy}>{check.busy ? "Κοιτάζω…" : "Ήρθε απάντηση;"}</Button>}
+        actions={!PHONE && waiting && <Button variant="ghost" onClick={() => void look()} disabled={check.busy}>{check.busy ? "Κοιτάζω…" : "Ήρθε απάντηση;"}</Button>}
       />
       <div className="space-y-4">
         {check.error && <Alert tone="critical">{check.error}</Alert>}
@@ -209,7 +210,7 @@ export default function ImprovementsPage() {
             </div>
           )}
         </DataState>
-        {list.data && <Connection link={list.data} repo={list.data.repo} onChange={() => void list.reload()} />}
+        {!PHONE && list.data && <Connection link={list.data} repo={list.data.repo} onChange={() => void list.reload()} />}
       </div>
     </div>
   );

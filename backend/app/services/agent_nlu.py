@@ -1494,7 +1494,7 @@ def _several(question: str, plan: Plan, coins: Sequence[Coin]) -> Plan:
             continue  # «καλημέρα και …»
         if not asked and (k == "asset" or figures or _overlap(topics, k)):
             continue
-        if k == "today" and topics and topics[0] in ("tell", "own"):
+        if k == "today" and topics and topics[0] in ("tell", "own", "devices", "howto"):
             continue  # «έχασα τον κωδικό μου, τι κάνω;»: the answer already says what to do
         topics.append(k)
     if len(topics) > 1:

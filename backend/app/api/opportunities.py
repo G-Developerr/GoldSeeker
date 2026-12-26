@@ -202,4 +202,4 @@ def set_weights(body: WeightsIn, user: User = Depends(owner_user), db: Session =
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
     audit.record(db, "scoring.weights_changed", user_id=user.id, weights=w)
     db.commit()
-    return {"weights": w, "note": "Ισχύουν από τον επόμενο κύκλο έρευνας. Τα veto δεν αλλάζουν ποτέ."}
+    return {"weights": w, "note": "Ισχύουν από τον επόμενο κύκλο έρευνας. Οι λόγοι αποκλεισμού δεν αλλάζουν ποτέ."}

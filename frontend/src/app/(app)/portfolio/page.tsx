@@ -7,6 +7,7 @@ import { CourseCard } from "@/components/course";
 import { DataState, LoadFailed, Stale } from "@/components/data-state";
 import { JournalNudge } from "@/components/journal";
 import { NumberChoice } from "@/components/number-choice";
+import { OnComputer } from "@/components/on-computer";
 import { RevolutImport } from "@/components/revolut-import";
 import { RevolutLinkCard } from "@/components/revolut-link";
 import { SaveLink } from "@/components/save-link";
@@ -445,7 +446,7 @@ export default function PortfolioPage() {
       </div>
 
       <div className="mb-6">
-        <RevolutLinkCard onSaved={refreshAll} />
+        <OnComputer><RevolutLinkCard onSaved={refreshAll} /></OnComputer>
       </div>
 
       <div className="mb-6">

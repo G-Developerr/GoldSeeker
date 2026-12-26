@@ -78,8 +78,12 @@ def defaults() -> dict[str, Any]:
 
 
 def get_prefs(db: Session, user: User) -> dict[str, Any]:
-    stored = get_setting(db, _key(user), {}) or {}
-    out = defaults()
+    return filled(get_setting(db, _key(user), {}))
+
+
+def filled(stored: dict[str, Any] | None) -> dict[str, Any]:
+    """What was saved, with the default of everything that it does not say."""
+    stored, out = stored or {}, defaults()
     for k in ("kinds", "channels", "quiet"):
         if isinstance(stored.get(k), dict):
             out[k].update({kk: v for kk, v in stored[k].items() if kk in out[k]})
@@ -319,7 +323,7 @@ def fresh(db: Session, user: User, now: datetime | None = None) -> list[Notifica
     kinds = [k for k, on in get_prefs(db, user)["kinds"].items() if on]
     since = (now or utcnow()) - timedelta(days=1)
     q = select(Notification).where(Notification.user_id == user.id, Notification.read_at.is_(None), Notification.kind.in_(kinds), Notification.created_at >= since)
-    return list(db.scalars(q.order_by(Notification.id.desc()).limit(FRESH_MAX)).all())
+    return list(db.scalars(q.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(FRESH_MAX)).all())
 
 
 def unread_count(db: Session, user: User) -> int:

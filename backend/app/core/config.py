@@ -65,6 +65,11 @@ class Settings(BaseSettings):
     # Where the finished installers are (services/updates.py). Nothing else is ever read from there.
     updates_repo: str = "G-Developerr/GoldSeeker-Updates"
 
+    # The owner's private repository with the locked copy for the phone (services/phone_link.py), and the
+    # public page with the program for it. The page holds no data.
+    phone_data_repo: str = "G-Developerr/GoldSeeker-Data"
+    phone_page: str = "https://g-developerr.github.io/GoldSeeker-iPhone/"
+
     # --- Local AI (free). Empty model = AI narratives disabled. ---
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = ""

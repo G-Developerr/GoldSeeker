@@ -21,7 +21,9 @@ Start-menu shortcuts, uninstaller; built with Inno Setup). On macOS move
   `~/.config/autostart`) and stops from the tray icon, from System Health or with
   `GoldSeeker --quit` (the installer uses that before an update). Choices are kept in `desktop.json`;
   `control.json` exists while the engine runs. Nothing runs while the computer is off or asleep.
-* **Phone and tablet** (optional, off by default): install [Tailscale](https://tailscale.com/download) on the
+* **iPhone, also with the computer off** (optional, off by default): the page «Κινητό & τάμπλετ» shows what to do. How it is
+  built and published: [PHONE.md](PHONE.md).
+* **Seeing the computer from a phone or tablet** (optional, off by default): install [Tailscale](https://tailscale.com/download) on the
   computer and on the phone with the same account, then follow the page "Κινητό & τάμπλετ". The Personal plan is free for
   non-commercial use ([pricing](https://tailscale.com/pricing), checked December 2026); sign up with a public
   email such as Gmail, because an address on your own domain starts a trial of a paid plan. The app runs

@@ -11,6 +11,8 @@ const desktop = process.env.GOLDSEEKER_DESKTOP === "1";
 
 const desktopConfig: NextConfig = {
   output: "export",
+  // The page for the phone lives in a folder of a free host (phone/build.py). Empty everywhere else.
+  basePath: process.env.NEXT_PUBLIC_GOLDSEEKER_BASE || undefined,
   poweredByHeader: false,
   images: { unoptimized: true },
   turbopack: {

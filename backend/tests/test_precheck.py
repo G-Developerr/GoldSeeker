@@ -95,7 +95,7 @@ def test_unchecked_vetoes_are_not_reported_as_clean(db: Session) -> None:
     u = ready(db)
     coin(db, stage="analysed", evaluation=None, status="HOLD / MONITOR", reasons=["btc_below_ema200"], btc="below")
     r = precheck.check(db, u, "sol", D("30"))
-    assert r["verdict"] == "careful" and "veto" not in said(r, "ok")
+    assert r["verdict"] == "careful" and "σοβαρό ρίσκο" not in said(r, "ok")
     assert "δική σου ιδέα" in said(r, "warn") and "Το Bitcoin είναι κάτω" in said(r, "warn")
 
 
@@ -105,7 +105,7 @@ def test_a_filtered_coin_and_a_veto_stop_it(db: Session) -> None:
     r = precheck.check(db, u, "sol", D("30"))
     assert r["verdict"] == "no" and "Πολύ μικρή κεφαλαιοποίηση" in said(r, "stop")
     coin(db, evaluation={"vetoes": ["critical_news:hack"]})
-    assert "Veto" in said(precheck.check(db, u, "sol", D("30")), "stop")
+    assert "Σοβαρό ρίσκο" in said(precheck.check(db, u, "sol", D("30")), "stop")
 
 
 def test_critical_news_stops_a_coin_but_only_warns_for_bitcoin(db: Session) -> None:

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import RowId, current_user, owner_user
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.core.device import on_phone
 from app.models import AssetAssessment, AssetSparkline, ProviderStatus, ResearchCycle, SignalLedgerEntry, User
 from app.providers.base import ProviderError, hurry
 from app.services import (
@@ -142,10 +143,11 @@ def run_now(
 def schedule(_: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
     s = get_settings()
     running = research.running(db)
+    by_itself = s.research_scheduler_enabled or on_phone()  # there the page starts it (phone/)
     return {
-        "enabled": s.research_scheduler_enabled,
+        "enabled": by_itself,
         "interval_hours": s.research_interval_hours,
-        "next_run_at": scheduler.next_run_at(db) if s.research_scheduler_enabled else None,
+        "next_run_at": scheduler.next_run_at(db) if by_itself else None,
         "running_cycle_id": running.id if running else None,
         "progress": research.progress(running.id) if running else None,
         "ai_narrative": bool(s.ollama_model),

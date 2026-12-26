@@ -20,6 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
+from app.core.device import on_phone
 from app.core.format import coin_price, eur
 from app.core.timeutil import athens_local
 from app.models import (
@@ -411,11 +412,13 @@ def _records(db: Session, user: User, now: datetime, safety: dict[str, Any]) -> 
         if reminders.waiting(r):
             out.append(_item("important", "reminder", f"Υπενθύμιση: {r.data['text']}", "", "/notifications#reminders", "Έγινε ή αργότερα"))
     out += _care(db, user, now)
-    if safety["locked_until"]:
+    if on_phone():  # the account and its lock are the computer's
+        pass
+    elif safety["locked_until"]:
         out.append(_item("urgent", "security", "Η είσοδος κλειδώθηκε από λάθος κωδικούς", account_safety.NOT_YOU, "/security", "Ασφάλεια"))
     elif safety["failed_7d"] >= account_safety.MANY:
         out.append(_item("important", "security", f"{safety['failed_7d']} αποτυχημένες προσπάθειες σύνδεσης σε 7 ημέρες", account_safety.NOT_YOU, "/security", "Ασφάλεια"))
-    if not safety["totp"]:
+    if not safety["totp"] and not on_phone():
         out.append(_item("important", "security", "Ο λογαριασμός διαχειριστή δεν έχει 2FA", "Με κωδικό και από το κινητό, κανείς δεν μπαίνει ακόμα κι αν μάθει τον κωδικό σου. Θέλει δύο λεπτά.", "/security", "Ενεργοποίηση"))
     for n in db.scalars(select(Notification).where(Notification.user_id == user.id, Notification.kind == "paper", Notification.created_at >= now - DAY).order_by(Notification.id.desc()).limit(3)):
         out.append(_item("info", "paper", n.title, "Μόνο εικονικά χρήματα.", "/paper", "Δες το"))
@@ -459,7 +462,7 @@ def _system(checks: list[dict[str, Any]], warnings: list[str], db: Session) -> l
     if unknown:
         names = ", ".join(db.scalars(select(Venue.name).where(Venue.key.in_(unknown)))) or "η πλατφόρμα σου"
         out.append(_item("todo", "system", f"Πες μου ποια νομίσματα έχει: {names}", "Η πλατφόρμα δεν το δημοσιεύει. Βάλε τη λίστα μία φορά, για να μη σου δείχνω κάτι που δεν μπορείς να αγοράσεις εκεί.", "/venues", "Βάλε τη λίστα"))
-    for c in checks:
+    for c in checks if not on_phone() else ():
         # The backup has its own step above; a list that is missing was said just now; one scan that failed in
         # the week, or a source that rests, mends itself.
         if c["status"] not in ("critical", "warning") or c["key"] == "backup" or (c["link"] == "/venues" and unknown):

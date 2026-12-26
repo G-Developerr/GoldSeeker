@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -27,12 +27,14 @@ def get_listed(db: Session, venue_key: str) -> set[str] | None:
     return set(rows) if rows else None
 
 
-def replace_listings(db: Session, venue_key: str, symbols: set[str], source: str) -> int:
+def replace_listings(
+    db: Session, venue_key: str, symbols: set[str], source: str, at: datetime | None = None
+) -> int:
     clean = {s.strip().upper() for s in symbols if s and SYMBOL_RE.match(s.strip().upper())}
     db.execute(delete(VenueListing).where(VenueListing.venue_key == venue_key))
-    now = utcnow()
+    at = at or utcnow()
     db.add_all(
-        VenueListing(venue_key=venue_key, symbol=s, source=source, updated_at=now) for s in sorted(clean)
+        VenueListing(venue_key=venue_key, symbol=s, source=source, updated_at=at) for s in sorted(clean)
     )
     db.commit()
     return len(clean)
@@ -52,22 +54,24 @@ def set_owner_listings(db: Session, venue_key: str, raw: str, user_id: int) -> i
 
 
 def sync_from_api(db: Session, venue_key: str, providers: object) -> int:
+    from app.providers.base import time_of_reading
     from app.providers.listings import binance_listed_bases
 
     p = providers
-    if venue_key == "binance":
-        symbols = binance_listed_bases(p.binance)  # type: ignore[attr-defined]
-    elif venue_key == "kraken":
-        symbols = p.kraken.listed_bases()  # type: ignore[attr-defined]
-    elif venue_key == "crypto_com":
-        symbols = p.cryptocom.listed_bases()  # type: ignore[attr-defined]
-    elif venue_key == "revolut_x":
-        symbols = p.revolut_x.listed_bases()  # type: ignore[attr-defined]
-    else:
-        raise ListingError("Δεν υπάρχει δημόσια πηγή λίστας για αυτή την πλατφόρμα")
+    with time_of_reading() as read_at:
+        if venue_key == "binance":
+            symbols = binance_listed_bases(p.binance)  # type: ignore[attr-defined]
+        elif venue_key == "kraken":
+            symbols = p.kraken.listed_bases()  # type: ignore[attr-defined]
+        elif venue_key == "crypto_com":
+            symbols = p.cryptocom.listed_bases()  # type: ignore[attr-defined]
+        elif venue_key == "revolut_x":
+            symbols = p.revolut_x.listed_bases()  # type: ignore[attr-defined]
+        else:
+            raise ListingError("Δεν υπάρχει δημόσια πηγή λίστας για αυτή την πλατφόρμα")
     if not symbols:
         raise ListingError("Η πηγή δεν επέστρεψε νομίσματα· κρατάω τα προηγούμενα δεδομένα")
-    return replace_listings(db, venue_key, symbols, "api")
+    return replace_listings(db, venue_key, symbols, "api", read_at(utcnow()))
 
 
 def summary(db: Session) -> dict[str, dict]:

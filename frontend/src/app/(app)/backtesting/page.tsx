@@ -6,6 +6,7 @@ import { CalibrationView, LineChart, Pct } from "@/components/learning";
 import { LoadFailed, Stale } from "@/components/data-state";
 import { LivePulse } from "@/components/live-pulse";
 import { Skeleton } from "@/components/motion";
+import { OnComputer } from "@/components/on-computer";
 import { Alert, Badge, Button, Card, Field, Input, PageHeader, Spinner, Stat, cx } from "@/components/ui";
 import { post } from "@/lib/api";
 import { scrollStyle } from "@/lib/device";
@@ -365,7 +366,9 @@ export default function BacktestingPage() {
       />
       <StudyCard />
       <Card title="Νέα δοκιμή" className="mb-6">
-        <NewRun meta={data} onStarted={(r) => { show(r.id); void reload(); }} />
+        <OnComputer what="Ξεκινά στον υπολογιστή: θέλει αρκετά λεπτά δουλειά. Τα αποτελέσματα τα βλέπεις και εδώ.">
+          <NewRun meta={data} onStarted={(r) => { show(r.id); void reload(); }} />
+        </OnComputer>
       </Card>
       {data.runs.length > 0 && (
         <Card title="Δοκιμές" className="mb-6">

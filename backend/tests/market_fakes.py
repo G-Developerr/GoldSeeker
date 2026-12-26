@@ -228,6 +228,11 @@ class FakeMarket:
                 parts = {"5m": 288, "15m": 96, "1h": 24, "4h": 6, "1d": 1}
                 ms = 7 * DAY_MS if q["interval"] == "1w" else DAY_MS // parts[q["interval"]]
                 return _json(klines_payload(closes, ms))
+            if path == "/api/v3/ticker/price" and "symbols" in q:
+                at = f"https://{host}{path}?symbol="
+                each = [self.handler(httpx.Request("GET", at + s)) for s in json.loads(q["symbols"])]
+                bad = any(r.status_code != 200 for r in each)
+                return httpx.Response(400) if bad else _json([r.json() for r in each])
             if path == "/api/v3/ticker/price":
                 sym = q["symbol"]
                 if sym == "EURUSDT":

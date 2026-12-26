@@ -23,6 +23,7 @@ from app.models import Reminder, User
 from app.services import channels, notifications, wallets
 from app.services import jobs as jobs_svc
 from app.services.agent_nlu import fold
+from app.services.app_settings import get_setting
 from app.services.said_time import TEXT_MAX, flat_of, following, read
 
 MOST = 100  # open at the same time
@@ -213,11 +214,17 @@ def _outside(r: Reminder) -> tuple[str, str]:
     return GENERIC, "Άνοιξε την εφαρμογή για να τη διαβάσεις."
 
 
+NUMBERS = "phone_numbers"  # only on the phone: the computer's number of a reminder -> the one it has there (services/phone_numbers.py)
+
+
 def in_app(db: Session, user: User, n: Any) -> str | None:
     """The owner's own words of a reminder that came due, for the owner's signed-in screen only: the stored message has none."""
     m = re.fullmatch(r"reminder:(\d+):.+", n.dedup_key) if n.kind == "reminder" else None
-    r = db.get(Reminder, int(m[1])) if m else None
-    return r.data["text"] if r is not None and r.user_id == user.id else None
+    if m is None:
+        return None
+    r = db.get(Reminder, int(m[1])) or db.get(Reminder, (get_setting(db, NUMBERS, None) or {}).get(m[1], 0))
+    # Written after the message: another one, that took the number of one that was deleted.
+    return r.data["text"] if r is not None and r.user_id == user.id and r.created_at <= n.created_at else None
 
 
 def run(db: Session, now: datetime | None = None, factory: channels.ChannelFactory = channels.default_factory) -> object:

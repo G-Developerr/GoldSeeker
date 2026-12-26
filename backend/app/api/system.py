@@ -19,13 +19,13 @@ from app.models import (
     SpendLedgerEntry,
     User,
 )
-from app.services import audit, privacy, research
+from app.services import audit, phone_link, privacy, research
 from app.services import backups as backup_svc
 from app.services import venues as venue_svc
 
 router = APIRouter(prefix="/api", tags=["system"])
 
-APP_VERSION = "0.44.0"
+APP_VERSION = "0.45.0"
 
 
 @router.get("/health")
@@ -112,9 +112,12 @@ def delete_financial_data(body: DeleteIn, request: Request, user: User = Depends
     audit.record(db, "privacy.financial_data_deleted", user_id=user.id, ip=client_ip(request),
                  versions=len(rows))
     db.commit()
-    if folder := get_settings().desktop_data_dir:
-        upgrade.forget_copies(Path(folder))  # they hold what was just deleted
-    gone = backup_svc.delete_all(db) if body.backups else 0
+    try:
+        if folder := get_settings().desktop_data_dir:
+            upgrade.forget_copies(Path(folder))  # they hold what was just deleted
+        gone = backup_svc.delete_all(db) if body.backups else 0
+    finally:  # one of the two that fails must not leave the other undone
+        phone_link.forget_finances(db)
     return {"deleted_versions": len(rows), "deleted_months": months, "deleted_backups": gone,
             "backups_left": len(backup_svc.list_files(db))}
 

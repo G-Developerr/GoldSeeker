@@ -161,9 +161,8 @@ def active_approval(db: Session, user: User, symbol: str) -> FundApproval | None
     return next((a for a in active_approvals(db, user) if a.symbol == symbol.upper()), None)
 
 
-def approve(db: Session, user: User, symbol: str, amount: Decimal, fund_state: dict[str, Any]) -> FundApproval:
-    """Call inside `money_lock`, with a `fund_state` read inside it too."""
-    symbol = symbol.upper()
+def may_approve(db: Session, user: User, symbol: str, amount: Decimal, fund_state: dict[str, Any]) -> None:
+    """Raises FundError when the fund, as it stands in `fund_state`, does not allow this use."""
     if fund_state["frozen"]:
         raise FundError("Το Ταμείο Ευκαιριών είναι παγωμένο: πραγματικά χρήματα δεν επιτρέπονται τώρα")
     if amount <= 0:
@@ -172,6 +171,12 @@ def approve(db: Session, user: User, symbol: str, amount: Decimal, fund_state: d
         raise FundError(f"Μέγιστο ποσό για μία χρήση: {eur(fund_state['max_single_use_eur'])}")
     if active_approval(db, user, symbol) is not None:
         raise FundError("Υπάρχει ήδη ενεργή έγκριση για αυτό το νόμισμα")
+
+
+def approve(db: Session, user: User, symbol: str, amount: Decimal, fund_state: dict[str, Any]) -> FundApproval:
+    """Call inside `money_lock`, with a `fund_state` read inside it too."""
+    symbol = symbol.upper()
+    may_approve(db, user, symbol, amount, fund_state)
     a = FundApproval(
         user_id=user.id, symbol=symbol, data={"amount_eur": str(money(amount))}, expires_at=utcnow() + APPROVAL_VALID
     )

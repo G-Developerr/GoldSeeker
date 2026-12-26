@@ -53,6 +53,7 @@ JOBS: dict[str, tuple[str, timedelta | None]] = {
     "revolut": ("Revolut X: νέες κινήσεις (μόνο ανάγνωση)", None),
     "patience": ("Αναμονή 24 ωρών και μηνιαίο πλάνο", None),
     "landscape": ("Οικοσυστήματα και κλάδοι", timedelta(hours=12)),
+    "phone": ("Κινητό: κλειδωμένο αντίγραφο και αλλαγές", timedelta(minutes=1)),
     "compact": ("Συμπίεση παλιών σαρώσεων", None),
     "drill": ("Δοκιμή επαναφοράς backup", timedelta(days=7)),
 }

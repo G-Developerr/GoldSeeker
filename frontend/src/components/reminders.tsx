@@ -6,6 +6,7 @@ import { scrollStyle } from "@/lib/device";
 import { athens, athensLocal, athensToIso } from "@/lib/format";
 import { NOTIFICATIONS_CHANGED, useAction, useApi } from "@/lib/hooks";
 import type { NotificationSettings, Reminder, Repeat, Wish } from "@/lib/types";
+import { PHONE } from "@/lib/where";
 import { Settling, Trouble } from "./data-state";
 import { Alert, Badge, Button, Card, DrawnCheck, Field, Input, Select, Spinner, cx } from "./ui";
 import { DateTimePick, inWords, partOfDay } from "./when";
@@ -166,7 +167,7 @@ export function Reminders() {
     <div id="reminders" ref={box} className="scroll-mt-20">
       <Card
         title="Υπενθυμίσεις"
-        subtitle="Τις βάζεις εδώ, ή τις λες στον βοηθό: «θύμισέ μου αύριο το πρωί να δω τα stop μου». Έρχονται όσο η εφαρμογή δουλεύει, και με κλειστό παράθυρο."
+        subtitle={`Τις βάζεις εδώ, ή τις λες στον βοηθό: «θύμισέ μου αύριο το πρωί να δω τα stop μου». ${PHONE ? "Στο κινητό έρχονται όσο είναι ανοιχτή η εφαρμογή." : "Έρχονται όσο η εφαρμογή δουλεύει, και με κλειστό παράθυρο."}`}
         actions={!adding && <Button ref={add} variant="ghost" className="shrink-0 whitespace-nowrap" onClick={() => setAdding(true)}>Νέα υπενθύμιση</Button>}
       >
         {adding && (

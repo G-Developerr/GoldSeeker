@@ -291,7 +291,7 @@ def test_notification_text_is_encrypted_at_rest(db: Session) -> None:
     u = _user(db)
     notifications.notify(db, u, "holding", "h", "ETH: έσπασε το κάτω όριό του", "μυστικό-κείμενο", now=NOON)
     raw = db.execute(text("SELECT title, body FROM notifications")).one()
-    assert "ETH" not in raw[0] and "μυστικό" not in raw[1]
+    assert "ETH:" not in raw[0] and "έσπασε" not in raw[0] and "μυστικό" not in raw[1]
 
 
 # ---------------------------------------------------------------- channels

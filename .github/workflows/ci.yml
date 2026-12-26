@@ -108,6 +108,13 @@ jobs:
         working-directory: frontend
         env:
           GOLDSEEKER_E2E_WEBKIT: "1"
+      # The app by itself inside an iPhone (Safari's engine), next to a made-up computer and a made-up GitHub.
+      - run: python phone/build.py "$RUNNER_TEMP/site"
+      - run: npx playwright test -c playwright.phone.config.ts --trace off
+        working-directory: frontend
+        env:
+          GOLDSEEKER_E2E_WEBKIT: "1"
+          GOLDSEEKER_PHONE_SITE: ${{ runner.temp }}/site
 
   docker:
     runs-on: ubuntu-latest

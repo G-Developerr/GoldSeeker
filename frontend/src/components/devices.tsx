@@ -4,11 +4,14 @@ import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import { DataState } from "@/components/data-state";
 import { InstallCard } from "@/components/install-card";
+import { PhoneStatus } from "@/components/phone";
+import { PhoneLinkCard } from "@/components/phone-link";
 import { SessionsCard } from "@/components/sessions";
 import { Alert, Badge, Button, Card, cx, Field, Input, PageHeader } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import type { RemoteState } from "@/lib/types";
+import { PHONE } from "@/lib/where";
 
 const outside = { target: "_blank", rel: "noreferrer noopener" } as const;
 const linkClass = "text-gold-300 underline underline-offset-2 hover:text-gold-400";
@@ -125,8 +128,8 @@ function Setup({ s, setData, reload }: { s: RemoteState; setData: (s: RemoteStat
 
   return (
     <Card
-      title="Σύνδεση με τον υπολογιστή"
-      subtitle="Κλειστή μέχρι να την ανοίξεις. Τα δεδομένα μένουν στον υπολογιστή και το κινητό τα βλέπει κρυπτογραφημένα."
+      title="Προβολή του υπολογιστή με Tailscale"
+      subtitle="Βλέπεις από μακριά τον υπολογιστή όσο είναι ανοιχτός. Κλειστή μέχρι να την ανοίξεις. Τα δεδομένα μένουν στον υπολογιστή και το κινητό τα βλέπει κρυπτογραφημένα."
       actions={s.enabled ? s.working ? <Badge tone="gain">Ανοιχτή</Badge> : <Badge tone="warn">Θέλει έλεγχο</Badge> : <Badge>Κλειστή</Badge>}
     >
       {s.enabled && !s.working && s.problem && (
@@ -252,7 +255,35 @@ function Connected({ reload }: { reload: () => Promise<void> }) {
   );
 }
 
+const TailscaleNotes = () => (
+  <Card title="Για την προβολή με Tailscale">
+    <ul className="list-disc space-y-2 pl-5 text-sm text-ink-300">
+      <li>Ο υπολογιστής πρέπει να είναι ανοιχτός και όχι σε αναστολή. Αυτός κάνει τη δουλειά· το κινητό τη δείχνει.</li>
+      <li>Μπαίνουν μόνο συσκευές του δικού σου λογαριασμού Tailscale, με τον κωδικό σου και 2FA.</li>
+      <li>Στο κινητό μένουν μόνο τα αρχεία του προγράμματος και το όνομα χρήστη. Ούτε ποσά ούτε κωδικοί.</li>
+      <li>Χάθηκε το κινητό; Αποσύνδεσέ το εδώ δίπλα και αφαίρεσέ το και από το Tailscale.</li>
+      <li>Για μηνύματα στην οθόνη του κινητού, και κλειδωμένη: <Link href="/notifications" className={linkClass}>Ειδοποιήσεις</Link>.</li>
+    </ul>
+  </Card>
+);
+
+const PhoneNotes = () => (
+  <Card title="Τι να ξέρεις">
+    <ul className="list-disc space-y-2 pl-5 text-sm text-ink-300">
+      <li>Το κινητό δεν αλλάζει ούτε σβήνει τίποτα εδώ μόνο του. Ό,τι γράφεις εκεί περιμένει το ναι σου.</li>
+      <li>Αν το ίδιο πράγμα άλλαξε και εδώ και εκεί, μένει αυτό που έχει ο υπολογιστής.</li>
+      <li>Στο GitHub υπάρχει μόνο ένα κλειδωμένο αντίγραφο, σε ιδιωτικό αποθετήριο. Το κλειδί του το έχουν μόνο ο υπολογιστής και το κινητό σου.</li>
+      <li>Δεν πάνε στο κινητό: κωδικοί εισόδου, κλειδιά άλλων υπηρεσιών και backups.</li>
+      <li>Χάθηκε το κινητό; Πάτα πρώτα «Κλείσιμο σύνδεσης»: μόλις ανοίξει εκεί το GoldSeeker με ίντερνετ, αδειάζει μόνο του. Σβήσ&apos; το και από το iCloud (Εύρεση). Το κλειδί στο GitHub άφησέ το λίγες μέρες, γιατί με αυτό το παλιό κινητό μαθαίνει ότι έκλεισε η σύνδεση, και μετά σβήσ&apos; το. Για το νέο κινητό φτιάξε καινούριο.</li>
+    </ul>
+  </Card>
+);
+
 export function Devices() {
+  return PHONE ? <PhoneStatus /> : <ComputerDevices />;
+}
+
+function ComputerDevices() {
   const state = useApi<RemoteState>("/api/remote");
   return (
     <>
@@ -262,10 +293,19 @@ export function Devices() {
           <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div className="min-w-0 space-y-6">
               {s.remote && <InstallCard />}
+              {!s.remote && <PhoneLinkCard totp={s.totp_enabled} remote={s.remote} />}
               {s.supported && s.remote && s.working ? (
                 <Connected reload={state.reload} />
               ) : s.supported ? (
-                <Setup s={s} setData={state.setData} reload={state.reload} />
+                <details className="group" open={s.enabled || s.remote || undefined}>
+                  <summary className="cursor-pointer rounded-xl border border-ink-700 px-4 py-3 text-sm text-ink-300 hover:text-gold-300">
+                    Άλλος τρόπος, δεν χρειάζεται για το κινητό: προβολή του υπολογιστή με Tailscale
+                  </summary>
+                  <div className="mt-4 space-y-6">
+                    <Setup s={s} setData={state.setData} reload={state.reload} />
+                    <TailscaleNotes />
+                  </div>
+                </details>
               ) : (
                 <>
                   <Card title="Εγκατάσταση σε server">
@@ -278,15 +318,7 @@ export function Devices() {
               )}
             </div>
             <div className="min-w-0 space-y-6">
-              <Card title="Τι να ξέρεις">
-                <ul className="list-disc space-y-2 pl-5 text-sm text-ink-300">
-                  <li>Ο υπολογιστής πρέπει να είναι ανοιχτός και όχι σε αναστολή. Αυτός κάνει τη δουλειά· το κινητό τη δείχνει.</li>
-                  <li>Μπαίνουν μόνο συσκευές του δικού σου λογαριασμού Tailscale, με τον κωδικό σου και 2FA.</li>
-                  <li>Στο κινητό μένουν μόνο τα αρχεία του προγράμματος και το όνομα χρήστη. Ούτε ποσά ούτε κωδικοί.</li>
-                  <li>Χάθηκε το κινητό; Αποσύνδεσέ το εδώ δίπλα και αφαίρεσέ το και από το Tailscale.</li>
-                  <li>Για μηνύματα στην οθόνη του κινητού, και κλειδωμένη: <Link href="/notifications" className={linkClass}>Ειδοποιήσεις</Link>.</li>
-                </ul>
-              </Card>
+              {!s.remote && s.supported ? <PhoneNotes /> : <TailscaleNotes />}
               <SessionsCard />
             </div>
           </div>

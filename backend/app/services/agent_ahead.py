@@ -301,7 +301,7 @@ def broke(ctx: Ctx) -> Section:
     """How often a trailing stop broke, from the messages that were sent (kept for 180 days)."""
     rows = ctx.db.execute(select(Notification.title, Notification.created_at).where(Notification.user_id == ctx.user.id, Notification.dedup_key.like("guard:broken:%")).order_by(Notification.id.desc())).all()
     since = ctx.db.scalar(select(func.min(Notification.created_at)).where(Notification.user_id == ctx.user.id))
-    src = ["Οι ειδοποιήσεις σου (μόνο σε αυτόν τον υπολογιστή)", *an.MINE]
+    src = ["Οι ειδοποιήσεις σου (μόνο στις δικές σου συσκευές)", *an.MINE]
     # What is broken now may have broken before the first message was kept.
     now = [x["symbol"] for x in digest.build(ctx.db, ctx.user)["coins"] if x["stop_broken"]]
     still = f"\nΑυτή τη στιγμή είναι κάτω από το stop {'το' if len(now) == 1 else 'τα'}: {', '.join(now)}." if now else ""
@@ -403,12 +403,12 @@ def talk(ctx: Ctx) -> Section:
     named = since is not None
     rows = [m for m in rows if m.text and (not named or (since and m.created_at >= since and (until is None or m.created_at < until)))]
     if not rows:
-        return Section(f"{label} δεν με ρώτησες κάτι." if named else "Αυτή είναι η πρώτη σου ερώτηση.", [], ["Τι νέα;"], ["Η κουβέντα μας (μόνο σε αυτόν τον υπολογιστή)"], True)
+        return Section(f"{label} δεν με ρώτησες κάτι." if named else "Αυτή είναι η πρώτη σου ερώτηση.", [], ["Τι νέα;"], ["Η κουβέντα μας (μόνο στις δικές σου συσκευές)"], True)
     shown = rows[:6][::-1]
     head = f"{label} με ρώτησες" if named else "Οι τελευταίες σου ερωτήσεις"
     lines = [f"{head}{f' ({len(shown)} από {len(rows)})' if named and len(rows) > len(shown) else ''}:", *(f"• {m.created_at.astimezone(ATHENS):%d/%m %H:%M}: «{m.text[:140]}{'…' if len(m.text) > 140 else ''}»" for m in shown)]
     lines.append("Όλη η κουβέντα είναι εδώ πάνω.")
-    return Section("\n".join(lines), [], ["Τι άλλαξε από χθες;", "Τι νέα;"], ["Η κουβέντα μας (μόνο σε αυτόν τον υπολογιστή)"], True)
+    return Section("\n".join(lines), [], ["Τι άλλαξε από χθες;", "Τι νέα;"], ["Η κουβέντα μας (μόνο στις δικές σου συσκευές)"], True)
 
 
 def one_line(ctx: Ctx) -> Section:

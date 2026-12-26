@@ -14,6 +14,7 @@ import { handOver } from "@/lib/ask";
 import { athens, change, count, money, percent, price, spent } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import { ASSET_STATUS, CAP_REASON, PHASE_LABEL } from "@/lib/labels";
+import { PHONE } from "@/lib/where";
 import type { FinanceSummary, HealthReport, ResearchSchedule, SpendOverview, TodayCoin, TodayGoal, TodayOverview, TodayStep, Venue } from "@/lib/types";
 
 const HEALTH: Record<string, { label: string; dot: string }> = {
@@ -277,7 +278,7 @@ function SystemStrip() {
   return (
     <Card>
       <div className="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-        <Link href="/health" className={item}>
+        <Link href={PHONE ? "/data-sources" : "/health"} className={item}>
           <span className="text-xs text-ink-400">Υγεία συστήματος</span>
           <span className="flex items-center gap-2">{h && <span className={cx("h-2 w-2 rounded-full", HEALTH[h.status].dot)} aria-hidden />}{show(health, h && HEALTH[h.status].label)}</span>
         </Link>

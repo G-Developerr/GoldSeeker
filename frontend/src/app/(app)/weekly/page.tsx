@@ -60,7 +60,7 @@ export default function WeeklyPage() {
     <>
       <PageHeader
         title="Η εβδομάδα σου"
-        subtitle="Κάθε Κυριακή, τι έδειξε στ' αλήθεια η εβδομάδα και τι μένει να κάνεις. Μένει κρυπτογραφημένη στον υπολογιστή σου και δεν πάει ποτέ σε AI."
+        subtitle="Κάθε Κυριακή, τι έδειξε στ' αλήθεια η εβδομάδα και τι μένει να κάνεις. Μένει κρυπτογραφημένη στις δικές σου συσκευές και δεν πάει ποτέ σε AI."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {d && d.weeks.length > 1 && (
@@ -108,7 +108,7 @@ export default function WeeklyPage() {
       )}
       {d && (
         <p className="mt-6 text-xs text-ink-400">
-          Επόμενη ανασκόπηση: {athens(d.next_at)} · Αν ο υπολογιστής είναι κλειστός εκείνη την ώρα, γράφεται μόλις ανοίξει.{" "}
+          Επόμενη ανασκόπηση: {athens(d.next_at)} · Αν το GoldSeeker είναι κλειστό εκείνη την ώρα, γράφεται μόλις ανοίξει.{" "}
           <Link href="/notifications" className="underline">Αλλαγή ώρας</Link>
         </p>
       )}

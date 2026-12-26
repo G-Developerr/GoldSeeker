@@ -43,9 +43,9 @@ def validate(a: AssetAssessment, sizing: dict[str, Any]) -> dict[str, Any]:
         _check(
             "risk_vetoes",
             not vetoes,
-            "Κανένα veto ρίσκου στον έλεγχο πολλών παραγόντων"
+            "Κανένα σοβαρό ρίσκο στον έλεγχο πολλών παραγόντων"
             if not vetoes
-            else "Veto: " + "; ".join(scoring.veto_label(v) for v in vetoes),
+            else "Σοβαρό ρίσκο: " + "; ".join(scoring.veto_label(v) for v in vetoes),
         )
     )
 
@@ -143,7 +143,7 @@ def validate(a: AssetAssessment, sizing: dict[str, Any]) -> dict[str, Any]:
 
 
 VERDICT_EL = {
-    "veto": "Veto από τον ελεγκτή: όχι αγορά",
+    "veto": "Ο ελεγκτής λέει όχι αγορά",
     "blocked": "Μπλοκαρισμένο από τα όριά σου",
     "wait": "Αναμονή: χρειάζονται περισσότερα στοιχεία",
     "pass": "Περνά όλους τους ελέγχους. Η απόφαση και η αγορά είναι δικές σου",

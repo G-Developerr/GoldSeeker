@@ -18,6 +18,8 @@ Health is shown on the Data Sources page.
 | DeFiLlama | fundamentals | free | no | 3 | TVL, fees, revenue, chains, known breaches (`/hacks`) and (0.27) value, DEX volume and fees per network; the protocol lists (~20 MB) are cached for 12 h |
 | GitHub REST | development activity | free | no | 3 | Last push, weekly commits, stars; only for coins whose CoinGecko page names a repository |
 | GitHub Issues | requests to the developer | free | optional fine-grained key | 0.18 | Only what the owner sends, from the page "Αιτήματα βελτίωσης" or from the chat; without a key GitHub's own form opens filled in |
+| GitHub REST, a private repository of the owner | locked copy for the phone | free | fine-grained key, Contents: read and write on that repository only | 0.45 | Off until the owner turns it on. One file per branch, no history. The phone asks the same address |
+| GitHub Pages, a public repository | the program for the phone | free | no | 0.45 | Files only, no data. The same repository keeps a public copy of the news feeds and futures prices, which a browser may not ask directly (`phone/mirror.py`, every half hour) |
 | Official RSS / blogs | news | free | no | 3 | Treated as untrusted data |
 | Etherscan-compatible explorers | on-chain | free tier | free key | 3 | Transfers, holders |
 | Solana public RPC | on-chain | free (rate-limited) | no | 0.27 | Balance and tokens of a watched address |

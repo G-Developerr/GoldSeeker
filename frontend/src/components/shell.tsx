@@ -10,6 +10,7 @@ import { badge, renew } from "@/lib/push";
 import { useArrivals } from "@/lib/arrivals";
 import { useSpotlight } from "@/lib/spotlight";
 import type { AgentStatus, Me, NotificationItem } from "@/lib/types";
+import { PHONE } from "@/lib/where";
 import { AGENT_RENAMED, AgentAvatar } from "./agent";
 import { BrandMark } from "./brand";
 import { HeadsUp } from "./heads-up";
@@ -18,6 +19,7 @@ import { NAV } from "./nav";
 import { NavIcon, Palette } from "./palette";
 import { Button, cx, Spinner } from "./ui";
 import { UpdatePopup, VersionLine } from "./updates";
+import { PhoneLine, PhoneNewer, PhoneTrouble } from "./phone";
 
 const FOLDED = "goldseeker:nav-folded";
 
@@ -354,7 +356,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       .then((m) => {
         setMe(m);
         setAway(false);
-        renew().catch(() => undefined);
+        if (!PHONE) renew().catch(() => undefined);
         // The name is cosmetic: if it cannot load, keep the default.
         get<AgentStatus>("/api/agent")
           .then((a) => setAgentName(a.name))
@@ -401,7 +403,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {away ? (
           <div className="max-w-sm space-y-4 text-center">
             <BrandMark size={56} className="mx-auto" />
-            <p className="text-sm text-ink-200">Το GoldSeeker δεν απαντά. Έλεγξε ότι η εφαρμογή είναι ανοιχτή στον υπολογιστή.</p>
+            <p className="text-sm text-ink-200">{PHONE ? "Το GoldSeeker δεν απαντά. Κλείσε το και άνοιξέ το ξανά." : "Το GoldSeeker δεν απαντά. Έλεγξε ότι η εφαρμογή είναι ανοιχτή στον υπολογιστή."}</p>
             <Button onClick={signIn}>Δοκίμασε ξανά</Button>
           </div>
         ) : (
@@ -424,7 +426,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       >
         <Logo />
-        <VersionLine onNavigate={() => setOpen(false)} />
+        {PHONE ? <PhoneLine onNavigate={() => setOpen(false)} /> : <VersionLine onNavigate={() => setOpen(false)} />}
         <AgentCard name={agentName} scanning={scanning} onNavigate={() => setOpen(false)} />
         <MenuScroll>
           <Suspense fallback={null}>
@@ -432,9 +434,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Suspense>
           <div className="mt-6 flex items-center justify-between border-t border-ink-800 px-3 pt-4 text-sm sm:hidden">
             <span className="min-w-0 text-ink-300"><span className="block truncate">{me.username}</span>{ROLE[me.role] && <span className="block text-[11px] text-gold-300">{ROLE[me.role]}</span>}</span>
-            <button onClick={logout} className="rounded-lg border border-ink-700 px-3 py-2 text-xs text-ink-300">
+            {!PHONE && <button onClick={logout} className="rounded-lg border border-ink-700 px-3 py-2 text-xs text-ink-300">
               Έξοδος
-            </button>
+            </button>}
           </div>
         </MenuScroll>
       </aside>
@@ -471,30 +473,30 @@ export function AppShell({ children }: { children: ReactNode }) {
               title={unread ? count(unread, "αδιάβαστη ειδοποίηση", "αδιάβαστες ειδοποιήσεις") : "Ειδοποιήσεις"}
               aria-label="Ειδοποιήσεις"
             >
-              <svg key={rings} width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className={cx("origin-top", rings > 0 && "animate-bell")}>
+              <svg key={`bell${rings}`} width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className={cx("origin-top", rings > 0 && "animate-bell")}>
                 <path d="M10 3a5 5 0 0 0-5 5v3l-1.5 3h13L15 11V8a5 5 0 0 0-5-5ZM8 16a2 2 0 0 0 4 0" strokeLinejoin="round" />
               </svg>
               {unread > 0 && (
-                <span key={unread} className="absolute -right-0.5 -top-0.5 grid h-4 animate-pop min-w-4 place-items-center rounded-full bg-gold-500 px-1 text-[9px] font-bold text-ink-950">
+                <span key={`unread${unread}`} className="absolute -right-0.5 -top-0.5 grid h-4 animate-pop min-w-4 place-items-center rounded-full bg-gold-500 px-1 text-[9px] font-bold text-ink-950">
                   {unread > 99 ? "99+" : unread}
                 </span>
               )}
             </Link>
-            {!me.totp_enabled && (
+            {!PHONE && !me.totp_enabled && (
               <Link href="/security" className="rounded-full border border-warn/40 px-2.5 py-0.5 text-xs text-warn">
                 <span className="hidden sm:inline">Ενεργοποίησε </span>2FA
               </Link>
             )}
             <span className="hidden text-ink-300 sm:inline" title={ROLE[me.role]}>{me.username}{ROLE[me.role] && <span className="ml-1.5 hidden rounded-full border border-gold-600/60 px-2 py-0.5 text-[10px] text-gold-300 lg:inline">{ROLE[me.role]}</span>}</span>
-            <button onClick={logout} className="hidden rounded-lg border border-ink-700 px-2.5 py-1 text-xs text-ink-300 sm:inline-block pointer-coarse:py-2 hover:border-gold-500 hover:text-gold-300">
+            {!PHONE && <button onClick={logout} className="hidden rounded-lg border border-ink-700 px-2.5 py-1 text-xs text-ink-300 sm:inline-block pointer-coarse:py-2 hover:border-gold-500 hover:text-gold-300">
               Έξοδος
-            </button>
+            </button>}
           </div>
         </header>
         {searching && <Palette agentName={agentName} onClose={() => setSearching(false)} />}
         {away && (
           <div role="status" className="no-print animate-fade border-b border-warn/40 bg-warn/10 px-4 py-2 text-sm text-warn lg:px-8">
-            Ο υπολογιστής με το GoldSeeker δεν απαντά. Ό,τι βλέπεις μπορεί να είναι παλιό.
+            {PHONE ? "Το GoldSeeker δεν απαντά. Κλείσε το και άνοιξέ το ξανά." : "Ο υπολογιστής με το GoldSeeker δεν απαντά. Ό,τι βλέπεις μπορεί να είναι παλιό."}
           </div>
         )}
         {notOut && (
@@ -509,7 +511,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
       <div className="no-print pointer-events-none fixed right-4 top-[calc(4.25rem+env(safe-area-inset-top))] z-20 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 lg:right-8">
-        <UpdatePopup me={me} />
+        {PHONE ? <><PhoneTrouble /><PhoneNewer /></> : <UpdatePopup me={me} />}
         <HeadsUp fresh={fresh} />
       </div>
       <BottomBar agentName={agentName} unread={unread} onMenu={() => setOpen(true)} />
