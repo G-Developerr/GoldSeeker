@@ -29,6 +29,7 @@ from app.api import (
     opportunities,
     ops,
     patience,
+    phone,
     portfolio,
     push,
     remote,
@@ -45,9 +46,10 @@ from app.api import (
 from app.core.config import get_settings
 from app.core.crypto import get_cipher
 from app.core.db import session_factory
+from app.core.device import on_phone
 from app.providers.base import hurry
 from app.services import agent as agent_svc
-from app.services import backups
+from app.services import backups, phone_app, phone_link
 from app.services import improvements as improvements_svc
 from app.services import research as research_svc
 from app.services.portfolio import PortfolioError
@@ -155,8 +157,12 @@ def create_app() -> FastAPI:
         if request.method not in SAFE_METHODS and request.url.path.startswith("/api/"):
             if request.headers.get(CSRF_HEADER) != "1":
                 return JSONResponse({"detail": "Λείπει η κεφαλίδα ασφαλείας (CSRF)"}, status_code=403)
+        if on_phone() and not phone_app.allowed(request.method, request.url.path):
+            return JSONResponse({"detail": phone_app.ON_COMPUTER}, status_code=403)
         hurry()  # a person waits for this answer
         response = await call_next(request)
+        if request.method not in SAFE_METHODS and response.status_code < 400:
+            phone_link.wrote()
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -189,6 +195,7 @@ def create_app() -> FastAPI:
         desktop.router,
         updates.router,
         remote.router,
+        phone.router,
         finance.router,
         venues.router,
         spend.router,

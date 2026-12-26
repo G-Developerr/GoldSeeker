@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import get_db
+from app.core.device import on_phone
 from app.models import User
-from app.services import auth
+from app.services import auth, phone_app
 
 # The number of a row in an address. Beyond this the database itself refuses it with an error.
 RowId = Annotated[int, Path(ge=1, le=2_147_483_647)]
@@ -35,6 +36,10 @@ def session_token(request: Request) -> str | None:
 
 
 def current_user(request: Request, db: Session = Depends(get_db)) -> User:
+    if on_phone():
+        if (owner := phone_app.owner_of(db)) is None:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Δεν έχει συνδεθεί ακόμα με τον υπολογιστή")
+        return owner
     token = session_token(request)
     user = auth.resolve_session(db, token) if token else None
     if user is None:

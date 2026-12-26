@@ -651,6 +651,26 @@ def _access_now(conn: Connection) -> tuple[dict[int, dict[str, Any]], set[str]]:
     return signs, set(conn.execute(select(keys.c.provider_key)).scalars())
 
 
+_PHONE = ("phone_link", "phone_inbox")  # services/phone_link.py
+
+
+def _phone_now(conn: Connection) -> dict[str, list[dict[str, Any]]]:
+    out = {}
+    for name, key in (("provider_secrets", "provider_key"), ("app_settings", "key")):
+        t = _raw_table(Base.metadata.tables[name], MetaData())
+        out[name] = [dict(r) for r in conn.execute(select(t).where(t.c[key].in_(_PHONE))).mappings()]
+    return out
+
+
+def _keep_phone(conn: Connection, now: dict[str, list[dict[str, Any]]]) -> None:
+    """The link with the phone belongs to today: a restore neither brings an old one back nor cuts this one."""
+    for name, key in (("provider_secrets", "provider_key"), ("app_settings", "key")):
+        t = _raw_table(Base.metadata.tables[name], MetaData())
+        conn.execute(t.delete().where(t.c[key].in_(_PHONE)))
+        if now[name]:
+            conn.execute(t.insert(), now[name])
+
+
 def _keep_access(conn: Connection, signs: dict[int, dict[str, Any]], keys: set[str]) -> list[str]:
     """A restore brings back data, not an old password, a 2FA that was off then, or a phone that was
     signed out since. Returns the services whose saved key came back with the backup."""
@@ -692,12 +712,14 @@ def restore(
                 md = MetaData()
                 paid, agreed = _spend_now(conn)
                 signs, keys = _access_now(conn)
+                phone = _phone_now(conn)
                 conn.execute(Base.metadata.tables["user_sessions"].delete())
                 for t in reversed(tables()):
                     conn.execute(_raw_table(t, md).delete())
                 rows = _load(conn, data)
                 _reset_sequences(conn)
                 revoked = _keep_rule_one(conn, paid, agreed)
+                _keep_phone(conn, phone)
                 keys_back = _keep_access(conn, signs, keys)
         except Exception as e:  # noqa: BLE001
             log.exception("Restore failed")

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
+from app.core.device import on_phone
 from app.core.format import coin_price, eur
 from app.core.timeutil import athens_local, month_key
 from app.models import (
@@ -51,6 +52,7 @@ from app.services import (
     outcomes,
     own_coins,
     paper,
+    phone_link,
     pulse,
     push,
     race,
@@ -933,10 +935,12 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "truth", truth.refresh, outcomes.default_source, now)
         jobs.run(db, "landscape", run_landscape)
         jobs.run(db, "race", run_race, now)
+        jobs.run(db, "phone", phone_link.tick, now, factory, sensitive=True)  # last: the copy has what was just done
 
 
 def run_after_cycle(cycle_id: int) -> None:
     with session_factory()() as db:
         jobs.run(db, "after_cycle", after_cycle, cycle_id)
-        jobs.run(db, "autopaper", run_autopaper, sensitive=True)
+        if not on_phone():  # the computer keeps the paper account: two of them would buy the same signal twice
+            jobs.run(db, "autopaper", run_autopaper, sensitive=True)
         _safe(notifications.prune, db)
