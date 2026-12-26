@@ -34,7 +34,9 @@ export function ScanCode({ onCode, busy }: { onCode: (text: string) => void; bus
     let timer = 0;
     const canvas = document.createElement("canvas");
     (async () => {
-      const [jsqr, s] = await Promise.all([reader(), navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false })]);
+      const jsqr = await reader();
+      if (!on) return;
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false });
       stream = s;
       const v = video.current;
       if (!on || !v) return s.getTracks().forEach((t) => t.stop());
@@ -42,7 +44,10 @@ export function ScanCode({ onCode, busy }: { onCode: (text: string) => void; bus
       await v.play();
       const look = () => {
         if (!on) return;
-        const text = v.videoWidth ? read(jsqr, v, v.videoWidth, v.videoHeight, canvas) : null;
+        let text: string | null = null;
+        try {
+          if (v.videoWidth) text = read(jsqr, v, v.videoWidth, v.videoHeight, canvas);
+        } catch {} // a phone that is short of memory loses a picture now and then: the next one comes at once
         if (text) {
           setLive(false);
           onCode(text);

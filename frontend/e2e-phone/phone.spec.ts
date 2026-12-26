@@ -1,7 +1,7 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { NAV } from "../src/components/nav";
 import {
-  card, closeLink, code, COMPUTER, github, GITHUB_KEY, notLinked, openBoth, openHere, opens, PASSWORD, photoOfCode, priceAlert, scanCode, type Sides, signIn, syncComputer,
+  card, closeLink, code, COMPUTER, filmCode, github, GITHUB_KEY, notLinked, openBoth, openHere, opens, PASSWORD, photoOfCode, priceAlert, scanCode, type Sides, signIn, syncComputer,
   syncPhone, visit, world,
 } from "./sides";
 
@@ -42,8 +42,9 @@ test("the computer opens the link and shows the code only after the password and
   expect((await github()).branches).toContain("pc");
 });
 
-test("the phone reads the code and has the computer's data", async () => {
-  await scanCode(p, await photoOfCode(c));
+test("the phone reads the code with its camera and has the computer's data", async () => {
+  const photo = await photoOfCode(c);
+  if (!(await filmCode(p, photo))) await scanCode(p, photo);
   await opens(p);
   await expect.poll(async () => (await github()).branches.filter((b) => b.startsWith("phone-")).length, { timeout: 30_000 }).toBe(1);
   await visit(p, "/portfolio");

@@ -10,16 +10,20 @@ and that a scan asks the real sources. Only the standard library.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import http.server
 import json
+import math
 import re
+import struct
 import subprocess
 import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+import zlib
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -101,6 +105,22 @@ def an_iphone() -> tuple[str, str]:
     return udid, f"{name}, iOS {'.'.join(map(str, version))}"
 
 
+def photo(code: str) -> str:
+    """A picture (PNG) of the squares of a code, eight points each, with white around them."""
+    bits = base64.b64decode(code)
+    n, k, edge, rows = math.isqrt(len(bits) * 8), 8, 4, []
+    for y in range(-edge, n + edge):
+        dark = (0 <= y < n and 0 <= x < n and bits[(y * n + x) >> 3] & (128 >> ((y * n + x) & 7)) for x in range(-edge, n + edge))
+        rows += [b"\0" + b"".join((b"\x00" if d else b"\xff") * k for d in dark)] * k
+
+    def part(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    side = (n + 2 * edge) * k
+    parts = (part(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 0, 0, 0, 0)), part(b"IDAT", zlib.compress(b"".join(rows))), part(b"IEND", b""))
+    return base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"".join(parts)).decode()
+
+
 class Safari:
     def __init__(self, udid: str) -> None:
         self.at = ""
@@ -143,14 +163,11 @@ class Safari:
 
     def show(self, code: str) -> None:
         """The code of a pairing, as a photo of it."""
-        s = """const bits = Uint8Array.from(atob(arguments[0]), (c) => c.charCodeAt(0)), n = Math.floor(Math.sqrt(bits.length * 8)), k = 8, edge = 4 * k;
-            const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = n * k + 2 * edge;
-            g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.width); g.fillStyle = '#000';
-            for (let i = 0; i < n * n; i++) if (bits[i >> 3] & (128 >> (i & 7))) g.fillRect(edge + (i % n) * k, edge + Math.floor(i / n) * k, k, k);
-            const input = document.querySelector('input[type=file]'), files = new DataTransfer(), done = arguments[1];
-            c.toBlob((b) => { files.items.add(new File([b], 'code.png', { type: 'image/png' })); input.files = files.files;
-              input.dispatchEvent(new Event('change', { bubbles: true })); done(true); })"""
-        self.ask("POST", "/execute/async", {"script": s, "args": [code]})
+        s = """const bytes = Uint8Array.from(atob(arguments[0]), (c) => c.charCodeAt(0)), files = new DataTransfer();
+            files.items.add(new File([bytes], 'code.png', { type: 'image/png' }));
+            const input = document.querySelector('input[type=file]'); input.files = files.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }))"""
+        self.run(s, photo(code))
 
     def write(self, where: str, text: str) -> None:
         """As a person types it: React sees the change only through the element's own setter."""

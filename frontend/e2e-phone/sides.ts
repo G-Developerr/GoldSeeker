@@ -91,6 +91,41 @@ export async function photoOfCode(c: Page): Promise<Buffer> {
   return qr.screenshot({ animations: "disabled" });
 }
 
+/** The code in front of the camera. The first pictures get lost, as they may on a phone that is short of memory. False where the browser has no camera to make up. */
+export async function filmCode(p: Page, photo: Buffer): Promise<boolean> {
+  const films = await p.evaluate(async (code) => {
+    const canvas = document.createElement("canvas");
+    const c = canvas.getContext("2d");
+    if (!c || !canvas.captureStream || !navigator.mediaDevices) return false;
+    const i = new Image();
+    i.src = `data:image/png;base64,${code}`;
+    await i.decode();
+    [canvas.width, canvas.height] = [1280, 720];
+    const draw = () => {
+      c.fillStyle = "#666";
+      c.fillRect(0, 0, 1280, 720);
+      c.drawImage(i, 350, 70, 580, 580);
+    };
+    draw();
+    window.setInterval(draw, 100);
+    const film = canvas.captureStream(10);
+    navigator.mediaDevices.getUserMedia = async () => film;
+    const read = CanvasRenderingContext2D.prototype.getImageData;
+    let lost = 0;
+    CanvasRenderingContext2D.prototype.getImageData = function (...a) {
+      if (++lost <= 3) throw new DOMException("no picture", "InvalidStateError");
+      return read.apply(this, a);
+    };
+    film.getTracks()[0].stop = new Proxy(film.getTracks()[0].stop, { apply: (stop, track) => (document.body.dataset.camera = "off", Reflect.apply(stop, track, [])) });
+    return true;
+  }, photo.toString("base64"));
+  if (films) {
+    await p.getByRole("button", { name: "Σκάναρε τον κωδικό" }).click();
+    await expect(p.locator("body[data-camera=off]")).toBeAttached();
+  }
+  return films;
+}
+
 export const scanCode = (p: Page, photo: Buffer) => p.locator("input[type=file]").setInputFiles({ name: "code.png", mimeType: "image/png", buffer: photo });
 
 const NOW = { name: "Συγχρονισμός τώρα" };
