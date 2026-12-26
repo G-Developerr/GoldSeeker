@@ -14,7 +14,7 @@ import { Alert, Badge, Button, Card, Field, Input, Select } from "./ui";
 
 const SCHEDULE_LABEL: Record<string, string> = { daily: "Κάθε μέρα", weekly: "Κάθε εβδομάδα", off: "Κλειστά (μόνο χειροκίνητα)" };
 const KIND_LABEL: Record<string, string> = { backup: "Backup", drill: "Δοκιμή επαναφοράς", restore: "Επαναφορά" };
-const TRIGGER_LABEL: Record<string, string> = { scheduled: "αυτόματο", manual: "χειροκίνητο", pre_restore: "πριν από επαναφορά", upload: "από αρχείο" };
+const TRIGGER_LABEL: Record<string, string> = { scheduled: "αυτόματο", manual: "χειροκίνητο", pre_restore: "πριν από επαναφορά", upload: "από αρχείο", phone: "πριν από αλλαγές του κινητού" };
 
 export function size(n: number | null | undefined): string {
   if (n === null || n === undefined) return "—";

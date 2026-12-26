@@ -1,8 +1,10 @@
+import { PHONE } from "@/lib/where";
+
 export type NavItem = { href: string; label: string; icon: string; words: string };
 export type NavGroup = { group: string; items: NavItem[]; folded?: boolean };
 
 // `icon`: one 20×20 stroke path. `words`: what else someone may type to find the page (no accents).
-export const NAV: NavGroup[] = [
+const ALL: NavGroup[] = [
   {
     group: "Κύρια",
     items: [
@@ -62,3 +64,8 @@ export const NAV: NavGroup[] = [
     ],
   },
 ];
+
+/** Accounts, backups and updates of the computer: nothing to do there from inside the phone. */
+const COMPUTER_ONLY = ["/security", "/health"];
+
+export const NAV: NavGroup[] = PHONE ? ALL.map((g) => ({ ...g, items: g.items.filter((i) => !COMPUTER_ONLY.includes(i.href)) })) : ALL;

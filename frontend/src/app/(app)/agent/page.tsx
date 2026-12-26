@@ -173,7 +173,7 @@ function Bubble({ m, name, isNew, draft, onAsk }: { m: AgentMessage; name: strin
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-2 px-1 text-[11px] text-ink-400">
           <span>{name}</span>
-          {m.private && <Badge tone="gain">Ιδιωτικό: έμεινε στον υπολογιστή σου</Badge>}
+          {m.private && <Badge tone="gain">Ιδιωτικό: έμεινε στη συσκευή σου</Badge>}
           {m.brain && <Badge tone={brainTone(m.brain)}>{BRAIN_LABEL[m.brain] ?? m.brain}</Badge>}
           {m.cost_eur && Number(m.cost_eur) > 0 && <span>κόστος {spent(m.cost_eur)}</span>}
           {m.created_at && <span>{athens(m.created_at)}</span>}

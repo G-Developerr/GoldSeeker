@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { Alert, Button, Card } from "@/components/ui";
 import { canInstall, deviceKind, install, isInstalled, onInstallChange } from "@/lib/device";
+import { PHONE } from "@/lib/where";
 
 const never = () => () => undefined;
 
@@ -30,7 +31,7 @@ export function InstallCard() {
         <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-200">
           <li>Στο Safari πάτα <b>Κοινή χρήση</b> (τετράγωνο με βέλος προς τα πάνω). Αν δεν το βλέπεις, πάτα πρώτα το κουμπί του μενού δίπλα στη διεύθυνση.</li>
           <li>Κατέβα στη λίστα και διάλεξε <b>Προσθήκη στην οθόνη Αφετηρίας</b>. Αν λείπει, είναι στο τέλος, στην «Επεξεργασία ενεργειών».</li>
-          <li>Άφησε ανοιχτό το «Άνοιγμα ως εφαρμογή ιστού», πάτα <b>Προσθήκη</b> και άνοιξε το εικονίδιο. Την πρώτη φορά συνδέεσαι ξανά.</li>
+          <li>Άφησε ανοιχτό το «Άνοιγμα ως εφαρμογή ιστού», πάτα <b>Προσθήκη</b> και άνοιξε το εικονίδιο.{!PHONE && " Την πρώτη φορά συνδέεσαι ξανά."}</li>
         </ol>
       ) : (
         <p className="text-sm text-ink-200">

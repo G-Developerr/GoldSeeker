@@ -2,6 +2,8 @@
 // /api proxy, so the httpOnly session cookie is sent automatically.
 
 import { validationMessage } from "./errors";
+import { ask } from "./phone";
+import { PHONE } from "./where";
 
 export class ApiError extends Error {
   status: number;
@@ -35,8 +37,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   let res: Response;
   try {
-    res = await fetch(path, { ...init, method, headers, credentials: "same-origin", cache: "no-store" });
+    res = PHONE ? await ask(path, { ...init, method, headers }) : await fetch(path, { ...init, method, headers, credentials: "same-origin", cache: "no-store" });
   } catch {
+    if (PHONE) throw new ApiError(0, "Το GoldSeeker στο κινητό δεν απάντησε. Κλείσε το και άνοιξέ το ξανά.", "network");
     throw new ApiError(
       0,
       window.location.protocol === "https:"

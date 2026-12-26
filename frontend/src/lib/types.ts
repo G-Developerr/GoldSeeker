@@ -2365,3 +2365,23 @@ export type BtcGate = {
   points: { day: string; close: number; ema: number }[];
   before: { from: string; all: number; long_days: number; long: number; median: number | null; longest: number | null; as_long: number | null };
 };
+
+/** The link with the GoldSeeker that runs by itself inside the phone. */
+export interface PhoneLink {
+  on: boolean;
+  repo: string;
+  page: string;
+  page_qr: string;
+  sent_at: string | null;
+  size: number | null;
+  error: string | null;
+  devices: { id: string; name: string; seen_at: string | null; has: string | null }[];
+  waiting: { device: string; name: string; upto: number; small: number; entries: { n: number; at: string; lines: string[] }[] }[];
+  ask: number;
+  results: { n: number; at: string; done_at: string; ok: boolean; why: string | null; lines: string[] }[];
+}
+
+export interface PhoneAnswer extends PhoneLink {
+  added: number;
+  left_out: { lines: string[]; why: string }[];
+}

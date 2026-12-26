@@ -1,0 +1,39 @@
+# Copies a few public pages (news headlines, futures prices) that a phone's browser cannot ask directly.
+# Public data only, the same for everybody. Free: Actions of a public repository cost nothing.
+name: Public sources
+
+on:
+  schedule:
+    - cron: "11,41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # One bad half hour is no news: the phone knows how old each copy is, so nothing here ends in red and in a mail.
+      - name: Copy
+        continue-on-error: true
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          url="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          curl -fsS --retry 3 -o mirror.py "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/mirror.py"
+          git clone -q --depth 1 --branch mirror "$url" old 2>/dev/null || mkdir -p old
+          mkdir copy && cp -r old/. copy/ && rm -rf copy/.git
+          python3 mirror.py copy
+          cd copy
+          git init -q -b mirror
+          git config user.name "GoldSeeker"
+          git config user.email "app@goldseeker.invalid"
+          git add -A
+          git commit -q -m "Public sources"
+          git push -q -f "$url" mirror

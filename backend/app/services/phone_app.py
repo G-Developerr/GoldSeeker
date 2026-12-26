@@ -17,7 +17,7 @@ import os
 import re
 import sqlite3
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +26,8 @@ from sqlalchemy.orm import Session
 
 from app.core.db import Base, configure_engine, get_engine, session_factory, sqlite_url, utcnow
 from app.models import Notification, User
-from app.services import automation, backups, guard, jobs, live_prices, paper, phone_data, reminders
+from app.services import automation, backups, guard, jobs, live_prices, paper, phone_data, reminders, research
+from app.services.venues import seed_venues
 
 log = logging.getLogger("goldseeker.phone_app")
 
@@ -162,6 +163,7 @@ class Phone:
         """An empty app, to see that the phone runs it. Nothing leaves it."""
         self.st = {"trial": True, "layout": _layout(), "entries": [], "ids": {}, "n": 0, "results": []}
         with session_factory()() as db:
+            seed_venues(db)
             if db.scalar(select(func.count()).select_from(User)) == 0:
                 db.add(User(username="iphone", password_hash=phone_data.NO_PASSWORD))
                 db.commit()
@@ -216,9 +218,14 @@ class Phone:
         self._lay(self.st["entries"], dict(me["ids"]))
         return "taken"
 
-    def take_scan(self, file: Path, upto: int) -> bool:
+    def take_scan(self, file: Path, upto: int, base: str | None) -> bool:
         """The data as the second engine left it after a scan, with what the owner did here in the meantime. False when
-        a newer copy came from the computer while it ran."""
+        it brought nothing, or a newer copy came from the computer while it ran: that one stays."""
+        if base != self.st.get("base") or not file.is_file():
+            file.unlink(missing_ok=True)
+            with session_factory()() as db:
+                research.release_interrupted(db)
+            return False
         with sqlite3.connect(file) as con:
             if con.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 return False
@@ -260,7 +267,7 @@ class Phone:
 
     def after(self, before: phone_data.State) -> bool:
         """Write down what an action changed. True when there is something to send."""
-        if not self.paired:
+        if not self.ready:
             return False
         n = self.st["n"] + 1
         ids = {t: {int(i): token for i, token in x.items()} for t, x in self.st["ids"].items()}
@@ -270,8 +277,10 @@ class Phone:
             return False
         self.st.update(n=n, ids=ids)
         self.st["entries"].append({"n": n, "at": utcnow().isoformat(), "changes": found})
+        if self.st.get("trial"):
+            self.st["entries"] = self.st["entries"][-100:]  # only for a scan that may be under way: nobody waits for them
         self.save()
-        return True
+        return self.paired
 
     def outgoing(self) -> bytes:
         from app.api.system import APP_VERSION
@@ -281,7 +290,8 @@ class Phone:
             "base": self.st.get("base"), "entries": self.st["entries"]})
 
     def view(self) -> dict[str, Any]:
-        waiting = [{"at": e["at"], "lines": lines} for e in self.st.get("entries") or [] if (lines := phone_data.lines(e))]
+        entries = [] if self.st.get("trial") else self.st.get("entries") or []
+        waiting = [{"at": e["at"], "lines": lines} for e in entries if (lines := phone_data.lines(e))]
         return {"paired": self.paired, "ready": self.ready, "trial": bool(self.st.get("trial")), "base": self.st.get("base"), "pc_version": self.st.get("pc_version"),
                 "n": self.st.get("n") or 0, "repo": self.st.get("repo"), "token": self.st.get("token"), "device": self.st.get("device"),
                 "waiting": waiting, "results": [r for r in self.st.get("results") or [] if r["lines"]][-12:]}
@@ -300,15 +310,25 @@ def small_tick(now: datetime | None = None) -> None:
         jobs.run(db, "prices", automation.run_prices, now, paper.default_prices, automation.channels.default_factory, sensitive=True)
 
 
-def scan(now: datetime | None = None, force: bool = False, runner: Callable[[int], None] | None = None) -> int | None:
-    """One round of research and what follows it, in the second engine. Returns the number of the scan, if one was due."""
-    from app.services import research, scheduler
+SCAN_MARGIN = timedelta(minutes=15)  # with the computer on, its own scan arrives first
 
+
+def scan_due(now: datetime | None = None) -> bool:
+    from app.services import scheduler
+
+    now = now or utcnow()
     with session_factory()() as db:
-        research.release_interrupted(db)
-        if not force and scheduler.next_run_at(db) > (now or utcnow()):
-            return None
-        cycle_id = research.start_cycle(db, "manual" if force else "scheduled").id
+        return research.running(db) is None and scheduler.next_run_at(db) + SCAN_MARGIN <= now
+
+
+def scan(cycle_id: int | None = None, now: datetime | None = None, runner: Callable[[int], None] | None = None) -> None:
+    """One round of research and what follows it, in the second engine. A number: the owner asked for it and it is
+    already written down as running."""
+    from app.services import scheduler
+
+    if cycle_id is None:
+        with session_factory()() as db:
+            cycle_id = research.start_cycle(db, "scheduled").id
     (runner or scheduler.run_started_cycle)(cycle_id)
     with session_factory()() as db:
         f = automation.channels.default_factory
@@ -317,7 +337,6 @@ def scan(now: datetime | None = None, force: bool = False, runner: Callable[[int
         jobs.run(db, "truth", automation.truth.refresh, automation.outcomes.default_source, now)
         jobs.run(db, "landscape", automation.run_landscape)
         jobs.run(db, "race", automation.run_race, now)
-    return cycle_id
 
 
 def owner_of(db: Session) -> User | None:

@@ -26,6 +26,7 @@ from typing import Any
 import httpx
 
 from app.core.db import utcnow
+from app.core.device import on_phone
 
 log = logging.getLogger("goldseeker.providers")
 
@@ -80,6 +81,12 @@ def in_a_hurry() -> Iterator[None]:
         yield
     finally:
         _hurry.reset(before)
+
+
+def _read_at(resp: httpx.Response) -> datetime:
+    """Now. On the phone some sources come from a copy (phone/mirror.py): then, when that was made."""
+    at = resp.headers.get("x-goldseeker-read-at") if on_phone() else None
+    return datetime.fromisoformat(at) if at else utcnow()
 
 
 class Throttle:
@@ -157,7 +164,7 @@ class HttpProvider:
             self._report(False, "invalid JSON", started)
             raise ProviderDataError(f"{self.key}: invalid JSON") from None
         self._report(True, None, started)
-        return Fetched(data, utcnow(), self.key, str(resp.request.url))
+        return Fetched(data, _read_at(resp), self.key, str(resp.request.url))
 
     def post_json(self, path: str, body: dict[str, Any]) -> Fetched:
         """A question sent as a JSON body (JSON-RPC). It is retried, so it must change nothing there."""
@@ -169,7 +176,7 @@ class HttpProvider:
             self._report(False, "invalid JSON", started)
             raise ProviderDataError(f"{self.key}: invalid JSON") from None
         self._report(True, None, started)
-        return Fetched(data, utcnow(), self.key, str(resp.request.url))
+        return Fetched(data, _read_at(resp), self.key, str(resp.request.url))
 
     def get_bytes(
         self, path: str, params: dict[str, Any] | None = None, max_bytes: int = 5_000_000
@@ -181,7 +188,7 @@ class HttpProvider:
             self._report(False, "response too large", started)
             raise ProviderDataError(f"{self.key}: response larger than {max_bytes} bytes")
         self._report(True, None, started)
-        return Fetched(resp.content, utcnow(), self.key, str(resp.request.url))
+        return Fetched(resp.content, _read_at(resp), self.key, str(resp.request.url))
 
     def _get_ok(
         self, path: str, params: dict[str, Any] | None, started: float, body: dict[str, Any] | None = None

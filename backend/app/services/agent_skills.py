@@ -603,7 +603,7 @@ def _asset_text(ctx: Ctx, a: AssetAssessment) -> str:
             lines.append(f"Σκορ πολλών παραγόντων: {a.composite_score}/100.")
         vetoes = [scoring.veto_label(v) for v in (a.evaluation or {}).get("vetoes", [])]
         if vetoes:
-            lines.append("Veto ρίσκου: " + "; ".join(vetoes) + ".")
+            lines.append("Αποκλείεται για σοβαρό ρίσκο: " + "; ".join(vetoes) + ".")
         if a.stage == "candidate":
             lines.append("Είναι στα υποψήφια της τελευταίας σάρωσης.")
         elif OWN in (a.reasons or []):
@@ -1389,7 +1389,7 @@ def portfolio(ctx: Ctx) -> Section:
         links.append(("Πορτοφόλια", "/wallets"))
     s = portfolio_svc.public(portfolio_svc.summary(ctx.db, ctx.user, record_snapshot=False))
     held = s["holdings"]
-    src = ["Οι κινήσεις σου (μόνο σε αυτόν τον υπολογιστή)"]
+    src = ["Οι κινήσεις σου (μόνο στις δικές σου συσκευές)"]
     if not held and not s["realized_events"] and not any(_in_wallets(ctx, sym) for sym in asked[:3]):
         return Section("Δεν έχεις καταχωρίσει αγορές ακόμα. Μπορείς να τις γράψεις με το χέρι ή να ανεβάσεις το CSV του Revolut X.", links, ["Πόσα μπορώ να βάλω;"], src, True)
     lines = []
@@ -1483,7 +1483,7 @@ def monthly_buy(ctx: Ctx) -> Section:
     """The owner's moves against a fixed monthly purchase of BTC and ETH."""
     links = [("Paper Trading", "/paper"), ("Κέρδη / Ζημιές", "/pnl")]
     r = benchmark.both(ctx.db, ctx.user, paper.BinancePrices(ctx.live.binance))
-    src = ["Οι κινήσεις σου (μόνο σε αυτόν τον υπολογιστή)", "Binance (ημερήσιες τιμές)"]
+    src = ["Οι κινήσεις σου (μόνο στις δικές σου συσκευές)", "Binance (ημερήσιες τιμές)"]
     if not r["paper"] and not r["portfolio"]:
         return Section("Δεν υπάρχει κάτι να συγκρίνω ακόμα. Άνοιξε εικονικό λογαριασμό στο Paper Trading: από εκείνη τη μέρα θα μετράω και τι θα έκανε μια σταθερή μηνιαία αγορά BTC/ETH με τα ίδια χρήματα.", links, ["Τι είναι το DCA;"], src, True)
     parts = []
@@ -1522,7 +1522,7 @@ def week(ctx: Ctx) -> Section:
         parts.append("Για την επόμενη εβδομάδα\n" + "\n".join(f"• {t['text']}" for t in d["todo"][:4]))
     if running:
         parts.append(f"Η επόμενη ανασκόπηση γράφεται {when(weekly.next_due(ctx.db, utcnow()))}.")
-    return Section("\n\n".join(parts), links, ["Νικάμε τη σταθερή μηνιαία αγορά;", "Τι βρήκες σήμερα;"], ["Εβδομαδιαία ανασκόπηση (μόνο σε αυτόν τον υπολογιστή)"], True)
+    return Section("\n\n".join(parts), links, ["Νικάμε τη σταθερή μηνιαία αγορά;", "Τι βρήκες σήμερα;"], ["Εβδομαδιαία ανασκόπηση (μόνο στις δικές σου συσκευές)"], True)
 
 
 def _entry_line(r: DecisionEntry) -> str:
@@ -1540,7 +1540,7 @@ def _entry_line(r: DecisionEntry) -> str:
 def decisions(ctx: Ctx) -> Section:
     """The owner's own journal: about one coin when named, else what the numbers say so far."""
     links = [("Ημερολόγιο αποφάσεων", "/journal")]
-    src = ["Το ημερολόγιό σου (μόνο σε αυτόν τον υπολογιστή)"]
+    src = ["Το ημερολόγιό σου (μόνο στις δικές σου συσκευές)"]
     rows = journal.entries(ctx.db, ctx.user)
     waiting = journal.pending(ctx.db, ctx.user)
     nudge = f"Έχεις {count(len(waiting), 'πρόσφατη κίνηση', 'πρόσφατες κινήσεις')} χωρίς σκεπτικό: {', '.join(dict.fromkeys(x['symbol'] for x in waiting))}." if waiting else ""
@@ -1566,7 +1566,7 @@ def decisions(ctx: Ctx) -> Section:
 def my_day(ctx: Ctx) -> Section:
     """What needs the owner now, or how the goals and the streak go: the same facts as the first screen."""
     now = utcnow()
-    src = ["Οι δικές σου εγγραφές (μόνο σε αυτόν τον υπολογιστή)"]
+    src = ["Οι δικές σου εγγραφές (μόνο στις δικές σου συσκευές)"]
     rows = journal.entries(ctx.db, ctx.user)
     run_ = today.streak(ctx.db, ctx.user, now, rows)
     days = "Το σερί σου δεν έχει ξεκινήσει ακόμα. " if run_["days"] is None else f"Σερί: {count(run_['days'], 'ημέρα', 'ημέρες')}{f', με καλύτερο {run_["best"]}' if run_['best'] > run_['days'] else ''}. "
@@ -1596,7 +1596,7 @@ def my_day(ctx: Ctx) -> Section:
 def for_accountant(ctx: Ctx) -> Section:
     """The year's figures from the owner's records, for the accountant."""
     links = [("Ετήσια κατάσταση", "/statement"), ("Φόρος & αποδεικτικά", "/tax"), ("Χαρτοφυλάκιο", "/portfolio")]
-    src = ["Οι κινήσεις που έχεις καταχωρίσει (μόνο σε αυτόν τον υπολογιστή)"]
+    src = ["Οι κινήσεις που έχεις καταχωρίσει (μόνο στις δικές σου συσκευές)"]
     ask = ["Πόσο φόρο θα πληρώσω;", "Τι αποδεικτικά χρειάζομαι;"]
     advice = "Για πωλήσεις από 1/1/2027 η σελίδα «Φόρος & αποδεικτικά» κάνει εκτίμηση του φόρου. Τι δηλώνεται και πού, το λέει ο λογιστής σου."
     this = athens_local(utcnow()).year
@@ -1808,7 +1808,7 @@ def spending(ctx: Ctx) -> Section:
     """The months the owner wrote down. Private: never leaves this computer."""
     links = [("Έξοδα του μήνα", "/expenses"), ("Οικονομικό Προφίλ", "/finance")]
     ask = ["Πόσα μπορώ να βάλω;", "Τι να κάνω σήμερα;"]
-    src = ["Όσα έγραψες στα Έξοδα του μήνα (μόνο σε αυτόν τον υπολογιστή)"]
+    src = ["Όσα έγραψες στα Έξοδα του μήνα (μόνο στις δικές σου συσκευές)"]
     d = actuals.overview(ctx.db, ctx.user)
     if not d["months"]:
         return Section("Δεν έχεις γράψει ακόμα πραγματικά έξοδα. Στη σελίδα «Έξοδα του μήνα» γράφεις τι πλήρωσες, και σου δείχνω αν ταιριάζει με όσα υπολόγιζες.", links, ask, src, True)
@@ -2337,7 +2337,7 @@ GLOSSARY: dict[str, tuple[str, str]] = {
     "gas": ("Gas", "Το τέλος που πληρώνεις στο δίκτυο για κάθε συναλλαγή. Αγορές μέσα στην πλατφόρμα σου δεν έχουν gas, οι μεταφορές προς τα έξω συνήθως έχουν."),
     "etf": ("ETF", "Προϊόν χρηματιστηρίου που ακολουθεί την τιμή, π.χ. του Bitcoin. Οι επενδυτές το αγοράζουν χωρίς να κρατούν οι ίδιοι νομίσματα."),
     "score": ("Τεχνικό σκορ", "Βαθμός 0–100 που βγάζει η εφαρμογή από τάση, ορμή, δομή και ρίσκο στο γράφημα. Θέλει τουλάχιστον 65 για να γίνει ένα νόμισμα υποψήφιο. Δεν είναι πιθανότητα ανόδου."),
-    "veto": ("Veto ρίσκου", "Κόκκινη γραμμή που σταματάει ένα νόμισμα ό,τι σκορ κι αν έχει, π.χ. σοβαρή είδηση για hack."),
+    "veto": ("Αποκλεισμός (βέτο)", "Κόκκινη γραμμή που σταματάει ένα νόμισμα ό,τι σκορ κι αν έχει, π.χ. σοβαρή είδηση για hack."),
     "oversold": ("Υπερπουλημένο / υπεραγορασμένο", "RSI κάτω από 30 ή πάνω από 70. Σημαίνει ότι η κίνηση ήταν απότομη, όχι ότι θα γυρίσει."),
     "unlock": ("Token unlock", "Ημερομηνία που ελευθερώνονται νομίσματα της ομάδας ή επενδυτών. Αν πουλήσουν, η τιμή πιέζεται."),
     "rugpull": ("Rug pull", "Απάτη όπου οι δημιουργοί εξαφανίζονται με τα χρήματα και το νόμισμα μηδενίζεται. Συμβαίνει κυρίως σε πολύ μικρά και καινούργια νομίσματα."),
@@ -2482,7 +2482,7 @@ def buy_check(ctx: Ctx) -> Section:
         parts.append("Μπορείς να το δοκιμάσεις με εικονικά χρήματα, ή να γράψεις στο ημερολόγιο γιατί έμεινες έξω.")
     links = [("Πριν αγοράσεις", f"/check?coin={a.coingecko_id}"), ("Δοκίμασέ το εικονικά", f"/paper?coin={a.coingecko_id}"), asset_link(a)]
     return Section("\n\n".join(parts) + "\n\n" + NO_ADVICE, links, [f"Είναι ασφαλές το {a.symbol};", f"Στηρίξεις και stop για το {a.symbol}", "Ποια είναι τα όριά μου;"],
-                   ["Τα όριά σου και η τελευταία σάρωση (μόνο σε αυτόν τον υπολογιστή)"], True)
+                   ["Τα όριά σου και η τελευταία σάρωση (μόνο στις δικές σου συσκευές)"], True)
 
 
 def not_this_money(ctx: Ctx) -> Section:
@@ -2541,13 +2541,13 @@ def my_budget(ctx: Ctx) -> Section:
     lines.append(f"Κάθε μήνα περισσεύουν {eur(s.disposable_income)} μετά τα έξοδα και τις δόσεις, και από αυτά έως {eur(s.crypto_monthly_cap)} επιτρέπεται να πάνε σε crypto.")
     if sc.fund is not None:
         lines.append(f"Ταμείο Ευκαιριών: {eur(sc.fund['balance_eur'])}, από μήνες που δεν ξόδεψες όλο το όριο." + (" Τώρα είναι παγωμένο." if sc.fund["frozen"] else ""))
-    return Section("\n".join(lines), links, ["Πόσα μπορώ να βάλω;", "Πόσα ξόδεψα τον τελευταίο μήνα;"], ["Το προφίλ σου (μόνο σε αυτόν τον υπολογιστή)"], True)
+    return Section("\n".join(lines), links, ["Πόσα μπορώ να βάλω;", "Πόσα ξόδεψα τον τελευταίο μήνα;"], ["Το προφίλ σου (μόνο στις δικές σου συσκευές)"], True)
 
 
 def my_guard(ctx: Ctx) -> Section:
     """The trailing stop of what was really bought, and what a fall of Bitcoin would do to all of it."""
     links = [("Φύλακας", "/guard"), ("Χαρτοφυλάκιο", "/portfolio")]
-    src = ["Οι αγορές σου (μόνο σε αυτόν τον υπολογιστή)", "Binance"]
+    src = ["Οι αγορές σου (μόνο στις δικές σου συσκευές)", "Binance"]
     v = guard.view(ctx.db, ctx.user)
     has_it = [c for c in v["coins"] if not ctx.plan.coins or c["symbol"] in ctx.plan.coins]
     if ctx.plan.percent is None and ctx.plan.coins and not has_it:
@@ -2583,7 +2583,7 @@ def what_i_did(ctx: Ctx) -> Section:
     back = int(ctx.plan.about or 0)
     name = ("Σήμερα", "Χθες", "Προχθές")[back]
     links = [("Ημερολόγιο", "/journal"), ("Χαρτοφυλάκιο", "/portfolio")]
-    src = ["Οι κινήσεις σου (μόνο σε αυτόν τον υπολογιστή)"]
+    src = ["Οι κινήσεις σου (μόνο στις δικές σου συσκευές)"]
     day = athens_local(utcnow()).date() - timedelta(days=back)
     since = utcnow() - timedelta(days=back + 2)
     real = [t for t in ctx.db.scalars(select(PortfolioTransaction).where(PortfolioTransaction.user_id == ctx.user.id, PortfolioTransaction.executed_at >= since).order_by(PortfolioTransaction.executed_at)) if athens_local(t.executed_at).date() == day]

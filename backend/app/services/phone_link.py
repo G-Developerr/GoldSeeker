@@ -13,6 +13,7 @@ only what still fits goes in (services/phone_data.py).
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
 import io
 import json
@@ -132,7 +133,8 @@ def view(db: Session) -> dict[str, Any]:
         waiting.append({"device": device, "name": box["name"], "upto": left[-1]["n"], "entries": [e for e in shown if e["lines"]],
                         "small": sum(not e["lines"] for e in shown)})
     return {
-        "on": on, "repo": get_settings().phone_data_repo, "page": get_settings().phone_page, "sent_at": st.get("sent_at") if on else None,
+        "on": on, "repo": get_settings().phone_data_repo, "page": get_settings().phone_page, "page_qr": _page_qr(get_settings().phone_page),
+        "sent_at": st.get("sent_at") if on else None,
         "size": st.get("size") if on else None, "error": st.get("error") if on else None,
         "devices": [{"id": i, "name": d["name"], "seen_at": d.get("seen_at"), "has": d.get("base")} for i, d in (st.get("devices") or {}).items()] if on else [],
         "waiting": waiting, "ask": sum(len(w["entries"]) for w in waiting),
@@ -143,10 +145,18 @@ def view(db: Session) -> dict[str, Any]:
 # ------------------------------------------------------------------ on and off
 
 
-def qr_svg(s: dict[str, Any]) -> str:
+def pairing(s: dict[str, Any]) -> str:
     """Everything a new phone needs. Whoever photographs it can read the copy, so it is shown only right after the
     password and the 2FA code. Plain text on purpose: a camera app must not offer to open it anywhere."""
-    text = json.dumps({"goldseeker": 1, "repo": get_settings().phone_data_repo, "token": s["token"], "key": s["key"]}, separators=(",", ":"))
+    return json.dumps({"goldseeker": 1, "repo": get_settings().phone_data_repo, "token": s["token"], "key": s["key"]}, separators=(",", ":"))
+
+
+@functools.cache
+def _page_qr(url: str) -> str:
+    return _svg(url)
+
+
+def _svg(text: str) -> str:
     buf = io.BytesIO()
     qrcode.make(text, image_factory=qrcode.image.svg.SvgPathImage, error_correction=qrcode.constants.ERROR_CORRECT_L, border=3).save(buf)
     return buf.getvalue().decode()
@@ -173,7 +183,7 @@ def turn_on(db: Session, user: User, token: str | None, factory: Factory = defau
     _save_secret(db, new)
     audit.record(db, "phone.link_shown" if s else "phone.link_on", user_id=user.id)
     db.commit()
-    return qr_svg(new)
+    return _svg(pairing(new))
 
 
 def turn_off(db: Session, user: User, factory: Factory = default_factory) -> bool:
@@ -370,7 +380,7 @@ def answer(db: Session, user: User, device: str, upto: int, yes: bool) -> dict[s
         audit.record(db, "phone.entry_added" if why is None else "phone.entry_left_out", user_id=user.id)
         db.commit()
         if why is None:
-            added += 1
+            added += bool(said)  # a message that was read is not something the owner added
         elif said:
             left_out.append({"lines": said, "why": why})
     db.expire_all()

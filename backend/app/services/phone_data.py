@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.core.crypto import get_cipher
 from app.core.db import Base, EncryptedJSON, EncryptedText, utcnow
+from app.core.format import coin_price, eur
 from app.core.locks import money_lock, paper_lock
 from app.models import PaperAccount, PortfolioTransaction, User
 from app.services import backups
@@ -267,6 +268,8 @@ def changes(conn: Connection, before: State, after: State, ids: Ids, n: int, top
             if was is not None and now is not None and was == now:
                 continue  # only locked again: the same words
             out.append({"t": name, "id": _named(ids, name, i), "old": was, "new": now})
+            if was is not None and now is not None and name in ("watchlist_items", "venues"):
+                out[-1]["about"] = new["name"]  # for the owner's eyes: what changed does not say of whom
     return out
 
 
@@ -545,8 +548,6 @@ def _add(db: Session, user: User, c: dict[str, Any], known: Known) -> None:
 
 
 def _amount(v: Any) -> str:
-    from app.core.format import eur
-
     return eur(float(v))
 
 
@@ -593,7 +594,10 @@ def words(change: dict[str, Any]) -> str | None:
     if name == "watchlist_items":
         if "symbol" in row:
             return f"{row['name']} ({row['symbol']}) {'στη Λίστα παρακολούθησης' if old is None else 'εκτός Λίστας παρακολούθησης'}"
-        return "Αλλαγή σε νόμισμα της Λίστας παρακολούθησης"
+        said = [f"ειδοποίηση {way} από {coin_price(new[c])}" if new[c] is not None else f"χωρίς ειδοποίηση {way} από μια τιμή"
+                for c, way in (("alert_below_eur", "κάτω"), ("alert_above_eur", "πάνω")) if c in new]
+        said += ["σημείωση"] if "note" in new else []
+        return f"Λίστα παρακολούθησης, {change.get('about') or 'ένα νόμισμα'}: {', '.join(said) or 'αλλαγή'}"
     if name == "reminders":
         text = (row.get("data") or {}).get("text") if isinstance(row.get("data"), dict) else None
         return f"Υπενθύμιση{' (διαγραφή)' if new is None else ' (αλλαγή)' if old is not None else ''}{f': {text}' if text else ''}"
@@ -602,9 +606,10 @@ def words(change: dict[str, Any]) -> str | None:
     if name == "wallets":
         return "Νέο πορτοφόλι για παρακολούθηση" if old is None else "Πορτοφόλι εκτός παρακολούθησης" if new is None else None
     if name == "venues" and new is not None and old is not None:
+        whose = change.get("about") or "άλλη πλατφόρμα"
         if "is_active" in new:
-            return "Αλλαγή της πλατφόρμας που χρησιμοποιείς" if new["is_active"] else None
-        return "Αλλαγή στα στοιχεία μιας πλατφόρμας"
+            return f"Η πλατφόρμα που χρησιμοποιείς: {whose}" if new["is_active"] else None
+        return f"Αλλαγή στα στοιχεία της πλατφόρμας: {whose}"
     if name == "app_settings":
         return f"Ρυθμίσεις: {next((w for k, w in _SETTING_WORDS.items() if str(change['id']).startswith(k)), 'αλλαγή')}"
     if name == "paper_accounts" and old is not None and new is not None:

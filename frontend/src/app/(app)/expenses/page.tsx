@@ -39,7 +39,7 @@ export default function ExpensesPage() {
   return (
     <>
       <Stale of={of} />
-      <PageHeader title="Έξοδα του μήνα" subtitle="Τι μπήκε και τι βγήκε στ᾽ αλήθεια, δίπλα σε όσα υπολόγιζες. Κρυπτογραφημένα, μόνο στον υπολογιστή σου." />
+      <PageHeader title="Έξοδα του μήνα" subtitle="Τι μπήκε και τι βγήκε στ᾽ αλήθεια, δίπλα σε όσα υπολόγιζες. Κρυπτογραφημένα, μόνο στις δικές σου συσκευές." />
 
       {latest && (
         <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -151,7 +151,7 @@ def _buy(db: Session, u: User, sym: str = "BTC", qty: str = "0.01", price: str =
 def _qr(db: Session) -> str:
     s = phone_link._secret(db)
     assert s
-    return json.dumps({"goldseeker": 1, "repo": REPO, "token": s["token"], "key": s["key"]})
+    return phone_link.pairing(s)
 
 
 @pytest.fixture
@@ -540,7 +540,8 @@ def test_a_scan_on_the_phone_keeps_what_was_written_meanwhile(pair: tuple[User, 
             _scan(d)
         core_db.get_engine().dispose()
     with phone.side.here():
-        assert phone.app.take_scan(file, upto)
+        assert phone.app.take_scan(file, upto, phone.app.st["base"])
+        assert not phone.app.take_scan(file, upto, "older")
     assert phone.see(lambda d, me: (len(d.scalars(select(ResearchCycle)).all()), [t.symbol for t in portfolio.transactions(d, me)])) == (2, ["BTC", "ETH"])
     assert len(phone.app.st["entries"]) == 1
 
@@ -597,7 +598,7 @@ def test_on_needs_password_2fa_and_a_private_repository(owner_client: TestClient
     _forget_codes(db)
     r = c.post("/api/phone/on", json={**body, "code": totp.now()})
     assert r.status_code == 200, r.text
-    assert "<svg" in r.json()["qr_svg"] and r.json()["on"] is True and "pc" in hub.refs
+    assert "<svg" in r.json()["qr_svg"] and "<svg" in r.json()["page_qr"] and r.json()["on"] is True and "pc" in hub.refs
     shown = c.get("/api/phone").text
     key = (phone_link._secret(db) or {})["key"]
     assert TOKEN not in shown and key not in shown and "qr_svg" not in shown

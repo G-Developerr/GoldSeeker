@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { listenForInstall } from "@/lib/device";
+import { PHONE } from "@/lib/where";
 
 const STAYS_MS = 6000;
 
@@ -14,7 +15,7 @@ export function DeviceApp() {
   const [tip, setTip] = useState<string | null>(null);
 
   useEffect(() => {
-    if (window.location.protocol === "https:" && "serviceWorker" in navigator)
+    if (!PHONE && window.location.protocol === "https:" && "serviceWorker" in navigator)
       navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch(() => undefined);
     return listenForInstall();
   }, []);

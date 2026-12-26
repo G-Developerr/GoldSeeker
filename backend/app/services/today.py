@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
+from app.core.device import on_phone
 from app.core.timeutil import athens_local
 from app.models import (
     AssetAssessment,
@@ -110,7 +111,7 @@ def standing(db: Session, user: User, at: datetime) -> list[Step]:
         out.append(step(f"Γράψε στο ημερολόγιο γιατί έκανες {_n(len(silent), 'κίνηση', 'κινήσεις')} ({coins}). "
                         + ("Μετράει μόνο αν γραφτεί μέσα σε 48 ώρες." if counts else "Οι 48 ώρες πέρασαν: γράφεται μόνο για να το θυμάσαι."), "/journal", "Γράψε γιατί"))
     b = last_backup(db)
-    if b is None or at - b.started_at > WEEK:
+    if (b is None or at - b.started_at > WEEK) and not on_phone():
         out.append(step("Δεν υπάρχει πρόσφατο backup. Κάνε ένα και κράτα αντίγραφο έξω από τον υπολογιστή.", "/security#backups", "Κάνε backup"))
     return out
 
@@ -130,7 +131,7 @@ def steps(db: Session, user: User, now: datetime, rows: list[Any], watched: list
     out += standing(db, user, now)
     if lesson := _lessons(rows, now):
         out.append(lesson)
-    if not user.totp_enabled:
+    if not user.totp_enabled and not on_phone():
         out.append(step("Κλείδωσε την είσοδο και με κωδικό από το κινητό (2FA).", "/security", "Ενεργοποίηση"))
     if cycle is not None and cycle.candidates:
         out.append(step(f"Η έρευνα ξεχώρισε {_n(cycle.candidates, 'υποψήφιο', 'υποψήφια')}. Διάβασε γιατί, χωρίς βιασύνη.", "/opportunities", "Άνοιγμα", "info"))
@@ -178,6 +179,8 @@ def goals(db: Session, user: User, now: datetime, rows: list[Any]) -> list[dict[
                              else f"Με τον ρυθμό σου γεμίζει σε περίπου {_n(s.months_to_full_reserve, 'μήνα', 'μήνες')}." if s.months_to_full_reserve
                              else "Πρώτα αυτό, μετά αληθινά χρήματα σε κρυπτό.", "/finance"))
 
+    if on_phone():  # passwords, 2FA and backups are looked after on the computer
+        return out
     b = last_backup(db)
     key_seen = db.scalar(select(AuditLog.id).where(AuditLog.action == "security.recovery_key_shown", AuditLog.user_id == user.id).limit(1))
     safety = [("κωδικός 2FA", user.totp_enabled), ("εγκεκριμένο προφίλ", p is not None),

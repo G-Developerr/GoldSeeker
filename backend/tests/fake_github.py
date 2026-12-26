@@ -43,6 +43,8 @@ class FakeGitHub:
             return js(200, {"private": self.private})
         if method == "GET" and rest == "/git/matching-refs/heads/":
             return js(200, [{"ref": f"refs/heads/{b}", "object": {"sha": s}} for b, s in self.refs.items()])
+        if method == "GET" and (m := re.match(r"^/git/ref/heads/([\w-]+)$", rest)):
+            return js(200, {"object": {"sha": self.refs[m[1]]}}) if m[1] in self.refs else js(404, {})
         if method == "GET" and rest == "/contents/data.bin":
             c = self.things.get(self.refs.get(query.get("ref", ""), query.get("ref", "")))
             if not c or "tree" not in c:

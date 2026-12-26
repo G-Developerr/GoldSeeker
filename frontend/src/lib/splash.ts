@@ -1,3 +1,5 @@
+import { BASE } from "./where";
+
 // Screens of iPhones since 2014: width, height, pixels per point (scripts/splash.py makes the pictures).
 const SCREENS = [
   [375, 667, 2], [414, 736, 3], [375, 812, 3], [414, 896, 2], [414, 896, 3], [390, 844, 3], [428, 926, 3],
@@ -5,6 +7,6 @@ const SCREENS = [
 ];
 
 export const SPLASH = SCREENS.map(([w, h, dpr]) => ({
-  url: `/icons/splash-${w * dpr}x${h * dpr}.png`,
+  url: `${BASE}/icons/splash-${w * dpr}x${h * dpr}.png`,
   media: `(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${dpr}) and (orientation: portrait)`,
 }));
