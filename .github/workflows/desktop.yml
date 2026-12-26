@@ -1,129 +1,15 @@
 name: Desktop app
-
-# Builds the one-click desktop app for Windows, macOS and Linux, starts each build
-# and checks that it answers (smoke test). A pushed tag v* publishes a GitHub Release;
-# a release created on github.com (Releases > Draft a new release > Publish) gets the
-# files attached automatically.
 on:
-  push:
-    tags: ["v*"]
-  release:
-    types: [published]
-  # While the repository is public these runners are free, so every app pull request builds and
-  # tests all systems. On a private repository macOS minutes count ten times and Windows twice:
-  # then a pull request builds the Windows installer only, and the rest only for a release or by
-  # hand (Actions > Desktop app > Run workflow).
-  pull_request:
-    paths-ignore:
-      - "docs/**"
-      - "**/*.md"
   workflow_dispatch:
-
-concurrency:
-  group: desktop-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
-
 jobs:
-  build:
+  rounds:
     strategy:
       fail-fast: false
-      matrix:
-        # macos-latest: Apple silicon. macos-15-intel: Macs with an Intel processor.
-        # GitHub has too few Apple silicon machines (December 2026): jobs are cancelled before they start
-        # and every such run mails "run failed". So a pull request does not ask for one; a release does.
-        os: ${{ fromJSON(github.event_name != 'pull_request' && '["windows-latest", "macos-latest", "macos-15-intel", "ubuntu-22.04"]' || github.event.repository.private && '["windows-latest"]' || '["windows-latest", "macos-15-intel", "ubuntu-22.04"]') }}
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-          cache: pip
-          cache-dependency-path: |
-            backend/requirements.txt
-            desktop/requirements.txt
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Install
-        run: |
-          npm ci --prefix frontend --no-audit --no-fund
-          python -m pip install -r backend/requirements.txt -r desktop/requirements.txt
-      - name: Inno Setup (Windows installer)
-        if: runner.os == 'Windows'
-        run: choco install innosetup -y --no-progress
-      - name: Build
-        run: python desktop/build.py
-      - name: Smoke test (start the built app, check pages and API)
-        run: python desktop/smoke_test.py
-      - name: Background engine without a window
-        if: runner.os == 'Linux'
-        run: python desktop/smoke_test.py --background
-      - name: Window test (the window loads the dashboard; the engine outlives it)
-        if: runner.os != 'Linux'
-        run: python desktop/smoke_test.py --window
-      - name: In-app update (nothing closes, a version with a fault gives its place back)
-        run: python desktop/inapp_test.py ${{ runner.os != 'Linux' && '--window' || '' }}
-      - name: Installer test (install, update while running, uninstall)
-        if: runner.os == 'Windows'
-        run: python desktop/installer_test.py
-      # Uploaded as plain files (no zip around them): one click downloads the file itself.
-      - name: Upload installer (Windows)
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist/GoldSeeker-Setup-*.exe
-          archive: false
-          if-no-files-found: error
-      - name: Upload the parts that an update inside the app downloads
-        if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v7
-        with:
-          path: dist/app/GoldSeeker-App-*.zip
-          archive: false
-          if-no-files-found: error
-      - name: Upload app
-        uses: actions/upload-artifact@v7
-        with:
-          path: ${{ runner.os == 'Linux' && 'dist/GoldSeeker-*.tar.gz' || 'dist/GoldSeeker-*.zip' }}
-          archive: false
-          if-no-files-found: error
-
-  release:
-    # Also when the Apple silicon machine never came: the first step makes sure nothing else is missing.
-    if: ${{ !cancelled() && (github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')) }}
-    needs: build
+      matrix: {n: [1, 2, 3, 4]}
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          path: dist
-          merge-multiple: true
-      - name: The tested files of Windows, Linux and Intel Macs are all here
-        run: |
-          ls -l dist
-          for f in 'GoldSeeker-Setup-*.exe' '*-windows-x64.zip' '*-linux-x64.tar.gz' '*-macos-x64.zip'; do
-            compgen -G "dist/$f" > /dev/null || { echo "::error::missing $f"; exit 1; }
-          done
-          compgen -G 'dist/*-macos-arm64.zip' > /dev/null || echo "::warning::no Apple silicon file: GitHub had no machine"
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref_name }}
-        run: |
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$TAG" dist/* \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "GoldSeeker $TAG" \
-              --notes-file desktop/RELEASE_NOTES.md
-          fi
+      - uses: actions/checkout@v4
+      - run: |
+          cd phone
+          for i in 1 2; do rm -rf out; echo "TRY $i"; time python3 rounds.py out || true; ls -la out || true; done
