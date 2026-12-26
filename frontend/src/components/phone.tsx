@@ -254,7 +254,8 @@ export function PhoneStatus() {
             <ul className="list-disc space-y-2 pl-5 text-sm text-ink-300">
               <li>Από εδώ δεν αλλάζει ούτε σβήνεται τίποτα στον υπολογιστή χωρίς το ναι σου εκεί.</li>
               <li>Τα δεδομένα φυλάγονται στο κινητό. Κράτα το με κωδικό ή Face ID.</li>
-              <li>Χάθηκε το κινητό; Στον υπολογιστή, στην ίδια σελίδα, πάτα «Κλείσιμο σύνδεσης» και σβήσε το κλειδί στο GitHub.</li>
+              <li>Χάθηκε το κινητό; Στον υπολογιστή, στην ίδια σελίδα, πάτα «Κλείσιμο σύνδεσης»: το GoldSeeker εδώ αδειάζει μόλις ανοίξει με ίντερνετ. Σβήσ&apos; το και από το iCloud (Εύρεση).</li>
+              <li>Μόνο στον υπολογιστή αλλάζουν: κωδικός και 2FA, backups, κλειδιά και όρια πληρωμών, Telegram και email, σύνδεση με Revolut X, backtests.</li>
               <li>Έκδοση {v.version}{v.pc_version && v.pc_version !== v.version ? `, ο υπολογιστής έχει την ${v.pc_version}` : ""}.</li>
             </ul>
             <Button variant="danger" className="mt-4" disabled={act.busy} onClick={() => void leave()}>Αποσύνδεση και διαγραφή από το κινητό</Button>

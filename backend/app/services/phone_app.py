@@ -41,7 +41,7 @@ ON_COMPUTER = "Αυτό γίνεται μόνο στον υπολογιστή."
 ALLOWED = re.compile(
     r"^/api/(portfolio/(transactions|fund|import)|watchlist|opportunities/scenarios|check|risk/weights|intelligence|notifications/(\d+/read|read-all|settings)$"
     r"|reminders|learning/(paper|benchmark)|journal|waits|plan|tax/documents|finance|venues|research|market/landscape|wallets|news|agent/(chat|messages)|today/visit"
-    r"|improvements(/page-error|/\d+)?$)")
+    r"|improvements(/page-error|/send|/\d+(/send)?)?$)")
 
 
 def allowed(method: str, path: str) -> bool:

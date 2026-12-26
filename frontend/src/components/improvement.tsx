@@ -7,6 +7,7 @@ import { del, patch, post } from "@/lib/api";
 import { athens } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import type { GitHubLink, Improvement } from "@/lib/types";
+import { PHONE } from "@/lib/where";
 
 const STATUS: Record<Improvement["status"], { label: string; tone: "default" | "gold" | "gain" | "warn" }> = {
   draft: { label: "Δεν στάλθηκε ακόμα", tone: "warn" },
@@ -39,7 +40,7 @@ export function RequestCard({
   const action = useAction();
   const s = STATUS[item.status];
   const draft = item.status === "draft";
-  const byHand = !link.connected || link.refused;
+  const byHand = !PHONE && (!link.connected || link.refused);
   const path = `/api/improvements/${item.id}`;
 
   async function change(fn: () => Promise<Improvement>) {
@@ -85,7 +86,7 @@ export function RequestCard({
       {draft && (item.lost || item.wanted) && (
         <p className="mt-2 text-xs text-ink-300">
           {item.lost && "Έγραφε «Στάλθηκε», αλλά στο GitHub δεν υπάρχει. "}
-          {link.refused ? "Λείπει μόνο η άδεια του κλειδιού. " : byHand ? "Θέλει μία σύνδεση, μία φορά. " : "Φεύγει μόνο του σε λίγα λεπτά. "}
+          {PHONE ? "Φεύγει μόλις πεις ναι στον υπολογιστή. " : link.refused ? "Λείπει μόνο η άδεια του κλειδιού. " : byHand ? "Θέλει μία σύνδεση, μία φορά. " : "Φεύγει μόνο του σε λίγα λεπτά. "}
           {byHand && <Link href="/improvements#connect" className="text-gold-300 underline">Δες πώς</Link>}
         </p>
       )}
@@ -96,7 +97,7 @@ export function RequestCard({
           <p className="whitespace-pre-wrap break-words">{item.reply}</p>
           {item.fixed_in && item.installed === false && (
             <p className="mt-2 text-xs text-ink-300">
-              Θέλει την έκδοση {item.fixed_in}. Πώς τη βάζεις: <Link href="/health#upgrade-guide" className="text-gold-300 underline">οδηγός αναβάθμισης</Link>
+              Θέλει την έκδοση {item.fixed_in}. {PHONE ? "Στο κινητό έρχεται μόνη της." : <>Πώς τη βάζεις: <Link href="/health#upgrade-guide" className="text-gold-300 underline">οδηγός αναβάθμισης</Link></>}
             </p>
           )}
         </div>
@@ -137,7 +138,7 @@ export function RequestCard({
                 </p>
               )}
               <div className="flex flex-wrap items-center gap-2">
-                {draft && link.connected && (
+                {draft && (PHONE ? !item.wanted : link.connected) && (
                   <Button onClick={() => void change(() => post<Improvement>(`${path}/send`))} disabled={action.busy || item.findings.length > 0}>
                     {action.busy ? "Στέλνω…" : "Στείλ' το στο Claude"}
                   </Button>

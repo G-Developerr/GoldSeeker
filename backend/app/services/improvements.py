@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 from app import background
 from app.core.config import get_settings
 from app.core.db import utcnow
+from app.core.device import on_phone
 from app.models import AgentMessage, ImprovementRequest, JobStatus, ProviderSecret, User
 from app.providers.github_issues import LABEL, TOKEN_RE, Issues, IssuesError, IssuesRefused, IssuesUnavailable
 from app.services import agent_nlu as nlu
@@ -460,9 +461,18 @@ def _sent(db: Session, user: User, row: ImprovementRequest, number: int | None) 
     db.commit()
 
 
+LEFT_EL = "Το κείμενο περιέχει {}. Σβήσ' το πρώτα από την «Αλλαγή κειμένου»."
+
+
 def send(db: Session, user: User, request_id: int, factory: IssuesFactory = default_issues) -> ImprovementRequest:
     row = mine(db, user, request_id)
     if row.status != "draft":
+        return row
+    if on_phone():  # the key is the computer's: there it leaves by itself, once the owner has said yes to it
+        if left := left_in(row, user):
+            raise ImprovementError(LEFT_EL.format(" και ".join(left)))
+        row.data = {**row.data, "wanted": True}
+        db.commit()
         return row
     key, whose = key_for(db)
     if key is None:
@@ -470,7 +480,7 @@ def send(db: Session, user: User, request_id: int, factory: IssuesFactory = defa
         db.commit()
         raise ImprovementError("Δεν έχεις συνδέσει το GitHub ακόμα. Γίνεται μία φορά, στα «Αιτήματα βελτίωσης», και μετά φεύγουν όλα μόνα τους.")
     if left := left_in(row, user):
-        raise ImprovementError(f"Το κείμενο περιέχει {' και '.join(left)}. Σβήσ' το πρώτα από την «Αλλαγή κειμένου».")
+        raise ImprovementError(LEFT_EL.format(" και ".join(left)))
     api = factory(key)
     try:
         # The answer to an earlier try may have been lost on the way: never the same request twice.

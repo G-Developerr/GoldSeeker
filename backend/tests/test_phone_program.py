@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "phone"))
 ON_COMPUTER = {
     "/api/agent/claude-key", "/api/agent/settings", "/api/auth/login", "/api/auth/logout", "/api/auth/password", "/api/auth/sessions/revoke-others",
     "/api/auth/sessions/{session_id}/revoke", "/api/auth/setup", "/api/auth/totp/begin", "/api/auth/totp/confirm", "/api/auth/totp/disable", "/api/desktop",
-    "/api/desktop/quit", "/api/improvements/refresh", "/api/improvements/send", "/api/improvements/token", "/api/improvements/{request_id}/send",
+    "/api/desktop/quit", "/api/improvements/refresh", "/api/improvements/token",
     "/api/improvements/{request_id}/sent", "/api/learning/backtests", "/api/notifications/channels/email", "/api/notifications/channels/telegram",
     "/api/notifications/channels/{channel}", "/api/notifications/channels/{channel}/test", "/api/phone/answer", "/api/phone/off", "/api/phone/on",
     "/api/phone/sync", "/api/privacy/delete-financial-data", "/api/push/devices", "/api/push/devices/{device_id}", "/api/remote/off", "/api/remote/on",

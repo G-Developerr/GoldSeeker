@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from app import background
 from app.core.db import utcnow
+from app.core.device import on_phone
 from app.core.format import coin_price
 from app.core.format import eur as format_eur
 from app.core.timeutil import athens_local
@@ -2098,7 +2099,7 @@ def schedule(ctx: Ctx) -> Section:
     last = news.last_fetch(ctx.db)
     if last:
         lines.append(f"Ειδήσεις: τις έφερα {ago(last)}.")
-    lines.append("Με κλειστό ή κοιμισμένο υπολογιστή δεν γίνεται σάρωση· κάνω μία μόλις ξανανοίξει. Για φρέσκια τιμή ρώτα με απευθείας, π.χ. «πόσο έχει το BTC;».")
+    lines.append(("Με κλειστή εφαρμογή δεν ψάχνω από εδώ· μόλις με ανοίξεις παίρνω ό,τι έκανε ο υπολογιστής. " if on_phone() else "Με κλειστό ή κοιμισμένο υπολογιστή δεν γίνεται σάρωση· κάνω μία μόλις ξανανοίξει. ") + "Για φρέσκια τιμή ρώτα με απευθείας, π.χ. «πόσο έχει το BTC;».")
     return Section("\n".join(lines), [("Κέντρο Έρευνας", "/research")], ["Τι βρήκες στην τελευταία σάρωση;", "Πόσο έχει το BTC;"])
 
 
@@ -2106,11 +2107,14 @@ COMPUTER = f"υπολογιστη*|pc|{nlu.MACHINE}"
 WINDOW_CLOSED = ("παρασκηνι*|ελαχιστοποι*", f"{nlu.ASLEEP} εφαρμογη|προγραμμα|παραθυρο|{COMPUTER}", f"{COMPUTER} {nlu.ASLEEP}")
 
 
+ON_THE_PHONE = "Στο κινητό σου δουλεύω και τότε, αν με έχεις βάλει από τη σελίδα «Κινητό & τάμπλετ»."
+
+
 def window_closed(ctx: Ctx) -> Section:
     """Does it keep working when the window, or the computer, is closed?"""
     t = ctx.plan.tokens
     if nlu.has(t, COMPUTER) and not nlu.has(t, "παραθυρο|εφαρμογη|προγραμμα|παρασκηνι*|ελαχιστοποι*"):
-        text = "Όχι: με τον υπολογιστή κλειστό ή σε αναστολή δεν τρέχει τίποτα. Συνεχίζω μόνος μου μόλις ξανανοίξει, και κάνω τότε τη σάρωση που έλειψε."
+        text = f"Όχι: με τον υπολογιστή κλειστό ή σε αναστολή δεν τρέχει τίποτα εδώ. Συνεχίζω μόνος μου μόλις ξανανοίξει, και κάνω τότε τη σάρωση που έλειψε.\n{ON_THE_PHONE}"
         return Section(text, [("Υγεία Συστήματος", "/health")], ["Πότε είναι η επόμενη σάρωση;"], ["Ρυθμίσεις της εφαρμογής"])
     if background.current is None:
         text = "Δουλεύω όσο τρέχει το πρόγραμμα. Το ελαχιστοποιημένο παράθυρο δεν αλλάζει τίποτα."
@@ -2119,7 +2123,7 @@ def window_closed(ctx: Ctx) -> Section:
         text += "Θα με βρεις στο εικονίδιο δίπλα στο ρολόι." if background.system_name() == "windows" else "Με κλείνεις εντελώς από την Υγεία Συστήματος."
     else:
         text = "Τώρα όχι: έχεις επιλέξει να σταματώ όταν κλείνει το παράθυρο. Αλλάζει στην Υγεία Συστήματος. Ελαχιστοποιημένος δουλεύω κανονικά."
-    text += "\nΜε τον υπολογιστή κλειστό ή σε αναστολή δεν τρέχει τίποτα· συνεχίζω μόλις ξανανοίξει."
+    text += f"\nΜε τον υπολογιστή κλειστό ή σε αναστολή δεν τρέχει τίποτα εδώ· συνεχίζω μόλις ξανανοίξει. {ON_THE_PHONE}"
     return Section(text, [("Υγεία Συστήματος", "/health")], ["Πότε είναι η επόμενη σάρωση;"], ["Ρυθμίσεις της εφαρμογής"])
 
 
@@ -2133,27 +2137,27 @@ def other_devices(ctx: Ctx) -> Section:
                 "Χωρίς κανένα από τα δύο δεν μπορώ να το ανοίξω: μην αποσυνδεθείς από τον υπολογιστή και κατέβασε αμέσως τα δεδομένα σου από την Ασφάλεια (Εξαγωγή).")
         return Section(text, [("Ασφάλεια", "/security")], [], ["Οδηγίες της εφαρμογής"])
     if nlu.lost_phone(t):
-        text = ("Κάνε τα εξής, με αυτή τη σειρά:\n1. Στη σελίδα «Κινητό & τάμπλετ» πάτα Αποσύνδεση δίπλα στο κινητό, ή κλείσε την πρόσβαση για όλες τις συσκευές.\n"
-                "2. Στο Tailscale αφαίρεσε το κινητό από τις συσκευές σου.\n3. Άλλαξε τον κωδικό σου στην Ασφάλεια. "
-                "Αν οι κωδικοί 2FA ήταν μόνο σε εκείνο το κινητό, βάλε το γραμμένο κλειδί του 2FA στο καινούριο, και μην αποσυνδεθείς από τον υπολογιστή πριν δουλέψει.\n"
-                "Στο κινητό δεν μένουν ποσά ούτε κωδικοί του GoldSeeker.")
+        text = ("Κάνε τα εξής, με αυτή τη σειρά:\n1. Στον υπολογιστή, στη σελίδα «Κινητό & τάμπλετ», πάτα «Κλείσιμο σύνδεσης». Μόλις ανοίξει το GoldSeeker σε εκείνο το κινητό με ίντερνετ, αδειάζει μόνο του.\n"
+                "2. Σβήσε και το ίδιο το κινητό από μακριά: για iPhone από το icloud.com/find, για Android από το google.com/android/find.\n"
+                "3. Άλλαξε τον κωδικό σου στην Ασφάλεια. Αν οι κωδικοί 2FA ήταν μόνο σε εκείνο το κινητό, βάλε το γραμμένο κλειδί του 2FA στο καινούριο, και μην αποσυνδεθείς από τον υπολογιστή πριν δουλέψει.\n"
+                "4. Αν το κινητό έβλεπε τον υπολογιστή και με Tailscale, πάτα Αποσύνδεση δίπλα του στην ίδια σελίδα και αφαίρεσέ το από το Tailscale.\n"
+                "Στο καινούριο κινητό ανοίγεις ξανά τη σύνδεση και σκανάρεις τον νέο κωδικό.")
         return Section(text, [phone, ("Ασφάλεια", "/security")], [], ["Οδηγίες της εφαρμογής"])
     if nlu.has(t, "2fa"):
         text = "Άνοιξε την Ασφάλεια στον υπολογιστή και πάτα Ενεργοποίηση 2FA. Σκάναρε τον κωδικό QR με μια εφαρμογή κωδικών στο κινητό και γράψε τα 6 ψηφία που δείχνει. Γράψε και το κλειδί σε χαρτί: με αυτό ξαναμπαίνεις αν χάσεις το κινητό."
         return Section(text, [("Ασφάλεια", "/security")], ["Πώς το ανοίγω στο κινητό;"], ["Οδηγίες της εφαρμογής"])
     if nlu.has(t, "ειδοποι*"):
-        text = ("Έρχονται στην οθόνη του κινητού, και κλειδωμένη. Άνοιξε το GoldSeeker στο κινητό, πήγαινε στις Ειδοποιήσεις και πάτα «Ενεργοποίηση» στην κάρτα «Σε αυτή τη συσκευή».\n"
-                "Στο iPhone και στο iPad θέλει iOS 16.4 ή νεότερο, και πρώτα το εικονίδιο στην οθόνη Αφετηρίας: από το Safari μόνο του δεν γίνεται.\n"
-                "Διαλέγεις τι θα σου στέλνω, και τα μηνύματα δεν έχουν ποτέ τα ποσά σου. Μπορείς να έχεις και Telegram ή email.")
+        text = ("Στο GoldSeeker του κινητού τις βλέπεις μόλις το ανοίξεις: με κλειστή εφαρμογή το κινητό δεν αφήνει να τρέχει τίποτα.\n"
+                "Για μήνυμα και με κλειδωμένη οθόνη, όσο είναι ανοιχτός ο υπολογιστής, ο δωρεάν τρόπος είναι το Telegram ή το email: ρυθμίζονται στις «Ειδοποιήσεις». Τα μηνύματα δεν έχουν ποτέ τα ποσά σου.")
         return Section(text, [("Ειδοποιήσεις", "/notifications"), phone], ["Πώς το ανοίγω στο κινητό;"], ["Οδηγίες της εφαρμογής"])
     if nlu.says(t, nlu.MACHINE) and not nlu.says(t, nlu.PHONE):
         text = ("Ναι: υπάρχει έκδοση για Windows, Mac και Linux, με τις ίδιες λειτουργίες. Τρέξε με στον έναν υπολογιστή που μένει περισσότερο ανοιχτός. "
-                "Δύο εγκαταστάσεις δεν μοιράζονται δεδομένα· από τον δεύτερο υπολογιστή μπαίνεις όπως από το κινητό.")
+                "Δύο υπολογιστές δεν μοιράζονται δεδομένα· το κινητό όμως έχει τα ίδια με αυτόν εδώ.")
         return Section(text, [phone], ["Πώς το ανοίγω στο κινητό;"], ["Οδηγίες της εφαρμογής"])
-    text = ("Ναι, σε iPhone, iPad και Android, με όλες τις λειτουργίες. Είναι κλειστό μέχρι να το ανοίξεις εσύ, στη σελίδα «Κινητό & τάμπλετ»:\n"
-            "1. Κλείδωσε την είσοδο με 2FA.\n2. Βάλε το Tailscale στον υπολογιστή και στο κινητό, με τον ίδιο λογαριασμό.\n"
-            "3. Άνοιξε την πρόσβαση και σκάναρε τον κωδικό QR.\n4. Βάλε το εικονίδιο στην αρχική οθόνη.\n"
-            "Τρέχω στον υπολογιστή σου, οπότε πρέπει να είναι ανοιχτός.")
+    text = ("Ναι, σε iPhone, iPad και Android, με τα ίδια δεδομένα, και με κλειστό τον υπολογιστή. Χωρίς App Store, δωρεάν. Όλα ξεκινούν από τη σελίδα «Κινητό & τάμπλετ»:\n"
+            "1. Άνοιξε εκεί τη σύνδεση. Θέλει 2FA, και γίνεται μία φορά.\n2. Στο κινητό άνοιξε τη διεύθυνση που σου δείχνει (στο iPhone με το Safari) και βάλε το εικονίδιο στην αρχική οθόνη.\n"
+            "3. Άνοιξέ το και σκάναρε τον κωδικό QR του υπολογιστή.\n"
+            "Ό,τι γράφεις στο κινητό μπαίνει εδώ μόνο αφού πεις ναι, και πριν από αυτό κρατάω αντίγραφο ασφαλείας.")
     return Section(text, [phone], ["Πώς βάζω ειδοποιήσεις στο κινητό;"], ["Οδηγίες της εφαρμογής"])
 
 
@@ -2166,8 +2170,9 @@ def app_request(ctx: Ctx) -> Section:
         if not rows:
             return Section("Δεν έχεις στείλει κανένα αίτημα ακόμα. Αν κάτι λείπει ή χάλασε, πες μου τι και το γράφω εγώ.", [page], [], ["Τα αιτήματά σου"])
         n = {s: sum(r.status == s for r in rows) for s in ("draft", "sent", "fixed", "declined")}
-        parts = [f"{n[s]} {label}" for s, label in (("draft", "περιμένουν να τα στείλεις"), ("sent", "στάλθηκαν"), ("fixed", "έγιναν"), ("declined", "δεν θα γίνουν")) if n[s]]
-        lines = ["Αιτήματα: " + ", ".join(parts) + "."]
+        waits = ("περιμένει το ναι σου στον υπολογιστή", "περιμένουν το ναι σου στον υπολογιστή") if on_phone() else ("περιμένει να το στείλεις", "περιμένουν να τα στείλεις")
+        said = (("draft", *waits), ("sent", "στάλθηκε", "στάλθηκαν"), ("fixed", "έγινε", "έγιναν"), ("declined", "δεν θα γίνει", "δεν θα γίνουν"))
+        lines = ["Αιτήματα: " + ", ".join(count(n[s], one, many) for s, one, many in said if n[s]) + "."]
         for r in [r for r in rows if r.data.get("reply")][:2]:
             lines.append(f"• {r.data['title']}\n  " + (f"Έγινε στην έκδοση {r.fixed_in}." if r.status == "fixed" and r.fixed_in else " ".join(r.data["reply"].split())[:200]))
         return Section("\n".join(lines), [page], ["Πώς βάζω νέα έκδοση;"], ["Τα αιτήματά σου"])
@@ -2210,6 +2215,8 @@ def send_request(ctx: Ctx) -> Section:
         improvements.send(ctx.db, ctx.user, row.id, ctx.issues_factory)
     except improvements.ImprovementError as e:
         return Section(f"Δεν έφυγε ακόμα. {e}", page, request=row.id)
+    if on_phone():
+        return Section("Το κράτησα. Φεύγει για το Claude μόλις πεις ναι στον υπολογιστή, εκεί που θα σε ρωτήσει για όσα έγραψες στο κινητό.", page, request=row.id)
     return Section("Στάλθηκε. Το είδα στο GitHub, οπότε το Claude το έχει. Μόλις απαντήσει, σε ειδοποιώ μέσα στην εφαρμογή.", page, request=row.id)
 
 
@@ -2278,7 +2285,7 @@ def tried_everything(ctx: Ctx) -> Section:
 def health_info(ctx: Ctx) -> Section:
     if nlu.has(ctx.plan.tokens, *WINDOW_CLOSED):
         return window_closed(ctx)
-    if nlu.wants_test(ctx.plan.tokens):
+    if nlu.wants_test(ctx.plan.tokens) and not on_phone():
         return tried_everything(ctx)
     r = health.report(ctx.db)
     bad = [c for c in r["checks"] if c["status"] != "ok"]
@@ -2286,7 +2293,8 @@ def health_info(ctx: Ctx) -> Section:
     lines += [f"⚠ {c['title']}: {c['detail']}" for c in bad]
     show = {"backup", "drill", "research"} if not nlu.has(ctx.plan.tokens, "χωρο", "δισκο*", "πηγεσ") else {"backup", "disk", "providers", "database"}
     lines += [f"• {c['title']}: {c['detail']}" for c in r["checks"] if c["status"] == "ok" and c["key"] in show]
-    return Section("\n".join(lines), [("Υγεία Συστήματος", "/health"), ("Backups", "/security#backups")], ["Πότε είναι η επόμενη σάρωση;"], ["Έλεγχοι συστήματος"])
+    links = [("Πηγές Δεδομένων", "/data-sources")] if on_phone() else [("Υγεία Συστήματος", "/health"), ("Backups", "/security#backups")]
+    return Section("\n".join(lines), links, ["Πότε είναι η επόμενη σάρωση;"], ["Έλεγχοι συστήματος"])
 
 
 GLOSSARY: dict[str, tuple[str, str]] = {
@@ -2385,7 +2393,7 @@ def cost(ctx: Ctx) -> Section:
         "Κανόνας #1: δεν πληρώνουμε τίποτα χωρίς το δικό σου ΟΚ.\n"
         "Τώρα απαντάω δωρεάν, με τα δεδομένα της εφαρμογής και δημόσιες πηγές.\n"
         "Για ελεύθερη συζήτηση υπάρχουν δύο δρόμοι:\n"
-        "• Ollama: δωρεάν μοντέλο στον υπολογιστή σου. Το εγκαθιστάς από το ollama.com, κατεβάζεις ένα μοντέλο και το διαλέγεις στις Ρυθμίσεις μου. Θέλει αρκετή μνήμη (από 8 GB και πάνω).\n"
+        "• Ollama: δωρεάν μοντέλο, μόνο στον υπολογιστή σου. Το εγκαθιστάς από το ollama.com, κατεβάζεις ένα μοντέλο και το διαλέγεις στις Ρυθμίσεις μου. Θέλει αρκετή μνήμη (από 8 GB και πάνω).\n"
         "• Claude: πιο δυνατό, με πληρωμή ανά χρήση. Χρειάζεται κλειδί Claude API (η συνδρομή claude.ai δεν δουλεύει εδώ) και μηνιαίο όριο που εγκρίνεις εσύ στον «Κανόνα #1». Ένα μήνυμα κοστίζει συνήθως λίγα λεπτά του ευρώ και το όριο δεν ξεπερνιέται ποτέ.",
         [("Κανόνας #1", "/rule-1")], ["Τι μπορείς να κάνεις;"],
     )  # fmt: skip
@@ -2658,6 +2666,10 @@ class Answer:
     request: int | None = None
 
 
+def _said(ctx: Ctx, intent: str) -> Section:
+    return on_phone() and agent_phone.instead(ctx, intent) or SKILLS[intent](ctx)
+
+
 def run(ctx: Ctx) -> Answer:
     """Run every skill of the plan and join the answers."""
     sections: list[Section] = []
@@ -2668,10 +2680,10 @@ def run(ctx: Ctx) -> Answer:
             sections.append(_outside(ctx, word))
         if not plan.coins:
             keep = [i for i in plan.intents if i in ("news", "limits", "portfolio", "paper", "dca", "weekly", "journal", "statement", "today", "concept", "rule")]
-            sections += [SKILLS[i](ctx) for i in keep]
+            sections += [_said(ctx, i) for i in keep]
             return _join(sections)
     for intent in plan.intents:
-        sections.append(SKILLS[intent](ctx))
+        sections.append(_said(ctx, intent))
     answer = _join(sections)
     if not plan.confident and plan.maybe:
         # Not sure what was meant: offer the other readings first.
@@ -2684,7 +2696,7 @@ def run(ctx: Ctx) -> Answer:
 def _join(sections: list[Section]) -> Answer:
     links: dict[str, str] = {}
     for s in sections:
-        for label, href in s.links:
+        for label, href in agent_phone.links(s.links) if on_phone() else s.links:
             links.setdefault(href, label)
     unique = lambda xs: list(dict.fromkeys(xs))  # noqa: E731
     texts = unique(s.text for s in sections)
@@ -2697,4 +2709,4 @@ def _join(sections: list[Section]) -> Answer:
     )  # fmt: skip
 
 
-from app.services import agent_answers  # noqa: E402, F401 - it adds its topics to SKILLS and reads the helpers above
+from app.services import agent_answers, agent_phone  # noqa: E402, F401 - they read the helpers above, and the first adds its topics to SKILLS

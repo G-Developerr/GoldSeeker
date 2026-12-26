@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import sqlite_file, utcnow
+from app.core.device import on_phone
 from app.models import (
     Notification,
     ProviderBudget,
@@ -87,7 +88,7 @@ def check_database(db: Session) -> dict[str, Any]:
         db.rollback()
         return _check("database", "Βάση δεδομένων", "critical", "Η βάση δεν απαντά.")
     name = db.get_bind().dialect.name
-    kind = "SQLite (αρχείο σε αυτόν τον υπολογιστή)" if name == "sqlite" else "PostgreSQL" if name == "postgresql" else name
+    kind = f"SQLite (αρχείο σε {'αυτό το κινητό' if on_phone() else 'αυτόν τον υπολογιστή'})" if name == "sqlite" else "PostgreSQL" if name == "postgresql" else name
     return _check("database", "Βάση δεδομένων", "ok", f"{kind} · μέγεθος {_size(db_size(db))}")
 
 
@@ -111,14 +112,14 @@ def check_research(db: Session, now: datetime) -> list[dict[str, Any]]:
                          .order_by(ResearchCycle.started_at.desc()).limit(1)).first()
     running = db.scalars(select(ResearchCycle).where(ResearchCycle.status == "running").limit(1)).first()
     out = []
-    if not s.research_scheduler_enabled:
+    if not s.research_scheduler_enabled and not on_phone():
         out.append(_check("research", "Κύκλος έρευνας", "warning", "Ο αυτόματος κύκλος είναι κλειστός σε αυτή την εγκατάσταση.", link="/research"))
     elif last_ok is None:
         out.append(_check("research", "Κύκλος έρευνας", "unknown" if running else "warning",
                           "Ο πρώτος κύκλος τρέχει τώρα." if running else "Δεν έχει ολοκληρωθεί ακόμα κανένας κύκλος.", link="/research"))
     else:
         age = now - (last_ok.finished_at or last_ok.started_at)
-        status = "critical" if age > every * 6 else "warning" if age > every * 2 + timedelta(minutes=30) else "ok"
+        status = "critical" if age > every * 6 and not on_phone() else "warning" if age > every * 2 + timedelta(minutes=30) else "ok"
         extra, link = " · μερικά δεδομένα" if last_ok.status == "partial" else "", "/research"
         only = (last_ok.data_warnings or [None])[0] if len(last_ok.data_warnings or []) == 1 else None
         if only and only.startswith("venue_listing_unknown:"):
@@ -242,8 +243,7 @@ def report(db: Session, now: datetime | None = None) -> dict[str, Any]:
         *check_research(db, now),
         check_providers(db, now),
         check_jobs(db),
-        *check_backups(db, now),
-        check_disk(cfg["dir"]),
+        *([] if on_phone() else [*check_backups(db, now), check_disk(cfg["dir"])]),  # the computer keeps them
         check_outcomes(db, now),
         check_notifications(db, now),
     ]

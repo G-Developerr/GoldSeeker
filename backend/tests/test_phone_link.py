@@ -466,7 +466,7 @@ def test_small_things_do_not_ask(db: Session, pair: tuple[User, Handset], make: 
     phone.do(lambda d, me: watchlist.remove(d, me, 1))
     phone.push()
     assert phone_link.sync(db, make) == 1
-    assert _answer(db, u) == {"added": 3, "left_out": []}
+    assert _answer(db, u) == {"added": 1, "left_out": []}  # what was asked; the other two go in with it
     db.expire_all()
     assert db.scalars(select(Notification)).one().read_at is not None and db.scalars(select(AgentMessage)).one().content == "γεια"
 

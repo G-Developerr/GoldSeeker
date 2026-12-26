@@ -12,6 +12,7 @@ import { athens, count } from "@/lib/format";
 import { NOTIFICATIONS_CHANGED, useAction, useApi } from "@/lib/hooks";
 import { TimePick } from "@/components/when";
 import type { Delivery, NotificationItem, NotificationSettings } from "@/lib/types";
+import { PHONE } from "@/lib/where";
 
 const changed = () => window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
 
@@ -363,7 +364,7 @@ function Preferences({ s, outside, onSaved }: { s: NotificationSettings; outside
             Τα κρίσιμα (π.χ. hack σε νόμισμα που έχεις) να έρχονται αμέσως, ακόμα και τη νύχτα
           </label>
           <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-ink-400">Ημερήσια σύνοψη</h3>
-          <Field label="Ώρα" hint="Φτιάχνεται από τον πιο πρόσφατο κύκλο έρευνας. Αν ο υπολογιστής είναι κλειστός, μόλις ανοίξει.">
+          <Field label="Ώρα" hint="Φτιάχνεται από τον πιο πρόσφατο κύκλο έρευνας. Αν το GoldSeeker είναι κλειστό εκείνη την ώρα, μόλις ανοίξει.">
             <Select className="w-32" value={draft.daily_report_hour} onChange={(e) => change({ ...draft, daily_report_hour: Number(e.target.value) })}>
               {Array.from({ length: 24 }, (_, h) => (
                 <option key={h} value={h}>
@@ -373,7 +374,7 @@ function Preferences({ s, outside, onSaved }: { s: NotificationSettings; outside
             </Select>
           </Field>
           <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wider text-ink-400">Εβδομαδιαία ανασκόπηση</h3>
-          <Field label="Κάθε Κυριακή στις" hint="Αν ο υπολογιστής είναι κλειστός, γράφεται μόλις ανοίξει.">
+          <Field label="Κάθε Κυριακή στις" hint="Αν το GoldSeeker είναι κλειστό εκείνη την ώρα, γράφεται μόλις ανοίξει.">
             <Select className="w-32" value={draft.weekly_review_hour} onChange={(e) => change({ ...draft, weekly_review_hour: Number(e.target.value) })}>
               {Array.from({ length: 24 }, (_, h) => (
                 <option key={h} value={h}>
@@ -429,7 +430,7 @@ export default function NotificationsPage() {
         {data && (
           <>
             <Preferences s={data} outside={outside} onSaved={setData} />
-            {!outside && <InAppOnly onMore={() => setMore(true)} />}
+            {!outside && !PHONE && <InAppOnly onMore={() => setMore(true)} />}
             {outside && <div className="grid gap-6 lg:grid-cols-2">
               <PushCard onChanged={() => void page.reload()} />
               <TelegramCard s={data} onSaved={setData} />

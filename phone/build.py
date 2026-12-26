@@ -68,9 +68,10 @@ def unpacked(archive: Path, wanted: Callable[[str], bool]) -> Iterator[tuple[str
                 yield name, tar.extractfile(m).read()  # type: ignore[union-attr]
 
 
-def engine(archive: Path, out: Path) -> None:
+def engine(archive: Path | None, out: Path) -> None:
     kept = ROOT / "build" / f"pyodide-{PYODIDE}"  # taken out of the big archive once
     if not (kept / "ready").is_file():
+        archive = pyodide(archive)
         kept.mkdir(parents=True, exist_ok=True)
         # Read from the start to the end: going back in such an archive means unpacking it again.
         lock = json.loads(next(body for name, body in unpacked(archive, lambda name: name == "pyodide-lock.json")))
@@ -176,7 +177,7 @@ def main() -> None:
     pages(a.out, a.base)
     inside = a.out / "engine"
     inside.mkdir()
-    engine(pyodide(a.pyodide), inside)
+    engine(a.pyodide, inside)
     (inside / "goldseeker.zip").write_bytes(program())
     for name in ("boot.py", "worker.js"):
         shutil.copyfile(HERE / name, inside / name)

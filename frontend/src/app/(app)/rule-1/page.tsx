@@ -10,6 +10,7 @@ import { useAction, useApi } from "@/lib/hooks";
 import { PROVIDER_CATEGORY } from "@/lib/labels";
 import { readAmount } from "@/lib/numbers";
 import type { ProviderRow, SpendOverview } from "@/lib/types";
+import { PHONE } from "@/lib/where";
 
 interface LedgerRow {
   provider_key: string;
@@ -67,6 +68,7 @@ export default function RuleOnePage() {
     <>
       <Stale of={ov} />
       <PageHeader title="Κανόνας #1" subtitle="Καμία πληρωμή χωρίς το δικό σου ΟΚ. Αν δεν απαντήσεις σε ένα αίτημα, η απάντηση είναι όχι." />
+      {PHONE && <p className="mb-4 text-xs text-ink-400">Εγκρίσεις και όρια αλλάζουν μόνο στον υπολογιστή.</p>}
       {act.error && !budgetFor && <div className="mb-4"><Alert tone="critical">{act.error}</Alert></div>}
 
       <div className="mb-6 grid gap-4 grid-cols-2 sm:grid-cols-3">
@@ -85,10 +87,10 @@ export default function RuleOnePage() {
                   <div className="text-ink-300">{r.reason}</div>
                   <div className="text-xs text-ink-400">Λήγει (= όχι) {athens(r.expires_at)}</div>
                 </div>
-                <div className="flex gap-2">
+                {!PHONE && <div className="flex gap-2">
                   <Button onClick={() => decide(r.id, true)} disabled={act.busy}>Έγκριση</Button>
                   <Button variant="ghost" onClick={() => decide(r.id, false)} disabled={act.busy}>Απόρριψη</Button>
-                </div>
+                </div>}
               </li>
             ))}
           </ul>
@@ -108,13 +110,13 @@ export default function RuleOnePage() {
                 </div>
                 {!p.locked && <div className="mt-0.5 text-xs text-ink-400">Ξοδεύτηκαν {spent(p.spent_this_month_eur)} αυτόν τον μήνα</div>}
               </div>
-              <div className="flex gap-2">
+              {!PHONE && <div className="flex gap-2">
                 {p.locked ? (
                   <Button variant="ghost" onClick={() => { setBudgetFor(p); setCap(""); act.setError(null); }}>Έγκριση ορίου</Button>
                 ) : (
                   <Button variant="danger" onClick={() => revoke(p.key)} disabled={act.busy}>Ανάκληση</Button>
                 )}
-              </div>
+              </div>}
             </div>
           ))}
         </div>
