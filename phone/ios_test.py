@@ -213,15 +213,18 @@ def main() -> None:
     s = d = None
     try:
         d = driver()
-        for left in (2, 1, 0):
+        for left in (4, 3, 2, 1, 0):
             try:
                 s = Safari(udid)
                 break
-            except RuntimeError as e:  # the simulator is still busy with its first minutes
+            except (RuntimeError, OSError) as e:  # the simulator is still busy with its first minutes
                 if not left:
                     raise
                 say(f"once more: {str(e)[:200]}")
-                time.sleep(20)
+                d.terminate()  # and the Safari of the first try is still paired with it
+                subprocess.run(["xcrun", "simctl", "terminate", udid, "com.apple.mobilesafari"], check=False, capture_output=True, timeout=120)
+                time.sleep(30)
+                d = driver()
         assert s
         say("Safari is open")
         s.go(f"http://localhost:{PORT}{BASE}")

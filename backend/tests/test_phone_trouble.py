@@ -4,6 +4,7 @@ written by somebody else. The computer keeps what it has, and says why something
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -593,12 +594,15 @@ def test_nothing_is_kept_in_the_open(db: Session, pair: Pair, make: Make) -> Non
     phone.do(lambda d, me: reminders.add(d, me, utcnow() + timedelta(days=1), "πλήρωσε το ενοίκιο 650"))
     goes_to_the_computer(db, phone, make)
 
-    def stored() -> str:
+    def seen() -> list[str]:
+        """Whole words only: the time …:47.239650 and what is locked have any three letters in them now and then."""
         db.expire_all()
-        return " ".join(str(tuple(r)) for t in ("app_settings", "provider_secrets", "notifications", "audit_log") for r in db.execute(text(f"SELECT * FROM {t}")))  # noqa: S608 - fixed names
+        rows = " ".join(str(tuple(r)) for t in ("app_settings", "provider_secrets", "notifications", "audit_log") for r in db.execute(text(f"SELECT * FROM {t}")))  # noqa: S608 - fixed names
+        rows = re.sub(r"\\+u([0-9a-f]{4})", lambda m: chr(int(m[1], 16)), rows)  # Greek inside JSON
+        return [x for x in ("ενοίκιο", "650", "ETH", "0,5", TOKEN) if re.search(rf"(?<!\w){re.escape(x)}(?!\w)", rows)]
 
     for _ in range(2):
-        assert not any(x in stored() for x in ("ενοίκιο", "650", "ETH", "0,5", TOKEN))
+        assert seen() == []
         if phone_link.view(db, u)["waiting"]:
             answer(db, u)
     assert phone_link.view(db, u)["results"][0]["lines"]

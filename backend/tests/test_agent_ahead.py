@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from datetime import UTC, date, datetime, timedelta
@@ -130,7 +131,7 @@ def test_links_and_next_questions_of_private_answers_are_encrypted(db: Session, 
     agent.chat(db, u, "πόσα έβαλα στο SOL;", live_factory=Live)  # type: ignore[arg-type]
     row = db.query(AgentMessage).order_by(AgentMessage.id.desc()).first()
     assert row is not None and row.private and "SOL" in str(row.extra["ask"])
-    assert "SOL" not in str(db.execute(text("SELECT content, meta, secret, secret_meta FROM agent_messages")).all())
+    assert not re.search(r"\bSOL\b", str(db.execute(text("SELECT content, meta, secret, secret_meta FROM agent_messages")).all()))
     old = AgentMessage(role="agent", content="", secret="x", private=True, meta={"links": [], "ask": ["Πόσα έβαλα στο SOL;"]})
     db.add(old)
     db.commit()
