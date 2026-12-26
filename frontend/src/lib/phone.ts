@@ -256,8 +256,9 @@ export async function work(job: string): Promise<void> {
   if (scan) {
     const got = await made;
     made = got ? next() : Promise.resolve(null);
-    const scanEnd = await rpc<PhoneState["scanEnd"]>("take", { db: got?.db ?? null, upto: from?.upto ?? 0, base: from?.base ?? null }).catch(() => "failed" as const);
-    mark(false);
+    const answer = await rpc<PhoneState["scanEnd"]>("take", { db: got?.db ?? null, upto: from?.upto ?? 0, base: from?.base ?? null }).catch(() => null);
+    const scanEnd = answer ?? "failed";
+    if (answer) mark(false); // it is written down there now, also that it was lost
     void awake?.release().catch(() => undefined);
     set({ scanning: false, scanEnd });
     refreshPages();
@@ -293,25 +294,48 @@ function watch(r: ServiceWorkerRegistration) {
   const see = () => {
     if (r.waiting && navigator.serviceWorker.controller) set({ newer: true });
   };
+  const follow = () => r.installing?.addEventListener("statechange", see);
   see();
-  r.addEventListener("updatefound", () => r.installing?.addEventListener("statechange", see));
+  follow();
+  r.addEventListener("updatefound", follow);
 }
 
-/** The first time the whole program comes down, with its progress. After that it opens from the phone. */
+/** The first time the whole program comes down, with its progress. After that it opens from the phone, at once: a newer version comes
+ * in meanwhile, and nothing here may wait for it (`register` does). */
 async function keepProgram() {
   if (!("serviceWorker" in navigator)) return;
   const own = navigator.serviceWorker;
   own.addEventListener("message", ({ data }: MessageEvent<{ download?: PhoneState["download"] }>) => {
     if (data?.download && state.stage === "download") set({ download: data.download });
   });
+  const taken = new Promise<void>((ok) => own.addEventListener("controllerchange", () => ok(), { once: true }));
+  const soon = () => new Promise<void>((ok) => window.setTimeout(ok, 3000));
+  const had = await own.getRegistration(`${BASE}/`);
+  if (had?.active) {
+    watch(had);
+    void had.update().catch(() => undefined);
+    if (own.controller) return;
+    had.active.postMessage("claim");
+    return Promise.race([taken, soon()]);
+  }
+  set({ stage: "download" });
   const r = await own.register(`${BASE}/sw.js`, { scope: `${BASE}/`, updateViaCache: "none" });
   watch(r);
   if (own.controller) return;
-  set({ stage: "download" });
+  const failed = new Promise<void>((ok) => r.installing?.addEventListener("statechange", (e) => (e.target as ServiceWorker).state === "redundant" && ok()));
+  await Promise.race([taken, failed, own.ready.then(soon)]);
+}
+
+/** When the app does not open any more: nothing of it stays on this phone, and it starts from the beginning. */
+export async function startOver() {
+  engine?.terminate();
+  second?.terminate();
   await new Promise<void>((ok) => {
-    own.addEventListener("controllerchange", () => ok(), { once: true });
-    r.installing?.addEventListener("statechange", (e) => (e.target as ServiceWorker).state === "redundant" && ok());
+    const gone = indexedDB.deleteDatabase("goldseeker");
+    gone.onsuccess = gone.onerror = gone.onblocked = () => ok();
   });
+  mark(false);
+  window.location.reload();
 }
 
 export function takeNewer() {

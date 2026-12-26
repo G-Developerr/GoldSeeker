@@ -68,7 +68,8 @@ class DataRepo:
                         raise NoAnswer("Το GitHub απαντά πολύ αργά. Θα ξαναδοκιμάσω μόνο μου.")
         except httpx.HTTPError as e:
             raise NoAnswer("Το GitHub δεν απάντησε. Έλεγξε τη σύνδεση· θα ξαναδοκιμάσω μόνο μου.") from e
-        if r.status_code >= 500 or r.status_code == 429 or (r.status_code == 403 and (r.headers.get("x-ratelimit-remaining") == "0" or "retry-after" in r.headers)):
+        slower = r.headers.get("x-ratelimit-remaining") == "0" or "retry-after" in r.headers or b"rate limit" in bytes(body[:2000]).lower()
+        if r.status_code >= 500 or r.status_code == 429 or (r.status_code == 403 and slower):
             raise NoAnswer("Το GitHub είναι απασχολημένο τώρα. Θα ξαναδοκιμάσω μόνο μου.")
         if r.status_code == 401:
             raise Refused("Το κλειδί του GitHub δεν ισχύει ή έληξε. Βάλε καινούριο.")

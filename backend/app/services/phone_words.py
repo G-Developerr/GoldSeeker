@@ -14,15 +14,19 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.format import coin_price, eur
 from app.core.timeutil import athens_local
-from app.models import User
+from app.models import AssetAssessment, PortfolioTransaction, User, WatchlistItem
 from app.services import phone_data
 
 UNKNOWN = "Κάτι που δεν αναγνωρίζει αυτή η έκδοση: δεν θα μπει."
 MOST_TRADES = 40  # of an imported file; the rest are counted
+MAJORS = {"BTC": "bitcoin", "ETH": "ethereum"}
+FEES = (("maker_fee_pct", "χρέωση maker"), ("taker_fee_pct", "χρέωση taker"), ("flat_fee_pct", "χρέωση"), ("spread_estimate_pct", "spread"))
+MICA = {"unverified": "άδεια MiCA: δεν ελέγχθηκε", "owner_verified": "άδεια MiCA: την έλεγξες", "not_authorised": "χωρίς άδεια MiCA"}
 MONTHS = ("Ιανουάριος", "Φεβρουάριος", "Μάρτιος", "Απρίλιος", "Μάιος", "Ιούνιος", "Ιούλιος", "Αύγουστος", "Σεπτέμβριος", "Οκτώβριος", "Νοέμβριος", "Δεκέμβριος")
 
 Change = dict[str, Any]
@@ -34,12 +38,24 @@ class Known:
     def __init__(self, db: Session, user: User) -> None:
         self.db, self.user = db, user
         self.rows: dict[str, dict[str, Any] | None] = {}
+        self._coins: dict[str, set[str]] = {}
 
     def __call__(self, name: str, w: list[Any]) -> dict[str, Any] | None:
         k = phone_data.key(name, w)
         if k not in self.rows:
             self.rows[k] = phone_data.here(self.db, self.user, name, w)
         return self.rows[k]
+
+    def coins(self, symbol: str) -> set[str]:
+        """What this computer itself calls by that symbol: its own trades, its list, its newest research. Not what the phone says."""
+        symbol = symbol.upper()
+        if symbol not in self._coins:
+            last = select(func.max(AssetAssessment.cycle_id)).scalar_subquery()
+            asks = (select(PortfolioTransaction.coingecko_id).where(PortfolioTransaction.user_id == self.user.id, func.upper(PortfolioTransaction.symbol) == symbol),
+                    select(WatchlistItem.coingecko_id).where(WatchlistItem.user_id == self.user.id, func.upper(WatchlistItem.symbol) == symbol),
+                    select(AssetAssessment.coingecko_id).where(AssetAssessment.cycle_id == last, func.upper(AssetAssessment.symbol) == symbol))
+            self._coins[symbol] = {x for q in asks for x in self.db.scalars(q.distinct()) if x} or ({MAJORS[symbol]} if symbol in MAJORS else set())
+        return self._coins[symbol]
 
     def learn(self, entry: dict[str, Any]) -> None:
         for c in entry["changes"]:
@@ -116,8 +132,13 @@ class _Entry:
 
     # -- the owner's money
 
+    def _trade(self, row: dict[str, Any], paper: bool = False) -> str:
+        """Its price comes from the coin behind the symbol: another one than this computer knows by it is said."""
+        coin = row["coingecko_id"]
+        return trade(row, paper) + (f". Νόμισμα: {coin}" if coin and self.find.coins(row["symbol"]) != {coin} else "")
+
     def portfolio_transactions(self, c: Change) -> str:
-        return trade(c["new"]) if c["old"] is None else f"Διαγραφή: {trade(c['old'])}"
+        return self._trade(c["new"]) if c["old"] is None else f"Διαγραφή: {trade(c['old'])}"
 
     def fund_approvals(self, c: Change) -> str | None:
         if c["old"] is None:
@@ -226,7 +247,7 @@ class _Entry:
     # -- virtual money
 
     def paper_trades(self, c: Change) -> str:
-        return trade(c["new"], paper=True)
+        return self._trade(c["new"], paper=True)
 
     def paper_accounts(self, c: Change) -> list[str] | None:
         new, old = c["new"], c["old"]
@@ -318,14 +339,14 @@ class _Entry:
     def venues(self, c: Change) -> str | None:
         new, old = c["new"], c["old"]
         if old is None:
-            return f"Νέα πλατφόρμα: {_quote(new['name'], 120)}"
+            return f"Νέα πλατφόρμα: {_quote(new['name'], 120)}, {', '.join(self._new_venue(new))}"
         name = self.row(c)["name"]
         if set(new) - phone_data.MOVING == {"is_active"} and not new["is_active"] and any((x["new"] or {}).get("is_active") for x in self.some("venues")):
             return None  # another one took its place
         said = ["είναι η πλατφόρμα που χρησιμοποιείς"] if new.get("is_active") else []
         if "enabled" in new and not new.get("is_active"):
             said.append("μετράει στη σύγκριση" if new["enabled"] else "δεν μετράει στη σύγκριση")
-        for col, word in (("maker_fee_pct", "χρέωση maker"), ("taker_fee_pct", "χρέωση taker"), ("flat_fee_pct", "χρέωση"), ("spread_estimate_pct", "spread")):
+        for col, word in FEES:
             if col in new:
                 said.append(f"{word} {_pct(old[col])} → {_pct(new[col])}")
         if "min_fee_eur" in new:
@@ -337,7 +358,7 @@ class _Entry:
         if "name" in new:
             said.append(f"νέο όνομα {_quote(new['name'], 120)}")
         if "mica_status" in new:
-            said.append({"unverified": "άδεια MiCA: δεν ελέγχθηκε", "owner_verified": "άδεια MiCA: την έλεγξες", "not_authorised": "χωρίς άδεια MiCA"}[new["mica_status"]])
+            said.append(MICA[new["mica_status"]])
         if "fees_source_url" in new:
             said.append(f"σελίδα χρεώσεων {new['fees_source_url'] or 'καμία'}")
         if "notes" in new:
@@ -347,6 +368,15 @@ class _Entry:
         if not said:
             raise _Unknown
         return f"Πλατφόρμα {name}: {', '.join(said)}"
+
+    def _new_venue(self, new: dict[str, Any]) -> list[str]:
+        said = [f"{word} {_pct(new[col])}" for col, word in FEES if new[col] is not None] or ["χρεώσεις άγνωστες"]
+        said += [f"ελάχιστη χρέωση {eur(new['min_fee_eur'])}"] if new["min_fee_eur"] is not None else []
+        said += ["ελεγμένες από σένα"] if new["fees_verified_at"] else []
+        said += ["είναι η πλατφόρμα που χρησιμοποιείς"] if new["is_active"] else ["μετράει στη σύγκριση"] if new["enabled"] else []
+        said += [MICA[new["mica_status"]]] if new["mica_status"] != "unverified" else []
+        said += [f"σελίδα χρεώσεων {new['fees_source_url']}"] if new["fees_source_url"] else []
+        return said + ([f"σημειώσεις {_quote(new['notes'])}"] if new["notes"] else [])
 
     # -- settings
 

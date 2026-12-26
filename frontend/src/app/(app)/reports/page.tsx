@@ -8,6 +8,7 @@ import { Button, Card, cx, PageHeader, Select, Spinner, Stat } from "@/component
 import { athens, change, count, money, number, percent, spent } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { MonthlyReport, MonthRow, OutcomeBlock } from "@/lib/types";
+import { PHONE } from "@/lib/where";
 
 const n = (v: number | null | undefined) => (v === null || v === undefined ? "—" : String(v));
 const short = (m: MonthRow) => m.label.split(" ")[0];
@@ -168,6 +169,7 @@ export default function ReportsPage() {
       <p className="mt-4 text-xs text-ink-400">
         Οι αριθμοί υπολογίζονται κάθε φορά από αρχεία που δεν αλλάζουν (κύκλοι, μητρώο σημάτων, μετρήσεις, κινήσεις). Τα ποσά σου αποκρυπτογραφούνται
         μόνο για σένα και δεν αποθηκεύονται στην αναφορά. Σύνολο ειδοποιήσεων το {data.year}: {n(months.reduce((a, m) => a + m.notifications, 0))}.
+        {PHONE && " Στο κινητό έρχονται οι τελευταίες 200 ειδοποιήσεις και οι τελευταίες 400 σαρώσεις, οπότε οι παλιότεροι μήνες εδώ δείχνουν λιγότερες από τον υπολογιστή."}
       </p>
       </Settling>
     </>

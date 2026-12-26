@@ -14,7 +14,7 @@ import hashlib
 import json
 import math
 import re
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -77,12 +77,15 @@ def _need(ok: Any) -> None:
 
 
 def moment(v: Any) -> datetime:
+    """In UTC, and not at the edge of the calendar, where the first sum with it fails."""
     _need(isinstance(v, str) and len(v) <= 40)
     try:
         d = datetime.fromisoformat(v)
-    except ValueError as e:
+        _need(d.tzinfo is not None)
+        d = d.astimezone(UTC)
+    except (ValueError, OverflowError) as e:
         raise Unreadable from e
-    _need(d.tzinfo is not None and d.year >= 2009)
+    _need(2009 <= d.year < 2100)
     return d
 
 
@@ -131,7 +134,7 @@ def _type(col: Any, v: Any) -> None:
     elif kind == "datetime":
         moment(v)
     elif kind == "date":
-        date.fromisoformat(v)
+        _need(2009 <= date.fromisoformat(v).year < 2100)
     elif kind == "decimal":
         _need(isinstance(v, str) and len(v) <= 60 and Decimal(v).is_finite())
     elif kind == "float":
@@ -149,7 +152,7 @@ def _side(name: str, side: Any, whole: bool) -> None:
     pk = phone_data._pk(name)
     _need(isinstance(side, dict) and all(c in t.columns and c != pk for c in side))
     if whole:
-        _need(all(c.name in side for c in t.columns if c.name != pk))
+        _need(all(c.name in side or phone_data.may_miss(name, c) for c in t.columns if c.name != pk))
     for c, v in side.items():
         if c == "user_id":
             _need(v is None)
@@ -163,7 +166,7 @@ def _side(name: str, side: Any, whole: bool) -> None:
 
 
 def change(c: Any) -> None:
-    _need(isinstance(c, dict) and c.get("t") in phone_data.KINDS and isinstance(c.get("id"), list))
+    _need(isinstance(c, dict) and {"old", "new"} <= set(c) and isinstance(c.get("t"), str) and c["t"] in phone_data.KINDS and isinstance(c.get("id"), list))
     name, old, new = c["t"], c.get("old"), c.get("new")
     cols, t = phone_data._who_cols(name), phone_data._table(name)
     _need(len(c["id"]) == len(cols) and (old is not None or new is not None))
@@ -192,6 +195,13 @@ def change(c: Any) -> None:
         _step(name, {**(c.get("seen") or {}), **old}, new)
     else:
         _need(not kind.only_changes and (new is not None or name in REMOVED))
+        if name in TRADES and new is not None:
+            movement(new, paper=name == "paper_trades")
+        elif name in TRADES:  # it is shown and compared with the one that is here
+            for k in ("quantity", "price_eur", "fee_eur"):
+                number(old["data"][k], "-1e30", "1e30")
+        elif name in PLAIN and new is not None:
+            PLAIN[name](new)
 
 
 def _step(name: str, was: dict[str, Any], new: dict[str, Any]) -> None:
@@ -206,7 +216,8 @@ def _step(name: str, was: dict[str, Any], new: dict[str, Any]) -> None:
 
 
 def entry(e: dict[str, Any]) -> bool:
-    """True when every change in it is something that this version knows."""
+    """True when every change in it is something that this version knows. What it says about the time is not looked at here
+    (`times`): that depends on this computer's clock, which may be the one that is wrong."""
     try:
         _need(len(e["changes"]) <= MOST_CHANGES)
         for c in e["changes"]:
@@ -236,6 +247,23 @@ def _text(v: Any, most: int, least: int = 0) -> None:
 
 def _known(d: Any, *names: str) -> None:
     _need(isinstance(d, dict) and set(d) <= set(names))
+
+
+def _pct(v: Any) -> bool:
+    return type(v) in (int, float) and math.isfinite(v) and abs(v) <= 1e9
+
+
+def _pair(v: Any) -> None:
+    """A pair that the app can turn into euros."""
+    from app.services import history
+
+    _need(isinstance(v, str) and TICKER.match(v) and history.quote_of(v))
+
+
+def _moments(d: dict[str, Any], *names: str) -> None:
+    for k in names:
+        if d.get(k) is not None:
+            moment(d[k])
 
 
 def _clock(v: Any) -> None:
@@ -278,27 +306,40 @@ def _venue_known(db: Session, key: Any) -> None:
     _need(key is None or db.scalar(select(Venue.id).where(Venue.key == key)) is not None)
 
 
-def trade(r: dict[str, Any], paper: bool) -> None:
+TRADES = ("portfolio_transactions", "paper_trades")
+TO_COME = {"until", "due_at", "expires_at"}  # each has an end of its own, in the check of its row
+CHECK_WITHIN = timedelta(days=400)  # `next_check_at`
+
+
+def times(name: str, r: dict[str, Any]) -> None:
+    """What the phone says was done, was not done after now."""
+    now = utcnow()
+    for c, v in r.items():
+        if v is not None and c not in TO_COME and backups._kind(phone_data._table(name).columns[c]) == "datetime":
+            _need(moment(v) <= now + (CHECK_WITHIN if c == "next_check_at" else SLACK))
+
+
+def movement(r: dict[str, Any], paper: bool) -> None:
     from app.services import portfolio
 
-    d, now = r["data"], utcnow()
+    d = r["data"]
     _need(r["kind"] in ("buy", "sell") and (TICKER if paper else SYMBOL).match(r["symbol"]) and (r["coingecko_id"] is None or COIN.match(r["coingecko_id"])))
     number(d["quantity"], 0, "1e15", above=True)
     number(d["price_eur"], 0, "1e9", above=True)
     number(d["fee_eur"], 0, "1e7")
     _text(d.get("note"), 300)
-    _need(portfolio.EARLIEST <= datetime.fromisoformat(r["executed_at"]) <= now + SLACK)
+    _need(portfolio.EARLIEST <= moment(r["executed_at"]))
     if paper:
         _known(d, "quantity", "price_eur", "fee_eur", "market_price_eur", "note")
         number(d["market_price_eur"], 0, "1e9", above=True)
-        _need(TICKER.match(r["pair"]) and r["reason"] in ("manual", "auto", "stop", "target", "trail", "regime"))
+        _pair(r["pair"])
+        _need(r["reason"] in ("manual", "auto", "stop", "target", "trail", "regime"))
         return
     _known(d, "quantity", "price_eur", "fee_eur", "note", "from_fund", "exchanged", "ref")
     _need(type(d.get("from_fund", False)) is bool and type(d.get("exchanged", False)) is bool)
     _need(r["kind"] == "buy" or not d.get("from_fund"))
     _need(not d.get("exchanged") or (r["kind"] == "buy" and not d.get("from_fund")))
     _text(d.get("ref"), 120, 1 if d.get("ref") is not None else 0)
-    _need(datetime.fromisoformat(r["created_at"]) <= now + SLACK)
 
 
 def _profile(r: dict[str, Any]) -> None:
@@ -334,6 +375,7 @@ def _wallet(r: dict[str, Any]) -> None:
     from app.services import wallets
 
     d = r["data"]
+    _known(d, "address", "label", "coins", "raw", "unknown", "unlisted", "checked_at", "tried_at", "error", "changed_at")
     _need(isinstance(d["address"], str) and wallets.network_of(d["address"]) == r["network"] and not wallets.looks_secret(d["address"]))
     _text(d["label"], 60, 1)
     _need(not wallets.looks_secret(d["label"]))
@@ -342,17 +384,22 @@ def _wallet(r: dict[str, Any]) -> None:
             _need(isinstance(held, dict))
             for q in held.values():
                 number(q, 0, "1e40")
+    _need(type(d.get("unknown", 0)) is int and d.get("unknown", 0) >= 0 and type(d.get("unlisted", False)) is bool)
+    _text(d.get("error"), 200)
+    _moments(d, "checked_at", "tried_at", "changed_at")
 
 
 def _wait(r: dict[str, Any]) -> None:
     d = r["data"]
-    _need(COIN.match(r["coingecko_id"]) and TICKER.match(r["symbol"]) and r["status"] in ("waiting", "done", "unknown", "stopped") and (r["pair"] is None or TICKER.match(r["pair"])))
+    _need(COIN.match(r["coingecko_id"]) and TICKER.match(r["symbol"]) and r["status"] in ("waiting", "done", "unknown", "stopped"))
+    if r["pair"] is not None:
+        _pair(r["pair"])
     if d.get("amount_eur") is not None:
         number(d["amount_eur"], 0, "1e9", above=True)
     if d.get("price_eur") is not None:
         number(d["price_eur"], 0, "1e9", above=True)
-    if d.get("change_pct") is not None:
-        number(d["change_pct"], -100, "1e9")
+    _need(_pct(d["change_pct"]) if d.get("change_pct") is not None else r["status"] != "done")
+    _moments(d, "failing")
     _need(timedelta(0) < datetime.fromisoformat(r["until"]) - datetime.fromisoformat(r["started_at"]) <= timedelta(days=2))
 
 
@@ -415,12 +462,26 @@ def _decision(r: dict[str, Any]) -> None:
 
     d = r["data"]
     _need(r["source"] in journal.SOURCES and r["action"] in journal.ACTIONS and TICKER.match(r["symbol"]))
-    _need((r["coingecko_id"] is None or COIN.match(r["coingecko_id"])) and (r["pair"] is None or TICKER.match(r["pair"])))
+    _need(r["coingecko_id"] is None or COIN.match(r["coingecko_id"]))
+    if r["pair"] is not None:
+        _pair(r["pair"])
     _need(journal._check(d["reasons"], d["confidence"], r["horizon_days"]) == d["reasons"])
     for k in ("text", "against", "lesson"):
-        _text(d.get(k), journal.TEXT_MAX)
-    _need(isinstance(d.get("results"), dict | None) and isinstance(d.get("system"), dict | None))
-    _need(datetime.fromisoformat(r["decided_at"]) <= utcnow() + SLACK)
+        _text(d[k], journal.TEXT_MAX)
+    days = {str(h) for h in journal.HORIZONS}
+    _need(isinstance(d["results"], dict) and set(d["results"]) <= days)
+    for got in d["results"].values():
+        _known(got, "status", "reason", "return_pct", "btc_pct", "worst_pct", "best_pct")
+        _need(got["status"] == "done" and _pct(got["return_pct"]) or got["status"] == "unavailable" and isinstance(got["reason"], str))
+        _need(all(got.get(k) is None or _pct(got[k]) for k in ("btc_pct", "worst_pct", "best_pct")))
+    if d["system"] is not None:  # what the research said on that day
+        _known(d["system"], "status", "score", "btc_trend")
+        _text(d["system"]["status"], 40)
+        _text(d["system"]["btc_trend"], 40)
+        _need(d["system"]["score"] is None or _pct(d["system"]["score"]))
+    if d.get("failing") is not None:
+        _known(d["failing"], *days)
+        _moments(d["failing"], *days)
 
 
 def _improvement(r: dict[str, Any]) -> None:
@@ -428,8 +489,14 @@ def _improvement(r: dict[str, Any]) -> None:
 
     d = r["data"]
     _need(re.fullmatch(r"[0-9a-f]{16}", r["uid"]) and r["kind"] in improvements.KINDS and r["status"] in ("draft", "sent", "fixed", "declined"))
+    _need(r["fixed_in"] is None or re.fullmatch(r"\d{1,4}(\.\d{1,4}){1,3}", r["fixed_in"]))
     _text(d["title"], improvements.TITLE_MAX, 1)
     _text(d["text"], improvements.TEXT_MAX + 200, 1)
+    _known(d, "title", "text", "first", "tried", "tried_at", "lost", "wanted", "reply", "reply_id", "reply_at")
+    _need(all(type(d.get(k, False)) is bool for k in ("tried", "lost", "wanted")) and (d.get("reply_id") is None or type(d["reply_id"]) is int))
+    for k in ("first", "reply", "reply_at"):
+        _text(d.get(k), MOST_TEXT)
+    _moments(d, "tried_at")
 
 
 def _message(r: dict[str, Any]) -> None:
@@ -442,11 +509,22 @@ def _message(r: dict[str, Any]) -> None:
             _need(isinstance(link["label"], str) and isinstance(link["href"], str) and re.match(r"^/(?!/)", link["href"]))
 
 
+# What can be said of a row without looking at anything else.
+PLAIN = {"financial_profile_versions": _profile, "monthly_plans": _plan, "wallets": _wallet, "waits": _wait, "fund_approvals": _approval, "paper_accounts": _account,
+         "decision_entries": _decision, "improvement_requests": _improvement, "agent_messages": _message}
+
+
 def row(db: Session, user: User, name: str, r: dict[str, Any]) -> None:
     """A row as it stands after an entry was laid. Raises ValueError (or what Python says about a missing part) when the
     app itself would never have written it so."""
     from app.schemas.finance import MonthActual
 
+    if name in PLAIN:
+        PLAIN[name](r)
+    if name in TRADES:
+        movement(r, paper=name == "paper_trades")
+    if name in ("portfolio_transactions", "paper_accounts", "venue_listings"):
+        _venue_known(db, r["venue_key"])
     if name == "app_settings":
         _setting(db, user, r["key"], r["value"])
     elif name == "venues":
@@ -455,39 +533,14 @@ def row(db: Session, user: User, name: str, r: dict[str, Any]) -> None:
         from app.services.listings import SYMBOL_RE
 
         _need(r["source"] == "owner" and SYMBOL_RE.match(r["symbol"]))
-        _venue_known(db, r["venue_key"])
-    elif name == "financial_profile_versions":
-        _profile(r)
     elif name == "monthly_actuals":
         _need(MONTH.match(r["month"]))
         MonthActual.model_validate(r["data"])
-    elif name == "monthly_plans":
-        _plan(r)
     elif name == "watchlist_items":
         _need(COIN.match(r["coingecko_id"]) and TICKER.match(r["symbol"]) and r["name"].strip())
         _text(r["note"], 1000)
         for k in ("alert_below_eur", "alert_above_eur"):
             if r[k] is not None:
                 number(r[k], 0, "1e9", above=True)
-    elif name == "wallets":
-        _wallet(r)
-    elif name == "waits":
-        _wait(r)
     elif name == "reminders":
         _reminder(r)
-    elif name == "fund_approvals":
-        _approval(r)
-    elif name == "portfolio_transactions":
-        trade(r, paper=False)
-        _venue_known(db, r["venue_key"])
-    elif name == "paper_accounts":
-        _account(r)
-        _venue_known(db, r["venue_key"])
-    elif name == "paper_trades":
-        trade(r, paper=True)
-    elif name == "decision_entries":
-        _decision(r)
-    elif name == "improvement_requests":
-        _improvement(r)
-    elif name == "agent_messages":
-        _message(r)

@@ -48,16 +48,29 @@ The names of the repositories are the settings `phone_data_repo` and `phone_page
    backup and adds them one by one. What no longer fits is left out and said with its reason: a row that changed on the computer too keeps the
    computer's value, and nothing can be sold twice. A purchase that is on the computer already is said and not added again; one that only
    looks like it goes in if the owner says that it is another one.
+   A correction (a movement that was deleted and written again, with what depends on it) goes in whole or not at all (`services/phone_units.py`).
+   What every row may hold is checked twice, before it is shown and after it is laid (`services/phone_check.py`).
 5. The answers travel with the next copy, and the phone forgets the entries that were answered.
+
+Both devices number their rows by themselves, so on the phone every row keeps the number it had when a newer copy comes, and what is
+written there takes numbers that the computer never reaches (`services/phone_numbers.py`): a page that was open meanwhile changes its own
+row or none. The numbers themselves do not travel.
 
 Small things (messages with the assistant, notifications that were read) are shown together, without a question for each.
 
 ## When something goes wrong
 
-Each of these has its test (`e2e-phone/trouble.spec.ts`, `test_phone_side.py`, `test_phone_trouble.py`, `test_phone_threads.py`).
+Each of these has its test (`e2e-phone/trouble.spec.ts`, `test_phone_side.py`, `test_phone_trouble.py`,
+`test_phone_threads.py`, `test_phone_review.py`, `test_phone_numbers.py`).
 
 * **The phone has no room.** An action counts only when it has been kept. When that fails everything goes back to what is kept, the owner
   is told, and nothing of it is sent.
+* **The storage of the phone goes away for some seconds**, as after a while in the background. It is asked again for five seconds. After that the action
+  did not happen, and nothing else happens before everything is back to what is kept.
+* **A clock is wrong.** What was written «later than now» is not lost: the computer says that the clocks do not agree, adds nothing and waits for a second yes.
+* **A scan does not come back** (no memory, too slow, the app was closed). The next one that starts by itself waits three hours; the owner's button always works.
+* **A newer version comes in slowly.** The one that is here opens at once.
+* **What the computer keeps about the link is damaged.** It says so and asks for a new link. The rest of the app, and deleting the financial data, go on.
 * **A file comes down in half, or GitHub lost one.** Every file is checked against its number. A copy goes in whole or not at all; what is
   missing goes up again.
 * **The key of GitHub ends.** Both sides say so. The owner gives a new key on the computer and reads the code again on the phone: what was

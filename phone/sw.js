@@ -61,6 +61,7 @@ self.addEventListener("activate", (event) =>
 
 self.addEventListener("message", (event) => {
   if (event.data === "take-over") self.skipWaiting();
+  if (event.data === "claim") event.waitUntil(self.clients.claim()); // a page that was opened past it
 });
 
 async function answer(request, path) {

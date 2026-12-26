@@ -57,7 +57,7 @@ tracking will use public addresses or read-only API keys only.
   2FA code. How it works: [PHONE.md](PHONE.md). What protects it:
   * The copy is packed, then locked with AES-256-GCM under a random 256-bit key that exists only on the computer (encrypted in
     `provider_secrets`) and in the paired phone. GitHub holds locked bytes and the time of the last write. Each file is bound to the
-    branch it was written for, so one cannot be passed off as another, and an older copy is not taken after a newer one.
+    branch it was written for, so one cannot be passed off as another.
   * Never in the copy: password, 2FA key, sign-ins, saved keys of other services, audit log, backups.
   * The repository must be private: the app checks before it sends anything. The key that writes there is fine-grained
     (`github_pat_` only), meant for that one repository, and goes to `api.github.com` alone, without following redirects.
@@ -65,7 +65,8 @@ tracking will use public addresses or read-only API keys only.
     a picture and never logged. Whoever photographs it can read the copy, until the link is closed: what is written after
     that is locked with another key.
   * **The phone cannot change the computer.** What was written there arrives as a list of single changes, is checked
-    (`services/phone_check.py`), and waits. Only the owner, at the computer, adds it, after a safety backup, one entry at a time, and
+    (`services/phone_check.py`), and waits. Only the owner, at the computer, adds it, after a safety backup, one entry at a time (a correction
+    whole or not at all), and
     only where it still fits. The yes counts for exactly what was on the screen. The safety backups are kept apart from the daily ones. A row that
     changed on the computer in the meantime keeps what the computer has. Nothing in the phone's file can name a table or a
     setting outside a fixed list (`phone_data.KINDS`), so a stolen phone or key cannot reach users, passwords, limits of Rule #1 or keys.

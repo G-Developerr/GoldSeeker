@@ -26,11 +26,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import create_engine, func, insert, select
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
 from app.core.db import Base, configure_engine, get_engine, session_factory, sqlite_url, utcnow
-from app.models import MarketPicture, Notification, ResearchCycle, User
+from app.models import MarketPicture, ResearchCycle, User
 from app.providers.base import in_a_hurry
 from app.services import (
     automation,
@@ -42,6 +43,8 @@ from app.services import (
     paper,
     phone_data,
     phone_link,
+    phone_numbers,
+    phone_units,
     phone_words,
     proofs,
     race,
@@ -88,7 +91,7 @@ def _remove(path: Path) -> None:
 
 def _carry_over(old: Path, new: Path) -> None:
     """The same rows in this version's layout. The computer keeps the originals, so no history of changes is needed."""
-    from sqlalchemy import MetaData, create_engine, insert
+    from sqlalchemy import MetaData
 
     with sqlite3.connect(old) as con:
         have = {t: {r[1] for r in con.execute(f'PRAGMA table_info("{t}")')} for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
@@ -127,6 +130,7 @@ class Phone:
         folder.mkdir(parents=True, exist_ok=True)
         file = folder / STATE
         self.st: dict[str, Any] = json.loads(file.read_text("utf-8")) if file.is_file() else {}
+        self.numbers = phone_numbers.Numbers(self.st.pop("numbers", None))
         self.saves = 0  # phone/boot.py: whether the browser has kept the latest one
         self._new: dict[str, Any] | None = None  # a copy that was opened, until its pieces are here
 
@@ -134,7 +138,7 @@ class Phone:
 
     def save(self) -> None:
         tmp = self.folder / f"{STATE}.tmp"
-        tmp.write_text(json.dumps(self.st, ensure_ascii=False), "utf-8")
+        tmp.write_text(json.dumps({**self.st, "numbers": self.numbers.kept()}, ensure_ascii=False), "utf-8")
         tmp.replace(self.folder / STATE)
         self.saves += 1
 
@@ -158,6 +162,7 @@ class Phone:
 
     def _engine(self) -> None:
         configure_engine(sqlite_url(self.db_file))
+        self.numbers.watch(session_factory())
 
     def _swap(self) -> None:
         get_engine().dispose()
@@ -203,6 +208,7 @@ class Phone:
     def wipe(self) -> None:
         self._new = None
         self.st = {"layout": _layout()}
+        self.numbers = phone_numbers.Numbers({"free": self.numbers.free})
         get_engine().dispose()
         for name in (DB, NEXT):
             _remove(self.folder / name)
@@ -232,8 +238,9 @@ class Phone:
             return {"over": True}
         if data.get("format") != phone_data.FORMAT:
             raise phone_data.DoesNotFit("Ο υπολογιστής έχει νεότερη έκδοση του GoldSeeker. Κλείσε και άνοιξε ξανά την εφαρμογή εδώ, για να έρθει και στο κινητό.")
-        base = self.st.get("base")  # one from the future was made with a wrong clock: it must not block the next ones
-        if base and not self.st.get("new") and data["made_at"] <= base <= (utcnow() + timedelta(minutes=10)).isoformat():
+        base = self.st.get("base")
+        # A little older: GitHub may still be giving the one before. A lot older: the clock there was set back, and this is its newest.
+        if base and not self.st.get("new") and timedelta(0) <= datetime.fromisoformat(base) - datetime.fromisoformat(data["made_at"]) <= timedelta(minutes=10):
             return {"same": True}
         self._new = data
         return {"need": [data["files"][p] for block in data["tables"].values() for p in block.get("pieces") or []], "keep": list(data["files"].values())}
@@ -245,18 +252,28 @@ class Phone:
         if data is None:
             return False
         key, files = self._key(), data["files"]
-        _remove(self.folder / NEXT)
-        from sqlalchemy import create_engine
 
+        def piece(name: str) -> list[Any]:
+            return phone_data.unlock_piece(key, name, got[files[name]])
+
+        _remove(self.folder / NEXT)
+        with get_engine().connect() as conn:
+            self.numbers.remember(conn, self.st["same"])
+            own = self._own_messages(conn)
         engine = create_engine(sqlite_url(self.folder / NEXT))
         try:
             Base.metadata.create_all(engine)
             with engine.begin() as conn:
-                phone_data.unpack(conn, data, lambda name: phone_data.unlock_piece(key, name, got[files[name]]))
+                tables, here = self.numbers.fit(data["tables"], piece)
+                phone_data.unpack(conn, {**data, "tables": tables}, piece)
+                _keep_messages(conn, own, here)
+                if moved := {str(i): n for i, n in here.get("reminders", {}).items() if i != n}:  # its messages carry the computer's number
+                    conn.execute(insert(phone_data._table("app_settings")).values(key=reminders.NUMBERS, value=moved))
         finally:
             engine.dispose()
         me = data["devices"].get(self.st["device"]) or {"handled": 0, "gone": [], "answered": [], "results": []}
         self._swap()
+        self.numbers.came()
         entries = [e for e in self.st["entries"] if [e["n"], e["at"]] not in me["answered"]]
         n = max(self.st["n"], me["handled"], *me["gone"])
         if any(e["n"] <= me["handled"] or e["n"] in me["gone"] for e in entries):  # this phone went back in time: these numbers are used
@@ -264,50 +281,78 @@ class Phone:
                 n += 1
                 e["n"] = n
         self.st.update(base=data["made_at"], pc_version=data.get("app_version"), results=me["results"], entries=entries, n=n, new=False, same={},
-                       files={name: sha for name, sha in files.items() if name.startswith("paper-")})
+                       files={name: sha for name, sha in files.items() if name.startswith("paper-")}, top=max(here.get("notifications", {}).values(), default=0))
         self._lay(entries, [])
-        with session_factory()() as db:
-            self.st["top"] = db.scalar(select(func.max(Notification.id))) or 0
         self.save()
         return True
+
+    def _own_messages(self, conn: Connection) -> list[dict[str, Any]]:
+        """What this phone told by itself in the last days, as it is stored: a stop, a reminder, a price. They stay with a newer copy, so that
+        nothing is told twice and nothing goes away unread. What a scan here told goes: the computer tells of its own scans."""
+        t = phone_data._raw("notifications")
+        return [dict(r) for r in conn.execute(select(t).where(t.c.id.in_(self.numbers.told)).order_by(t.c.id)).mappings()
+                if r["created_at"] > utcnow() - KEEP_MESSAGES]
 
     def take_scan(self, file: Path, upto: int, base: str | None) -> str:
         """The data as the second engine left it after a scan, with what the owner did here in the meantime. taken | newer (a copy
         came from the computer while it ran: that one stays) | failed"""
-        newer = base != self.st.get("base")
-        if newer or not _whole(file):
+        newer, whole = base != self.st.get("base"), _whole(file)
+        self.st["lost_scan"] = None if whole else utcnow().isoformat()
+        self.save()
+        if newer or not whole:
             _remove(file)
             with session_factory()() as db:
                 research.release_interrupted(db)
             return "newer" if newer else "failed"
+        later = [e for e in self.st["entries"] if e["n"] > upto]
+        with get_engine().connect() as conn:
+            self.numbers.remember(conn, self.st["same"], {c["t"] for e in later for c in e["changes"] if c["old"] is None} & set(phone_numbers.NUMBERED))
+            own = self._own_messages(conn)
         file.replace(self.folder / NEXT)
         self._swap()
-        self._lay([e for e in self.st["entries"] if e["n"] > upto], [e for e in self.st["entries"] if e["n"] <= upto])
+        with get_engine().begin() as conn:
+            _keep_messages(conn, own, {})
+        self._lay(later, [e for e in self.st["entries"] if e["n"] <= upto])
         self.save()
         with session_factory()() as db:
             status = db.scalar(select(ResearchCycle.status).order_by(ResearchCycle.id.desc()).limit(1))
             return "failed" if status == "failed" else "taken"
 
+    def scan_due(self, now: datetime | None = None) -> bool:
+        """Whether one starts by itself. After one that never came back (the phone closed it, no memory, too slow) the next waits as long as
+        after one that did: else they would follow each other until the battery ends. The owner's button does not ask here."""
+        from app.services import scheduler
+
+        now, lost = now or utcnow(), self.st.get("lost_scan")
+        if not self.ready or (lost and abs(now - datetime.fromisoformat(lost)) < AFTER_LOST):
+            return False
+        with session_factory()() as db:
+            return research.running(db) is None and scheduler.next_run_at(db) + SCAN_MARGIN <= now
+
     def _lay(self, entries: list[dict[str, Any]], there: list[dict[str, Any]]) -> None:
         """The waiting entries on top of the new data, which has those of `there` already."""
-        same, born = self.st["same"], _written(there)
+        same = self.st["same"]
+        born = phone_data.written(there, same)
         with session_factory()() as db:
+            self.numbers.measure(db.connection())
             user = owner_of(db)
             assert user is not None
-            for e in entries:
-                e["fits"] = False
+            for unit in phone_units.units(entries):
+                [e], fits = phone_data.complete([phone_units.compose(unit)]), False
                 try:
                     with phone_data.lock_for(e):
-                        phone_data.put_in(db, user, e, same, born)
+                        phone_data.put_in(db, user, e, same, born, number=self.numbers.again)
                         db.commit()
-                    e["fits"] = True
+                    fits = True
                 except phone_data.DoesNotFit as x:
                     db.rollback()  # it still waits: the computer says why it was left out
                     log.info("Entry %s does not fit here: %s", e["n"], type(x).__name__)
                 except Exception:  # noqa: BLE001 - the new copy is in all the same
                     db.rollback()
                     log.exception("Entry %s could not be laid", e["n"])
-                born |= _written([e])
+                for one in unit:
+                    one["fits"] = fits
+                born |= phone_data.written(unit, same)
 
     # ---- papers: their contents come when one is opened
 
@@ -384,8 +429,28 @@ def _text(blob: bytes) -> str:
     return base64.b64encode(blob).decode()
 
 
-def _written(entries: list[dict[str, Any]]) -> set[str]:
-    return {phone_data.short(t.who) for e in entries for t in phone_data.added_trades(e).values()}
+SCAN_MARGIN = timedelta(minutes=15)  # with the computer on, its own scan arrives first
+AFTER_LOST = timedelta(hours=3)
+KEEP_MESSAGES = timedelta(days=7)
+ABOUT = re.compile(r"^(reminder|wait):(\d+)(.*)$", re.DOTALL)  # messages that carry the number of what they are about
+TABLE_OF = {"reminder": "reminders", "wait": "waits"}
+
+
+def _keep_messages(conn: Connection, own: list[dict[str, Any]], here: dict[str, dict[int, int]]) -> None:
+    """`own` in the other database too. What it has already is the same message: read here, read there. `here`: see
+    phone_numbers.fit."""
+    t = phone_data._raw("notifications")
+    owner = conn.execute(select(func.min(phone_data._table("users").c.id))).scalar()
+    there = {}
+    for i, k in conn.execute(select(t.c.id, t.c.dedup_key)):
+        m = ABOUT.match(k)
+        there[f"{m[1]}:{here.get(TABLE_OF[m[1]], {}).get(int(m[2]), m[2])}{m[3]}" if m else k] = i
+    new = [{**r, "user_id": owner} for r in own if r["dedup_key"] not in there]
+    if new:
+        conn.execute(insert(t), new)
+    for r in own:
+        if r["read_at"] is not None and (i := there.get(r["dedup_key"])):
+            conn.execute(t.update().where(t.c.id == i, t.c.read_at.is_(None)).values(read_at=r["read_at"]))
 
 
 # ------------------------------------------------------------------ what runs by itself
@@ -403,17 +468,6 @@ def small_tick(job: str, now: datetime | None = None) -> None:
             jobs.run(db, "reminders", reminders.run, now, automation.channels.default_factory, sensitive=True)
         else:
             jobs.run(db, "prices", automation.run_prices, now, paper.default_prices, automation.channels.default_factory, sensitive=True)
-
-
-SCAN_MARGIN = timedelta(minutes=15)  # with the computer on, its own scan arrives first
-
-
-def scan_due(now: datetime | None = None) -> bool:
-    from app.services import scheduler
-
-    now = now or utcnow()
-    with session_factory()() as db:
-        return research.running(db) is None and scheduler.next_run_at(db) + SCAN_MARGIN <= now
 
 
 def scan(cycle_id: int | None = None, now: datetime | None = None, runner: Callable[[int], None] | None = None) -> None:

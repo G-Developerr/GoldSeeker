@@ -196,11 +196,9 @@ def test_a_no_leaves_the_computer_and_cleans_the_phone(db: Session, pair: tuple[
 
 
 def test_both_write_at_the_same_time_and_nothing_is_lost(db: Session, pair: tuple[User, Handset], make: phone_link.Factory) -> None:
-    """The row the phone wrote has a number that the computer gave to another row in the meantime."""
     u, phone = pair
     there = phone.do(lambda d, me: buy(d, me, "ETH", "0.5", "2000", 1).id)
-    here = buy(db, u, "BTC", "0.02", "50000", 1).id
-    assert there == here
+    buy(db, u, "BTC", "0.02", "50000", 1)
     phone_link.sync(db, make)
     phone.pull()  # the newer copy, with the phone's own purchase still on top of it
     assert phone.see(lambda d, me: sorted(f"{t.symbol}{t.quantity.normalize():f}" for t in portfolio.transactions(d, me))) == ["BTC0.01", "BTC0.02", "ETH0.5"]
@@ -210,7 +208,7 @@ def test_both_write_at_the_same_time_and_nothing_is_lost(db: Session, pair: tupl
     phone_link.sync(db, make)
     assert answer(db, u)["added"] == 2
     assert sizes(db) == ["buy:BTC:0.01", "buy:BTC:0.02", "buy:ETH:0.5", "sell:ETH:0.2"]
-    assert mine != here
+    assert mine == there  # the row of an open page (services/phone_numbers.py)
 
 
 def test_a_later_entry_finds_the_row_of_an_earlier_one(db: Session, pair: tuple[User, Handset], make: phone_link.Factory) -> None:

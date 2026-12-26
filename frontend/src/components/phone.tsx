@@ -9,7 +9,7 @@ import { ScanCode } from "@/components/phone-code";
 import { Alert, Badge, Button, Card, PageHeader, ProgressBar } from "@/components/ui";
 import { athens, count } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
-import { onPhone, open, pair, phoneStart, phoneState, sync, takeNewer, trial, wipe, work, type PhoneEntry, type PhoneState } from "@/lib/phone";
+import { onPhone, open, pair, phoneStart, phoneState, startOver, sync, takeNewer, trial, wipe, work, type PhoneEntry, type PhoneState } from "@/lib/phone";
 
 export const usePhone = () => useSyncExternalStore(onPhone, phoneState, phoneStart);
 
@@ -141,7 +141,14 @@ export function PhoneGate({ children }: { children: ReactNode }) {
         <div className="space-y-4">
           <Alert tone="critical">Το GoldSeeker δεν άνοιξε. Κλείσε το εντελώς και άνοιξέ το ξανά. Τα δεδομένα σου δεν πειράχτηκαν.</Alert>
           <Button className="w-full" onClick={() => window.location.reload()}>Δοκίμασε ξανά</Button>
-          {s.problem && <details className="text-xs text-ink-400"><summary className="py-2">Τι έγινε</summary><pre className="overflow-x-auto whitespace-pre-wrap">{s.problem.slice(-700)}</pre></details>}
+          <details className="text-xs text-ink-400">
+            <summary className="py-2">Δεν ανοίγει ούτε έτσι;</summary>
+            <p className="mb-3">Σβήσε τα δεδομένα από αυτό το κινητό και κάνε ξανά τη σύνδεση με τον κωδικό του υπολογιστή. Ο υπολογιστής δεν πειράζεται. Χάνεται μόνο ό,τι έγραψες εδώ και δεν πρόλαβε να πάει εκεί.</p>
+            <Button variant="ghost" className="w-full" onClick={() => window.confirm("Θα σβηστούν όλα τα δεδομένα από αυτό το κινητό, μαζί με ό,τι δεν πρόλαβε να πάει στον υπολογιστή. Ο υπολογιστής δεν πειράζεται. Συνέχεια;") && void startOver()}>
+              Σβήσιμο από αυτό το κινητό
+            </Button>
+            {s.problem && <pre className="mt-3 overflow-x-auto whitespace-pre-wrap">{s.problem.slice(-700)}</pre>}
+          </details>
         </div>
       </Screen>
     );

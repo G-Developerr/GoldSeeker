@@ -253,6 +253,7 @@ export function PhoneLinkCard({ totp, remote }: { totp: boolean; remote: boolean
         <div className="space-y-5">
           {d.on && <Waiting d={d} onChange={setData} reload={reload} />}
           {qr && <Code svg={qr} onClose={() => setQr(null)} />}
+          {!d.on && d.error && <Alert tone="warning">{d.error}</Alert>}
           {!d.on && (
             <p className="text-sm text-ink-300">
               Ο υπολογιστής αφήνει ένα κλειδωμένο αντίγραφο στο ιδιωτικό σου GitHub ({d.repo.split("/")[1]}) και το ανοίγει μόνο το κινητό σου. Ό,τι γράφεις στο κινητό μπαίνει εδώ μόνο αφού πεις ναι.

@@ -20,6 +20,6 @@ Commands:
   `cd frontend && GOLDSEEKER_PHONE_SITE=<that folder> npx playwright test -c playwright.phone.config.ts --trace off`
 - The backend also runs inside a phone (`app/core/device.on_phone()`): one thread, no sockets. A new endpoint that writes is
   refused there until it is in `phone_app.ALLOWED` or in the list of `tests/test_phone_program.py`; a new table of the owner's
-  goes in `phone_data.KINDS` or `LEFT_OUT`.
+  goes in `phone_data.KINDS` or `LEFT_OUT`, and one whose rows a page names by number also in `phone_numbers.NUMBERED`.
 - Next.js 16 differs from older versions: check `frontend/node_modules/next/dist/docs/` before
   using unfamiliar APIs.

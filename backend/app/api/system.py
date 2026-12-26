@@ -112,10 +112,12 @@ def delete_financial_data(body: DeleteIn, request: Request, user: User = Depends
     audit.record(db, "privacy.financial_data_deleted", user_id=user.id, ip=client_ip(request),
                  versions=len(rows))
     db.commit()
-    phone_link.forget_finances(db)
-    if folder := get_settings().desktop_data_dir:
-        upgrade.forget_copies(Path(folder))  # they hold what was just deleted
-    gone = backup_svc.delete_all(db) if body.backups else 0
+    try:
+        if folder := get_settings().desktop_data_dir:
+            upgrade.forget_copies(Path(folder))  # they hold what was just deleted
+        gone = backup_svc.delete_all(db) if body.backups else 0
+    finally:  # one of the two that fails must not leave the other undone
+        phone_link.forget_finances(db)
     return {"deleted_versions": len(rows), "deleted_months": months, "deleted_backups": gone,
             "backups_left": len(backup_svc.list_files(db))}
 

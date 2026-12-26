@@ -52,8 +52,18 @@ const idb = (mode, act) =>
 
 const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const noRoom = (e) => e?.name === "QuotaExceededError";
-/** An iPhone that comes back from the background may lose its storage for a moment. */
-const store = (mode, act) => idb(mode, act).catch(async (e) => (noRoom(e) ? Promise.reject(e) : (await pause(500), idb(mode, act))));
+/** An iPhone that comes back from the background may lose its storage for some seconds. */
+async function store(mode, act) {
+  for (const wait of [500, 1500, 3000]) {
+    try {
+      return await idb(mode, act);
+    } catch (e) {
+      if (noRoom(e)) throw e;
+      await pause(wait);
+    }
+  }
+  return idb(mode, act);
+}
 const read = (key) => store("readonly", (s) => s.get(key));
 
 function filesNow() {
@@ -114,28 +124,42 @@ async function keep() {
   fn("kept")();
 }
 
-/** An action counts only when it has been kept. When that fails, everything here goes back to what is kept: it is never sent, and
- * the owner is told that it did not happen. */
-async function kept(act) {
-  const out = await act();
-  if (!fn("dirty")()) return out;
-  try {
-    await keep();
-  } catch (e) {
-    if (e.kind === "full") {
-      const files = await read("data");
-      fn("empty")();
-      put(files);
-      fn("again")();
-    }
-    throw e;
-  }
-  return out;
+let behind = false; // here is something that was not kept: nothing else happens before it is gone
+
+/** Everything here as the browser has it. */
+async function back() {
+  behind = true;
+  const files = await read("data");
+  fn("empty")();
+  put(files);
+  fn("again")();
+  behind = false;
 }
 
-/** Nothing of the owner stays on the device. */
+/** An action counts only when it has been kept. When that fails, or the action breaks in the middle, everything here goes back to
+ * what is kept: it is never sent, and the owner is told that it did not happen. */
+async function kept(act) {
+  try {
+    const out = await act();
+    if (fn("dirty")()) await keep();
+    return out;
+  } catch (e) {
+    if (!(e instanceof Said) || e.kind === "full") await back().catch(console.warn);
+    throw e;
+  }
+}
+
+const NOT_NOW = "Το κινητό δεν φτάνει τώρα τα δεδομένα του. Περίμενε λίγο και δοκίμασε ξανά.";
+
+/** Nothing of the owner stays on the device, or everything does. */
 async function erased() {
-  await store("readwrite", (s) => (s.clear(), s.put(mine, "owner")));
+  try {
+    await store("readwrite", (s) => (s.clear(), s.put(mine, "owner")));
+  } catch (e) {
+    console.warn(e);
+    await back().catch(console.warn);
+    throw new Said(NOT_NOW);
+  }
   await keep().catch(() => undefined);
 }
 
@@ -174,7 +198,7 @@ const AGAIN = "Ξαναδοκιμάζω μόνο μου.";
 const NOBODY = { name: "GoldSeeker", email: "app@goldseeker.invalid" };
 
 /** The answer (bytes when `raw`), or null when GitHub does not find what the request is about. */
-async function github(v, method, path, body, raw) {
+async function github(v, method, path, body, raw, second = false) {
   let r, bytes;
   try {
     r = await fetch(`${GITHUB}/repos/${v.repo}${path}`, {
@@ -188,9 +212,11 @@ async function github(v, method, path, body, raw) {
   } catch {
     throw new Said("Δεν υπάρχει σύνδεση στο ίντερνετ. Ό,τι έγραψες μένει εδώ και φεύγει μόλις γυρίσει.");
   }
-  if (r.status >= 500 || r.status === 429 || (r.status === 403 && (r.headers.get("x-ratelimit-remaining") === "0" || r.headers.has("retry-after"))))
-    throw new Said(`Το GitHub είναι απασχολημένο τώρα. ${AGAIN}`);
-  if (r.status === 401 || r.status === 403 || (r.status === 404 && !path.startsWith("/git/blobs/")))
+  const slower = () => r.headers.get("x-ratelimit-remaining") === "0" || r.headers.has("retry-after") || /rate limit/i.test(new TextDecoder().decode(bytes));
+  if (r.status >= 500 || r.status === 429 || (r.status === 403 && slower())) throw new Said(`Το GitHub είναι απασχολημένο τώρα. ${AGAIN}`);
+  const no = r.status === 403 || (r.status === 404 && !path.startsWith("/git/blobs/"));
+  if (no && !second) return pause(1500).then(() => github(v, method, path, body, raw, true)); // GitHub says so now and then for a moment
+  if (no || r.status === 401)
     throw new Said("Το GitHub δεν δέχεται πια το κλειδί της σύνδεσης. Στον υπολογιστή, στη σελίδα «Κινητό & τάμπλετ», δείξε ξανά τον κωδικό και σκάναρέ τον.", "refused");
   if (r.status === 404 || (r.status === 422 && path === "/git/trees")) return null;
   if (!r.ok) throw new Said(`Το GitHub δεν το δέχτηκε (σφάλμα ${r.status}). ${AGAIN}`);
@@ -353,7 +379,14 @@ async function push(always) {
 
 let last = Promise.resolve();
 function line(act) {
-  const mine = last.then(act);
+  const mine = last.then(async () => {
+    if (behind)
+      await back().catch((e) => {
+        console.warn(e);
+        throw new Said(NOT_NOW, "full");
+      });
+    return act();
+  });
   last = mine.catch(() => undefined);
   return mine;
 }

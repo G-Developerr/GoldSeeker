@@ -35,8 +35,10 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.crypto import DecryptionError
 from app.core.db import session_factory, utcnow
-from app.models import ProviderSecret, ResearchCycle, User
+from app.core.timeutil import athens_local
+from app.models import BackupRun, ProviderSecret, ResearchCycle, User
 from app.providers.data_repo import (
     SHA_RE,
     TOKEN_RE,
@@ -56,6 +58,7 @@ from app.services import (
     notifications,
     phone_check,
     phone_data,
+    phone_units,
     phone_words,
 )
 
@@ -78,6 +81,8 @@ BROKEN = "Αυτό που έστειλε το κινητό δεν διαβάζε
 FAULT = "Δεν μπήκε από σφάλμα της εφαρμογής. Αν το χρειάζεσαι, γράψ' το εδώ με το χέρι."
 NOT_WANTED = "Δεν το ήθελες στον υπολογιστή."
 WITH_THE_REST = "Σβήστηκε μαζί με τα υπόλοιπα οικονομικά σου στοιχεία."
+TOGETHER = "Μια διόρθωση μπαίνει ολόκληρη ή καθόλου, γι' αυτό έμεινε ό,τι έχει ο υπολογιστής."
+DAMAGED = "Τα στοιχεία της σύνδεσης δεν διαβάζονται πια σε αυτόν τον υπολογιστή, και το κινητό δεν ενημερώνεται. Άνοιξε τη σύνδεση ξανά και σκάναρε τον καινούργιο κωδικό στο κινητό."
 
 # Always in this order, and before the locks of core/locks.py. `rows` is never held during a call to GitHub.
 _busy = threading.Lock()  # one conversation with the repository at a time
@@ -104,12 +109,22 @@ def _fresh(db: Session) -> None:
 
 
 def _secret(db: Session, key: str = KEY) -> Any:
-    row = db.get(ProviderSecret, key)
-    return json.loads(row.secret) if row else None
+    """What a row holds. None: there is no such row, or it does not open any more. Of the keys themselves {}: the link is there and
+    cannot be used."""
+    try:
+        row = db.get(ProviderSecret, key)
+        return json.loads(row.secret) if row else None
+    except (DecryptionError, ValueError) as e:
+        log.warning("What is kept about the phone does not open: %s", type(e).__name__)
+        return {} if key == KEY else None
 
 
 def _save(db: Session, value: Any, key: str = KEY) -> None:
-    row = db.get(ProviderSecret, key)
+    try:
+        row = db.get(ProviderSecret, key)
+    except (DecryptionError, ValueError):
+        db.execute(delete(ProviderSecret).where(ProviderSecret.provider_key == key))
+        row = None
     if value is None:
         if row is not None:
             db.delete(row)
@@ -147,8 +162,9 @@ def _key(s: dict[str, Any]) -> bytes:
 
 
 def _box(db: Session) -> dict[str, Any]:
-    """held: the files that GitHub has. devices: for each phone what was answered. strange: files that do not open."""
-    return {"held": {}, "devices": {}, "strange": {}, **(_secret(db, INBOX) or {})}
+    """held: the files that GitHub has. devices: for each phone what was answered. strange: files that do not open. came: when a
+    purchase or a sale of a phone was added here."""
+    return {**_box_of_none(), **(_secret(db, INBOX) or {})}
 
 
 def _device(box: dict[str, Any], device: str) -> dict[str, Any]:
@@ -158,7 +174,7 @@ def _device(box: dict[str, Any], device: str) -> dict[str, Any]:
 
 
 def _entries(db: Session, device: str, d: dict[str, Any]) -> list[dict[str, Any]]:
-    return [e for e in _secret(db, f"{INBOX}:{device}") or [] if e["n"] > d["handled"] and e["n"] not in d["gone"]]
+    return phone_data.complete([e for e in _secret(db, f"{INBOX}:{device}") or [] if e["n"] > d["handled"] and e["n"] not in d["gone"]])
 
 
 def _at(v: str | None) -> datetime | None:
@@ -168,20 +184,37 @@ def _at(v: str | None) -> datetime | None:
 # ------------------------------------------------------------------ what waits for the owner
 
 
-def _shown(db: Session, user: User, d: dict[str, Any], entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _since(db: Session, box: dict[str, Any]) -> phone_data.Since:
+    """From when a trade is on this computer: later than when it was written, if another phone sent it or a backup brought it back.
+    A copy from before that did not have it."""
+    back = db.scalar(select(func.max(BackupRun.finished_at)).where(BackupRun.kind == "restore", BackupRun.status == "ok"))
+
+    def since(t: phone_data.Trade) -> datetime:
+        return max(x for x in (t.born, back, _at(box["came"].get(phone_data.short(t.who)))) if x)
+
+    return since
+
+
+def _shown(db: Session, user: User, box: dict[str, Any], d: dict[str, Any], entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """What the owner is asked about, entry by entry. The page and the answer are made from this same list."""
-    know, born, out = phone_words.Known(db, user), set(d["born"]), []
+    know, born, since, out = phone_words.Known(db, user), set(d["born"]), _since(db, box), []
     here = phone_data.trades_here(db, user)
     for e in entries:
-        lines = phone_words.lines(e, know) if phone_check.entry(e) else [phone_words.UNKNOWN]
-        item: dict[str, Any] = {"n": e["n"], "at": e["at"], "lines": lines, "unknown": lines == [phone_words.UNKNOWN], "here": [], "maybe": []}
-        if not item["unknown"]:
-            for t, sure in phone_data.twins(e, here, born).values():
-                item["here" if sure else "maybe"].append(phone_words.trade(t.row))
-            gone = {phone_data.key(c["t"], c["id"]) for c in e["changes"] if c["new"] is None}
-            here = [t for t in here if t.who not in gone]
-            know.learn(e)
+        item: dict[str, Any] = {"n": e["n"], "at": e["at"], "lines": [phone_words.UNKNOWN], "unknown": True, "here": [], "maybe": []}
         out.append(item)
+        if not phone_check.entry(e) or (lines := phone_words.lines(e, know)) == [phone_words.UNKNOWN]:
+            continue
+        try:
+            for t, sure in phone_data.twins(e, here, born, since).values():
+                item["here" if sure else "maybe"].append(phone_words.trade(t.row))
+            know.learn(e)
+        except (LookupError, TypeError, ValueError, ArithmeticError, AttributeError):
+            log.exception("An entry of the phone cannot be shown")  # one that cannot be read must not hide the others
+            item.update(here=[], maybe=[])
+            continue
+        gone = {phone_data.key(c["t"], c["id"]) for c in e["changes"] if c["new"] is None}
+        here = [t for t in here if t.who not in gone]
+        item.update(lines=lines, unknown=False)
     return out
 
 
@@ -196,19 +229,19 @@ def _loud(e: dict[str, Any]) -> bool:
 
 def view(db: Session, user: User) -> dict[str, Any]:
     st, s = _state(db), get_settings()
-    on = linked(db)
+    on, damaged = linked(db), _secret(db) == {}
     box = _box(db) if on else _box_of_none()
     waiting = []
     for device, d in box["devices"].items():
         if entries := _entries(db, device, d):
-            shown = _shown(db, user, d, entries)
+            shown = _shown(db, user, box, d, entries)
             waiting.append({"device": device, "name": d["name"], "upto": entries[-1]["n"], "seal": _seal(entries, shown),
                             "entries": [x for x in shown if x["lines"]], "small": phone_words.small(entries)})
     problems = [d["problem"] for d in box["devices"].values() if d.get("problem")]
     return {
         "on": on, "repo": s.phone_data_repo, "page": s.phone_page, "page_qr": _page_qr(s.phone_page),
         "sent_at": st.get("sent_at") if on else None, "size": st.get("size") if on else None,
-        "error": (st.get("error") or next(iter(problems), None)) if on else None, "refused": bool(on and st.get("refused")),
+        "error": (st.get("error") or next(iter(problems), None)) if on else DAMAGED if damaged else None, "refused": bool(on and st.get("refused")),
         "devices": [{"id": i, "name": d["name"], "seen_at": d.get("seen_at"), "has": d.get("base"), "version": d.get("app_version")} for i, d in box["devices"].items()],
         "waiting": waiting, "ask": sum(len(w["entries"]) for w in waiting),
         "results": sorted((r for d in box["devices"].values() for r in d["results"] if r["lines"]), key=lambda r: r["done_at"], reverse=True)[:12],
@@ -216,7 +249,7 @@ def view(db: Session, user: User) -> dict[str, Any]:
 
 
 def _box_of_none() -> dict[str, Any]:
-    return {"held": {}, "devices": {}, "strange": {}}
+    return {"held": {}, "devices": {}, "strange": {}, "came": {}}
 
 
 # ------------------------------------------------------------------ on and off
@@ -244,7 +277,7 @@ def turn_on(db: Session, user: User, token: str | None, factory: Factory = defau
     second device, a phone that was wiped, or a new key of GitHub in the place of one that ended."""
     with _turn():
         _fresh(db)
-        s = _secret(db)
+        s = _secret(db) or None  # keys that do not open any more: a new link
         token = (token or "").strip() or (s or {}).get("token") or ""
         if not TOKEN_RE.match(token):
             raise LinkError("Αυτό δεν μοιάζει με κλειδί του GitHub. Πρέπει να ξεκινά με github_pat_ (fine-grained token).")
@@ -300,9 +333,12 @@ def turn_off(db: Session, user: User, factory: Factory = default_factory, wait: 
         if s is None:
             return True
         _forget(db)
-        _save(db, [*(_secret(db, OVER) or []), {**s, "since": utcnow().isoformat()}][-KEEP_OVER:], OVER)
+        if s:
+            _save(db, [*(_secret(db, OVER) or []), {**s, "since": utcnow().isoformat()}][-KEEP_OVER:], OVER)
         audit.record(db, "phone.link_off", user_id=user.id)
         db.commit()
+    if not s:
+        return True  # nobody can be told any more, and nothing goes on trying
     try:
         with _turn(wait):
             return s["key"] in _tell_over(db, factory)
@@ -422,13 +458,18 @@ def _look(db: Session, api: DataRepo, s: dict[str, Any], now: datetime) -> tuple
         if branch == device or not DEVICE_RE.match(device) or box["strange"].get(device) == sha:
             continue
         d = box["devices"].get(device) or {}
-        if d.get("head") == sha and not (d.get("problem") and d.get("read_by") != APP_VERSION):
+        if d.get("head") == sha and not (d.get("problem") and d.get("read_by") != APP_VERSION) and _opens(db, f"{INBOX}:{device}"):
             continue
         db.rollback()  # nothing is held while the file comes
         raw = _opened(s, device, api.read(sha))
         papers = _papers(db, api, s, device, raw) if raw else {}
         fresh += _take(db, s, device, sha, raw, papers, now)
     return fresh, heads
+
+
+def _opens(db: Session, key: str) -> bool:
+    """False: what waits was damaged here, and the phone still has it."""
+    return _secret(db, key) is not None or db.scalar(select(ProviderSecret.provider_key).where(ProviderSecret.provider_key == key)) is None
 
 
 def _opened(s: dict[str, Any], device: str, blob: bytes | None) -> dict[str, Any] | None:
@@ -485,7 +526,7 @@ def _take(db: Session, s: dict[str, Any], device: str, sha: str, raw: dict[str, 
         later = raw.get("format") != phone_data.FORMAT or newer(str(raw.get("app_version")), APP_VERSION)
         try:
             got = phone_check.file(raw, device)
-            entries = [e for e in got["entries"] if e["n"] > d["handled"] and e["n"] not in d["gone"]]
+            entries = phone_data.complete([e for e in got["entries"] if e["n"] > d["handled"] and e["n"] not in d["gone"]])
             if later and not all(phone_check.entry(e) for e in entries):
                 raise phone_check.Unreadable
         except phone_check.Unreadable:
@@ -591,59 +632,77 @@ def tick_in_background(db: Session, now: datetime | None = None, notify_with: ch
 
 
 def answer(db: Session, user: User, device: str, upto: int, yes: bool, seal: str, also: Iterable[int] = ()) -> dict[str, Any]:
-    """Yes: a backup, then each entry by itself, so that one that no longer fits does not hold the others. `also`: entries with
-    a trade that looks like one of this computer, and the owner says that it is another one.
-    No: they are forgotten, on the phone too. `seal`: what the owner saw (`view`)."""
+    """Yes: a backup, then each entry by itself, so that one that no longer fits does not hold the others. The entries of one
+    correction go in together (services/phone_units.py). `also`: entries with a trade that looks like one of this computer, and the
+    owner says that it is another one. No: they are forgotten, on the phone too. `seal`: what the owner saw (`view`)."""
     also = set(also)
     with rows:
         _fresh(db)
-        d = _box(db)["devices"].get(device)
+        box = _box(db)
+        d = box["devices"].get(device)
         entries = _entries(db, device, d) if d else []
         if not entries or d is None:
             raise LinkError("Δεν περιμένει κάτι από αυτή τη συσκευή.")
-        shown = _shown(db, user, d, entries)
+        shown = _shown(db, user, box, d, entries)
         if upto != entries[-1]["n"] or seal != _seal(entries, shown):
             raise LinkError("Άλλαξαν στο μεταξύ όσα ήρθαν από το κινητό. Δες τα ξανά και πάτα πάλι.")
         if yes:
+            _same_time(entries)
             try:
                 backups.create(db, "phone")
             except backups.BackupError as e:
                 raise LinkError(f"Δεν πρόσθεσα τίποτα, γιατί δεν έγινε το αντίγραφο ασφαλείας: {e}") from e
         added, left_out, notes, stopped = 0, [], [], False
-        for e, x in zip(entries, shown, strict=True):
+        of, left = {x["n"]: x for x in shown}, [e["n"] for e in entries]
+        for unit in phone_units.units(entries, [not x["unknown"] for x in shown]):
+            some, mine = [of[e["n"]] for e in unit], {e["n"] for e in unit}
+            lines, left = [t for x in some for t in x["lines"]], [n for n in left if n not in mine]
             try:
-                ok, said = _one(db, user, device, e, x, yes, e["n"] in also)
+                ok, said = _one(db, user, device, unit, some, left, yes, also)
             except OperationalError:  # another program holds the database: nothing is lost, the rest waits
                 _fresh(db)
                 stopped = True
                 break
             if ok:
-                added += bool(x["lines"])  # a message that was read is not something the owner added
+                added += sum(bool(x["lines"]) for x in some)  # a message that was read is not something the owner added
                 notes += [said] if said else []
-            elif x["lines"]:
-                left_out.append({"lines": x["lines"], "why": said})
+            elif lines:
+                left_out.append({"lines": lines, "why": said})
         _fresh(db)
-        _save(db, _entries(db, device, _device(_box(db), device)) or None, f"{INBOX}:{device}")
-        db.commit()
+        if not stopped:
+            with contextlib.suppress(OperationalError):  # what was answered is written down already: this only empties the drawer
+                _save(db, _entries(db, device, _device(_box(db), device)) or None, f"{INBOX}:{device}")
+                db.commit()
+        _fresh(db)
     return {"added": added, "left_out": left_out if yes else [], "notes": notes, "stopped": stopped}
 
 
-def _one(db: Session, user: User, device: str, e: dict[str, Any], x: dict[str, Any], yes: bool, anyway: bool) -> tuple[bool, str | None]:
-    """(whether it went in, what to say about it). The answer is written in the same step as the rows themselves: whatever
-    happens next, nothing goes in twice."""
+def _same_time(entries: list[dict[str, Any]]) -> None:
+    """What was written later than now would be refused as impossible, and forgotten on the phone too, only because a clock is wrong."""
+    now, last = utcnow(), max(datetime.fromisoformat(e["at"]) for e in entries)
+    if last > now + phone_data.SLACK:
+        raise LinkError(f"Δεν πρόσθεσα τίποτα ακόμα, γιατί τα ρολόγια δεν συμφωνούν: κάτι γράφτηκε στο κινητό στις {athens_local(last):%d/%m/%Y %H:%M} και στον υπολογιστή η ώρα είναι "
+                        f"{athens_local(now):%d/%m/%Y %H:%M}. Διόρθωσε την ώρα και πάτα ξανά «Ναι». Δεν χάθηκε τίποτα.")
+
+
+def _one(db: Session, user: User, device: str, unit: list[dict[str, Any]], shown: list[dict[str, Any]], left: list[int], yes: bool, also: set[int]) -> tuple[bool, str | None]:
+    """(whether it went in, what to say about it). `left`: the entries that wait after these. The answer is written in the same step as
+    the rows themselves: whatever happens next, nothing goes in twice."""
     why, same = NOT_WANTED, None
     if yes:
         try:
-            if x["unknown"]:
+            if any(x["unknown"] for x in shown):
                 raise phone_data.DoesNotFit(phone_data.UNREADABLE)
-            box = _box(db)
+            box, e = _box(db), phone_units.compose(unit)
             d = _device(box, device)
             same = d["same"]
             with phone_data.lock_for(e):
-                said = phone_data.put_in(db, user, e, same, set(d["born"]), anyway)
+                said = phone_data.put_in(db, user, e, same, set(d["born"]), also, _since(db, box))
+                mine, now = sorted(phone_data.written(unit, same)), utcnow().isoformat()
                 d["same"] = dict(list(same.items())[-KEEP_SAME:])
-                d["born"] = [*d["born"], *(phone_data.short(t.who) for t in phone_data.added_trades(e).values())][-KEEP_BORN:]
-                _write_answer(db, user, box, device, e, x["lines"], None, said)
+                d["born"] = [*d["born"], *mine][-KEEP_BORN:]
+                box["came"] = dict([*((k, v) for k, v in box["came"].items() if k not in mine), *((k, now) for k in mine)][-KEEP_BORN:])
+                _write_answer(db, user, box, device, unit, shown, left, None, said)
             return True, said
         except phone_data.DoesNotFit as no:
             why = str(no)
@@ -656,18 +715,23 @@ def _one(db: Session, user: User, device: str, e: dict[str, Any], x: dict[str, A
             why = FAULT
             _fresh(db)
             improvements.crashed(db, "Προσθήκη από το κινητό", fault)
+        if len(unit) > 1:
+            why = f"{why} {TOGETHER}"
         _fresh(db)
     box = _box(db)
     if same:  # a purchase that is here already: what comes next about it must find it
         _device(box, device)["same"] = dict(list(same.items())[-KEEP_SAME:])
-    _write_answer(db, user, box, device, e, x["lines"], why, None)
+    _write_answer(db, user, box, device, unit, shown, left, why, None)
     return False, why
 
 
-def _write_answer(db: Session, user: User, box: dict[str, Any], device: str, e: dict[str, Any], lines: list[str], why: str | None, said: str | None) -> None:
+def _write_answer(db: Session, user: User, box: dict[str, Any], device: str, unit: list[dict[str, Any]], shown: list[dict[str, Any]], left: list[int], why: str | None, said: str | None) -> None:
     d, now = _device(box, device), utcnow().isoformat()
-    d.update(handled=e["n"], gone=[n for n in d["gone"] if n > e["n"]], answered=[*d["answered"], [e["n"], e["at"]]], answered_at=now,
-             results=[*d["results"], {"n": e["n"], "at": e["at"], "done_at": now, "ok": why is None, "why": why or said, "lines": lines}][-KEEP_RESULTS:])
+    gone = {*d["gone"], *(e["n"] for e in unit)}
+    d["handled"] = left[0] - 1 if left else max(d["handled"], *gone)  # what waits has its numbers in order
+    d.update(gone=sorted(n for n in gone if n > d["handled"]), answered=[*d["answered"], *([e["n"], e["at"]] for e in unit)], answered_at=now,
+             results=[*d["results"], *({"n": e["n"], "at": e["at"], "done_at": now, "ok": why is None, "why": why or (said if e is unit[-1] else None), "lines": x["lines"]}
+                                       for e, x in zip(unit, shown, strict=True))][-KEEP_RESULTS:])
     _save(db, box, INBOX)
     audit.record(db, "phone.entry_added" if why is None else "phone.entry_left_out", user_id=user.id)
     db.commit()
@@ -678,14 +742,22 @@ def forget_finances(db: Session) -> None:
     with rows:
         _fresh(db)
         if not linked(db):
+            if _secret(db) == {}:  # a link that cannot be used any more: all that is left of it
+                _forget(db)
+                db.commit()
             return
         box, now = _box(db), utcnow().isoformat()
+        for name in db.scalars(select(ProviderSecret.provider_key).where(ProviderSecret.provider_key.startswith(f"{INBOX}:", autoescape=True))).all():
+            if not _opens(db, name):
+                box["devices"].get(name.removeprefix(f"{INBOX}:"), {})["head"] = None  # it comes from the phone again
+            elif name.removeprefix(f"{INBOX}:") not in box["devices"]:
+                _save(db, None, name)
         for device, d in box["devices"].items():
             entries = _entries(db, device, d)
             out = [e for e in entries if any(isinstance(c, dict) and c.get("t") in ("financial_profile_versions", "monthly_actuals") for c in e["changes"])]
             d["results"] = [{"n": e["n"], "at": e["at"], "done_at": now, "ok": False, "why": WITH_THE_REST, "lines": ["Οικονομικά στοιχεία"]} for e in out]
             if out:
                 d.update(gone=[*d["gone"], *(e["n"] for e in out)], answered=[*d["answered"], *([e["n"], e["at"]] for e in out)], answered_at=now)
-                _save(db, [e for e in entries if e not in out] or None, f"{INBOX}:{device}")
+            _save(db, [e for e in entries if e not in out] or None, f"{INBOX}:{device}")  # also without what was answered and is still in the drawer
         _save(db, box, INBOX)
         db.commit()

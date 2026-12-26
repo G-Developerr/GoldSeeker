@@ -241,7 +241,7 @@ def test_everything_that_the_phone_can_do(pages: Pages) -> None:
     p.do("PUT", "/learning/benchmark", {"monthly_eur": "60", "btc_pct": 80}, "Σταθερό πλάνο για σύγκριση \\(εικονικό\\): 60,00 € τον μήνα, 80% Bitcoin")
 
     # -- platforms and settings
-    p.do("POST", "/venues", {"key": "my_venue", "name": "Δική μου"}, "Νέα πλατφόρμα: «Δική μου»")
+    p.do("POST", "/venues", {"key": "my_venue", "name": "Δική μου"}, "Νέα πλατφόρμα: «Δική μου», χρεώσεις άγνωστες")
     p.do("PATCH", "/venues/my_venue", {"fee_model": "flat", "flat_fee_pct": "1.5", "notes": "από το site", "fees_confirmed": True}, "Πλατφόρμα Δική μου: .+")
     p.do("PUT", "/venues/my_venue/listings", {"symbols": "BTC, SOL"}, r"Νομίσματα της πλατφόρμας Δική μου: 2 νέα \(BTC, SOL\)")
     p.do("POST", "/venues/my_venue/enabled", {"enabled": True}, "Πλατφόρμα Δική μου: μετράει στη σύγκριση")

@@ -103,6 +103,40 @@ test("a purchase that looks like one of the computer goes in only when the owner
   await expect(p.getByText("Τίποτα δεν περιμένει.")).toBeVisible();
 });
 
+type Coin = { coingecko_id: string; symbol: string; name: string };
+
+test("a form that is open stays with its own coin when a new copy comes in", async () => {
+  const [mine, other] = await c.evaluate(async () => {
+    const get = async (path: string) => (await fetch(path)).json();
+    const latest = await get("/api/research/cycles/latest");
+    const have = ((await get("/api/watchlist")) as Coin[]).map((i) => i.coingecko_id);
+    return ([...latest.candidates_list, ...latest.analysed_list] as Coin[]).filter((a) => !have.includes(a.coingecko_id));
+  });
+  const cardOf = (a: Coin) => main().locator("section, div").filter({ has: p.locator(`a[href*="id=${encodeURIComponent(a.coingecko_id)}"]`) }).filter({ hasText: "Τεχνικό σκορ ανά σάρωση" }).last();
+  await visit(p, "/watchlist");
+  await p.getByPlaceholder("π.χ. SOL ή Solana").fill(mine.name);
+  await p.getByRole("button", { name: "Πρόσθεση" }).click();
+  await cardOf(mine).getByRole("button", { name: "Επεξεργασία" }).click();
+  await p.getByLabel("Ειδοποίηση αν πέσει κάτω από (€)").fill("1,11");
+  const added = await c.evaluate(async (x) => (await fetch("/api/watchlist", {
+    method: "POST", headers: { "content-type": "application/json", "x-goldseeker-csrf": "1" }, body: JSON.stringify({ coingecko_id: x.coingecko_id }),
+  })).status, other);
+  expect(added).toBeLessThan(300);
+  await syncComputer(c);
+  await p.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(cardOf(other)).toBeVisible({ timeout: 40_000 });
+  await p.getByRole("button", { name: "Αποθήκευση" }).click();
+  await expect(cardOf(mine)).toContainText("1,11");
+  await expect(cardOf(other)).toContainText("Χωρίς ειδοποίηση τιμής");
+  await syncPhone(p);
+  await syncComputer(c);
+  await waits().getByRole("button", { name: "Ναι, πρόσθεσε" }).click();
+  await expect(card(c)).toContainText("Προστέθηκαν: 2.");
+  await syncComputer(c);
+  await syncPhone(p);
+  await expect(p.getByText("Τίποτα δεν περιμένει.")).toBeVisible();
+});
+
 test("a paper comes down when it is opened, and then it stays", async () => {
   await c.goto(`${COMPUTER}/tax`);
   const paper = "Date,Coin,Quantity\n2026-01-02,SOL,0.4\n".repeat(400);
@@ -152,6 +186,31 @@ test("a key of GitHub that is not valid any more is replaced on both sides, and 
   await waits().getByRole("button", { name: "Ναι, πρόσθεσε" }).click();
   await expect(card(c)).toContainText("Προστέθηκαν: 1.");
   await syncComputer(c);
+});
+
+test("what was not kept, because the storage went away for some seconds, is not there later and is not sent", async () => {
+  await syncPhone(p);
+  await expect(p.getByText("Τίποτα δεν περιμένει.")).toBeVisible();
+  await visit(p, "/watchlist");
+  const engine = p.workers().find((w) => w.url().endsWith("/engine/worker.js"));
+  if (!engine) throw new Error("no engine");
+  await engine.evaluate(() => {
+    const real = IDBFactory.prototype.open;
+    IDBFactory.prototype.open = () => {
+      throw new DOMException("Connection to Indexed Database server lost. Refresh the page to try again", "UnknownError");
+    };
+    setTimeout(() => (IDBFactory.prototype.open = real), 13_000);
+  });
+  await priceAlert(p, "24,75");
+  await expect(p.getByRole("alert").filter({ hasText: "Το κινητό δεν μπόρεσε να το κρατήσει" })).toBeVisible();
+  await p.waitForTimeout(5_000); // the storage is back
+  await syncPhone(p);
+  await syncComputer(c);
+  await expect(waits()).toHaveCount(0);
+  await visit(p, "/watchlist");
+  await expect(main()).toContainText("23,75");
+  await expect(main()).not.toContainText("24,75");
+  s.errors.splice(0, s.errors.length, ...s.errors.filter((e) => !e.includes("Indexed Database")));
 });
 
 test("without room nothing is said to be kept, and nothing of it is sent", async ({ browserName }) => {

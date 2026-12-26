@@ -175,6 +175,7 @@ from app.services import (
     live_prices,
     phone_app,
     phone_data,
+    phone_numbers,
     research,
     scheduler,
 )
@@ -293,7 +294,7 @@ ACTS = {
     "out": lambda given, again: phone.out(given.to_py() if given else None, again),
     "blobs_of": lambda prints: phone.blobs_of(prints.split(",")),
     "bring": lambda got: phone.bring(_files(got)),
-    "due": lambda: phone.ready and phone_app.scan_due(),
+    "due": lambda: phone.scan_due(),
     "take": _take,
     "take_pictures": _take_pictures,
 }
@@ -347,7 +348,8 @@ def empty() -> None:
 
 def again() -> None:
     global phone
-    phone = phone_app.Phone(DATA)
+    old, phone = phone, phone_app.Phone(DATA)
+    phone.numbers.follow(old.numbers)
     phone.open()
     live_prices.reset()
     guard.reset()
@@ -360,6 +362,7 @@ def again() -> None:
 
 def open_copy() -> None:
     """It has its own copy of the data and ends with it."""
+    phone.numbers.ahead = phone_numbers.AHEAD
     phone.open()
     _let_go()
 
