@@ -445,6 +445,8 @@ def test_stopped_in_the_middle(pc, make: phone_link.Factory, monkeypatch: pytest
 
 def test_a_lock_that_begins_after_the_first(pc, make: phone_link.Factory, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     db, u, phone = pc
+    if db.get_bind().dialect.name != "sqlite":
+        pytest.skip("one writer at a time is how the computer's own file works, not the server")
     for sym, price in (("ETH", "2000"), ("SOL", "100")):
         phone.do(lambda d, me, s=sym, p=price: buy(d, me, s, "0.5", p, 1))
     goes_to_the_computer(db, phone, make)
