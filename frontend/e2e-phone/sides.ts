@@ -1,4 +1,4 @@
-import { type Browser, type BrowserContext, type BrowserContextOptions, expect, type Page } from "@playwright/test";
+import { type Browser, type BrowserContext, type BrowserContextOptions, type ConsoleMessage, expect, type Page } from "@playwright/test";
 
 export const COMPUTER = "http://127.0.0.1:8797";
 export const HOST = "http://127.0.0.1:8798";
@@ -30,8 +30,9 @@ export async function openBoth(browser: Browser, contextOptions: BrowserContextO
 
 export async function newTab(phone: BrowserContext, errors: string[]): Promise<Page> {
   const p = await phone.newPage();
-  // On GitHub a branch that is not there yet is a 404, and Safari's engine writes that down as an error.
-  p.on("console", (m) => m.type() === "error" && !/net::ERR_/.test(m.text()) && !m.location().url.startsWith("https://api.github.com/") && errors.push(`${m.text()} ${m.location().url}`));
+  // Safari's engine also writes down what others answer: a branch that GitHub does not have yet, a source that a test takes away.
+  const others = (m: ConsoleMessage) => /net::ERR_/.test(m.text()) || (m.text().startsWith("Failed to load resource") && !m.location().url.startsWith(HOST));
+  p.on("console", (m) => m.type() === "error" && !others(m) && errors.push(`${m.text()} ${m.location().url}`));
   p.on("pageerror", (e) => errors.push(e.message));
   return p;
 }
@@ -88,6 +89,11 @@ export async function linkCode(c: Page, key?: string): Promise<Buffer> {
 export async function photoOfCode(c: Page): Promise<Buffer> {
   const qr = card(c).getByAltText("Κωδικός σύνδεσης για το κινητό");
   await qr.evaluate((i: HTMLImageElement) => i.decode()); // drawn, not only there
+  const whole = (i: Element) => {
+    const b = i.getBoundingClientRect();
+    return [b.left + 9, b.right - 9].every((x) => [b.top + 9, b.bottom - 9].every((y) => document.elementFromPoint(x, y) === i));
+  };
+  await expect.poll(() => qr.evaluate(whole)).toBe(true); // on the screen, with nothing over it
   return qr.screenshot({ animations: "disabled" });
 }
 
@@ -109,19 +115,19 @@ export async function filmCode(p: Page, photo: Buffer): Promise<boolean> {
     draw();
     window.setInterval(draw, 100);
     const film = canvas.captureStream(10);
-    navigator.mediaDevices.getUserMedia = async () => film;
+    Object.assign(window, { film });
+    MediaDevices.prototype.getUserMedia = async () => film; // on the object itself Safari's engine may forget it
     const read = CanvasRenderingContext2D.prototype.getImageData;
     let lost = 0;
     CanvasRenderingContext2D.prototype.getImageData = function (...a) {
       if (++lost <= 3) throw new DOMException("no picture", "InvalidStateError");
       return read.apply(this, a);
     };
-    film.getTracks()[0].stop = new Proxy(film.getTracks()[0].stop, { apply: (stop, track) => (document.body.dataset.camera = "off", Reflect.apply(stop, track, [])) });
     return true;
   }, photo.toString("base64"));
   if (films) {
     await p.getByRole("button", { name: "Σκάναρε τον κωδικό" }).click();
-    await expect(p.locator("body[data-camera=off]")).toBeAttached();
+    await p.waitForFunction(() => (window as unknown as { film: MediaStream }).film.getTracks().every((t) => t.readyState === "ended")); // off again
   }
   return films;
 }

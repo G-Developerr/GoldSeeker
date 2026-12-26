@@ -6,15 +6,17 @@ import { Alert, Button } from "@/components/ui";
 type Reader = typeof import("jsqr").default;
 const reader = async (): Promise<Reader> => (await import("jsqr")).default;
 
-const SIDES = [1600, 800]; // of a photo: the larger finds a small code, the smaller forgives a blurred one
+const PHOTO = [1600, 800]; // the larger finds a small code, the smaller forgives a blurred one
+const CAMERA = [1600, 500]; // in a dark room the picture has grain, and smaller has less of it
 
-function read(jsqr: Reader, from: CanvasImageSource, w: number, h: number, canvas: HTMLCanvasElement, side = SIDES[0]): string | null {
+/** What is written in the part x, y, w, h of a picture, with its long side at most `side`. */
+function read(jsqr: Reader, from: CanvasImageSource, [x, y, w, h]: [number, number, number, number], side: number, canvas: HTMLCanvasElement): string | null {
   const k = Math.min(1, side / Math.max(w, h));
   canvas.width = Math.round(w * k);
   canvas.height = Math.round(h * k);
   const c = canvas.getContext("2d", { willReadFrequently: true });
   if (!c) return null;
-  c.drawImage(from, 0, 0, canvas.width, canvas.height);
+  c.drawImage(from, x, y, w, h, 0, 0, canvas.width, canvas.height);
   const d = c.getImageData(0, 0, canvas.width, canvas.height);
   return jsqr(d.data, d.width, d.height, { inversionAttempts: "dontInvert" })?.data || null;
 }
@@ -42,11 +44,14 @@ export function ScanCode({ onCode, busy }: { onCode: (text: string) => void; bus
       if (!on || !v) return s.getTracks().forEach((t) => t.stop());
       v.srcObject = s;
       await v.play();
+      let n = 0;
       const look = () => {
         if (!on) return;
+        const [w, h] = [v.videoWidth, v.videoHeight];
+        const s = Math.min(w, h); // the square that the screen shows
         let text: string | null = null;
         try {
-          if (v.videoWidth) text = read(jsqr, v, v.videoWidth, v.videoHeight, canvas);
+          if (s) text = read(jsqr, v, [(w - s) / 2, (h - s) / 2, s, s], CAMERA[n++ % 2], canvas);
         } catch {} // a phone that is short of memory loses a picture now and then: the next one comes at once
         if (text) {
           setLive(false);
@@ -75,7 +80,7 @@ export function ScanCode({ onCode, busy }: { onCode: (text: string) => void; bus
       img.src = url;
       await img.decode();
       const [jsqr, canvas] = [await reader(), document.createElement("canvas")];
-      const text = SIDES.reduce<string | null>((found, side) => found ?? read(jsqr, img, img.naturalWidth, img.naturalHeight, canvas, side), null);
+      const text = PHOTO.reduce<string | null>((found, side) => found ?? read(jsqr, img, [0, 0, img.naturalWidth, img.naturalHeight], side, canvas), null);
       if (text) onCode(text);
       else setError("Δεν βρήκα τον κωδικό στη φωτογραφία. Βγάλ' τη πιο κοντά, με όλο το τετράγωνο μέσα.");
     } catch {

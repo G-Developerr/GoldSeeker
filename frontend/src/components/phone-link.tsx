@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Field, Input, Spinner } from "@/components/ui";
 import { post } from "@/lib/api";
+import { scrollStyle } from "@/lib/device";
 import { athens, count } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
 import type { PhoneAnswer, PhoneLink, PhoneWaiting } from "@/lib/types";
@@ -74,10 +75,14 @@ function Pair({ d, onDone }: { d: PhoneLink; onDone: (d: PhoneLink, qr: string) 
 }
 
 function Code({ svg, onClose }: { svg: string; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "center", behavior: scrollStyle() }); // a camera needs all of it
+  }, [svg]);
   return (
-    <div className="enter flex flex-wrap items-start gap-5 rounded-xl border border-gold-500/60 bg-gold-500/5 p-4">
+    <div ref={box} className="enter flex flex-wrap items-start gap-5 rounded-xl border border-gold-500/60 bg-gold-500/5 p-4">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={picture(svg)} alt="Κωδικός σύνδεσης για το κινητό" className="aspect-square w-80 max-w-full rounded-lg bg-white p-2" />
+      <img src={picture(svg)} alt="Κωδικός σύνδεσης για το κινητό" className="aspect-square w-96 max-w-full rounded-lg bg-white p-2" />
       <div className="min-w-0 flex-1 basis-56 space-y-3 text-sm">
         <p className="font-semibold">Στο κινητό: άνοιξε το GoldSeeker και πάτα «Σκάναρε τον κωδικό»</p>
         <p className="text-ink-300">Όποιος έχει αυτόν τον κωδικό διαβάζει τα δεδομένα σου. Μην τον φωτογραφίσεις για να τον κρατήσεις και μην τον στείλεις.</p>
