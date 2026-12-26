@@ -3,13 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, get } from "./api";
-import { REFRESH } from "./events";
+import { NOTIFICATIONS_CHANGED, REFRESH } from "./events";
 import { PHONE } from "./where";
 
-/** Fired after notifications are read, so the sidebar badge updates at once. */
-export const NOTIFICATIONS_CHANGED = "gs:notifications-changed";
-
-export { REFRESH };
+export { NOTIFICATIONS_CHANGED, REFRESH };
 
 /** Fired when 2FA is turned on or off, so the reminder in the header follows. */
 export const ACCOUNT_CHANGED = "gs:account-changed";

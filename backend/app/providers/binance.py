@@ -7,9 +7,16 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from app.providers.base import HttpProvider, require, to_float
+from app.providers.base import (
+    HttpProvider,
+    ProviderDataError,
+    ProviderError,
+    ProviderRefused,
+    require,
+    to_float,
+)
 
 
 @dataclass(frozen=True)
@@ -130,6 +137,24 @@ class Binance(HttpProvider):
         rows = [t for t in f.data if isinstance(t, dict) and "symbol" in t]
         found = {str(t["symbol"]): to_float(t.get("price")) for t in rows}
         return {s: p for s, p in found.items() if p and p > 0}
+
+    def closes(self, symbols: list[str], at: datetime) -> dict[str, float]:
+        """The price of each pair at `at`, a full five minutes of the clock that has passed: the same answer
+        whenever it is asked. A pair without a usable price is left out. When the exchange stops answering in
+        the middle, what came counts."""
+        found: dict[str, float] = {}
+        for s in symbols:
+            try:
+                last = self.klines(s, "5m", 1, end=at)[-1:]
+            except (ProviderRefused, ProviderDataError):
+                continue
+            except ProviderError:
+                if not found:
+                    raise
+                break
+            if last and last[0].open_time == at - timedelta(minutes=5):
+                found[s] = last[0].close
+        return found
 
     def spread_pct(self, symbol: str) -> float | None:
         """Best bid/ask spread in percent, from the live order book."""

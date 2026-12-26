@@ -47,7 +47,7 @@ def link_on(
 ) -> dict:  # fmt: skip
     """Returns the pairing code. Asked again it shows the same one, always with password and 2FA."""
     try:
-        auth.confirm_owner(db, user, body.password, body.code)
+        auth.confirm_owner(db, user, body.password, body.code, here=True)
         svg = phone_link.turn_on(db, user, body.token, factory)
     except auth.AuthError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e

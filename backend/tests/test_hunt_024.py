@@ -528,7 +528,7 @@ def _prices(db: Session, src: Quotes, now: datetime) -> object:
 def test_a_price_level_is_noticed_between_two_scans(db: Session, me: User) -> None:
     _quote(db, "aaa", 100.0, candle_pair="AAAUSDT")
     _watch(db, me, "aaa", alert_below_eur=95)
-    now = utcnow()
+    now = live_prices.mark(utcnow()) + timedelta(minutes=6)
     src = Quotes({"AAAUSDT": 99.0 * 1.1, "EURUSDT": 1.1})
     assert _prices(db, src, now) == 1 and _told(db, me) == []
     assert _prices(db, src, now + timedelta(minutes=2)) is automation.jobs.SKIPPED and src.asked == 1

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, type ComponentProps, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
+import { createContext, useContext, useState, type ComponentProps, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from "react";
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
@@ -95,6 +95,41 @@ const fieldBase =
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(fieldBase, fieldWidth(props.className), props.className)} />;
+}
+
+type Typed = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "onChange" | "maxLength"> & { value: string; onType: (text: string) => void };
+
+/** The 6 digits of the authenticator. It shows them as «123 456»: only the digits stay, so none is cut off. */
+export function CodeInput({ onType, ...props }: Typed) {
+  return <Input inputMode="numeric" autoComplete="one-time-code" {...props} onChange={(e) => onType(e.target.value.replace(/\D/g, "").slice(0, 6))} />;
+}
+
+/** A password that can be looked at while it is typed, with a word when the keyboard is on Greek. */
+export function PasswordInput({ onType, className, ...props }: Typed) {
+  const [seen, setSeen] = useState(false);
+  return (
+    <>
+      <span className="relative block">
+        <Input autoCapitalize="none" autoCorrect="off" spellCheck={false} {...props} type={seen ? "text" : "password"} className={cx("pr-11", className)} onChange={(e) => onType(e.target.value)} />
+        <button
+          type="button"
+          aria-label="Δείξε τι γράφω"
+          aria-pressed={seen}
+          className="absolute inset-y-0 right-0 grid w-10 place-items-center text-ink-400 hover:text-gold-300"
+          onClick={() => setSeen(!seen)}
+        >
+          <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+            <circle cx="12" cy="12" r="2.8" />
+            {!seen && <path d="M4 20 20 4" />}
+          </svg>
+        </button>
+      </span>
+      {/[\u0370-\u03ff\u1f00-\u1fff]/.test(props.value) && (
+        <span role="status" className="mt-1 block text-xs text-warn">Γράφεις με ελληνικά γράμματα. Αν δεν το θέλεις, άλλαξε το πληκτρολόγιο σε αγγλικά.</span>
+      )}
+    </>
+  );
 }
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {

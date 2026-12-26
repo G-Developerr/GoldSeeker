@@ -164,8 +164,10 @@ def test_needs_two_factor_password_and_code(app_client: TestClient, fake: Fake, 
     r = app_client.post("/api/remote/on", json={"password": OWNER["password"], "code": "123456"})
     assert r.status_code == 400 and "2FA" in r.json()["detail"]
     totp = enable_totp(app_client, monkeypatch)
-    assert app_client.post("/api/remote/on", json={"password": "wrong", "code": totp.now()}).status_code == 400
-    assert app_client.post("/api/remote/on", json={"password": OWNER["password"], "code": "000000"}).status_code == 400
+    r = app_client.post("/api/remote/on", json={"password": "wrong", "code": totp.now()})
+    assert r.status_code == 400 and r.json()["detail"].startswith("Λάθος κωδικός πρόσβασης")  # only this computer is told which
+    r = app_client.post("/api/remote/on", json={"password": OWNER["password"], "code": "000000"})
+    assert r.status_code == 400 and r.json()["detail"] == "Ο κωδικός πρόσβασης είναι σωστός. Λάθος κωδικός 2FA."
     assert fake.serve() == {}
     r = turn_on(app_client, totp)
     assert r.status_code == 200, r.text

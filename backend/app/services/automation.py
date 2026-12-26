@@ -603,9 +603,9 @@ def run_prices(
 
     global _last_prices
     now = now or utcnow()
-    if _last_prices and timedelta(0) <= now - _last_prices < live_prices.CHECK_EVERY:
+    if _last_prices == live_prices.mark(now):
         return jobs.SKIPPED
-    _last_prices = now
+    _last_prices = live_prices.mark(now)
     owners = _owners(db)
     coins = set(own_coins.to_analyse(db))  # bought, in a wallet, on paper, watched
     if not coins:

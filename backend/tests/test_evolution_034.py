@@ -125,7 +125,7 @@ def test_nothing_recorded_means_no_day(db: Session) -> None:
 
 
 def test_the_eye_learns_that_a_scan_runs(owner_client: TestClient, db: Session) -> None:
-    assert owner_client.get("/api/notifications/unread-count").json() == {"unread": 0, "scanning": False, "fresh": []}
+    assert owner_client.get("/api/notifications/unread-count").json() == {"unread": 0, "scanning": False, "fresh": [], "prices_at": None}
     db.add(ResearchCycle(status="running", trigger="manual", started_at=utcnow(), universe_size=0, passed_filters=0, analysed=0, candidates=0, data_warnings=[], market={}, engine_version="t"))
     db.commit()
     assert owner_client.get("/api/notifications/unread-count").json()["scanning"] is True

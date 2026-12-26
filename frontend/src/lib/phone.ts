@@ -1,6 +1,6 @@
 // GoldSeeker by itself inside the phone: the page's side. The program (Python) runs in a Web Worker (phone/worker.js)
 // and answers what a server would. The owner's data goes only to that worker, and locked to their private repository.
-import { REFRESH } from "./events";
+import { NOTIFICATIONS_CHANGED, REFRESH } from "./events";
 import { BASE, PHONE } from "./where";
 
 export interface PhoneEntry {
@@ -283,6 +283,7 @@ async function scanIfDue() {
 async function tick() {
   if (document.hidden || state.scanning) return;
   await rpc("tick", { online: navigator.onLine }).catch(() => undefined);
+  window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED)); // the shell asks whether the prices are newer
 }
 
 // ---- the program itself: kept on the phone, newer versions
@@ -406,7 +407,7 @@ export async function open() {
     else if (data.opened) {
       set({ stage: "running", view: data.opened });
       opened();
-      void sync().then(scanIfDue);
+      void sync().then(tick).then(scanIfDue);
     }
   };
   engine.postMessage({ open: true });
@@ -421,7 +422,7 @@ export async function open() {
   document.addEventListener("visibilitychange", () => {
     if (state.stage !== "running") return;
     if (document.hidden) void rpc("keep").catch(() => undefined);
-    void sync().then(scanIfDue); // leaving: what was written goes now, coming back: what is new comes
+    void sync().then(tick).then(scanIfDue); // leaving: what was written goes now, coming back: what is new comes
     if (!document.hidden) void worker?.update().catch(() => undefined);
   });
   window.addEventListener("online", () => void sync());

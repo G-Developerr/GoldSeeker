@@ -39,7 +39,6 @@ from app.services import (
     guard,
     jobs,
     landscape,
-    live_prices,
     paper,
     phone_data,
     phone_link,
@@ -168,8 +167,7 @@ class Phone:
         get_engine().dispose()
         _remove(self.db_file)
         (self.folder / NEXT).replace(self.db_file)
-        self._engine()
-        live_prices.reset()
+        self._engine()  # the last prices stay: they are of the market, not of this copy
         guard.reset()
 
     # ---- pairing

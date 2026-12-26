@@ -7,7 +7,7 @@ import { InstallCard } from "@/components/install-card";
 import { PhoneStatus } from "@/components/phone";
 import { PhoneLinkCard } from "@/components/phone-link";
 import { SessionsCard } from "@/components/sessions";
-import { Alert, Badge, Button, Card, cx, Field, Input, PageHeader } from "@/components/ui";
+import { Alert, Badge, Button, Card, CodeInput, cx, Field, PageHeader, PasswordInput } from "@/components/ui";
 import { ApiError, post } from "@/lib/api";
 import { useAction, useApi } from "@/lib/hooks";
 import type { RemoteState } from "@/lib/types";
@@ -66,10 +66,10 @@ function TurnOn({ onDone, reload }: { onDone: (s: RemoteState) => void; reload: 
       }}
     >
       <Field label="Ο κωδικός σου στο GoldSeeker">
-        <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <PasswordInput autoComplete="current-password" value={password} onType={setPassword} required />
       </Field>
-      <Field label="Κωδικός 2FA (6 ψηφία)">
-        <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} required />
+      <Field label="Κωδικός 2FA (6 ψηφία)" hint="Από την εφαρμογή κωδικών, π.χ. Google Authenticator, στη γραμμή GoldSeeker.">
+        <CodeInput value={code} onType={setCode} required />
       </Field>
       <Button type="submit" disabled={act.busy || !password || code.length !== 6}>
         {act.busy ? "Ρυθμίζω το Tailscale…" : "Άνοιγμα πρόσβασης"}

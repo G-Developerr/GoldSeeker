@@ -238,19 +238,21 @@ def totp_confirm(db: Session, user: User, code: str) -> None:
     db.commit()
 
 
-def confirm_owner(db: Session, user: User, password: str, code: str) -> None:
+def confirm_owner(db: Session, user: User, password: str, code: str, *, here: bool = False) -> None:
     """The password and a fresh 2FA code, asked again before something that opens a door.
 
-    One answer for both, so a guesser never learns that the password alone was right."""
+    One answer for both, so a guesser never learns that the password alone was right. `here`: the action is
+    refused to every other device, so the owner at the computer is told which of the two to type again."""
     wrong = AuthError("Λάθος κωδικός πρόσβασης ή κωδικός 2FA (κάθε κωδικός 2FA ισχύει μία φορά)")
     if not user.totp_enabled:
         raise AuthError("Άνοιξε πρώτα το 2FA στη σελίδα Ασφάλεια")
     if not security.verify_password(user.password_hash, password):
-        raise wrong
+        said = AuthError("Λάθος κωδικός πρόσβασης στο GoldSeeker. Τα 6 ψηφία δεν ελέγχθηκαν ακόμη.")
+        raise said if here else wrong
     try:
         _use_totp(db, user, code)
-    except AuthError:
-        raise wrong from None
+    except AuthError as e:
+        raise (AuthError(f"Ο κωδικός πρόσβασης είναι σωστός. {e}.") if here else wrong) from None
 
 
 def revoke_session(db: Session, user: User, session_id: int) -> bool:

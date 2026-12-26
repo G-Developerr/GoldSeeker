@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Badge, Button, Card, Field, Input, Spinner } from "@/components/ui";
+import { Alert, Badge, Button, Card, CodeInput, Field, Input, PasswordInput, Spinner } from "@/components/ui";
 import { post } from "@/lib/api";
 import { scrollStyle } from "@/lib/device";
 import { athens, count } from "@/lib/format";
@@ -57,10 +57,10 @@ function Pair({ d, onDone }: { d: PhoneLink; onDone: (d: PhoneLink, qr: string) 
       )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Ο κωδικός σου στο GoldSeeker">
-          <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          <PasswordInput autoComplete="current-password" value={password} onType={setPassword} required />
         </Field>
-        <Field label="Κωδικός 2FA (6 ψηφία)">
-          <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} required />
+        <Field label="Κωδικός 2FA (6 ψηφία)" hint="Από την εφαρμογή κωδικών, π.χ. Google Authenticator, στη γραμμή GoldSeeker.">
+          <CodeInput value={code} onType={setCode} required />
         </Field>
       </div>
       <div className="flex flex-wrap items-center gap-4">

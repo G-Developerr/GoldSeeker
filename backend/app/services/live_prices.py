@@ -1,8 +1,11 @@
 """Fresh prices, every few minutes, for the coins the owner holds or follows.
 
 The research cycle runs every three hours. Between two cycles only these few coins are asked for,
-in one request to Binance's public data (free, no key, nothing about the owner in it).
+from Binance's public data (free, no key, nothing about the owner in it).
 Kept in memory only: after a restart the last cycle's prices count until the next check.
+
+The price is the one at the last full five minutes of the clock (13:40, 13:45), not at the moment of the
+question. The computer and the phone ask by themselves, each at its own moment, and still show the same.
 """
 
 from __future__ import annotations
@@ -11,7 +14,7 @@ import logging
 import threading
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -24,6 +27,7 @@ from app.services import history
 log = logging.getLogger("goldseeker.live_prices")
 
 CHECK_EVERY = timedelta(minutes=5)
+SETTLE = timedelta(seconds=5)  # the exchange needs a moment to close the last candle
 # A move this big since the last known price must show in two checks in a row before it counts:
 # one odd trade, or a renamed pair, is not a crash.
 ODD_MOVE = 0.30
@@ -40,12 +44,26 @@ class Live:
 _lock = threading.Lock()
 _kept: dict[str, Live] = {}
 _odd: dict[str, float] = {}
+_checked: datetime | None = None
 
 
 def reset() -> None:
+    global _checked
     with _lock:
         _kept.clear()
         _odd.clear()
+        _checked = None
+
+
+def mark(now: datetime) -> datetime:
+    """The last full five minutes of the clock: the same moment on every device."""
+    step = CHECK_EVERY.total_seconds()
+    return datetime.fromtimestamp((now - SETTLE).timestamp() // step * step, UTC)
+
+
+def checked_at() -> datetime | None:
+    """The moment of the prices that are kept: when it changes, an open page has something new to show."""
+    return _checked
 
 
 def newest(coingecko_id: str | None, than: datetime | None = None) -> Live | None:
@@ -84,8 +102,9 @@ def pair_of(db: Session, coingecko_id: str) -> tuple[str, str] | None:
 
 
 def _ask(src: Any, pairs: list[str]) -> dict[str, float]:
-    """One request for all; one by one when the exchange refuses the list (a pair was removed), not when it
-    does not answer at all: asking each pair again would hold up everything else for minutes."""
+    """For a source that only knows «now». One request for all; one by one when the exchange refuses the list
+    (a pair was removed), not when it does not answer at all: asking each pair again would hold up everything
+    else for minutes."""
     many = getattr(src, "prices", None)
     if many is not None:
         try:
@@ -106,8 +125,11 @@ def refresh(db: Session, coins: Iterable[str], src: Any, known: dict[str, float]
     pairs = {c: found[0] for c in sorted(set(coins)) if (found := pair_of(db, c))}
     if not pairs:
         return 0
-    wanted = sorted({*pairs.values(), history.EURUSDT})
-    got = _ask(src, wanted)
+    global _checked
+    wanted = sorted({*pairs.values()} - {history.EURUSDT})
+    closes = getattr(src, "closes", None)
+    at = mark(now) if closes else now
+    got = closes([history.EURUSDT, *wanted], at) if closes else _ask(src, [history.EURUSDT, *wanted])
     if not got:
         raise ProviderUnavailable("Η Binance δεν απάντησε για καμία τιμή")
     eurusdt = got.get(history.EURUSDT)
@@ -126,6 +148,7 @@ def refresh(db: Session, coins: Iterable[str], src: Any, known: dict[str, float]
                 if not first or abs(eur / first - 1) > ODD_SAME:
                     continue
             _odd.pop(coin, None)
-            _kept[coin] = Live(eur, now)
+            _kept[coin] = Live(eur, at)
+            _checked = at
         fresh += 1
     return fresh

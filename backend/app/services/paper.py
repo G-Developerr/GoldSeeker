@@ -84,6 +84,9 @@ class BinancePrices:
     def prices(self, pairs: list[str]) -> dict[str, float]:
         return self.binance.prices(pairs)
 
+    def closes(self, pairs: list[str], at: datetime) -> dict[str, float]:
+        return self.binance.closes(pairs, at)
+
     def candles(self, pair: str, interval: str, start: datetime, end: datetime) -> list[Any]:
         return history.safe(lambda: history.binance_source(self.binance)(pair, interval, start, end)) or []
 
@@ -133,7 +136,16 @@ class ViewPrices:
     cache: ViewCache
 
     def price(self, pair: str) -> float | None:
-        return self.cache.get(("price", pair), ViewCache.PRICE_SECONDS, lambda: self.src.price(pair))
+        """At the last full five minutes, so that the computer and the phone show the same worth."""
+        closes, at = getattr(self.src, "closes", None), live_prices.mark(utcnow())
+
+        def then() -> float | None:
+            try:
+                return closes([pair], at).get(pair) if closes else None
+            except ProviderError:
+                return None
+
+        return self.cache.get(("price", pair, at if closes else None), ViewCache.PRICE_SECONDS, lambda: then() or self.src.price(pair))
 
     def candles(self, pair: str, interval: str, start: datetime, end: datetime) -> list[Any]:
         # `end` is "now" on most screens, so it only counts to the minute that the entry lives. A question about
