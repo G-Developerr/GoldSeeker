@@ -31,15 +31,10 @@ loop = asyncio.get_event_loop()
 # ------------------------------------------------------------------ one thread
 
 heavy: list[str] = []  # what the page must hand to a second engine, so that this one keeps answering
-_waiting: dict[str, threading.Thread] = {}
 
 
 def _start(self: threading.Thread) -> None:
     self._started.set()  # type: ignore[attr-defined]
-    if self.name in ("race", "landscape"):
-        heavy.append(self.name)
-        _waiting[self.name] = self
-        return
     context = contextvars.copy_context()
 
     def go() -> None:
@@ -171,18 +166,31 @@ desktop.configure_environment(DATA, 8765, Path("/web"))
 os.environ["GOLDSEEKER_FRONTEND_DIR"] = ""
 os.environ["GOLDSEEKER_RESEARCH_SCHEDULER_ENABLED"] = "false"
 
-from app.core.db import get_engine
-from app.services import landscape, phone_app, race, scheduler
 from sqlalchemy import text
+
+from app.core.db import get_engine, session_factory
+from app.services import (
+    guard,
+    landscape,
+    live_prices,
+    phone_app,
+    phone_data,
+    research,
+    scheduler,
+)
 
 phone = phone_app.Phone(DATA)
 _app: Any = None
 _life: Any = None
-_seen = 0.0
 
 
-def _hand_over(cycle_id: int, *_: Any) -> None:
+def _scan_there(cycle_id: int, *_: Any) -> None:
     heavy.append(f"scan:{cycle_id}")
+
+
+def _pictures_there(force: bool = False, *_: Any) -> None:
+    if landscape._running.acquire(blocking=False):  # the page shows that they are on their way
+        heavy.append("force" if force else "pictures")
 
 
 def _version() -> str:
@@ -203,7 +211,9 @@ async def start() -> str:
     """The app that answers the page."""
     global _app, _life
     phone.open()
-    scheduler.run_started_cycle = _hand_over  # «Σάρωση τώρα» goes to the second engine
+    # Work of minutes goes to the second engine.
+    scheduler.run_started_cycle = _scan_there
+    landscape.refresh_in_background = _pictures_there  # type: ignore[assignment]
     from app.main import app as _app
 
     _life = _app.router.lifespan_context(_app)
@@ -248,91 +258,118 @@ async def call(method: str, path: str, query: str, headers: str, body: Any) -> A
     return to_js([out["status"], json.dumps(kept), out["body"], changed])
 
 
-def tick() -> None:
+def tick(job: str) -> None:
     try:
-        phone_app.small_tick()
+        phone_app.small_tick(job)
     except Exception:  # noqa: BLE001 - the next minute tries again
         traceback.print_exc()
 
 
-def view() -> str:
-    return json.dumps({**phone.view(), "version": _version()})
+# ------------------------------------------------------------------ what phone/worker.js asks of the phone itself
 
 
-def do(what: str, value: Any = None) -> str:
-    """pair, trial, wipe, adopt: what the page asks of the phone itself. An error comes back in Greek."""
-    from app.services import phone_data
+def _files(got: Any) -> dict[str, bytes]:
+    return {name: body.to_bytes() for name, body in got.items()}
 
+
+def _take(upto: int, base: str) -> str:
+    return phone.take_scan(DATA / "scan.db", upto, base or None)
+
+
+def _take_pictures(made: str | None) -> None:
+    if landscape._running.locked():
+        landscape._running.release()
+    if made:
+        phone_app.take_pictures(made)
+
+
+ACTS = {
+    "view": lambda: {**phone.view(), "version": _version()},
+    "pair": lambda code: phone.pair(code),
+    "trial": lambda _: phone.trial(),
+    "wipe": lambda: phone.wipe(),
+    "look": lambda blob, branch: phone.look(blob.to_bytes(), branch),
+    "adopt": lambda got: {"taken": phone.adopt(_files(got))},
+    "out": lambda given, again: phone.out(given.to_py() if given else None, again),
+    "blobs_of": lambda prints: phone.blobs_of(prints.split(",")),
+    "bring": lambda got: phone.bring(_files(got)),
+    "due": lambda: phone.ready and phone_app.scan_due(),
+    "take": _take,
+    "take_pictures": _take_pictures,
+}
+
+
+def ask(what: str, *given: Any) -> str:
+    """An error that the owner can do something about comes back in Greek. strange: it does not open with our key."""
     try:
-        if what == "adopt":
-            return json.dumps({"ok": phone.adopt(value.to_bytes())})
-        if what == "pair":
-            phone.pair(value)
-        elif what == "trial":
-            phone.trial()
-        elif what == "wipe":
-            phone.wipe()
-        return json.dumps({"ok": what})
+        return json.dumps({"ok": ACTS[what](*given)})
+    except phone_data.WrongKey:
+        return json.dumps({"ok": {"strange": True}})
     except (phone_app.PairError, phone_data.DoesNotFit) as e:
         return json.dumps({"error": str(e)})
-    except phone_data.WrongKey:
-        return json.dumps({"error": "Το αντίγραφο δεν ανοίγει με αυτό το κλειδί. Κάνε ξανά τη σύνδεση από τον υπολογιστή."})
 
 
 # ------------------------------------------------------------------ what stays on the device
 
+_now: Any = None
+_kept: Any = None
+
+
+def _state() -> Any:
+    return os.stat(phone.db_file).st_mtime, phone.saves
+
 
 def checkpoint() -> None:
-    """Everything into the one file, which is then kept by the browser."""
-    global _seen
+    """Everything into the one file, which the browser then keeps."""
+    global _now
     with get_engine().connect() as c:
         c.execute(text("PRAGMA wal_checkpoint(TRUNCATE)"))
-    _seen = os.stat(phone.db_file).st_mtime
+    _now = _state()
+
+
+def kept() -> None:
+    """The browser really has what the last checkpoint wrote."""
+    global _kept
+    _kept = _now
 
 
 def dirty() -> bool:
     wal = Path(f"{phone.db_file}-wal")
-    return (wal.exists() and wal.stat().st_size > 0) or os.stat(phone.db_file).st_mtime != _seen
+    return (wal.exists() and wal.stat().st_size > 0) or _state() != _kept
+
+
+def empty() -> None:
+    """The browser had no room for what is here: phone/worker.js brings back what it has, and then `again`."""
+    get_engine().dispose()
+    phone_app._remove(phone.db_file)
+    (DATA / phone_app.STATE).unlink(missing_ok=True)
+
+
+def again() -> None:
+    global phone
+    phone = phone_app.Phone(DATA)
+    phone.open()
+    live_prices.reset()
+    guard.reset()
+    with session_factory()() as db:
+        research.release_interrupted(db)
 
 
 # ------------------------------------------------------------------ the long work, in a second engine
 
 
-def due() -> bool:
-    return phone_app.scan_due() if phone.ready else False
-
-
-def work(jobs_json: str) -> None:
-    """In the second engine only: it has its own copy of the data and ends with it."""
+def open_copy() -> None:
+    """It has its own copy of the data and ends with it."""
     phone.open()
     _let_go()
-    for job in json.loads(jobs_json):
-        if job == "due":
-            phone_app.scan()
-        elif job.startswith("scan:"):
-            phone_app.scan(cycle_id=int(job[5:]))
-        elif job == "race":
-            _run_waiting(race.refresh_in_background, race._running)
-        elif job == "landscape":
-            _run_waiting(lambda: landscape.refresh_in_background(True), landscape._running)
-    while heavy:  # what the scan itself wanted in the background
-        t = _waiting.pop(heavy.pop(0), None)
-        if t is not None:
-            t.run()
+
+
+def scan(job: str) -> None:
+    """`due`, or `scan:` and the number of the one that the owner asked for."""
+    open_copy()
+    phone_app.scan(int(job[5:]) if job.startswith("scan:") else None)
     checkpoint()
-    get_engine().dispose()
 
 
-def _run_waiting(begin: Any, lock: Any) -> None:
-    if lock.locked():
-        lock.release()
-    begin()
-
-
-def take(upto: int, base: str) -> bool:
-    """Back in the first engine: /data/scan.db is what the second one made."""
-    for name in ("race", "landscape"):
-        t = _waiting.pop(name, None)
-        if t is not None:
-            (race if name == "race" else landscape)._running.release()
-    return phone.take_scan(DATA / "scan.db", upto, base or None)
+def pictures(force: bool) -> str:
+    return phone_app.pictures(force)

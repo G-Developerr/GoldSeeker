@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import session_factory, utcnow
 from app.models import AssetAssessment, MarketPicture, ResearchCycle
-from app.providers.base import ProviderError
+from app.providers.base import ProviderError, time_of_reading
 from app.providers.binance import Binance
 from app.providers.coingecko import CoinGecko, MarketRow
 from app.providers.defillama import Activity, ChainSize, DefiLlama
@@ -296,15 +296,16 @@ def refresh(db: Session, factory: SourcesFactory = default_sources, force: bool 
     try:
         for key in keys:
             data, error = None, None
-            try:
-                data = PICTURES[key](src, now)
-            except ProviderError as e:
-                error = type(e).__name__
-                log.warning("Market picture %s failed: %s", key, e)
+            with time_of_reading() as read_at:
+                try:
+                    data = PICTURES[key](src, now)
+                except ProviderError as e:
+                    error = type(e).__name__
+                    log.warning("Market picture %s failed: %s", key, e)
             row = db.get(MarketPicture, key) or MarketPicture(key=key)
             row.attempted_at, row.error = now, error
             if data is not None:
-                row.data, row.retrieved_at = data, now
+                row.data, row.retrieved_at = data, read_at(now)
                 done += 1
             db.add(row)
             db.commit()

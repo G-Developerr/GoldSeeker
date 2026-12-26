@@ -49,7 +49,7 @@ from app.core.db import session_factory
 from app.core.device import on_phone
 from app.providers.base import hurry
 from app.services import agent as agent_svc
-from app.services import backups, phone_app, phone_link
+from app.services import backups, phone_app, proofs
 from app.services import improvements as improvements_svc
 from app.services import research as research_svc
 from app.services.portfolio import PortfolioError
@@ -134,6 +134,12 @@ def create_app() -> FastAPI:
         detail = f"Οι κινήσεις του χαρτοφυλακίου δεν βγάζουν νόημα: {e}"
         return JSONResponse({"detail": detail}, status_code=409)
 
+    @app.exception_handler(proofs.NotHere)
+    async def on_the_computer(_: Request, e: proofs.NotHere) -> JSONResponse:
+        # Only on the phone: phone/worker.js brings what is missing and asks once more.
+        lacks = {"X-GoldSeeker-Lacks": ",".join(e.missing)}
+        return JSONResponse({"detail": str(e)}, status_code=409, headers=lacks)
+
     @app.exception_handler(Exception)
     def unexpected(request: Request, e: Exception) -> JSONResponse:
         # Logged by the server as before. A request for the fix is written, for the owner to send.
@@ -161,8 +167,6 @@ def create_app() -> FastAPI:
             return JSONResponse({"detail": phone_app.ON_COMPUTER}, status_code=403)
         hurry()  # a person waits for this answer
         response = await call_next(request)
-        if request.method not in SAFE_METHODS and response.status_code < 400:
-            phone_link.wrote()
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"

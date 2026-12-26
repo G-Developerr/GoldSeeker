@@ -102,12 +102,12 @@ def engine(archive: Path | None, out: Path) -> None:
 
 
 def program() -> bytes:
-    """The backend and the few pure packages Pyodide does not have. The same files give the same bytes."""
+    """The backend and the few pure packages Pyodide does not have. The same files give the same bytes. Only what git knows:
+    the result is public, and a folder may also hold something of the owner."""
     files: dict[str, bytes] = {}
-    for f in sorted((ROOT / "backend" / "app").rglob("*")):
-        name = f.relative_to(ROOT / "backend").as_posix()
-        if f.is_file() and not NOT_THERE.search(name):
-            files[f"src/{name}"] = f.read_bytes()
+    for name in subprocess.run(["git", "ls-files", "-z", "app"], cwd=ROOT / "backend", check=True, capture_output=True, text=True).stdout.split("\0"):
+        if name and not NOT_THERE.search(name):
+            files[f"src/{name}"] = (ROOT / "backend" / name).read_bytes()
     for package in PURE:
         spec = importlib.util.find_spec(package)
         if spec is None or not spec.origin:
@@ -156,6 +156,15 @@ def pages(site: Path, base: str) -> None:
     (site / ".nojekyll").touch()
 
 
+def hosts() -> str:
+    """Every address that boot.py asks. The engine can reach no other."""
+    boot = (HERE / "boot.py").read_text("utf-8")
+    listed = re.search(r"^OPEN = \{(.*?)^\}", boot, re.MULTILINE | re.DOTALL)
+    mirror = re.search(r'^MIRROR = "(https://[^/"]+)/', boot, re.MULTILINE)
+    assert listed and mirror
+    return " ".join([*(f"https://{h}" for h in re.findall(r'"([\w.-]+)"', listed[1])), mirror[1]])
+
+
 def finish(site: Path, version: str) -> None:
     files = {}
     for f in sorted(site.rglob("*")):
@@ -167,7 +176,7 @@ def finish(site: Path, version: str) -> None:
     mark = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:10]
     whole = f"{version}-{mark}"
     (site / "files.json").write_text(json.dumps({"version": whole, "files": files}, separators=(",", ":")), "utf-8")
-    (site / "sw.js").write_text((HERE / "sw.js").read_text("utf-8").replace("__VERSION__", whole), "utf-8")
+    (site / "sw.js").write_text((HERE / "sw.js").read_text("utf-8").replace("__VERSION__", whole).replace("__HOSTS__", hosts()), "utf-8")
     print(f"{whole}: {len(files)} files, {sum(f['size'] for f in files.values()) / 1e6:.1f} MB")
 
 

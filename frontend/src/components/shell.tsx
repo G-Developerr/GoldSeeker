@@ -19,7 +19,7 @@ import { NAV } from "./nav";
 import { NavIcon, Palette } from "./palette";
 import { Button, cx, Spinner } from "./ui";
 import { UpdatePopup, VersionLine } from "./updates";
-import { PhoneLine, PhoneNewer } from "./phone";
+import { PhoneLine, PhoneNewer, PhoneTrouble } from "./phone";
 
 const FOLDED = "goldseeker:nav-folded";
 
@@ -473,11 +473,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               title={unread ? count(unread, "αδιάβαστη ειδοποίηση", "αδιάβαστες ειδοποιήσεις") : "Ειδοποιήσεις"}
               aria-label="Ειδοποιήσεις"
             >
-              <svg key={rings} width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className={cx("origin-top", rings > 0 && "animate-bell")}>
+              <svg key={`bell${rings}`} width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" className={cx("origin-top", rings > 0 && "animate-bell")}>
                 <path d="M10 3a5 5 0 0 0-5 5v3l-1.5 3h13L15 11V8a5 5 0 0 0-5-5ZM8 16a2 2 0 0 0 4 0" strokeLinejoin="round" />
               </svg>
               {unread > 0 && (
-                <span key={unread} className="absolute -right-0.5 -top-0.5 grid h-4 animate-pop min-w-4 place-items-center rounded-full bg-gold-500 px-1 text-[9px] font-bold text-ink-950">
+                <span key={`unread${unread}`} className="absolute -right-0.5 -top-0.5 grid h-4 animate-pop min-w-4 place-items-center rounded-full bg-gold-500 px-1 text-[9px] font-bold text-ink-950">
                   {unread > 99 ? "99+" : unread}
                 </span>
               )}
@@ -511,7 +511,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
       <div className="no-print pointer-events-none fixed right-4 top-[calc(4.25rem+env(safe-area-inset-top))] z-20 flex w-72 max-w-[calc(100vw-2rem)] flex-col gap-3 lg:right-8">
-        {PHONE ? <PhoneNewer /> : <UpdatePopup me={me} />}
+        {PHONE ? <><PhoneTrouble /><PhoneNewer /></> : <UpdatePopup me={me} />}
         <HeadsUp fresh={fresh} />
       </div>
       <BottomBar agentName={agentName} unread={unread} onMenu={() => setOpen(true)} />

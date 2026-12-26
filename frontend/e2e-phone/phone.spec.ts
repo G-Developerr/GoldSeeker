@@ -1,95 +1,54 @@
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Page, test } from "@playwright/test";
 import { NAV } from "../src/components/nav";
+import {
+  card, closeLink, code, COMPUTER, github, GITHUB_KEY, notLinked, openBoth, openHere, opens, PASSWORD, photoOfCode, priceAlert, scanCode, type Sides, signIn, syncComputer,
+  syncPhone, visit, world,
+} from "./sides";
 
-const COMPUTER = "http://127.0.0.1:8797";
-const HOST = "http://127.0.0.1:8798";
-const PHONE = `${HOST}/GoldSeeker-iPhone`;
-const GITHUB_KEY = `github_pat_${"A1b2C3d4".repeat(6)}`; // made up, as in backend/tests/fake_github.py
-
-const github = async (query = "") => (await (await fetch(`${HOST}/test/github${query}`)).json()) as { branches: string[] };
-const code = async () => (await fetch(`${HOST}/test/code`)).text();
-
-let phone: BrowserContext;
-let computer: BrowserContext;
+let s: Sides;
 let p: Page; // the phone
 let c: Page; // the computer
-const errors: string[] = [];
-
-/** Another page of the app without opening the program again. */
-async function visit(href: string) {
-  await p.evaluate((to) => {
-    const a = document.querySelector<HTMLAnchorElement>(`a[href="${to}"]`);
-    if (!a) throw new Error(`no link to ${to}`);
-    a.click();
-  }, `/GoldSeeker-iPhone${href === "/" ? "" : href}`);
-  await expect.poll(() => new URL(p.url()).pathname.replace(/\/$/, "")).toBe(`/GoldSeeker-iPhone${href === "/" ? "" : href}`);
-  await expect(p.locator("main h1").first()).toBeVisible();
-}
-
-async function phoneOpens() {
-  await expect(p.locator("main h1").first()).toBeVisible({ timeout: 60_000 });
-}
 
 test.describe.configure({ mode: "serial" });
 
-test.beforeAll(async ({ browser, contextOptions }) => {
-  // What the phone asks of the world is answered by backend/tests/phone_server.py.
-  phone = await browser.newContext({ ...contextOptions, proxy: { server: "http://127.0.0.1:8796", bypass: "127.0.0.1" }, ignoreHTTPSErrors: true });
-  await phone.addInitScript(() => localStorage.setItem("goldseeker:nav-folded", "[]")); // every link of the menu is there
-  p = await phone.newPage();
-  // On GitHub a branch that is not there yet is a 404, and Safari's engine writes that down as an error.
-  p.on("console", (m) => m.type() === "error" && !/net::ERR_/.test(m.text()) && !m.location().url.startsWith("https://api.github.com/") && errors.push(`${m.text()} ${m.location().url}`));
-  p.on("pageerror", (e) => errors.push(e.message));
-  computer = await browser.newContext({ locale: "el-GR", timezoneId: "Europe/Athens", viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
-  c = await computer.newPage();
+test.beforeAll(async ({ browser, contextOptions }: { browser: Browser; contextOptions: object }) => {
+  s = await openBoth(browser, contextOptions);
+  ({ p, c } = s);
 });
 
 test.afterAll(async () => {
-  await phone.close();
-  await computer.close();
+  await s.phone.close();
+  await s.computer.close();
 });
 
 test("in Safari it says how to install it, then the whole program comes down and opens", async () => {
-  await p.goto(`${PHONE}/`);
-  await expect(p.getByText("Προσθήκη στην οθόνη Αφετηρίας")).toBeVisible();
-  await p.getByRole("button", { name: "Άνοιγμα εδώ, χωρίς εγκατάσταση" }).click();
-  await expect(p.getByRole("heading", { name: "Σύνδεση με τον υπολογιστή σου" })).toBeVisible({ timeout: 60_000 });
+  await openHere(p, "Προσθήκη στην οθόνη Αφετηρίας");
 });
 
 test("the computer opens the link and shows the code only after the password and 2FA", async () => {
-  await c.goto(`${COMPUTER}/login`);
-  await c.locator("input[name=username]").fill("owner");
-  await c.locator("input[type=password]").fill("Correct-Horse-9-Battery");
-  await c.locator("button[type=submit]").click();
-  await c.getByLabel("Κωδικός 2FA (6 ψηφία)").fill(await code());
-  await c.locator("button[type=submit]").click();
-  await expect(c.locator("main h1").first()).toBeVisible();
+  await signIn(c);
   await c.goto(`${COMPUTER}/devices`);
-  const card = c.locator("#phone");
-  await expect(card).toContainText("Κλειστή");
-  await card.getByLabel("Κλειδί του GitHub").fill(GITHUB_KEY);
-  await card.getByLabel("Ο κωδικός σου στο GoldSeeker").fill("not-the-password");
-  await card.getByLabel("Κωδικός 2FA (6 ψηφία)").fill(await code());
-  await card.getByRole("button", { name: "Άνοιγμα σύνδεσης" }).click();
-  await expect(card.getByRole("alert")).toBeVisible();
-  await expect(card.getByAltText("Κωδικός σύνδεσης για το κινητό")).toHaveCount(0);
-  await card.getByLabel("Ο κωδικός σου στο GoldSeeker").fill("Correct-Horse-9-Battery");
-  await card.getByLabel("Κωδικός 2FA (6 ψηφία)").fill(await code());
-  await card.getByRole("button", { name: "Άνοιγμα σύνδεσης" }).click();
-  await expect(card.getByAltText("Κωδικός σύνδεσης για το κινητό")).toBeVisible();
+  await expect(card(c)).toContainText("Κλειστή");
+  await card(c).getByLabel("Κλειδί του GitHub").fill(GITHUB_KEY);
+  await card(c).getByLabel("Ο κωδικός σου στο GoldSeeker").fill("not-the-password");
+  await card(c).getByLabel("Κωδικός 2FA (6 ψηφία)").fill(await code());
+  await card(c).getByRole("button", { name: "Άνοιγμα σύνδεσης" }).click();
+  await expect(card(c).getByRole("alert")).toBeVisible();
+  await expect(card(c).getByAltText("Κωδικός σύνδεσης για το κινητό")).toHaveCount(0);
+  await card(c).getByLabel("Ο κωδικός σου στο GoldSeeker").fill(PASSWORD);
+  await card(c).getByLabel("Κωδικός 2FA (6 ψηφία)").fill(await code());
+  await card(c).getByRole("button", { name: "Άνοιγμα σύνδεσης" }).click();
+  await expect(card(c).getByAltText("Κωδικός σύνδεσης για το κινητό")).toBeVisible();
   expect((await github()).branches).toContain("pc");
 });
 
 test("the phone reads the code and has the computer's data", async () => {
-  const qr = c.locator("#phone").getByAltText("Κωδικός σύνδεσης για το κινητό");
-  await qr.evaluate((i: HTMLImageElement) => i.decode()); // drawn, not only there
-  const photo = await qr.screenshot({ animations: "disabled" });
-  await p.locator("input[type=file]").setInputFiles({ name: "code.png", mimeType: "image/png", buffer: photo });
-  await phoneOpens();
+  await scanCode(p, await photoOfCode(c));
+  await opens(p);
   await expect.poll(async () => (await github()).branches.filter((b) => b.startsWith("phone-")).length, { timeout: 30_000 }).toBe(1);
-  await visit("/portfolio");
+  await visit(p, "/portfolio");
   await expect(p.locator("main")).toContainText("SOL");
-  await visit("/finance");
+  await visit(p, "/finance");
   await expect(p.locator("main")).toContainText("Ενεργή έκδοση v1");
 });
 
@@ -97,7 +56,7 @@ test("every page fits the phone and none fails", async () => {
   test.setTimeout(240_000);
   const wrong: string[] = [];
   for (const href of NAV.flatMap((g) => g.items.map((i) => i.href)).filter((h) => !["/security", "/health"].includes(h))) {
-    await visit(href);
+    await visit(p, href);
     await expect(p.locator("main .animate-spin"), href).toHaveCount(0);
     await p.waitForTimeout(250);
     const over = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -106,31 +65,26 @@ test("every page fits the phone and none fails", async () => {
     if (await p.locator("main").getByText(/Κάτι δεν πήγε καλά|Δεν φορτώθηκε|δεν απάντησε\. Κλείσε/).count()) wrong.push(`${href} says that something failed`);
   }
   expect(wrong).toEqual([]);
-  expect(errors).toEqual([]);
+  expect(s.errors).toEqual([]);
 });
 
 test("what is written on the phone waits for the yes of the computer", async () => {
-  await visit("/watchlist");
-  await p.getByRole("button", { name: "Επεξεργασία" }).first().click();
-  await p.getByLabel("Ειδοποίηση αν πέσει κάτω από (€)").fill("12,5");
-  await p.getByRole("button", { name: "Αποθήκευση" }).click();
+  await visit(p, "/watchlist");
+  await priceAlert(p, "12,5");
   await expect(p.locator("main")).toContainText("12,5");
-  await visit("/devices");
+  await visit(p, "/devices");
   await expect(p.getByText("Τίποτα δεν περιμένει.")).toHaveCount(0);
-  await p.getByRole("button", { name: "Συγχρονισμός τώρα" }).click();
-  await expect(p.getByRole("button", { name: "Συγχρονισμός τώρα" })).toBeEnabled();
-
-  await c.goto(`${COMPUTER}/devices`);
-  await c.locator("#phone").getByRole("button", { name: "Συγχρονισμός τώρα" }).click();
-  await expect(c.locator("#phone")).toContainText("Να την προσθέσω;");
-  await expect(c.locator("#phone")).toContainText(/Λίστα παρακολούθησης, \S+.*: ειδοποίηση κάτω από 12,50 €/);
+  await syncPhone(p);
+  await syncComputer(c);
+  await expect(card(c)).toContainText("Να την προσθέσω;");
+  await expect(card(c)).toContainText(/Λίστα παρακολούθησης, \S+.*: ειδοποίηση κάτω από 12,50 €/);
   await c.goto(`${COMPUTER}/watchlist`);
   await expect(c.locator("main h1")).toBeVisible();
   await expect(c.locator("main")).not.toContainText("12,5"); // nothing changed yet
   await c.goto(`${COMPUTER}/`);
   await c.getByRole("link", { name: /Από το κινητό/ }).click();
-  await c.locator("#phone").getByRole("button", { name: "Ναι, πρόσθεσε" }).click();
-  await expect(c.locator("#phone")).toContainText("Προστέθηκαν: 1.");
+  await card(c).getByRole("button", { name: "Ναι, πρόσθεσε" }).click();
+  await expect(card(c)).toContainText("Προστέθηκαν: 1.");
   await c.goto(`${COMPUTER}/watchlist`);
   await expect(c.locator("main")).toContainText("12,5");
   await c.goto(`${COMPUTER}/security`);
@@ -139,55 +93,50 @@ test("what is written on the phone waits for the yes of the computer", async () 
 
 test("the answer of the computer comes back, and what changed there is seen here", async () => {
   await c.goto(`${COMPUTER}/watchlist`);
-  await c.getByRole("button", { name: "Επεξεργασία" }).first().click();
-  await c.getByLabel("Ειδοποίηση αν πέσει κάτω από (€)").fill("11,75");
-  await c.getByRole("button", { name: "Αποθήκευση" }).click();
+  await priceAlert(c, "11,75");
   await expect(c.getByRole("button", { name: "Αποθήκευση" })).toHaveCount(0);
-  await c.goto(`${COMPUTER}/devices`);
-  await c.locator("#phone").getByRole("button", { name: "Συγχρονισμός τώρα" }).click();
-  await expect(c.locator("#phone").getByRole("button", { name: "Συγχρονισμός τώρα" })).toBeEnabled();
-  await p.getByRole("button", { name: "Συγχρονισμός τώρα" }).click();
+  await syncComputer(c);
+  await syncPhone(p);
   await expect(p.getByText("Τίποτα δεν περιμένει.")).toBeVisible();
   await expect(p.getByLabel("Μπήκε")).toHaveCount(1);
-  await visit("/watchlist");
+  await visit(p, "/watchlist");
   await expect(p.locator("main")).toContainText("11,75");
 });
 
 test("without internet it opens from the phone, with everything in it", async ({ browserName }) => {
+  await visit(p, "/");
+  expect(new URL(p.url()).pathname).toBe("/GoldSeeker-iPhone/"); // without the last slash it is outside the app
   await github("?down=1");
-  await fetch(`${HOST}/test/host?down=1`);
+  await world("?host=0");
   // Playwright's WebKit cannot open a page offline, not even from the phone itself.
-  if (browserName === "chromium") await phone.setOffline(true);
+  if (browserName === "chromium") await s.phone.setOffline(true);
   await p.reload();
-  await phoneOpens();
-  await visit("/watchlist");
+  await opens(p);
+  await visit(p, "/watchlist");
   await expect(p.locator("main")).toContainText("11,75");
-  await phone.setOffline(false);
-  await fetch(`${HOST}/test/host?down=0`);
+  await s.phone.setOffline(false);
+  await world("?host=1");
   await github("?down=0");
 });
 
 test("the phone looks at the market by itself while its pages answer", async () => {
-  await visit("/devices");
+  await visit(p, "/devices");
   await p.getByRole("button", { name: "Έρευνα τώρα" }).click();
   await expect(p.getByRole("button", { name: "Ψάχνω την αγορά…" })).toBeVisible();
-  await visit("/portfolio");
+  await visit(p, "/portfolio");
   await expect(p.locator("main")).toContainText("SOL");
-  await visit("/devices");
+  await visit(p, "/devices");
   await expect(p.getByRole("button", { name: "Έρευνα τώρα" })).toBeVisible({ timeout: 110_000 });
   await expect(p.getByText("Η τελευταία έρευνα δεν τελείωσε εδώ")).toHaveCount(0);
-  await visit("/opportunities");
+  await visit(p, "/opportunities");
   await expect(p.locator("main")).toContainText("SOL");
 });
 
 test("closing the link on the computer empties the phone", async () => {
-  c.once("dialog", (d) => d.accept());
-  await c.goto(`${COMPUTER}/devices`);
-  await c.locator("#phone").getByRole("button", { name: "Κλείσιμο σύνδεσης" }).click();
-  await expect(c.locator("#phone")).toContainText("Κλειστή");
-  await visit("/devices");
+  await closeLink(c);
+  await visit(p, "/devices");
   await p.getByRole("button", { name: "Συγχρονισμός τώρα" }).click();
   await expect(p.getByText("Η σύνδεση έκλεισε από τον υπολογιστή")).toBeVisible();
   await p.reload();
-  await expect(p.getByRole("heading", { name: "Σύνδεση με τον υπολογιστή σου" })).toBeVisible({ timeout: 60_000 });
+  await notLinked(p);
 });

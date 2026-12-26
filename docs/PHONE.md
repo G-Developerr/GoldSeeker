@@ -11,8 +11,9 @@ owner's yes.
 | Part | Where | What it does |
 |---|---|---|
 | The page | public repository `GoldSeeker-iPhone`, branch `gh-pages`, served by GitHub Pages | Files only: the same frontend and backend that run on the computer, and Python for browsers (Pyodide). No data, no key |
-| The locked copy | private repository `GoldSeeker-Data`, branch `pc` | One file, AES-256-GCM. Written by the computer after every change and every scan |
-| What the phone wrote | the same private repository, branch `phone-<number>` | One locked file for each phone: the actions the computer has not answered yet |
+| The locked copy | private repository `GoldSeeker-Data`, branch `pc` | `data.bin` with everything the owner writes, and next to it the bulky things (each scan, the pictures of the market, each paper) as files of their own, all of them AES-256-GCM. Written by the computer after every change and every scan |
+| What the phone wrote | the same private repository, branch `phone-<number>` | One locked file for each phone, with the actions the computer has not answered yet, and the papers that go with them |
+| The end of a link | the same private repository, branch `over-<number>` | A locked word that stays after «Κλείσιμο σύνδεσης», so that a phone that opens months later still learns it, also when the computer has a new link by then |
 | Public sources | `GoldSeeker-iPhone`, branch `mirror` | News (title, link, date and the summary of the feed, never an article) and futures prices, which a browser may not ask directly. Copied every half hour by a free GitHub Action (`phone/mirror.py`) |
 
 The names of the repositories are the settings `phone_data_repo` and `phone_page` (`backend/app/core/config.py`).
@@ -20,34 +21,57 @@ The names of the repositories are the settings `phone_data_repo` and `phone_page
 ## Inside the phone
 
 * `phone/sw.js` (service worker) brings every file down once, checks its SHA-256 against `files.json` and keeps it. From then on the
-  app opens without internet. A newer version comes in quietly and takes over when the owner presses «Reload».
+  app opens without internet. A newer version comes in quietly and takes over when the owner presses «Reload». It also hands the
+  engine its rules: the list of the only addresses that it can reach.
 * `phone/worker.js` runs Python in a Web Worker, so that the page never freezes. `phone/boot.py` puts in place what a browser does
-  not have (threads, sockets) and hands every request of the page to the same FastAPI app. A second worker, which ends with its job,
-  does the scan. It loads only what a scan needs and uses the compiled parts of the first, because iOS closes a page that takes too
-  much memory.
+  not have (threads, sockets) and hands every request of the page to the same FastAPI app. The worker does one thing at a time, and
+  long things in small turns, so that the pages answer in between. A second worker, which ends with its job, does the scan. It loads
+  only what a scan needs and uses the compiled parts of the first, because iOS closes a page that takes too much memory.
 * `phone/ready.mjs` turns every `.py` into bytecode while the page is built, with the same Python that will read it. Without it the phone
   would do that work at every opening.
 * `backend/app/services/phone_app.py`: the data on the phone, the pairing, what may be changed there (`ALLOWED`).
   `backend/app/services/agent_phone.py`: what the assistant says differently there.
 * `frontend/src/lib/phone.ts` and `components/phone.tsx`: installing, opening, pairing, syncing. `PHONE` (`lib/where.ts`) is fixed when
   the page is built.
-* The database is kept in the browser's storage (IndexedDB) after every change. In Safari's own tab iOS may delete it, so the page asks for
-  the Home Screen first. An app on the Home Screen keeps it.
+* The database is kept in the browser's storage (IndexedDB) after every change, before anything of it is sent. In Safari's own tab iOS
+  may delete it, so the page asks for the Home Screen first. An app on the Home Screen keeps it.
 
 ## How the data travels
 
 1. The owner turns the link on, on the computer, with password and 2FA (`services/phone_link.py`). The computer checks that the repository is
    private, writes the first copy and shows a QR code with the address, the GitHub key and the key of the lock.
 2. The phone reads the code, takes the copy and opens it. Later it looks for a newer one when it opens, every two minutes while it is open, and
-   when the owner asks.
+   when the owner asks. Only the files that it does not have yet come down. A paper comes when it is opened for the first time.
 3. Each action on the phone becomes an entry: which rows it added, changed or removed, and what was there before (`services/phone_data.py`). The entries go,
    locked, to the phone's own branch.
 4. The computer looks every minute. New entries become a notification: «Έγραψες κάτι στο κινητό: να το προσθέσω;». After a yes it makes a
    backup and adds them one by one. What no longer fits is left out and said with its reason: a row that changed on the computer too keeps the
-   computer's value, and nothing can be sold twice.
+   computer's value, and nothing can be sold twice. A purchase that is on the computer already is said and not added again; one that only
+   looks like it goes in if the owner says that it is another one.
 5. The answers travel with the next copy, and the phone forgets the entries that were answered.
 
-«Κλείσιμο σύνδεσης» on the computer leaves a last locked message: the phone erases itself the next time it opens with internet.
+Small things (messages with the assistant, notifications that were read) are shown together, without a question for each.
+
+## When something goes wrong
+
+Each of these has its test (`e2e-phone/trouble.spec.ts`, `test_phone_side.py`, `test_phone_trouble.py`, `test_phone_threads.py`).
+
+* **The phone has no room.** An action counts only when it has been kept. When that fails everything goes back to what is kept, the owner
+  is told, and nothing of it is sent.
+* **A file comes down in half, or GitHub lost one.** Every file is checked against its number. A copy goes in whole or not at all; what is
+  missing goes up again.
+* **The key of GitHub ends.** Both sides say so. The owner gives a new key on the computer and reads the code again on the phone: what was
+  written there still waits.
+* **A source does not answer.** The phone does one thing at a time, so a page would wait for it too. It is asked once, for eight seconds at the
+  most; what the app looks at by itself waits for four, and then leaves that source alone for two minutes (`in_a_hurry` in
+  `providers/base.py`). On the computer nothing of this changes.
+* **The app is open twice** (two tabs). The one that opened last works, the other one stops and offers «Χρήση εδώ».
+* **The phone goes back in time** (it could not keep something, or was restored). Entries get new numbers, so nothing of it is taken for
+  something that was answered.
+* **A lost phone.** «Κλείσιμο σύνδεσης» on the computer first: the phone erases itself the next time it opens with internet. The old key of
+  GitHub stays for some days, because the phone reads that word with it, and is deleted afterwards. The new phone gets a new key.
+* **The computer fails in the middle of an answer.** The row and its answer are written in one step: nothing goes in twice, and what was not
+  answered still waits.
 
 What does not travel, and why: [SECURITY.md](SECURITY.md).
 
@@ -69,10 +93,11 @@ GOLDSEEKER_PHONE_SITE=$PWD/../../site npx playwright test -c playwright.phone.co
 ```
 
 The screen tests start a made-up computer and a made-up GitHub (`backend/tests/phone_server.py`) and go through the whole path: install,
-pair, every page, write on the phone, yes on the computer, no internet, a scan, closing the link. The browser goes out through a proxy
+pair, every page, write on the phone, yes on the computer, no internet, a scan, closing the link, and what may go wrong. The browser goes out through a proxy
 that answers for every other address, so its own rules for them (CORS) are tested too. `GOLDSEEKER_E2E_WEBKIT=1` runs them in Safari's
 engine. On a Mac with Xcode, `python3 phone/ios_test.py ../site pictures --internet` opens the page in Safari of Apple's iPhone simulator.
-`backend/tests/test_phone_link.py` and `test_phone_program.py` hold the rules of the data.
+`backend/tests/test_phone_*.py` hold the rules of the data; `test_phone_actions.py` does everything that the phone allows, and compares both
+sides after the yes.
 
 ## Publish
 

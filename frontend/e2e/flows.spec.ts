@@ -324,19 +324,32 @@ test("a time that has passed says which one it is, and offers the one that was m
 
 test("something new comes out in the corner of any page, and leaves when it was seen", async ({ page }) => {
   const item = { id: 990001, kind: "reminder", kind_el: "Υπενθυμίσεις", severity: "info", title: "Να δω τα stop μου", body: "", link: "/notifications#reminders", created_at: new Date().toISOString(), read: false, deliveries: {}, delivery_error: null };
+  const other = (id: number, title: string, minutes: number) => ({ ...item, id, kind: "news", kind_el: "Κρίσιμες ειδήσεις", severity: "critical", title, created_at: new Date(Date.now() + minutes * 60_000).toISOString() });
   let fresh: unknown[] = [];
   await page.route("**/api/notifications/unread-count", (r) => r.fulfill({ json: { unread: fresh.length, scanning: false, fresh } }));
-  await page.route("**/api/notifications/990001/read", (r) => { fresh = []; return r.fulfill({ json: { ok: true } }); });
+  await page.route("**/api/notifications/*/read", (r) => { fresh = []; return r.fulfill({ json: { ok: true } }); });
+  const comes = (what: unknown[]) => { fresh = what; return page.evaluate(() => window.dispatchEvent(new Event("gs:notifications-changed"))); };
   await page.goto("/portfolio");
   await expect(page.locator("main h1")).toBeVisible();
   const box = page.getByRole("alert", { name: "Νέα ειδοποίηση" });
   await expect(box).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("gs-notifications-told"))).not.toBeNull();
-  fresh = [item];
-  await page.evaluate(() => window.dispatchEvent(new Event("gs:notifications-changed")));
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("gs-notifications-told-at"))).not.toBeNull();
+  await comes([item]);
   await expect(box).toContainText("Να δω τα stop μου");
+  await comes([other(990002, "Χακάρισμα στο SOL", 1), item]);
+  await expect(box).toContainText("Και άλλη μία νέα");
+  const bell = page.locator("header a[aria-label='Ειδοποιήσεις']");
+  await expect(bell).toHaveText("2");
+  await expect(bell.locator("svg")).toHaveCount(1);
   await box.getByRole("button", { name: "Εντάξει" }).click();
   await expect(box).toHaveCount(0);
+  // A copy of the computer brings its own numbers to the phone, and may bring something older than what was closed there.
+  const late = other(12, "Χακάρισμα στο ETH", -10);
+  await comes([late]);
+  await expect(box).toContainText("Χακάρισμα στο ETH");
+  await box.getByRole("button", { name: "Εντάξει" }).click();
+  await expect(box).toHaveCount(0);
+  fresh = [late];
   await page.reload();
   await expect(page.locator("main h1")).toBeVisible();
   await expect(box).toHaveCount(0);

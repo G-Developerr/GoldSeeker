@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import sys
 import time
 
 import httpx
@@ -149,6 +150,50 @@ def test_a_page_does_not_wait_for_a_silent_source() -> None:
     with pytest.raises(ProviderUnavailable, match="after 4 attempts"):
         b.exchange_info()  # the research cycle still asks, and insists
     assert calls[2:] == [15.0] * 4
+
+
+def test_a_phone_does_one_thing_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [5.0]  # in a browser it starts from zero when the app opens
+    monkeypatch.setattr(base.time, "monotonic", lambda: clock[0])
+    calls: list = []
+
+    def answer(r: httpx.Request) -> httpx.Response:
+        calls.append(r.extensions["timeout"]["read"])
+        clock[0] += took[0]
+        raise httpx.ConnectError("no answer")
+
+    took = [8.0]
+    b = Binance(transport=httpx.MockTransport(answer), requests_per_second=0, sleep=lambda _: None)
+    b.heeds_outages = True
+    for system, tries in (("emscripten", 1), ("linux", 2)):
+        monkeypatch.setattr(sys, "platform", system)
+        base._silent_until.clear()
+        calls.clear()
+        with in_a_hurry(), pytest.raises(ProviderUnavailable, match=f"after {tries} attempts"):
+            b.exchange_info()
+        assert calls == [8.0] * tries
+    monkeypatch.setattr(sys, "platform", "emscripten")
+    base._silent_until.clear()
+    calls.clear()
+    took[0] = 0.1  # it failed at once: a line that was asleep, one more try costs nothing
+    with in_a_hurry(), pytest.raises(ProviderUnavailable, match="after 2 attempts"):
+        b.exchange_info()
+    # What it asks by itself: four seconds, and then the source is left alone for two minutes, but not by a person.
+    base._silent_until.clear()
+    calls.clear()
+    took[0] = 4.0
+    with in_a_hurry(glance=True), pytest.raises(ProviderUnavailable, match="after 1 attempts"):
+        b.exchange_info()
+    clock[0] += 60
+    with in_a_hurry(glance=True), pytest.raises(ProviderUnavailable, match="a moment ago"):
+        b.exchange_info()
+    assert calls == [4.0]
+    with in_a_hurry(), pytest.raises(ProviderUnavailable, match="after 1 attempts"):
+        b.exchange_info()
+    clock[0] += 121
+    with in_a_hurry(glance=True), pytest.raises(ProviderUnavailable, match="after 1 attempts"):
+        b.exchange_info()
+    assert calls == [4.0, 8.0, 4.0]
 
 
 def test_a_source_that_came_back_is_asked_again() -> None:

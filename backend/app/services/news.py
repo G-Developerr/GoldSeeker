@@ -12,7 +12,7 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import lru_cache
 
 from sqlalchemy import delete, func, select
@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import utcnow
 from app.models import AssetAssessment, NewsItem, ResearchCycle
-from app.providers.base import ProviderError
+from app.providers.base import ProviderError, time_of_reading
 from app.providers.registry import record_status
 from app.providers.rss import FEEDS, Headline, RssFeed
 
@@ -235,11 +235,12 @@ def _refresh(db: Session, feeds_factory: FeedsFactory) -> int:
     _last_attempt = time.monotonic()
     aliases = coin_aliases(db)
     feeds = feeds_factory()
-    headlines: list[Headline] = []
+    headlines: list[tuple[Headline, Callable[[datetime], datetime]]] = []
     try:
         for feed in feeds:
             try:
-                got = feed.headlines()
+                with time_of_reading() as read_at:
+                    got = feed.headlines()
             except Exception as e:  # noqa: BLE001 - one bad feed never stops the others
                 known_error = isinstance(e, ProviderError)
                 if not known_error:
@@ -249,13 +250,13 @@ def _refresh(db: Session, feeds_factory: FeedsFactory) -> int:
                     _feed_state[feed.feed.key] = {"ok": False, "error": error, "at": utcnow()}
                 continue
             with _state_lock:
-                _feed_state[feed.feed.key] = {"ok": True, "error": None, "at": utcnow()}
-            headlines += got
+                _feed_state[feed.feed.key] = {"ok": True, "error": None, "at": read_at(utcnow())}
+            headlines += [(h, read_at) for h in got]
     finally:
         for feed in feeds:
             feed.close()
 
-    known = set(db.scalars(select(NewsItem.url).where(NewsItem.url.in_([h.url for h in headlines]))).all())
+    known = set(db.scalars(select(NewsItem.url).where(NewsItem.url.in_([h.url for h, _ in headlines]))).all())
     now = utcnow()
     if aliases:  # what was stored before a coin was known (the first scan, a newcomer) gets its tags now
         for n in db.scalars(select(NewsItem).where(NewsItem.fetched_at >= now - RISK_WINDOW)):
@@ -265,7 +266,7 @@ def _refresh(db: Session, feeds_factory: FeedsFactory) -> int:
                 n.symbols = [*(n.symbols or []), *missing]
                 n.flags = n.flags or story_flags(n.title, n.summary, n.symbols)
     new = 0
-    for h in headlines:
+    for h, read_at in headlines:
         if h.url in known:
             continue
         known.add(h.url)
@@ -277,7 +278,7 @@ def _refresh(db: Session, feeds_factory: FeedsFactory) -> int:
                 title=h.title,
                 summary=h.summary,
                 published_at=min(h.published_at, now) if h.published_at else None,
-                fetched_at=now,
+                fetched_at=read_at(now),
                 symbols=symbols,
                 flags=story_flags(h.title, h.summary, symbols),
             )

@@ -65,7 +65,14 @@ StatusCallback = Callable[[str, bool, str | None, float], None]
 OUTAGE_SECONDS = 15.0
 HURRY_TIMEOUT = httpx.Timeout(8.0, connect=4.0)
 HURRY_WAIT_MAX = 3.0
+# A phone does one thing at a time: its pages wait for whatever a source holds up. So a slow one is not
+# asked twice there. What the app asks by itself every minute waits less, and leaves a silent source alone
+# for longer.
+PHONE_AGAIN_WITHIN = 1.0
+GLANCE_TIMEOUT = httpx.Timeout(4.0)
+GLANCE_OUTAGE_SECONDS = 120.0
 _hurry: ContextVar[bool] = ContextVar("somebody_is_waiting", default=False)
+_glance: ContextVar[bool] = ContextVar("nobody_asked_for_it", default=False)
 _silent_until: dict[tuple[str, str], float] = {}
 
 
@@ -75,18 +82,44 @@ def hurry(on: bool = True) -> None:
 
 
 @contextmanager
-def in_a_hurry() -> Iterator[None]:
-    before = _hurry.set(True)
+def in_a_hurry(glance: bool = False) -> Iterator[None]:
+    before, was = _hurry.set(True), _glance.set(glance)
     try:
         yield
     finally:
+        _glance.reset(was)
         _hurry.reset(before)
+
+
+def _silent(source: tuple[str, str]) -> bool:
+    until = _silent_until.get(source)
+    more = GLANCE_OUTAGE_SECONDS - OUTAGE_SECONDS if _glance.get() else 0
+    return until is not None and time.monotonic() < until + more
+
+
+_copies: ContextVar[list[datetime] | None] = ContextVar("copies_that_were_read", default=None)
 
 
 def _read_at(resp: httpx.Response) -> datetime:
     """Now. On the phone some sources come from a copy (phone/mirror.py): then, when that was made."""
     at = resp.headers.get("x-goldseeker-read-at") if on_phone() else None
-    return datetime.fromisoformat(at) if at else utcnow()
+    if not at:
+        return utcnow()
+    made = datetime.fromisoformat(at)
+    if (read := _copies.get()) is not None:
+        read.append(made)
+    return made
+
+
+@contextmanager
+def time_of_reading() -> Iterator[Callable[[datetime], datetime]]:
+    """What is read inside belongs to the time given later, or to the time of the oldest copy among it."""
+    read: list[datetime] = []
+    before = _copies.set(read)
+    try:
+        yield lambda now: min([now, *read])
+    finally:
+        _copies.reset(before)
 
 
 class Throttle:
@@ -196,10 +229,11 @@ class HttpProvider:
         """GET (POST with a body), throttled and retried; returns only a 200 response, otherwise raises."""
         last_error = "unknown error"
         waiting, me = _hurry.get(), (self.key, self.base_url)
-        if waiting and self.heeds_outages and time.monotonic() < _silent_until.get(me, 0.0):
+        if waiting and self.heeds_outages and _silent(me):
             raise ProviderUnavailable(f"{self.key}: did not answer a moment ago")
         retries = min(self.max_retries, 1) if waiting else self.max_retries
-        timeout = HURRY_TIMEOUT if waiting else httpx.Timeout(self.timeout_s)
+        quick = GLANCE_TIMEOUT if _glance.get() else HURRY_TIMEOUT
+        timeout = quick if waiting else httpx.Timeout(self.timeout_s)
         moves = 3 if self.follow_moves else 0
         for attempt in range(retries + 1):
             rate_limited = False
@@ -236,6 +270,8 @@ class HttpProvider:
                     self._report(False, msg, started)
                     raise ProviderRefused(msg)
             if attempt < retries:
+                if waiting and on_phone() and time.monotonic() - started > PHONE_AGAIN_WITHIN:
+                    break
                 if waiting:
                     self._sleep(1.0 if rate_limited else 0.3)
                 elif rate_limited:

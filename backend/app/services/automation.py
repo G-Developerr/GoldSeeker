@@ -935,7 +935,7 @@ def tick(now: datetime | None = None, factory: channels.ChannelFactory = channel
         jobs.run(db, "truth", truth.refresh, outcomes.default_source, now)
         jobs.run(db, "landscape", run_landscape)
         jobs.run(db, "race", run_race, now)
-        jobs.run(db, "phone", phone_link.tick, now, factory, sensitive=True)  # last: the copy has what was just done
+        jobs.run(db, "phone", phone_link.tick_in_background, now, factory, sensitive=True)  # last: the copy has what was just done
 
 
 def run_after_cycle(cycle_id: int) -> None:

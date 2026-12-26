@@ -13,26 +13,37 @@ Never in the copy: the password, the 2FA key, sign-ins, saved keys of other serv
 
 from __future__ import annotations
 
+import base64
 import gzip
+import hashlib
+import io
 import json
-from collections.abc import Iterable
+import logging
+import math
+import os
+import zlib
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from decimal import Decimal
+from itertools import chain
 from typing import Any
 
-from sqlalchemy import Table, insert, select
+from sqlalchemy import JSON, Boolean, Integer, Table, func, insert, null, select
 from sqlalchemy.engine import Connection
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.crypto import get_cipher
 from app.core.db import Base, EncryptedJSON, EncryptedText, utcnow
-from app.core.format import coin_price, eur
 from app.core.locks import money_lock, paper_lock
-from app.models import PaperAccount, PortfolioTransaction, User
+from app.models import FundApproval, PaperAccount, PortfolioTransaction, User
 from app.services import backups
 
+log = logging.getLogger("goldseeker.phone_data")
+
 FORMAT = 1
+SLACK = timedelta(minutes=5)  # between the two clocks
 NO_PASSWORD = "!"  # noqa: S105 - matches no password: the phone never asks for one
 LEFT_OUT = {"user_sessions", "provider_secrets", "audit_log", "backup_runs", "job_status", "job_failures", "assessment_archives"}
 # Settings that belong to one installation. Everything else in `app_settings` is the owner's choices and marks.
@@ -41,7 +52,7 @@ SETTINGS_OUT = ("app_updates", "backups", "notify_", "revolut_x", "auth.", "acco
 FULL_SCANS = 8  # a day of scans with every coin; the lists of older ones stay on the computer
 SCANS, REPORTS, NEWS, MESSAGES, BACKTESTS = 400, 90, 300, 200, 10
 OWN_COIN_SCANS = 40
-PROOF_BYTES = 6 * 1024 * 1024  # papers, newest first; the rest open on the computer
+PIECE = 64_000  # a big table travels in pieces of about this size, before they are packed
 
 
 class DoesNotFit(Exception):
@@ -50,39 +61,51 @@ class DoesNotFit(Exception):
 
 @dataclass(frozen=True)
 class Kind:
+    who: tuple[str, ...]  # columns that never change and tell which row it is, on every device, whatever its number
     refs: dict[str, str] = field(default_factory=dict)  # column -> the table it points to
-    lists: dict[str, tuple[str, str]] = field(default_factory=dict)  # column -> (key inside it, table): a list of ids
-    same: tuple[str, ...] = ()  # the columns that make two rows the same thing
+    lists: dict[str, tuple[str, str]] = field(default_factory=dict)  # column -> (key inside it, table): a list of rows
+    whole: bool = False  # changed only while all of it is as the owner saw it on the phone; never put together from two sides
     quiet: bool = False  # not worth a question of its own
     only_changes: bool = False  # rows appear on each device by themselves; only what the owner does to them travels
 
 
 # Every table the owner's own actions write to, parents first.
 KINDS: dict[str, Kind] = {
-    "app_settings": Kind(),
-    "venues": Kind(same=("key",)),
-    "venue_listings": Kind(same=("venue_key", "symbol")),
-    "financial_profile_versions": Kind(same=("version",)),
-    "monthly_actuals": Kind(same=("month",)),
-    "monthly_plans": Kind(same=("user_id",)),
-    "watchlist_items": Kind(same=("coingecko_id",)),
-    "wallets": Kind(),
-    "waits": Kind(),
-    "reminders": Kind(),
-    "fund_approvals": Kind(),
-    "portfolio_transactions": Kind(),
-    "proof_documents": Kind(lists={"data": ("tx_ids", "portfolio_transactions")}),
-    "paper_accounts": Kind(),
-    "paper_trades": Kind(refs={"account_id": "paper_accounts", "signal_id": "signal_ledger"}),
-    "decision_entries": Kind(refs={"tx_id": "portfolio_transactions", "paper_trade_id": "paper_trades"}),
-    "improvement_requests": Kind(same=("uid",)),
-    "agent_messages": Kind(quiet=True),
-    "notifications": Kind(quiet=True, only_changes=True),
+    "app_settings": Kind(("key",)),
+    "venues": Kind(("key",)),
+    "venue_listings": Kind(("venue_key", "symbol")),
+    "financial_profile_versions": Kind(("version",), whole=True),
+    "monthly_actuals": Kind(("month",)),
+    "monthly_plans": Kind((), whole=True),  # one for each owner
+    "watchlist_items": Kind(("coingecko_id",)),
+    "wallets": Kind(("network", "created_at")),
+    "waits": Kind(("coingecko_id", "started_at"), whole=True),
+    "reminders": Kind(("created_at",)),
+    "fund_approvals": Kind(("symbol", "created_at"), whole=True),
+    "portfolio_transactions": Kind(("created_at", "executed_at", "kind", "symbol", "data"), whole=True),
+    "proof_documents": Kind(("created_at", "size"), lists={"data": ("tx_ids", "portfolio_transactions")}),
+    "paper_accounts": Kind(("created_at",)),
+    "paper_trades": Kind(("executed_at", "kind", "symbol", "data"), refs={"account_id": "paper_accounts", "signal_id": "signal_ledger"}, whole=True),
+    "decision_entries": Kind(("created_at", "source"), refs={"tx_id": "portfolio_transactions", "paper_trade_id": "paper_trades"}),
+    "improvement_requests": Kind(("uid",), whole=True),
+    "agent_messages": Kind(("created_at", "role"), quiet=True),
+    "notifications": Kind(("created_at", "dedup_key"), quiet=True, only_changes=True),
 }
+OTHERS = {"signal_ledger": ("coingecko_id", "created_at")}  # rows of the research that the owner's rows point to
 QUIET_SETTINGS = ("visit:", "digest.")
 MINE_SETTINGS = ("agent.name", "daily_report_hour", "weekly_review_hour", "scoring.weights", "venue_mode", "notifications:", *QUIET_SETTINGS)
-# Times the app itself moves on: a difference there is not a disagreement.
-MOVING = {"checked_at", "updated_at", "last_at", "next_check_at", "told_at", "told_month", "deliveries", "delivery_error", "count"}
+WHOLE_SETTINGS = ("scoring.weights",)  # five numbers that make a hundred
+# Times and counts that the app itself moves on: a difference there is not a disagreement.
+MOVING = {"checked_at", "updated_at", "last_at", "next_check_at", "told_at", "told_month", "deliveries", "delivery_error", "count", "sent_at", "issue_number", "fixed_in"}
+MARKS = {"read_at", "done_at"}  # the same mark, made on both sides
+# The same inside a locked column: what the app measured or was told, never what the owner wrote.
+BY_ITSELF = {
+    "wallets": {"raw", "coins", "unknown", "unlisted", "checked_at", "tried_at", "error", "changed_at"},
+    "waits": {"failing", "change_pct"},
+    "decision_entries": {"results", "system"},
+    "paper_accounts": {"last"},
+    "improvement_requests": {"tried", "tried_at", "lost", "reply", "reply_id", "reply_at"},
+}
 BIG = {("proof_documents", "content")}  # never changes: its length is enough to compare
 
 
@@ -156,18 +179,15 @@ def _wanted(conn: Connection, t: dict[str, Table]) -> dict[str, Any]:
     }
 
 
-def _slim(name: str, row: dict[str, Any], left: list[int]) -> dict[str, Any]:
+def _slim(name: str, row: dict[str, Any]) -> dict[str, Any]:
     if name == "users":
         return {**row, "password_hash": NO_PASSWORD, "totp_secret": None, "totp_enabled": False, "failed_logins": 0, "locked_until": None}
-    if name == "proof_documents":
-        left[0] -= row["size"]
-        if left[0] < 0:
-            return {**row, "content": ""}
     return row
 
 
 def pack(db: Session) -> dict[str, Any]:
-    """The copy for the phone, as plain data. One moment for all tables, like a backup."""
+    """The copy for the phone, as plain data. One moment for all tables, like a backup. Papers come without their contents:
+    the phone brings each one when it is opened (`paper`)."""
     from app.api.system import APP_VERSION
 
     db.rollback()
@@ -178,24 +198,23 @@ def pack(db: Session) -> dict[str, Any]:
     try:
         raws = {name: _raw(name) for name in Base.metadata.tables}
         wanted, out, ids = _wanted(conn, raws), {}, {}
-        left = [PROOF_BYTES]
         for t in Base.metadata.sorted_tables:
             if t.name in LEFT_OUT:
                 continue
             raw, cols, pk = raws[t.name], list(t.columns), _pk(t.name)
-            q = select(*[raw.c[c.name] for c in cols]).order_by(raw.c[pk].desc() if t.name == "proof_documents" else raw.c[pk])
+            q = select(*[null().label(c.name) if (t.name, c.name) in BIG else raw.c[c.name] for c in cols]).order_by(raw.c[pk])
             if t.name in wanted:
                 q = q.where(wanted[t.name])
             points = {c.name: next(iter(c.foreign_keys)).column.table.name for c in cols if c.foreign_keys}
             rows = []
             for r in conn.execute(q):
-                row = {c.name: _plain(c, v) for c, v in zip(cols, r, strict=True)}
+                row = {c.name: "" if (t.name, c.name) in BIG else _plain(c, v) for c, v in zip(cols, r, strict=True)}
                 if t.name == "app_settings" and not _setting_travels(row["key"]):
                     continue
                 gone = [c for c, to in points.items() if row[c] is not None and row[c] not in ids.get(to, ())]
                 if any(not t.columns[c].nullable for c in gone):
                     continue  # its parent stayed on the computer
-                rows.append(_slim(t.name, {**row, **dict.fromkeys(gone)}, left))
+                rows.append(_slim(t.name, {**row, **dict.fromkeys(gone)}))
             ids[t.name] = {row[pk] for row in rows}
             out[t.name] = {"columns": [c.name for c in cols], "rows": [[row[c.name] for c in cols] for row in rows]}
         return {"format": FORMAT, "app_version": APP_VERSION, "made_at": utcnow().isoformat(), "alembic": backups._alembic_rev(conn), "tables": out}
@@ -203,20 +222,80 @@ def pack(db: Session) -> dict[str, Any]:
         db.rollback()
 
 
-def unpack(conn: Connection, data: dict[str, Any]) -> int:
+def papers(data: dict[str, Any]) -> dict[str, int]:
+    """The papers of a copy: the print of each file -> its row on the computer."""
+    block = data["tables"]["proof_documents"]
+    at = {c: i for i, c in enumerate(block["columns"])}
+    return {r[at["data"]]["sha256"]: r[at["id"]] for r in block["rows"]}
+
+
+def paper(db: Session, i: int) -> bytes | None:
+    raw = _raw("proof_documents")
+    v = db.connection().execute(select(raw.c.content).where(raw.c.id == i)).scalar()
+    return base64.b64decode(get_cipher().decrypt(v)) if v else None
+
+
+def _dump(v: Any) -> str:
+    return json.dumps(v, separators=(",", ":"), ensure_ascii=False)
+
+
+def split(data: dict[str, Any]) -> tuple[dict[str, Any], dict[str, bytes]]:
+    """(the copy without the rows of its big tables, the pieces with those rows). A piece holds the rows of a fixed range of
+    numbers, so old scans and reports make the same piece every time: it goes up once and comes down once."""
+    tables, pieces = {}, {}
+    for name, block in data["tables"].items():
+        texts, at = [_dump(r) for r in block["rows"]], block["columns"].index(_pk(name))
+        size = sum(map(len, texts))
+        if size <= PIECE:
+            tables[name] = block
+            continue
+        step = 2 ** max(0, round(math.log2(PIECE * len(texts) / size)))
+        ranges: dict[int, list[str]] = {}
+        for r, text in zip(block["rows"], texts, strict=True):
+            ranges.setdefault(r[at] // step if isinstance(r[at], int) else 0, []).append(text)
+        made = [f"[{','.join(x)}]".encode() for x in ranges.values()]
+        names = [hashlib.sha256(m).hexdigest()[:32] for m in made]
+        pieces.update(zip(names, made, strict=True))
+        tables[name] = {"columns": block["columns"], "rows": [], "pieces": names}
+    return {**data, "tables": tables}, pieces
+
+
+def default(c: Any) -> Any:
+    """What a column gets when the version that wrote the rows did not have it."""
+    if c.default is not None:
+        return c.default.arg(None) if callable(c.default.arg) else c.default.arg
+    if c.nullable:
+        return None
+    if isinstance(c.type, EncryptedJSON | JSON):
+        return {}
+    now = utcnow()
+    empty = {"datetime": now, "date": now.date(), "float": 0.0, "decimal": Decimal(0), "bytes": b""}
+    return empty.get(backups._kind(c), False if isinstance(c.type, Boolean) else 0 if isinstance(c.type, Integer) else "")
+
+
+def locked(c: Any, v: Any) -> Any:
+    """A value for a table that is written as it is stored (`_raw`)."""
+    if v is None or not isinstance(c.type, EncryptedJSON | EncryptedText):
+        return v
+    return get_cipher().encrypt_json(v) if isinstance(c.type, EncryptedJSON) else get_cipher().encrypt(v)
+
+
+def unpack(conn: Connection, data: dict[str, Any], piece: Callable[[str], list[Any]] | None = None) -> int:
     """Into an empty database of the same layout. Columns that one side does not know are left alone."""
     if data.get("format") != FORMAT:
         raise DoesNotFit("Το αντίγραφο είναι από νεότερη έκδοση του GoldSeeker. Ενημέρωσε πρώτα το κινητό.")
     total = 0
     for t in Base.metadata.sorted_tables:
         block = data["tables"].get(t.name)
-        if not block or not block["rows"]:
+        if not block:
             continue
         cols = [(i, t.columns[c]) for i, c in enumerate(block["columns"]) if c in t.columns]
-        rows = [{c.name: _value(c, r[i]) for i, c in cols} for r in block["rows"]]
-        for i in range(0, len(rows), 200):
-            conn.execute(insert(t), rows[i:i + 200])
-        total += len(rows)
+        rest = {c.name: default(c) for c in t.columns if c.name not in block["columns"]}
+        lists = [block["rows"]] if piece is None else chain([block["rows"]], map(piece, block.get("pieces") or []))
+        for given in lists:
+            for i in range(0, len(given), 200):
+                conn.execute(insert(t), [{**rest, **{c.name: _value(c, r[i]) for i, c in cols}} for r in given[i:i + 200]])
+            total += len(given)
     return total
 
 
@@ -228,8 +307,6 @@ State = dict[str, dict[Any, dict[str, Any]]]
 
 def state(conn: Connection) -> State:
     """The owner's rows as they are stored, to compare before and after an action."""
-    from sqlalchemy import func
-
     out: State = {}
     for name in KINDS:
         raw, pk = _raw(name), _pk(name)
@@ -238,42 +315,132 @@ def state(conn: Connection) -> State:
     return out
 
 
-Ids = dict[str, dict[Any, str]]  # table -> id on this device -> the name it travels under
+def _digest(v: Any) -> str:
+    return hashlib.sha256(json.dumps(v, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()[:24]
 
 
-def _named(ids: Ids, table: str, i: Any) -> Any:
-    return ids.get(table, {}).get(i, i)
-
-
-def changes(conn: Connection, before: State, after: State, ids: Ids, n: int, top: int = 0) -> list[dict[str, Any]]:
-    """What turned `before` into `after`. Rows born here get a name (entry.number) and `ids` learns it: the number a
-    row has on the phone may already belong to another row on the computer. `top` is the last message that came with
-    the copy: later ones were written by the phone itself, and the computer does not know them."""
-    out: list[dict[str, Any]] = []
-    for name in KINDS:  # names first: a row may point to one that was born in the same action
-        for i in after[name]:
-            if i not in before[name] and name not in ("app_settings", "notifications"):
-                ids.setdefault(name, {})[i] = f"{n}.{sum(len(x) for x in ids.values())}"
+def prints(conn: Connection, seen: dict[str, tuple[str, str]]) -> dict[str, str]:
+    """A print of the owner's own rows, {"asked": …, "quiet": …}: a copy goes to the phone when one of them changes. What the
+    app keeps by itself (when it looked, what it measured) does not count. `seen` spares the opening of what did not change."""
+    out: dict[str, Any] = {"asked": {}, "quiet": {}}
     for name, kind in KINDS.items():
-        t, pk = _table(name), _pk(name)
-        for i in [*before[name], *(i for i in after[name] if i not in before[name])]:
-            old, new = before[name].get(i), after[name].get(i)
-            if old == new or (name == "app_settings" and not str(i).startswith(MINE_SETTINGS)) or (kind.only_changes and (old is None or new is None or i > top)):
-                continue
-            if name == "venue_listings" and (new or old or {})["source"] == "api":
-                continue  # each device reads the platform's own list
-            touched = [c.name for c in t.columns if c.name != pk and (old is None or new is None or old[c.name] != new[c.name])]
-            was = {c: _out(conn, name, c, old, ids) for c in touched} if old else None
-            now = {c: _out(conn, name, c, new, ids) for c in touched} if new else None
-            if was is not None and now is not None and was == now:
-                continue  # only locked again: the same words
-            out.append({"t": name, "id": _named(ids, name, i), "old": was, "new": now})
-            if was is not None and now is not None and name in ("watchlist_items", "venues"):
-                out[-1]["about"] = new["name"]  # for the owner's eyes: what changed does not say of whom
+        raw, t, pk = _raw(name), _table(name), _pk(name)
+        cols = [c.name for c in t.columns if c.name not in MOVING and (name, c.name) not in BIG]
+        q = select(*[raw.c[c] for c in cols]).order_by(raw.c[pk])
+        if name == "venue_listings":
+            q = q.where(raw.c.source != "api")  # each device reads the platform's own list
+        rows = [dict(r) for r in conn.execute(q).mappings()]
+        if name == "app_settings":
+            rows = [r for r in rows if r["key"].startswith(MINE_SETTINGS)]
+        for quiet in (False, True):
+            some = [r for r in rows if (r["key"].startswith(QUIET_SETTINGS) if name == "app_settings" else kind.quiet) is quiet]
+            stored, k = hashlib.sha256(repr([tuple(r.values()) for r in some]).encode()).hexdigest(), f"{name}:{quiet}"
+            if seen.get(k, ("",))[0] != stored:
+                plain = [{c: _still(_plain(t.columns[c], v), BY_ITSELF.get(name, set())) for c, v in r.items()} for r in some]
+                seen[k] = (stored, _digest(plain))
+            out["quiet" if quiet else "asked"][name] = seen[k][1]
+    return {k: _digest(v) for k, v in out.items()}
+
+
+def _still(v: Any, moving: set[str]) -> Any:
+    return {k: _still(x, moving) for k, x in v.items() if k not in moving} if moving and isinstance(v, dict) else v
+
+
+def _locked(name: str, c: str) -> bool:
+    return isinstance(_table(name).columns[c].type, EncryptedJSON | EncryptedText)
+
+
+def _who_cols(name: str) -> tuple[str, ...]:
+    return KINDS[name].who if name in KINDS else OTHERS[name]
+
+
+def who(name: str, row: dict[str, Any]) -> list[Any]:
+    """Which row it is, in words that both devices share. Its number would not do: the next row that is born takes the
+    number of the one that was deleted last. `row` is plain."""
+    return [_digest(row[c]) if _locked(name, c) else row[c] for c in _who_cols(name)]
+
+
+def _who_raw(name: str, row: dict[str, Any]) -> list[Any]:
+    return who(name, {c: _plain(_table(name).columns[c], row[c]) for c in _who_cols(name)})
+
+
+def key(name: str, w: list[Any]) -> str:
+    return json.dumps([name, *w], ensure_ascii=False)
+
+
+def short(k: str) -> str:
+    return hashlib.sha256(k.encode()).hexdigest()[:16]
+
+
+def _by_who(name: str, rows: Iterable[dict[str, Any]]) -> dict[tuple[str, int], dict[str, Any]]:
+    """Two purchases of the same second can be the same in everything: then they are told apart by their order."""
+    out: dict[tuple[str, int], dict[str, Any]] = {}
+    for r in rows:
+        k, n = key(name, _who_raw(name, r)), 0
+        while (k, n) in out:
+            n += 1
+        out[k, n] = r
     return out
 
 
-def _out(conn: Connection, name: str, c: str, row: dict[str, Any], ids: Ids) -> Any:
+def _loose(name: str) -> set[str]:
+    return MOVING | MARKS | BY_ITSELF.get(name, set())
+
+
+def _agree(a: Any, b: Any, loose: set[str]) -> bool:
+    """The same, apart from what the app itself keeps up to date."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return all(_agree(a.get(k), b.get(k), loose) for k in a.keys() | b.keys() if k not in loose)
+    return a == b
+
+
+def changes(conn: Connection, before: State, after: State, top: int = 0) -> list[dict[str, Any]]:
+    """What turned `before` into `after`. Each row travels under what it is (`who`), never under its number. `top` is the
+    last message that came with the copy: later ones were written by the phone itself, and the computer does not know them."""
+    out: list[dict[str, Any]] = []
+    for name, kind in KINDS.items():
+        a, b = before[name], after[name]
+        moved = [i for i in {**a, **b} if a.get(i) != b.get(i)]
+        if name == "app_settings":
+            moved = [i for i in moved if str(i).startswith(MINE_SETTINGS)]
+        if kind.only_changes:
+            moved = [i for i in moved if i in a and i in b and i <= top]
+        if not moved:
+            continue
+        old, new = _by_who(name, (a[i] for i in moved if i in a)), _by_who(name, (b[i] for i in moved if i in b))
+        for k in {**old, **new}:
+            if c := _change_of(conn, name, old.get(k), new.get(k), before, after):
+                out.append(c)
+    return out
+
+
+def _change_of(conn: Connection, name: str, old: dict[str, Any] | None, new: dict[str, Any] | None, before: State, after: State) -> dict[str, Any] | None:
+    row = new or old
+    assert row is not None
+    if name == "venue_listings" and row["source"] == "api":
+        return None  # each device reads the platform's own list
+    cols = [c.name for c in _table(name).columns if c.name != _pk(name) or name == "app_settings"]
+    cols = [c for c in cols if c != "key" or name != "app_settings"]
+    was = {c: _out(conn, name, c, old, before) for c in cols} if old else None
+    now = {c: _out(conn, name, c, new, after) for c in cols} if new else None
+    done: dict[str, Any] = {"t": name, "id": _who_raw(name, row), "old": was, "new": now}
+    if was is None or now is None:
+        return done
+    touched = {c for c in cols if was[c] != now[c]}
+    if not any(c in MARKS or (c not in MOVING and not _agree(was[c], now[c], _loose(name))) for c in touched):
+        return None  # only what the app keeps by itself, or locked again with the same words
+    if name == "decision_entries" and touched & _MOVED:
+        touched.add("data")  # what was measured belongs to the old day or coin, also when it says the same here
+    done.update(old={c: was[c] for c in cols if c in touched}, new={c: now[c] for c in cols if c in touched})
+    if not KINDS[name].quiet:  # the rest of the row: for `whole`, and to say what it was when it is gone on the computer
+        done["seen"] = {c: was[c] for c in cols if c not in touched and c != "user_id" and c not in MOVING and (name, c) not in BIG}
+    return done
+
+
+_MOVED = {"decided_at", "coingecko_id", "pair"}
+
+
+def _out(conn: Connection, name: str, c: str, row: dict[str, Any], st: State) -> Any:
     kind, col = KINDS[name], _table(name).columns[c]
     if c == "user_id":
         return None  # one owner: each side knows its own
@@ -284,73 +451,177 @@ def _out(conn: Connection, name: str, c: str, row: dict[str, Any], ids: Ids) -> 
         return _plain(col, v) if v is not None else ""  # already deleted: the text is not needed for that
     v = _plain(col, v)
     if c in kind.refs and v is not None:
-        to = kind.refs[c]
-        return _named(ids, to, v) if to in KINDS else {"id": v, "is": _what(conn, to, v)}
+        return _who_of(conn, kind.refs[c], v, st)
     if c in kind.lists and v is not None:
-        key, to = kind.lists[c]
-        return {**v, key: [_named(ids, to, i) for i in v.get(key) or []]}
+        k, to = kind.lists[c]
+        return {**v, k: [w for i in v.get(k) or [] if (w := _who_of(conn, to, i, st)) is not None]}
     return v
 
 
-def _what(conn: Connection, table: str, i: int) -> list[Any] | None:
-    """A signal is the same one on both devices when coin and moment agree, whatever its number is."""
-    t = _table(table)
-    r = conn.execute(select(t.c.coingecko_id, t.c.created_at).where(t.c.id == i)).first()
-    return [r[0], r[1].isoformat()] if r else None
+def _who_of(conn: Connection, name: str, i: int, st: State) -> list[Any] | None:
+    if name in KINDS:
+        return _who_raw(name, st[name][i]) if i in st[name] else None
+    raw = _raw(name)
+    r = conn.execute(select(*[raw.c[c] for c in OTHERS[name]]).where(raw.c.id == i)).mappings().first()
+    return _who_raw(name, dict(r)) if r else None
 
 
 def is_quiet(change: dict[str, Any]) -> bool:
-    return KINDS[change["t"]].quiet or (change["t"] == "app_settings" and str(change["id"]).startswith(QUIET_SETTINGS))
+    """Not worth a question of its own. A conversation that is cleared is: the computer's own messages go."""
+    if change["t"] == "app_settings":
+        return str(change["id"][0]).startswith(QUIET_SETTINGS)
+    return KINDS[change["t"]].quiet and change["new"] is not None
+
+
+# ------------------------------------------------------------------ trades that are here already
+
+
+@dataclass
+class Trade:
+    who: str
+    kind: str
+    symbol: str
+    at: datetime
+    quantity: Decimal
+    ref: str | None
+    born: datetime
+    row: dict[str, Any]
+
+
+def _trade(row: dict[str, Any]) -> Trade:
+    d = row["data"]
+    return Trade(key("portfolio_transactions", who("portfolio_transactions", row)), row["kind"], row["symbol"], datetime.fromisoformat(row["executed_at"]),
+                 Decimal(str(d["quantity"])), d.get("ref"), datetime.fromisoformat(row["created_at"]), row)
+
+
+def trades_here(db: Session, user: User) -> list[Trade]:
+    raw = _raw("portfolio_transactions")
+    rows = db.connection().execute(select(raw).where(raw.c.user_id == user.id).order_by(raw.c.executed_at, raw.c.id)).mappings()
+    return [_trade({c.name: _plain(c, r[c.name]) for c in _table("portfolio_transactions").columns}) for r in rows]
+
+
+def added_trades(entry: dict[str, Any]) -> dict[int, Trade]:
+    """Place in the entry -> the trade that it adds."""
+    return {n: _trade(c["new"]) for n, c in enumerate(entry["changes"]) if c["t"] == "portfolio_transactions" and c["old"] is None}
+
+
+SAME_DAY = timedelta(hours=12)
+
+
+def twins(entry: dict[str, Any], here: list[Trade], born: set[str]) -> dict[int, tuple[Trade, bool]]:
+    """Trades of an entry that this computer seems to have already: place in the entry -> (the one here, whether it is
+    surely the same). The rule is the one of the import of files (services/revolut_import.py). `born` are the trades (`short`) that
+    this phone wrote itself: the owner knew them when the next one was written. So with a trade that was in the
+    phone's copy: only the very same minute and quantity is asked about then."""
+    from app.services.portfolio import QTY_EPS
+    from app.services.revolut_import import _run
+
+    new, out = added_trades(entry), {}
+    left = [t for t in here if short(t.who) not in born]
+    base = datetime.fromisoformat(entry["base"]) if entry.get("base") else None
+
+    def fits(t: Trade, x: Trade) -> bool:
+        return t.symbol == x.symbol and t.kind == x.kind and not (t.ref and x.ref) and abs(t.at - x.at) <= SAME_DAY
+
+    def unseen(t: Trade) -> bool:
+        return base is None or t.born > base
+
+    for n, x in new.items():
+        if x.ref and (t := next((t for t in left if t.ref == x.ref), None)):
+            out[n] = (t, True)
+            left.remove(t)
+    for exact in (True, False):
+        for n, x in new.items():
+            if n in out:
+                continue
+            for t in left:
+                apart, diff = abs(t.at - x.at), abs(t.quantity - x.quantity)
+                if fits(t, x) and ((exact and apart < timedelta(minutes=1) and diff <= QTY_EPS) or (not exact and unseen(t) and diff <= x.quantity / 100)):
+                    out[n] = (t, False)
+                    left.remove(t)
+                    break
+    # One purchase written here as its parts, or its parts written there one by one.
+    for n, x in new.items():
+        parts = [t for t in left if fits(t, x) and unseen(t)]
+        if n not in out and (hit := _run([t.quantity for t in parts], x.quantity)):
+            out[n] = (parts[hit[0]], False)
+            for t in parts[slice(*hit)]:
+                left.remove(t)
+    for t in left:
+        mine = sorted(((n, x) for n, x in new.items() if n not in out and unseen(t) and fits(t, x)), key=lambda p: p[1].at)
+        if hit := _run([x.quantity for _, x in mine], t.quantity):
+            out.update({n: (t, False) for n, _ in mine[slice(*hit)]})
+    return out
 
 
 # ------------------------------------------------------------------ adding an entry
 
 
+CHANGED = "Άλλαξε και στον υπολογιστή στο μεταξύ. Κρατήθηκε αυτό που έχει ο υπολογιστής."
+NOT_HERE = "Αφορά κάτι που δεν υπάρχει στον υπολογιστή: σβήστηκε εδώ ή δεν μπήκε ποτέ."
+UNREADABLE = "Δεν διαβάζεται από αυτή την έκδοση."
 _MISSING = object()
+_GONE = object()  # an old connection to a row that is not here any more
 
 
-def merge(old: Any, new: Any, now: Any, name: str = "") -> Any:
+def merge(old: Any, new: Any, now: Any, name: str = "", loose: set[str] = MOVING, take: Iterable[str] = ()) -> Any:
     """What `now` becomes when old -> new is done to it. Only what the owner changed moves."""
+    if name in take:
+        return new
     if now == new or old == new:
         return now
     if now == old:
         return new
+    if name in loose:
+        # The app moved it here in the meantime. An action that starts it again («αύριο» on a reminder) starts it here too.
+        return None if new is None and name in ("told_at", "told_month") else now
     if all(isinstance(x, dict) for x in (old, new, now)):
         out = {}
         for k in [*now, *(k for k in new if k not in now)]:
-            v = merge(old.get(k, _MISSING), new.get(k, _MISSING), now.get(k, _MISSING), k)
+            v = merge(old.get(k, _MISSING), new.get(k, _MISSING), now.get(k, _MISSING), k, loose, take)
             if v is not _MISSING:
                 out[k] = v
         return out
-    if name in MOVING:
-        return now
-    raise DoesNotFit("Άλλαξε και στον υπολογιστή στο μεταξύ. Κρατήθηκε αυτό που έχει ο υπολογιστής.")
+    raise DoesNotFit(CHANGED)
 
 
-Known = dict[str, int]  # the name a row travels under -> its number on this device
+Same = dict[str, list[Any]]  # a trade of the phone that was here already: what it is there -> what it is here
 
 
-def _here(known: Known, v: Any) -> int:
-    if isinstance(v, int):
-        return v
-    if v not in known:
-        raise DoesNotFit("Αφορά κάτι που γράφτηκε στο κινητό και δεν προστέθηκε στον υπολογιστή.")
-    return known[v]
+def _all_of(db: Session, user: User, name: str, w: list[Any]) -> list[Any]:
+    """The numbers of the rows on this device that are this one: more than one, when the owner wrote the same thing twice."""
+    t, raw, cols = _table(name), _raw(name), _who_cols(name)
+    open_, locked = [], []
+    for c, v in zip(cols, w, strict=True):
+        (locked if _locked(name, c) else open_).append((c, v))
+    q = select(raw.c[_pk(name)], *[raw.c[c] for c, _ in locked]).where(*[raw.c[c] == _value(t.c[c], v) for c, v in open_]).order_by(raw.c[_pk(name)])
+    if _owned(name):
+        q = q.where(raw.c.user_id == user.id)
+    return [r[0] for r in db.connection().execute(q) if all(_digest(_plain(t.c[c], v)) == said for (c, said), v in zip(locked, r[1:], strict=True))]
 
 
-def _in(db: Session, name: str, c: str, v: Any, known: Known, user: User) -> Any:
+def _find(db: Session, user: User, name: str, w: list[Any], same: Same) -> Any:
+    """The number of a row on this device, or None."""
+    return next(iter(_all_of(db, user, name, same.get(key(name, w), w))), None)
+
+
+def _in(db: Session, user: User, name: str, c: str, v: Any, same: Same, old: bool = False) -> Any:
     """A travelled value in this device's own numbers."""
     kind = KINDS[name]
     if c == "user_id":
         return user.id
+
+    def number(to: str, w: list[Any]) -> Any:
+        i = _find(db, user, to, w, same)
+        if i is None and not old and to in KINDS:
+            raise DoesNotFit(NOT_HERE)
+        return _GONE if i is None and old else i  # a signal that this device does not have: without it
+
     if c in kind.refs and v is not None:
-        to = kind.refs[c]
-        if to in KINDS:
-            return _here(known, v)
-        return v["id"] if v.get("is") and _what(db.connection(), to, v["id"]) == v["is"] else None
+        return number(kind.refs[c], v)
     if c in kind.lists and v is not None:
-        key, _ = kind.lists[c]
-        return {**v, key: [_here(known, i) for i in v.get(key) or []]}
+        k, to = kind.lists[c]
+        return {**v, k: sorted((number(to, w) for w in v.get(k) or []), key=lambda i: (i is _GONE, i if i is not _GONE else 0))}
     return v
 
 
@@ -360,39 +631,36 @@ def _row(db: Session, name: str, i: Any) -> dict[str, Any] | None:
     return {c.name: _plain(c, r[c.name]) for c in _table(name).columns if (name, c.name) not in BIG} if r else None
 
 
-def _twin(db: Session, name: str, new: dict[str, Any], user: User) -> dict[str, Any] | None:
-    """The row that is already the same thing (a coin followed on both devices)."""
-    kind = KINDS[name]
-    if not kind.same:
-        return None
-    t = _table(name)
-    q = select(t.c[_pk(name)]).where(*[t.c[c] == (user.id if c == "user_id" else _value(t.c[c], new[c])) for c in kind.same])
-    if _owned(name):
-        q = q.where(t.c.user_id == user.id)
-    i = db.execute(q).scalar()
+def here(db: Session, user: User, name: str, w: list[Any]) -> dict[str, Any] | None:
+    """The row as this device has it."""
+    i = _find(db, user, name, w, {})
     return _row(db, name, i) if i is not None else None
 
 
-def _movement(user: User, name: str, new: dict[str, Any], i: int) -> Any:
+def _movement(user: User, new: dict[str, Any], i: int) -> Any:
     from app.services import portfolio
 
-    r = {c: _value(_table(name).c[c], v) for c, v in new.items()}
+    r = {c: _value(_table("portfolio_transactions").c[c], v) for c, v in new.items()}
     return portfolio._tx(PortfolioTransaction(**{**r, "id": i, "user_id": user.id}))
 
 
-def _tell_drawdown(db: Session, user: User, todo: list[dict[str, Any]], known: Known) -> None:
+def _tell_drawdown(db: Session, user: User, todo: list[dict[str, Any]], same: Same) -> None:
     """Purchases and sales that come from outside: the measured fall must stay as honest as when they are typed here."""
     from app.services import portfolio
 
     have = portfolio.transactions(db, user)
     top = max((t.id for t in have), default=0)
-    born = [_movement(user, c["t"], c["new"], top + n) for n, c in enumerate((c for c in todo if c["old"] is None), 1)]
-    out = {_here(known, c["id"]) for c in todo if c["new"] is None}
+    born = [_movement(user, c["new"], top + n) for n, c in enumerate((c for c in todo if c["old"] is None), 1)]
+    out = {_find(db, user, c["t"], c["id"], same) for c in todo if c["new"] is None}
     gone = [t for t in have if t.id in out]
     if not born and not gone:
         return
     after = [*(t for t in have if t.id not in out), *born]
     _check_portfolio(after)
+    for x in born:
+        minute = x.executed_at.replace(second=0, microsecond=0)
+        if x.exchanged and not any(t.kind == "sell" and t.symbol != x.symbol and t.executed_at.replace(second=0, microsecond=0) == minute for t in after):
+            raise DoesNotFit("Πληρώθηκε με την πώληση άλλου νομίσματος, που δεν υπάρχει στον υπολογιστή.")  # it would be new money that no limit counts
     portfolio.before_change(db, user, min(t.executed_at for t in [*born, *gone]), have, after)
 
 
@@ -407,225 +675,245 @@ def _check_portfolio(txs: list[Any]) -> None:
         raise DoesNotFit(str(e)) from e
 
 
-def _check(db: Session, user: User, touched: set[str]) -> None:
+def _fund(db: Session, user: User, todo: list[dict[str, Any]], at: datetime) -> None:
+    """The Opportunity Fund as it stands here now, whatever the phone saw. `at`: when the owner did it there. The yes may
+    come after an approval of seven days has run out, and the purchase was made in time."""
+    from app.core.timeutil import athens_local
+    from app.services import opportunity_fund, portfolio, sizing
+
+    for c in todo:
+        if c["old"] is not None:
+            continue
+        if c["t"] == "portfolio_transactions" and c["new"]["data"].get("from_fund"):
+            x = _movement(user, c["new"], 0)
+            approval = next((a for a in db.scalars(select(FundApproval).where(FundApproval.user_id == user.id, FundApproval.symbol == x.symbol.upper(), FundApproval.used_at.is_(None),
+                                                                              FundApproval.revoked_at.is_(None)).order_by(FundApproval.id.desc())) if a.created_at - SLACK <= at < a.expires_at), None)
+            if approval is None:
+                raise DoesNotFit("Η έγκριση για το Ταμείο Ευκαιριών δεν ισχύει πια στον υπολογιστή. Αν η αγορά έγινε, γράψ' την εδώ χωρίς το Ταμείο.")
+            cost = portfolio.cost_up(x.cash)
+            if cost > Decimal(approval.data["amount_eur"]) or cost > portfolio.fund_limit(db, user) or athens_local(x.executed_at).date() < athens_local(approval.created_at).date():
+                raise DoesNotFit("Το Ταμείο Ευκαιριών του υπολογιστή δεν φτάνει για αυτή την αγορά. Αν έγινε, γράψ' την εδώ χωρίς το Ταμείο.")
+        if c["t"] == "fund_approvals" and datetime.fromisoformat(c["new"]["expires_at"]) > utcnow():
+            st = sizing.build_context(db, user).fund
+            if st is None:
+                raise DoesNotFit("Ο υπολογιστής δεν έχει εγκεκριμένο Οικονομικό Προφίλ.")
+            try:
+                opportunity_fund.may_approve(db, user, c["new"]["symbol"], Decimal(c["new"]["data"]["amount_eur"]), st)
+            except opportunity_fund.FundError as e:
+                raise DoesNotFit(f"{e} (στον υπολογιστή).") from e
+
+
+def _check(db: Session, user: User, rows: set[tuple[str, Any]], kinds: set[str]) -> None:
     """What must hold after an entry, whatever both devices did in the meantime."""
-    from app.services import paper, portfolio
+    from app.services import paper, phone_check, portfolio
 
     db.expire_all()
-    if "portfolio_transactions" in touched:
+    for name, i in rows:
+        if row := _row(db, name, i):
+            phone_check.row(db, user, name, row)
+
+    def many(name: str, most: int, why: str, **only: Any) -> None:
+        raw = _raw(name)
+        q = select(func.count()).select_from(raw).where(*[raw.c[c] == v if v is not None else raw.c[c].is_(None) for c, v in only.items()])
+        if _owned(name):
+            q = q.where(raw.c.user_id == user.id)
+        if (db.connection().execute(q).scalar() or 0) > most:
+            raise DoesNotFit(why)
+
+    if "venues" in kinds:
+        many("venues", 1, "Στον υπολογιστή χρησιμοποιείς πια άλλη πλατφόρμα. Κρατήθηκε εκείνη.", is_active=True)
+    if "financial_profile_versions" in kinds:
+        for status in ("active", "draft"):
+            many("financial_profile_versions", 1, "Το Οικονομικό Προφίλ άλλαξε και στον υπολογιστή στο μεταξύ. Κρατήθηκε αυτό που έχει ο υπολογιστής.", status=status)
+    if "portfolio_transactions" in kinds:
         _check_portfolio(portfolio.transactions(db, user))
-    if touched & {"paper_trades", "paper_accounts"}:
-        accounts = db.scalars(select(PaperAccount).where(PaperAccount.user_id == user.id)).all()
-        if sum(a.closed_at is None for a in accounts) > 1:
-            raise DoesNotFit("Ο υπολογιστής έχει ήδη άλλον εικονικό λογαριασμό ανοιχτό.")
-        for a in accounts:
-            rows = paper.trades(db, a)
+    if kinds & {"paper_trades", "paper_accounts"}:
+        many("paper_accounts", 1, "Ο υπολογιστής έχει ήδη άλλον εικονικό λογαριασμό ανοιχτό.", closed_at=None)
+        for a in db.scalars(select(PaperAccount).where(PaperAccount.user_id == user.id)).all():
+            trades = paper.trades(db, a)
             try:
-                portfolio.replay([paper._tx(t) for t in rows])
+                portfolio.replay([paper._tx(t) for t in trades])
             except portfolio.PortfolioError as e:
                 raise DoesNotFit("Αυτή η εικονική θέση έκλεισε ήδη στον υπολογιστή.") from e
-            if paper.cash(a, rows) < 0:
+            if paper.cash(a, trades) < 0:
                 raise DoesNotFit("Τα εικονικά χρήματα του υπολογιστή δεν φτάνουν πια για αυτό.")
 
 
-def put_in(db: Session, user: User, entry: dict[str, Any], known: Known) -> None:
-    """Add one entry. The caller commits, or rolls back when it raises DoesNotFit."""
-    learned = dict(known)
-    with _lock_for(entry):
+def put_in(db: Session, user: User, entry: dict[str, Any], same: Same | None = None, born: set[str] | None = None, anyway: bool = False) -> str | None:
+    """Add one entry. The caller commits while it still holds `lock_for(entry)`, or rolls back when this raises DoesNotFit.
+
+    A trade that is here already does not go in again: `same` learns which one it is, so that what the owner wrote about
+    it on the phone finds it. `anyway`: the owner looked and said that it is another one. Returns what to tell, if anything.
+    """
+    same = same if same is not None else {}
+    with lock_for(entry):
         try:
-            _put_in(db, user, entry["changes"], learned)
-            db.flush()
-            _check(db, user, {c["t"] for c in entry["changes"]})
+            todo, said = _new_here(db, user, entry, same, born or set(), anyway)
+            _put_in(db, user, todo, same, min(datetime.fromisoformat(entry["at"]), utcnow()))
         except IntegrityError as e:
             raise DoesNotFit("Υπάρχει ήδη κάτι ίδιο στον υπολογιστή.") from e
-        except (KeyError, TypeError, ValueError) as e:
-            raise DoesNotFit("Δεν διαβάζεται από αυτή την έκδοση.") from e
-    known.update(learned)
+        except (LookupError, TypeError, ValueError, ArithmeticError, AttributeError, DataError) as e:
+            log.warning("An entry of the phone cannot be read: %s", type(e).__name__)
+            raise DoesNotFit(UNREADABLE) from e
+    return said
 
 
-def _lock_for(entry: dict[str, Any]) -> Any:
+def _new_here(db: Session, user: User, entry: dict[str, Any], same: Same, born: set[str], anyway: bool) -> tuple[list[dict[str, Any]], str | None]:
+    """The entry without the trades that this device already has."""
+    todo, adds = entry["changes"], len(added_trades(entry))
+    if not adds:
+        return todo, None
+    out = {n: t for n, (t, sure) in twins(entry, trades_here(db, user), born).items() if sure or not anyway}
+    for n, t in out.items():
+        same[key("portfolio_transactions", todo[n]["id"])] = json.loads(t.who)[1:]
+    if out and len(out) == adds:
+        raise DoesNotFit("Υπάρχει ήδη στον υπολογιστή, γι' αυτό δεν μπήκε δεύτερη φορά.")
+    said = f"{len(out)} από τις {adds} κινήσεις υπήρχαν ήδη στον υπολογιστή και δεν μπήκαν δεύτερη φορά." if out else None
+    return [c for n, c in enumerate(todo) if n not in out], said
+
+
+def lock_for(entry: dict[str, Any]) -> Any:
     """Never both (core/locks.py). No single action of the app touches real and virtual money at once."""
     touched = {c["t"] for c in entry["changes"]}
     if touched & {"paper_accounts", "paper_trades"}:
         if "portfolio_transactions" in touched:
-            raise DoesNotFit("Δεν διαβάζεται από αυτή την έκδοση.")
+            raise DoesNotFit(UNREADABLE)
         return paper_lock
     return money_lock
 
 
-def _put_in(db: Session, user: User, todo: list[dict[str, Any]], known: Known) -> None:
+def _put_in(db: Session, user: User, todo: list[dict[str, Any]], same: Same, at: datetime) -> None:
+    from app.services import phone_check
+
     for c in todo:
-        if c["t"] not in KINDS or (c["t"] == "app_settings" and not str(c["id"]).startswith(MINE_SETTINGS)):
+        if c["t"] not in KINDS or (c["t"] == "app_settings" and not str(c["id"][0]).startswith(MINE_SETTINGS)):
             raise DoesNotFit("Αυτό αλλάζει μόνο από τον υπολογιστή.")
-    if moves := [c for c in todo if c["t"] == "portfolio_transactions"]:
-        _tell_drawdown(db, user, moves, known)
+        if c["t"] in ("portfolio_transactions", "paper_trades") and c["old"] is None:
+            phone_check.trade(c["new"], paper=c["t"] == "paper_trades")  # before anything is counted with it
+    _fund(db, user, todo, at)
+    had = {key(c["t"], c["id"]): len(_all_of(db, user, c["t"], c["id"])) for c in todo if c["old"] is None}
+    fresh = [c for c in todo if c["old"] is None and not _once(had, key(c["t"], c["id"]))]  # the rest are here: the same entry again
+    if moves := [c for c in todo if c["t"] == "portfolio_transactions" and (c["old"] is not None or c in fresh)]:
+        _tell_drawdown(db, user, moves, same)
+        db.flush()
+    rows: set[tuple[str, Any]] = set()
+    names = {key(c["t"], c["id"]) for c in todo if c["old"] is None}
     later = []
     for c in todo:
         if c["old"] is not None and c["new"] is not None:
-            try:
-                _change(db, user, c, known)
-            except DoesNotFit:
-                if not _names_new(c, todo):
-                    raise
+            if _points_to(c, names):
                 later.append(c)
+            else:
+                rows.add((c["t"], _change(db, user, c, same)))
     for c in reversed(todo):
         if c["new"] is None:
-            _remove(db, user, c, known)
+            _remove(db, user, c, same)
     for c in todo:
         if c["old"] is None:
-            _add(db, user, c, known)
+            rows.add((c["t"], _add(db, user, c, same, any(c is x for x in fresh))))
     for c in later:
-        _change(db, user, c, known)
+        rows.add((c["t"], _change(db, user, c, same)))
+    db.flush()
+    _check(db, user, rows, {c["t"] for c in todo})
 
 
-def _names_new(c: dict[str, Any], todo: list[dict[str, Any]]) -> bool:
-    text = json.dumps(c["new"])
-    return any(f'"{x["id"]}"' in text for x in todo if x["old"] is None and isinstance(x["id"], str))
+def _once(left: dict[str, int], k: str) -> bool:
+    left[k] -= 1
+    return left[k] >= 0
 
 
-def _mine_or_raise(name: str, row: dict[str, Any], user: User) -> None:
-    if _owned(name) and row["user_id"] not in (user.id, None):
-        raise DoesNotFit("Δεν είναι δικό σου.")
+def _points_to(c: dict[str, Any], names: set[str]) -> bool:
+    kind = KINDS[c["t"]]
+    for col, v in c["new"].items():
+        if v is not None and ((col in kind.refs and key(kind.refs[col], v) in names)
+                              or (col in kind.lists and any(key(kind.lists[col][1], w) in names for w in v.get(kind.lists[col][0]) or []))):
+            return True
+    return False
 
 
-def _change(db: Session, user: User, c: dict[str, Any], known: Known) -> None:
+def _open_account(db: Session, name: str, row: dict[str, Any]) -> None:
+    """Nothing is added to a virtual account that this computer has closed: it would be nowhere to be seen."""
+    acc = row if name == "paper_accounts" else _row(db, "paper_accounts", row["account_id"])
+    if acc is None or acc["closed_at"] is not None:
+        raise DoesNotFit("Αυτός ο εικονικός λογαριασμός έχει κλείσει στον υπολογιστή.")
+
+
+def _change(db: Session, user: User, c: dict[str, Any], same: Same) -> Any:
     name, t = c["t"], _table(c["t"])
-    i = c["id"] if name == "app_settings" else _here(known, c["id"])
-    now = _row(db, name, i)
+    i = _find(db, user, name, c["id"], same)
+    now = _row(db, name, i) if i is not None else None
     if now is None:
         if name == "notifications":
-            return  # an old message that is gone here: nothing to mark as read
-        raise DoesNotFit("Σβήστηκε στον υπολογιστή στο μεταξύ.")
-    _mine_or_raise(name, now, user)
+            return None  # an old message that is gone here: nothing to mark as read
+        raise DoesNotFit(NOT_HERE)
+    if name == "paper_accounts":
+        _open_account(db, name, now)
+    loose = _loose(name)
+    if KINDS[name].whole:
+        for col, v in {**c["old"], **(c.get("seen") or {})}.items():
+            if col != "user_id" and col not in loose and (name, col) not in BIG and not _agree(_in(db, user, name, col, v, same, old=True), now[col], loose):
+                raise DoesNotFit(CHANGED)
+    take = ("results", "system", "next_check_at") if name == "decision_entries" and _MOVED & c["new"].keys() else ()
     values = {}
     for col, new in c["new"].items():
         if (name, col) in BIG or col == "user_id":
             continue
-        old = _in(db, name, col, c["old"][col], known, user)
-        values[col] = _value(t.c[col], merge(old, _in(db, name, col, new, known, user), now[col], col))
+        old = _in(db, user, name, col, c["old"][col], same, old=True)
+        new = _in(db, user, name, col, new, same)
+        if name == "app_settings" and str(i).startswith(WHOLE_SETTINGS) and col == "value" and now[col] not in (old, new):
+            raise DoesNotFit(CHANGED)
+        values[col] = _value(t.c[col], merge(old, new, now[col], col, loose, take))
     if values:
         db.execute(t.update().where(t.c[_pk(name)] == i).values(**values))
+    return i
 
 
-def _remove(db: Session, user: User, c: dict[str, Any], known: Known) -> None:
+def _remove(db: Session, user: User, c: dict[str, Any], same: Same) -> None:
     name, t = c["t"], _table(c["t"])
-    i = c["id"] if name == "app_settings" else _here(known, c["id"])
-    now = _row(db, name, i)
+    i = _find(db, user, name, c["id"], same)
+    now = _row(db, name, i) if i is not None else None
     if now is None:
         return  # gone on both sides
-    _mine_or_raise(name, now, user)
+    loose = _loose(name) | ({"due_at"} if name == "reminders" and now["repeat"] != "none" else set())  # it moves on by itself
     for col, old in c["old"].items():
-        if (name, col) in BIG or col in MOVING or col == "user_id":
+        if (name, col) in BIG or col in loose or col == "user_id":
             continue
-        if _in(db, name, col, old, known, user) != now[col]:
+        if not _agree(_in(db, user, name, col, old, same, old=True), now[col], loose):
             raise DoesNotFit("Άλλαξε στον υπολογιστή στο μεταξύ, γι' αυτό δεν σβήστηκε.")
+    if name == "portfolio_transactions":
+        from app.services import proofs, revolut_link
+
+        proofs.forget(db, user, i)
+        if ref := now["data"].get("ref"):  # deleted by the owner: the connection must not put it back by itself
+            revolut_link.leave_out(db, {ref})
+        db.flush()
     db.execute(t.delete().where(t.c[_pk(name)] == i))
 
 
-def _add(db: Session, user: User, c: dict[str, Any], known: Known) -> None:
-    name, t, pk = c["t"], _table(c["t"]), _pk(c["t"])
-    new = {col: _in(db, name, col, v, known, user) for col, v in c["new"].items() if col in t.columns}
+def _add(db: Session, user: User, c: dict[str, Any], same: Same, fresh: bool) -> Any:
+    name, t = c["t"], _table(c["t"])
+    new = {col: _in(db, user, name, col, v, same) for col, v in c["new"].items() if col in t.columns}
+    now = None if fresh else _row(db, name, _find(db, user, name, c["id"], same))
     if name == "app_settings":
-        now = _row(db, name, c["id"])
         if now is None:
-            db.execute(insert(t).values(key=c["id"], **{k: _value(t.c[k], v) for k, v in new.items()}))
+            db.execute(insert(t).values(key=c["id"][0], **{k: _value(t.c[k], v) for k, v in new.items()}))
         elif now["value"] != new["value"]:
-            values = merge({}, new["value"], now["value"], "value") if isinstance(new["value"], dict) else None
-            if values is None:
-                raise DoesNotFit("Άλλαξε και στον υπολογιστή στο μεταξύ. Κρατήθηκε αυτό που έχει ο υπολογιστής.")
-            db.execute(t.update().where(t.c.key == c["id"]).values(value=values))
-        return
-    twin = _twin(db, name, new, user)
-    if twin is not None:
-        if any(twin[k] != v for k, v in new.items() if k not in MOVING and k != "created_at" and (name, k) not in BIG):
+            if not isinstance(new["value"], dict) or c["id"][0].startswith(WHOLE_SETTINGS):
+                raise DoesNotFit(CHANGED)
+            db.execute(t.update().where(t.c.key == c["id"][0]).values(value=merge({}, new["value"], now["value"], "value")))
+        return c["id"][0]
+    if now is not None:
+        loose = _loose(name)
+        if any(not _agree(v, now[k], loose) for k, v in new.items() if k not in loose and k not in ("created_at", "user_id") and (name, k) not in BIG):
             raise DoesNotFit("Υπάρχει ήδη στον υπολογιστή, με άλλα στοιχεία. Κρατήθηκε αυτό που έχει ο υπολογιστής.")
-        known[c["id"]] = twin[pk]
-        return
-    known[c["id"]] = db.execute(insert(t).values(**{k: _value(t.c[k], v) for k, v in new.items()})).inserted_primary_key[0]
+        return now[_pk(name)]
+    if name == "paper_trades":
+        _open_account(db, name, new)
+    if name == "proof_documents":
+        from app.services import phone_check
 
-
-# ------------------------------------------------------------------ in words
-
-
-def _amount(v: Any) -> str:
-    return eur(float(v))
-
-
-def _when(v: str | None) -> str:
-    from app.core.timeutil import athens_local
-
-    return f"{athens_local(datetime.fromisoformat(v)):%d/%m/%Y %H:%M}" if v else ""
-
-
-def _trade_words(row: dict[str, Any], paper: bool) -> str:
-    d = row["data"]
-    what = {"buy": "Αγορά", "sell": "Πώληση"}[row["kind"]]
-    qty = str(d["quantity"]).rstrip("0").rstrip(".").replace(".", ",") if "." in str(d["quantity"]) else str(d["quantity"])
-    text = f"{what} {qty} {row['symbol']} στα {_amount(d['price_eur'])}"
-    if float(d.get("fee_eur") or 0):
-        text += f" με προμήθεια {_amount(d['fee_eur'])}"
-    return f"{text}, {_when(row['executed_at'])}{' (εικονικά χρήματα)' if paper else ''}"
-
-
-_WORDS = {
-    "venues": "Πλατφόρμα", "venue_listings": "Νομίσματα μιας πλατφόρμας", "financial_profile_versions": "Οικονομικό Προφίλ", "monthly_plans": "Μηνιαίο πλάνο",
-    "waits": "Αναμονή 24 ωρών", "fund_approvals": "Έγκριση από το Ταμείο Ευκαιριών", "proof_documents": "Αποδεικτικό αγοράς",
-    "paper_accounts": "Εικονικός λογαριασμός", "decision_entries": "Ημερολόγιο αποφάσεων", "improvement_requests": "Αίτημα βελτίωσης",
-    "agent_messages": "Συζήτηση με τον βοηθό", "notifications": "Ειδοποίηση", "app_settings": "Ρυθμίσεις",
-}
-_SETTING_WORDS = {
-    "agent.name": "όνομα του βοηθού", "daily_report_hour": "ώρα της ημερήσιας σύνοψης", "weekly_review_hour": "ώρα της εβδομαδιαίας ανασκόπησης",
-    "scoring.weights": "βάρη της βαθμολογίας", "venue_mode": "πού ψάχνει η έρευνα", "notifications:": "ποιες ειδοποιήσεις θέλεις",
-}
-
-
-def words(change: dict[str, Any]) -> str | None:
-    """One line in Greek for the owner to say yes to. None for what needs no line of its own."""
-    if is_quiet(change):
-        return None
-    name, old, new = change["t"], change["old"], change["new"]
-    row = new if new is not None else old
-    verb = "Νέο" if old is None else "Διαγραφή" if new is None else "Αλλαγή"
-    if old is not None and new is not None and set(new) <= MOVING:
-        return None
-    if name in ("portfolio_transactions", "paper_trades") and "kind" in row:
-        text = _trade_words(row, name == "paper_trades")
-        return text if old is None else f"Διαγραφή: {text}"
-    if name == "watchlist_items":
-        if "symbol" in row:
-            return f"{row['name']} ({row['symbol']}) {'στη Λίστα παρακολούθησης' if old is None else 'εκτός Λίστας παρακολούθησης'}"
-        said = [f"ειδοποίηση {way} από {coin_price(new[c])}" if new[c] is not None else f"χωρίς ειδοποίηση {way} από μια τιμή"
-                for c, way in (("alert_below_eur", "κάτω"), ("alert_above_eur", "πάνω")) if c in new]
-        said += ["σημείωση"] if "note" in new else []
-        return f"Λίστα παρακολούθησης, {change.get('about') or 'ένα νόμισμα'}: {', '.join(said) or 'αλλαγή'}"
-    if name == "reminders":
-        text = (row.get("data") or {}).get("text") if isinstance(row.get("data"), dict) else None
-        return f"Υπενθύμιση{' (διαγραφή)' if new is None else ' (αλλαγή)' if old is not None else ''}{f': {text}' if text else ''}"
-    if name == "monthly_actuals":
-        return f"Πραγματικά έξοδα και έσοδα{' ' + row['month'] if 'month' in row else ''}{' (διαγραφή)' if new is None else ''}"
-    if name == "wallets":
-        return "Νέο πορτοφόλι για παρακολούθηση" if old is None else "Πορτοφόλι εκτός παρακολούθησης" if new is None else None
-    if name == "venues" and new is not None and old is not None:
-        whose = change.get("about") or "άλλη πλατφόρμα"
-        if "is_active" in new:
-            return f"Η πλατφόρμα που χρησιμοποιείς: {whose}" if new["is_active"] else None
-        return f"Αλλαγή στα στοιχεία της πλατφόρμας: {whose}"
-    if name == "app_settings":
-        return f"Ρυθμίσεις: {next((w for k, w in _SETTING_WORDS.items() if str(change['id']).startswith(k)), 'αλλαγή')}"
-    if name == "paper_accounts" and old is not None and new is not None:
-        return "Αλλαγή στα όρια (stop ή στόχος) εικονικής θέσης"
-    return f"{_WORDS.get(name, name)}: {verb.lower() if verb != 'Νέο' else 'νέα εγγραφή'}"
-
-
-def lines(entry: dict[str, Any]) -> list[str]:
-    out: list[str] = []
-    for c in entry["changes"]:
-        w = words(c)
-        if w and w not in out:
-            out.append(w)
-    if any("εικονικά χρήματα" in w for w in out):  # the levels that came with a paper trade
-        out = [w for w in out if not w.startswith("Αλλαγή στα όρια")]
-    return out
+        phone_check.proof(new)
+    return db.execute(insert(t).values(**{k: _value(t.c[k], v) for k, v in new.items()})).inserted_primary_key[0]
 
 
 # ------------------------------------------------------------------ the locked file
@@ -634,25 +922,26 @@ def lines(entry: dict[str, Any]) -> list[str]:
 MAGIC = b"GSPH1\n"
 
 
-def lock(key: bytes, who: str, data: dict[str, Any]) -> bytes:
-    """`who` (pc, or the phone's number) is part of the seal: one file cannot be passed off as the other."""
-    import os
-
+def seal(key: bytes, who: str, plain: bytes) -> bytes:
+    """`who` (pc, the phone's number, the name of a piece) is part of the seal: one file cannot be passed off as another."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
     nonce = os.urandom(12)
-    plain = gzip.compress(json.dumps(data, separators=(",", ":"), ensure_ascii=False).encode(), 6)
-    return MAGIC + nonce + AESGCM(key).encrypt(nonce, plain, MAGIC + who.encode())
+    return MAGIC + nonce + AESGCM(key).encrypt(nonce, gzip.compress(plain, 6), MAGIC + who.encode())
+
+
+def lock(key: bytes, who: str, data: dict[str, Any]) -> bytes:
+    return seal(key, who, _dump(data).encode())
 
 
 class WrongKey(Exception):
     pass
 
 
-MOST_BYTES = 80 * 1024 * 1024
+MOST_BYTES, MOST_PLAIN = 80 * 1024 * 1024, 400 * 1024 * 1024
 
 
-def unlock(key: bytes, who: str, blob: bytes) -> dict[str, Any]:
+def unseal(key: bytes, who: str, blob: bytes) -> bytes:
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -660,14 +949,29 @@ def unlock(key: bytes, who: str, blob: bytes) -> dict[str, Any]:
         raise WrongKey
     at = len(MAGIC)
     try:
-        plain = AESGCM(key).decrypt(blob[at:at + 12], blob[at + 12:], MAGIC + who.encode())
-    except InvalidTag as e:
+        packed = AESGCM(key).decrypt(blob[at:at + 12], blob[at + 12:], MAGIC + who.encode())
+        with gzip.GzipFile(fileobj=io.BytesIO(packed)) as f:
+            plain = f.read(MOST_PLAIN + 1)
+    except (InvalidTag, OSError, EOFError, zlib.error) as e:
         raise WrongKey from e
-    data = json.loads(gzip.decompress(plain))
-    if not isinstance(data, dict):
+    if len(plain) > MOST_PLAIN:
+        raise WrongKey
+    return plain
+
+
+def _read(plain: bytes, shape: type) -> Any:
+    try:
+        data = json.loads(plain)
+    except (ValueError, RecursionError) as e:
+        raise WrongKey from e
+    if not isinstance(data, shape):
         raise WrongKey
     return data
 
 
-def names_of(entries: Iterable[dict[str, Any]]) -> set[str]:
-    return {c["id"] for e in entries for c in e["changes"] if c["old"] is None and isinstance(c["id"], str)}
+def unlock(key: bytes, who: str, blob: bytes) -> dict[str, Any]:
+    return _read(unseal(key, who, blob), dict)
+
+
+def unlock_piece(key: bytes, name: str, blob: bytes) -> list[Any]:
+    return _read(unseal(key, name, blob), list)

@@ -39,6 +39,17 @@ class ProofError(ValueError):
     pass
 
 
+class NotHere(Exception):
+    """On the phone: papers come one by one, when they are opened (services/phone_app.py). Greek, safe to show."""
+
+    def __init__(self, missing: list[str]) -> None:
+        super().__init__("Τα αποδεικτικά είναι στον υπολογιστή σου. Για να ανοίξουν εδώ θέλουν ίντερνετ.")
+        self.missing = missing
+
+
+brought: dict[str, bytes] = {}  # print of a paper -> its contents, for the request that asked for it
+
+
 def _kind(name: str, raw: bytes) -> str:
     """By the name and by the first bytes: both must say the same."""
     ext = name.rpartition(".")[2].lower()
@@ -133,9 +144,17 @@ def forget(db: Session, user: User, tx_id: int) -> None:
             d.data = {**d.data, "tx_ids": [i for i in d.data["tx_ids"] if i != tx_id]}
 
 
+def _contents(docs: list[ProofDocument]) -> dict[int, bytes]:
+    out = {d.id: base64.b64decode(d.content) or brought.get(d.data["sha256"]) for d in docs}
+    if missing := sorted({d.data["sha256"] for d in docs if out[d.id] is None}):
+        raise NotHere(missing)
+    brought.clear()
+    return {i: raw for i, raw in out.items() if raw is not None}
+
+
 def read(db: Session, user: User, doc_id: int) -> tuple[str, str, bytes]:
     d = _mine(db, user, doc_id)
-    return d.data["name"], TYPES[d.data["kind"]], base64.b64decode(d.content)
+    return d.data["name"], TYPES[d.data["kind"]], _contents([d])[d.id]
 
 
 def view(db: Session, user: User) -> dict[str, Any]:
@@ -158,12 +177,13 @@ def folder(db: Session, user: User, now: datetime | None = None) -> bytes:
 
     now = now or utcnow()
     txs, docs = port.transactions(db, user), _all(db, user)
+    raw = _contents(docs)
     names: dict[int, str] = {}
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for d in sorted(docs, key=lambda d: d.id):
             names[d.id] = f"apodeiktika/{d.id:03d}-{d.data['name']}"
-            z.writestr(names[d.id], base64.b64decode(d.content))
+            z.writestr(names[d.id], raw[d.id])
         for y in statement.years(txs, now) if txs else []:
             z.writestr(f"katastasi-{y}.csv", statement.to_csv(statement.build(db, user, y, now)))
         out = io.StringIO()

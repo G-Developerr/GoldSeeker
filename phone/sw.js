@@ -3,7 +3,11 @@
 const VERSION = "__VERSION__";
 const CACHE = `goldseeker-phone-${VERSION}`;
 const ROOT = new URL("./", self.location).pathname;
+const FIRST = `${ROOT.slice(0, -1)}.txt`; // the first page as Next.js asks for it: one step outside the folder
 const AT_ONCE = 6;
+// What the engine may talk to. A worker does not follow the rules of its page, only the ones that come with its own file.
+const ENGINE = "engine/worker.js";
+const RULES = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' __HOSTS__";
 
 const tell = async (message) => {
   for (const c of await self.clients.matchAll({ includeUncontrolled: true, type: "window" })) c.postMessage(message);
@@ -59,11 +63,11 @@ self.addEventListener("message", (event) => {
   if (event.data === "take-over") self.skipWaiting();
 });
 
-async function answer(request, url) {
+async function answer(request, path) {
   const cache = await caches.open(CACHE);
-  const path = url.pathname;
   for (const p of request.mode === "navigate" ? [path === ROOT ? `${ROOT}index.html` : `${path.replace(/\/$/, "")}.html`, `${ROOT}404.html`] : [path]) {
     const r = await cache.match(p);
+    if (r && p === ROOT + ENGINE) return new Response(r.body, { headers: { "content-type": r.headers.get("content-type"), "content-security-policy": RULES } });
     if (r) return r;
   }
   return fetch(request);
@@ -71,6 +75,7 @@ async function answer(request, url) {
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
-  if (event.request.method !== "GET" || url.origin !== self.location.origin || !url.pathname.startsWith(ROOT)) return;
-  event.respondWith(answer(event.request, url));
+  const path = url.pathname === FIRST ? `${ROOT}index.txt` : url.pathname;
+  if (event.request.method !== "GET" || url.origin !== self.location.origin || !path.startsWith(ROOT)) return;
+  event.respondWith(answer(event.request, path));
 });

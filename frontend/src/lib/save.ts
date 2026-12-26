@@ -18,9 +18,19 @@ export async function saveByMenu(file: File): Promise<boolean> {
   }
 }
 
+/** `told`: what the app answered, when it says why there is no file. */
+export class NoFile extends Error {
+  constructor(status: number, public told: string | null) {
+    super(told ?? `Δεν κατέβηκε (σφάλμα ${status}).`);
+  }
+}
+
 export async function fetchFile(href: string): Promise<File> {
   const r = PHONE ? await ask(href) : await fetch(href, { credentials: "same-origin", cache: "no-store" });
-  if (!r.ok) throw new Error(`Δεν κατέβηκε (σφάλμα ${r.status}).`);
+  if (!r.ok) {
+    const d = (await r.json().catch(() => null)) as { detail?: unknown } | null;
+    throw new NoFile(r.status, typeof d?.detail === "string" ? d.detail : null);
+  }
   const name = /filename="?([^";]+)"?/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "goldseeker";
   return new File([await r.blob()], name, { type: r.headers.get("content-type")?.split(";")[0] || "application/octet-stream" });
 }

@@ -73,8 +73,8 @@ def about(work: Path) -> None:
 def main() -> None:
     site, repo = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
     version = check(site)
+    branch(repo, "main", "GoldSeeker για iPhone", about)  # first: in an empty repository the first branch becomes the default one, whose workflow runs
     branch(repo, "gh-pages", f"GoldSeeker {version}", lambda work: shutil.copytree(site, work, dirs_exist_ok=True))
-    branch(repo, "main", "GoldSeeker για iPhone", about)
 
 
 if __name__ == "__main__":

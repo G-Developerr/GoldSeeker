@@ -6,7 +6,7 @@ import { Alert, Badge, Button, Card, Field, Input, Spinner } from "@/components/
 import { post } from "@/lib/api";
 import { athens, count } from "@/lib/format";
 import { useAction, useApi } from "@/lib/hooks";
-import type { PhoneAnswer, PhoneLink } from "@/lib/types";
+import type { PhoneAnswer, PhoneLink, PhoneWaiting } from "@/lib/types";
 
 const outside = { target: "_blank", rel: "noreferrer noopener" } as const;
 const linkClass = "text-gold-300 underline underline-offset-2 hover:text-gold-400";
@@ -15,15 +15,17 @@ const picture = (svg: string) => `data:image/svg+xml;base64,${btoa(svg)}`;
 /** GitHub's own page for a new key, with what can be filled in already filled in. */
 const NEW_KEY = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: "GoldSeeker iPhone", description: "Κλειδωμένο αντίγραφο για το κινητό", contents: "write", expires_in: "none" })}`;
 
-function Pair({ d, again, onDone }: { d: PhoneLink; again: boolean; onDone: (d: PhoneLink, qr: string) => void }) {
+function Pair({ d, onDone }: { d: PhoneLink; onDone: (d: PhoneLink, qr: string) => void }) {
   const act = useAction();
+  const [another, setAnother] = useState(false);
+  const wants = !d.on || d.refused || another; // a key of GitHub
   const [token, setToken] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const name = d.repo.split("/")[1];
 
   async function submit() {
-    const r = await act.run(() => post<PhoneLink & { qr_svg: string }>("/api/phone/on", { password, code, token: token.trim() || null }));
+    const r = await act.run(() => post<PhoneLink & { qr_svg: string }>("/api/phone/on", { password, code, token: (wants && token.trim()) || null }));
     setCode(""); // every code works once
     if (!r) return;
     const { qr_svg, ...rest } = r;
@@ -38,8 +40,9 @@ function Pair({ d, again, onDone }: { d: PhoneLink; again: boolean; onDone: (d: 
         void submit();
       }}
     >
-      {!again && (
+      {wants && (
         <>
+          {d.on && <p className="text-sm text-ink-200">Η σύνδεση μένει η ίδια. Μετά σκανάρεις ξανά τον κωδικό από το κινητό, για να πάρει κι αυτό το καινούριο κλειδί.</p>}
           <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-200 marker:text-gold-400">
             <li><a href={NEW_KEY} {...outside} className={linkClass}>Άνοιξε το GitHub για ένα νέο κλειδί</a>. Είναι δωρεάν.</li>
             <li>Στο «Repository access» διάλεξε <b>Only select repositories</b> και μόνο το <b>{name}</b>.</li>
@@ -59,9 +62,12 @@ function Pair({ d, again, onDone }: { d: PhoneLink; again: boolean; onDone: (d: 
           <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} required />
         </Field>
       </div>
-      <Button type="submit" disabled={act.busy || !password || code.length !== 6 || (!again && token.trim().length < 20)}>
-        {act.busy ? "Στέλνω το κλειδωμένο αντίγραφο…" : again ? "Δείξε τον κωδικό" : "Άνοιγμα σύνδεσης"}
-      </Button>
+      <div className="flex flex-wrap items-center gap-4">
+        <Button type="submit" disabled={act.busy || !password || code.length !== 6 || (wants && token.trim().length < 20)}>
+          {act.busy ? "Στέλνω το κλειδωμένο αντίγραφο…" : d.on ? "Δείξε τον κωδικό" : "Άνοιγμα σύνδεσης"}
+        </Button>
+        {!wants && <button type="button" className="py-2 text-xs text-ink-400 hover:text-ink-100" onClick={() => setAnother(true)}>Με καινούριο κλειδί του GitHub</button>}
+      </div>
       {act.error && <Alert tone="critical">{act.error}</Alert>}
     </form>
   );
@@ -81,43 +87,81 @@ function Code({ svg, onClose }: { svg: string; onClose: () => void }) {
   );
 }
 
-/** «Από το κινητό»: nothing goes in before a yes. */
-function Waiting({ d, onChange }: { d: PhoneLink; onChange: (d: PhoneAnswer) => void }) {
-  const act = useAction();
-  const [said, setSaid] = useState<{ added: number; left: PhoneAnswer["left_out"]; yes: boolean } | null>(null);
+type Entry = PhoneWaiting["entries"][number];
 
-  async function answer(device: string, upto: number, yes: boolean) {
-    const r = await act.run(() => post<PhoneAnswer>("/api/phone/answer", { device, upto, yes }));
-    if (!r) return;
-    setSaid({ added: r.added, left: r.left_out, yes });
+function EntryLines({ e, also, onAlso }: { e: Entry; also: boolean; onAlso: (on: boolean) => void }) {
+  return (
+    <li className={e.unknown ? "text-warn" : undefined}>
+      {e.lines.map((l, i) => <span key={i} className="block [overflow-wrap:anywhere]">{l}</span>)}
+      <span className="block text-xs text-ink-400">Γράφτηκε: {athens(e.at)}</span>
+      {e.here.map((t, i) => <span key={i} className="block text-xs text-ink-300 [overflow-wrap:anywhere]">Υπάρχει ήδη εδώ, και δεν θα μπει δεύτερη φορά: {t}</span>)}
+      {e.maybe.length > 0 && (
+        <span className="mt-1.5 block rounded-lg border border-warn/40 bg-warn/5 px-3 py-2">
+          {e.maybe.map((t, i) => <span key={i} className="block text-xs text-warn [overflow-wrap:anywhere]">Μοιάζει με αυτή που έχεις ήδη εδώ: {t}</span>)}
+          <label className="mt-1 flex items-start gap-2 text-sm text-ink-100">
+            <input type="checkbox" className="mt-1" checked={also} onChange={(x) => onAlso(x.target.checked)} />
+            Είναι άλλη κίνηση: πρόσθεσέ τη κι αυτή
+          </label>
+          <span className="block text-xs text-ink-400">Αν δεν το διαλέξεις, δεν μπαίνει.</span>
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** «Από το κινητό»: nothing goes in before a yes. */
+function Waiting({ d, onChange, reload }: { d: PhoneLink; onChange: (d: PhoneAnswer) => void; reload: () => Promise<void> }) {
+  const act = useAction();
+  const [also, setAlso] = useState<string[]>([]);
+  const [said, setSaid] = useState<(PhoneAnswer & { yes: boolean }) | null>(null);
+
+  async function answer(w: PhoneWaiting, yes: boolean) {
+    setSaid(null);
+    const others = w.entries.filter((e) => also.includes(`${w.device}:${e.n}`)).map((e) => e.n);
+    const r = await act.run(() => post<PhoneAnswer>("/api/phone/answer", { device: w.device, upto: w.upto, seal: w.seal, yes, also: others }));
+    if (!r) return void reload(); // something changed in the meantime: the owner answers again, about what is there now
+    setSaid({ ...r, yes });
     onChange(r);
   }
 
   return (
     <div className="space-y-4">
-      {d.waiting.filter((w) => w.entries.length > 0).map((w) => (
-        <section key={w.device} aria-label={`Από το ${w.name}`} className="rounded-xl border border-gold-500/60 bg-gold-500/5 p-4">
-          <h3 className="font-semibold">{count(w.entries.length, "αλλαγή", "αλλαγές")} από το {w.name}. Να {w.entries.length === 1 ? "την" : "τις"} προσθέσω;</h3>
-          <ul className="mt-3 space-y-3 text-sm text-ink-200">
-            {w.entries.map((e) => (
-              <li key={e.n}>
-                {e.lines.map((l) => <span key={l} className="block [overflow-wrap:anywhere]">{l}</span>)}
-                <span className="text-xs text-ink-400">Γράφτηκε: {athens(e.at)}</span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Button disabled={act.busy} onClick={() => void answer(w.device, w.upto, true)}>{act.busy ? "Γίνεται…" : "Ναι, πρόσθεσε"}</Button>
-            <Button variant="ghost" disabled={act.busy} onClick={() => window.confirm("Θα σβηστούν και από το κινητό. Σίγουρα όχι;") && void answer(w.device, w.upto, false)}>Όχι</Button>
-          </div>
-          <p className="mt-3 text-xs text-ink-400">Πρώτα γίνεται αντίγραφο ασφαλείας. Αν κάτι άλλαξε στο μεταξύ και εδώ, μένει αυτό που έχει ο υπολογιστής.</p>
-        </section>
-      ))}
+      {d.waiting.map((w) => {
+        const n = w.entries.length;
+        return (
+          <section key={w.device} aria-label={`Από το ${w.name}`} className="rounded-xl border border-gold-500/60 bg-gold-500/5 p-4">
+            <h3 className="font-semibold">{n ? `${count(n, "αλλαγή", "αλλαγές")} από το ${w.name}. Να ${n === 1 ? "την" : "τις"} προσθέσω;` : `Μικρά πράγματα από το ${w.name}. Να τα περάσω κι εδώ;`}</h3>
+            <ul className="mt-3 space-y-3 text-sm text-ink-200">
+              {w.entries.map((e) => (
+                <EntryLines
+                  key={e.n}
+                  e={e}
+                  also={also.includes(`${w.device}:${e.n}`)}
+                  onAlso={(on) => setAlso((was) => (on ? [...was, `${w.device}:${e.n}`] : was.filter((x) => x !== `${w.device}:${e.n}`)))}
+                />
+              ))}
+            </ul>
+            {w.small.length > 0 && (
+              <ul className="mt-3 text-xs text-ink-300">
+                {n > 0 && <li className="text-ink-400">Μαζί περνούν και:</li>}
+                {w.small.map((t) => <li key={t}>{t}</li>)}
+              </ul>
+            )}
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Button disabled={act.busy} onClick={() => void answer(w, true)}>{act.busy ? "Γίνεται…" : n ? "Ναι, πρόσθεσε" : "Ναι"}</Button>
+              <Button variant="ghost" disabled={act.busy} onClick={() => window.confirm("Θα σβηστούν και από το κινητό. Σίγουρα όχι;") && void answer(w, false)}>Όχι</Button>
+            </div>
+            <p className="mt-3 text-xs text-ink-400">Πρώτα γίνεται αντίγραφο ασφαλείας. Αν κάτι άλλαξε στο μεταξύ και εδώ, μένει αυτό που έχει ο υπολογιστής.</p>
+          </section>
+        );
+      })}
       {act.error && <Alert tone="critical">{act.error}</Alert>}
       {said && (
-        <Alert tone={said.left.length ? "warning" : "success"}>
-          {said.yes ? (said.added ? `Προστέθηκαν: ${said.added}.` : "Δεν προστέθηκε τίποτα.") : "Εντάξει, δεν προστέθηκε τίποτα."}
-          {said.left.map((l) => <span key={l.lines.join()} className="mt-1 block">{l.lines.join(", ")}: {l.why}</span>)}
+        <Alert tone={said.left_out.length || said.stopped ? "warning" : "success"}>
+          {!said.yes ? "Εντάξει, δεν προστέθηκε τίποτα." : said.added ? `Προστέθηκαν: ${said.added}.` : said.left_out.length ? "Δεν προστέθηκε τίποτα." : "Έγινε."}
+          {said.notes.map((t, i) => <span key={`n${i}`} className="mt-1 block">{t}</span>)}
+          {said.left_out.map((l, i) => <span key={i} className="mt-1 block">{l.lines.join(", ")}: {l.why}</span>)}
+          {said.stopped && <span className="mt-1 block">Σταμάτησα στη μέση, γιατί κάτι άλλο έγραφε στα δεδομένα. Ό,τι έμεινε περιμένει: πάτα ξανά.</span>}
         </Alert>
       )}
     </div>
@@ -136,13 +180,19 @@ export function PhoneAsk() {
   );
 }
 
-function On({ d, setData }: { d: PhoneLink; setData: (d: PhoneLink) => void }) {
+function On({ d, setData, reload }: { d: PhoneLink; setData: (d: PhoneLink) => void; reload: () => Promise<void> }) {
   const act = useAction();
+  async function now() {
+    const r = await act.run(() => post<PhoneLink>("/api/phone/sync"));
+    if (r) setData(r);
+    else await reload(); // what went wrong may need the owner, e.g. another key
+  }
+
   async function off() {
-    if (!window.confirm("Το κινητό θα σβήσει τα δεδομένα του μόλις ανοίξει, και ό,τι δεν πρόλαβες να προσθέσεις από εκεί χάνεται. Ο υπολογιστής δεν πειράζεται. Να κλείσει;")) return;
+    if (!window.confirm("Το κινητό θα σβήσει τα δεδομένα του μόλις ανοίξει με ίντερνετ, και ό,τι δεν πρόλαβες να προσθέσεις από εκεί χάνεται. Ο υπολογιστής δεν πειράζεται. Να κλείσει;")) return;
     const r = await act.run(() => post<PhoneLink & { told: boolean }>("/api/phone/off"));
     if (!r) return;
-    if (!r.told) window.alert("Η σύνδεση έκλεισε εδώ, αλλά το GitHub δεν απάντησε. Σβήσε και το κλειδί από το GitHub, ώστε να μη διαβάζεται το παλιό αντίγραφο.");
+    if (!r.told) window.alert("Η σύνδεση έκλεισε εδώ, αλλά το GitHub δεν απάντησε, οπότε το κινητό δεν το ξέρει ακόμα. Όσο είναι ανοιχτό το GoldSeeker στον υπολογιστή, ξαναδοκιμάζει μόνο του κάθε 10 λεπτά.");
     setData(r);
   }
   return (
@@ -152,7 +202,7 @@ function On({ d, setData }: { d: PhoneLink; setData: (d: PhoneLink) => void }) {
       )}
       {d.devices.length > 0 ? (
         <ul className="space-y-1 text-sm">
-          {d.devices.map((x) => <li key={x.id}>{x.name} <span className="text-xs text-ink-400">· έστειλε τελευταία φορά: {athens(x.seen_at)}</span></li>)}
+          {d.devices.map((x) => <li key={x.id}>{x.name} <span className="text-xs text-ink-400">· έστειλε τελευταία φορά: {athens(x.seen_at)}{x.version && `, έκδοση ${x.version}`}</span></li>)}
         </ul>
       ) : <p className="text-sm text-ink-400">Κανένα κινητό δεν έχει συνδεθεί ακόμα.</p>}
       {d.results.length > 0 && (
@@ -162,24 +212,24 @@ function On({ d, setData }: { d: PhoneLink; setData: (d: PhoneLink) => void }) {
             {d.results.map((r) => (
               <li key={`${r.done_at}${r.n}`} className="flex gap-2">
                 <span aria-label={r.ok ? "Μπήκε" : "Δεν μπήκε"} className={r.ok ? "text-gain" : "text-warn"}>{r.ok ? "✓" : "✕"}</span>
-                <span className="min-w-0 [overflow-wrap:anywhere]">{r.lines.join(", ")}{r.why && <span className="block text-xs text-warn">{r.why}</span>}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{r.lines.join(", ")}{r.why && <span className={`block text-xs ${r.ok ? "text-ink-400" : "text-warn"}`}>{r.why}</span>}</span>
               </li>
             ))}
           </ul>
         </details>
       )}
       <div className="flex flex-wrap gap-3 border-t border-ink-800 pt-4">
-        <Button variant="ghost" disabled={act.busy} onClick={() => void act.run(async () => setData(await post<PhoneLink>("/api/phone/sync")))}>{act.busy ? "Συγχρονίζεται…" : "Συγχρονισμός τώρα"}</Button>
+        <Button variant="ghost" disabled={act.busy} onClick={() => void now()}>{act.busy ? "Συγχρονίζεται…" : "Συγχρονισμός τώρα"}</Button>
         <Button variant="danger" disabled={act.busy} onClick={() => void off()}>Κλείσιμο σύνδεσης</Button>
       </div>
-      {act.error && <Alert tone="critical">{act.error}</Alert>}
+      {act.error && act.error !== d.error && <Alert tone="critical">{act.error}</Alert>}
     </>
   );
 }
 
 /** «Κινητό & τάμπλετ» on the computer: the GoldSeeker that lives inside the phone. */
 export function PhoneLinkCard({ totp, remote }: { totp: boolean; remote: boolean }) {
-  const { data: d, setData, error } = useApi<PhoneLink>("/api/phone");
+  const { data: d, setData, error, reload } = useApi<PhoneLink>("/api/phone");
   const [qr, setQr] = useState<string | null>(null);
   const [again, setAgain] = useState(false);
   if (!d) return <Card title="GoldSeeker στο κινητό">{error ? <Alert tone="critical">{error}</Alert> : <Spinner />}</Card>;
@@ -196,7 +246,7 @@ export function PhoneLinkCard({ totp, remote }: { totp: boolean; remote: boolean
         actions={d.on ? d.error ? <Badge tone="warn">Θέλει έλεγχο</Badge> : <Badge tone="gain">Ανοιχτή</Badge> : <Badge>Κλειστή</Badge>}
       >
         <div className="space-y-5">
-          {d.on && <Waiting d={d} onChange={setData} />}
+          {d.on && <Waiting d={d} onChange={setData} reload={reload} />}
           {qr && <Code svg={qr} onClose={() => setQr(null)} />}
           {!d.on && (
             <p className="text-sm text-ink-300">
@@ -205,9 +255,9 @@ export function PhoneLinkCard({ totp, remote }: { totp: boolean; remote: boolean
           )}
           {remote ? <p className="text-sm text-ink-300">Η σύνδεση ανοίγει μόνο από τον υπολογιστή.</p> : !totp ? (
             <p className="text-sm">Θέλει πρώτα <Link href="/security" className={linkClass}>ενεργοποίηση του 2FA στην Ασφάλεια</Link>.</p>
-          ) : !d.on ? <Pair d={d} again={false} onDone={show} /> : null}
-          {d.on && <On d={d} setData={(x) => { setData(x); setQr(null); }} />}
-          {d.on && !remote && !qr && (again ? <Pair d={d} again onDone={show} /> : (
+          ) : !d.on ? <Pair d={d} onDone={show} /> : null}
+          {d.on && <On d={d} reload={reload} setData={(x) => { setData(x); setQr(null); }} />}
+          {d.on && !remote && !qr && (again || d.refused ? <Pair d={d} onDone={show} /> : (
             <button type="button" className="text-sm text-gold-300" onClick={() => setAgain(true)}>Σύνδεση κινητού: δείξε τον κωδικό</button>
           ))}
           <div className="flex flex-wrap items-center gap-4 border-t border-ink-800 pt-4 text-sm">

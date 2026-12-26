@@ -2375,13 +2375,33 @@ export interface PhoneLink {
   sent_at: string | null;
   size: number | null;
   error: string | null;
-  devices: { id: string; name: string; seen_at: string | null; has: string | null }[];
-  waiting: { device: string; name: string; upto: number; small: number; entries: { n: number; at: string; lines: string[] }[] }[];
+  refused: boolean; // the key of GitHub is not valid any more
+  devices: { id: string; name: string; seen_at: string | null; has: string | null; version: string | null }[];
+  waiting: PhoneWaiting[];
   ask: number;
   results: { n: number; at: string; done_at: string; ok: boolean; why: string | null; lines: string[] }[];
+}
+
+/** What a phone wrote and waits for the owner's yes. */
+export interface PhoneWaiting {
+  device: string;
+  name: string;
+  upto: number;
+  seal: string; // of what is shown: the yes counts for exactly this
+  entries: {
+    n: number;
+    at: string;
+    lines: string[];
+    unknown: boolean;
+    here: string[]; // trades of it that are on the computer already
+    maybe: string[]; // trades here that look like one of it: the owner says
+  }[];
+  small: string[]; // nobody is asked about these one by one
 }
 
 export interface PhoneAnswer extends PhoneLink {
   added: number;
   left_out: { lines: string[]; why: string }[];
+  notes: string[]; // about what went in
+  stopped: boolean; // the rest still waits
 }

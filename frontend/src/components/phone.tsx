@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { BrandMark } from "@/components/brand";
 import { InstallCard, useDeviceKind, useInstalled } from "@/components/install-card";
@@ -62,20 +63,32 @@ function Install({ onHere }: { onHere: () => void }) {
   );
 }
 
-function Pairing({ s }: { s: PhoneState }) {
+function useCode(onRead?: () => void) {
   const act = useAction();
   const run = act.run;
-  const onCode = useCallback((text: string) => void run(() => pair(text)), [run]);
+  const onCode = useCallback((text: string) => void run(async () => {
+    await pair(text);
+    onRead?.();
+  }), [run, onRead]);
+  return { act, onCode };
+}
+
+const NO_ROOM = "Το κινητό δεν έχει άλλο χώρο, οπότε τα καινούρια δεν κρατιούνται. Σβήσε κάτι που δεν χρειάζεσαι, π.χ. βίντεο.";
+
+function Pairing({ s }: { s: PhoneState }) {
+  const { act, onCode } = useCode();
   const waits = s.view?.paired && !s.view.ready;
   return (
     <Screen>
       <div className="enter space-y-4 rounded-xl border border-ink-700 bg-ink-900/80 p-6">
         {s.over && <Alert tone="info">Η σύνδεση έκλεισε από τον υπολογιστή και τα δεδομένα σβήστηκαν από εδώ.</Alert>}
+        {s.full && <Alert tone="warning">{NO_ROOM}</Alert>}
         {waits ? (
           <>
             <h2 className="font-semibold">Περιμένω το αντίγραφο του υπολογιστή</h2>
             {s.syncError ? <Alert tone="warning">{s.syncError}</Alert> : <p className="text-sm text-ink-300">Κατεβαίνουν τα δεδομένα σου, κλειδωμένα…</p>}
-            <Button className="w-full" disabled={s.syncing} onClick={() => void sync(true)}>{s.syncing ? "Κατεβαίνουν…" : "Δοκίμασε ξανά"}</Button>
+            {s.refused ? <ScanCode onCode={onCode} busy={act.busy} /> : <Button className="w-full" disabled={s.syncing} onClick={() => void sync(true)}>{s.syncing ? "Κατεβαίνουν…" : "Δοκίμασε ξανά"}</Button>}
+            {act.error && <Alert tone="critical">{act.error}</Alert>}
             <button type="button" className="mx-auto block p-2 text-xs text-ink-400" onClick={() => void act.run(wipe)}>Σύνδεση από την αρχή</button>
           </>
         ) : (
@@ -132,6 +145,15 @@ export function PhoneGate({ children }: { children: ReactNode }) {
         </div>
       </Screen>
     );
+  if (s.stage === "elsewhere")
+    return (
+      <Screen>
+        <div className="space-y-4">
+          <Alert tone="info">Το GoldSeeker άνοιξε και σε άλλη καρτέλα. Για να μη μπερδευτούν τα δεδομένα σου, δουλεύει μόνο σε μία.</Alert>
+          <Button className="w-full" onClick={() => window.location.reload()}>Χρήση εδώ</Button>
+        </div>
+      </Screen>
+    );
   if (s.stage !== "running") return <Screen><Opening s={s} /></Screen>;
   if (!s.view?.ready) return <Pairing s={s} />;
   return children;
@@ -147,14 +169,28 @@ function stays(): boolean {
 
 /** Under the name of the app, in place of the computer's «newest version» line. */
 export function PhoneLine({ onNavigate }: { onNavigate?: () => void }) {
-  const { view, syncError } = usePhone();
+  const { view, syncError, full } = usePhone();
   if (!view) return null;
   return (
     <Link href="/devices" onClick={onNavigate} className="mt-1.5 block px-3 text-[11px] leading-4 text-ink-400 hover:text-gold-300 pointer-coarse:py-1.5">
       {view.trial ? "Δοκιμή, χωρίς σύνδεση με τον υπολογιστή" : `Όπως ο υπολογιστής: ${athens(view.base)}`}
       {view.waiting.length > 0 && <span className="block text-gold-300">{count(view.waiting.length, "αλλαγή περιμένει", "αλλαγές περιμένουν")} τον υπολογιστή</span>}
       {syncError && <span className="block text-warn">Δεν έγινε ο συγχρονισμός</span>}
+      {full && <span className="block text-warn">Το κινητό δεν έχει χώρο</span>}
     </Link>
+  );
+}
+
+/** What the owner must know on whatever page they are: nothing new is kept, or the link needs its code again. */
+export function PhoneTrouble() {
+  const { full, refused, view } = usePhone();
+  const there = usePathname().startsWith("/devices");
+  if (there || (!full && !(refused && view?.paired))) return null;
+  return (
+    <section role="alert" className="enter pointer-events-auto rounded-xl border border-warn/60 bg-ink-900 p-4 text-sm shadow-2xl shadow-black/60">
+      <p>{full ? NO_ROOM : "Η σύνδεση με τον υπολογιστή θέλει ξανά τον κωδικό της. Ό,τι γράφεις μένει εδώ και περιμένει."}</p>
+      <Link href="/devices" className="mt-2 block text-gold-300">Δες →</Link>
+    </section>
   );
 }
 
@@ -192,6 +228,8 @@ function Lines({ of }: { of: PhoneEntry }) {
 export function PhoneStatus() {
   const s = usePhone();
   const act = useAction();
+  const [again, setAgain] = useState(false); // the code of the computer once more
+  const { act: reading, onCode } = useCode(useCallback(() => setAgain(false), []));
   const v = s.view;
   if (!v) return null;
 
@@ -204,6 +242,7 @@ export function PhoneStatus() {
   return (
     <>
       <PageHeader title="Κινητό & τάμπλετ" subtitle="Το GoldSeeker τρέχει μέσα σε αυτό το κινητό, και με κλειστό τον υπολογιστή." />
+      {s.full && <div className="mb-6"><Alert tone="warning">{NO_ROOM}</Alert></div>}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="min-w-0 space-y-6">
           <Card
@@ -217,7 +256,17 @@ export function PhoneStatus() {
                 <p className="text-sm text-ink-200">Βλέπεις ό,τι είχε ο υπολογιστής: <b>{athens(v.base)}</b></p>
                 <p className="mt-1 text-xs text-ink-400">{s.looked ? `Τελευταίος έλεγχος: ${athens(new Date(s.looked).toISOString())}` : "Δεν έχω κοιτάξει ακόμα για νεότερο."}</p>
                 {s.syncError && <div className="mt-3"><Alert tone="warning">{s.syncError}</Alert></div>}
-                <Button className="mt-4" disabled={s.syncing} onClick={() => void sync(true)}>{s.syncing ? "Συγχρονίζεται…" : "Συγχρονισμός τώρα"}</Button>
+                <div className="mt-4 flex flex-wrap items-center gap-4">
+                  <Button disabled={s.syncing} onClick={() => void sync(true)}>{s.syncing ? "Συγχρονίζεται…" : "Συγχρονισμός τώρα"}</Button>
+                  {!s.refused && !again && <button type="button" className="py-2 text-xs text-ink-400 hover:text-ink-100" onClick={() => setAgain(true)}>Σκάναρε ξανά τον κωδικό</button>}
+                </div>
+                {(s.refused || again) && (
+                  <div className="mt-4 space-y-3 border-t border-ink-800 pt-4">
+                    <p className="text-sm text-ink-300">Στον υπολογιστή, στη σελίδα <b>Κινητό & τάμπλετ</b>, πάτα «Σύνδεση κινητού: δείξε τον κωδικό» και σκάναρέ τον. Ό,τι έγραψες εδώ δεν χάνεται.</p>
+                    <ScanCode onCode={onCode} busy={reading.busy} />
+                    {reading.error && <Alert tone="critical">{reading.error}</Alert>}
+                  </div>
+                )}
               </>
             )}
           </Card>
@@ -225,7 +274,13 @@ export function PhoneStatus() {
             <Card title="Τι έγραψες εδώ" subtitle="Μπαίνει στον υπολογιστή μόνο αφού πεις ναι εκεί.">
               {v.waiting.length === 0 ? <p className="text-sm text-ink-300">Τίποτα δεν περιμένει.</p> : (
                 <ul className="space-y-3 text-sm">
-                  {v.waiting.map((e) => <li key={e.at}><Lines of={e} /><span className="text-xs text-ink-400">{athens(e.at)}</span></li>)}
+                  {v.waiting.map((e) => (
+                    <li key={e.at}>
+                      <Lines of={e} />
+                      <span className="text-xs text-ink-400">{athens(e.at)}</span>
+                      {e.fits === false && <span className="block text-xs text-warn">Δεν ταιριάζει με ό,τι έχει τώρα ο υπολογιστής, οπότε εδώ βλέπεις το δικό του. Στον υπολογιστή θα δεις τον λόγο.</span>}
+                    </li>
+                  ))}
                 </ul>
               )}
               {v.results.length > 0 && (
@@ -235,7 +290,7 @@ export function PhoneStatus() {
                     {[...v.results].reverse().map((r) => (
                       <li key={r.n} className="flex gap-2">
                         <span aria-label={r.ok ? "Μπήκε" : "Δεν μπήκε"} className={r.ok ? "text-gain" : "text-warn"}>{r.ok ? "✓" : "✕"}</span>
-                        <span className="min-w-0"><Lines of={r} />{r.why && <span className="block text-xs text-warn">{r.why}</span>}</span>
+                        <span className="min-w-0"><Lines of={r} />{r.why && <span className={`block text-xs ${r.ok ? "text-ink-400" : "text-warn"}`}>{r.why}</span>}</span>
                       </li>
                     ))}
                   </ul>
@@ -247,14 +302,16 @@ export function PhoneStatus() {
         <div className="min-w-0 space-y-6">
           <Card title="Έρευνα από το κινητό" actions={s.scanning ? <Badge tone="gold">Τρέχει</Badge> : undefined}>
             <p className="text-sm text-ink-300">Κάθε 3 ώρες, όσο είναι ανοιχτή η εφαρμογή. Όταν είναι κλειστή, το iPhone δεν αφήνει κανένα πρόγραμμα να τρέχει: τότε τη συνεχίζει ο υπολογιστής, αν είναι ανοιχτός.</p>
-            {s.scanFailed && <div className="mt-3"><Alert tone="warning">Η τελευταία έρευνα δεν τελείωσε εδώ. Τα δεδομένα σου δεν πειράχτηκαν.</Alert></div>}
-            <Button variant="ghost" className="mt-4" disabled={s.scanning} onClick={() => void work(["due"])}>{s.scanning ? "Ψάχνω την αγορά…" : "Έρευνα τώρα"}</Button>
+            {s.scanning && <p className="mt-3 text-xs text-gold-300">Θέλει λίγα λεπτά. Μην κλείσεις την εφαρμογή, και κράτα την οθόνη ανοιχτή.</p>}
+            {s.scanEnd === "failed" && <div className="mt-3"><Alert tone="warning">Η τελευταία έρευνα δεν τελείωσε εδώ. Τα δεδομένα σου δεν πειράχτηκαν.</Alert></div>}
+            {s.scanEnd === "newer" && <div className="mt-3"><Alert tone="info">Όσο έτρεχε η έρευνα, ήρθε νεότερο αντίγραφο από τον υπολογιστή. Βλέπεις εκείνο.</Alert></div>}
+            <Button variant="ghost" className="mt-4" disabled={s.scanning} onClick={() => void work("due")}>{s.scanning ? "Ψάχνω την αγορά…" : "Έρευνα τώρα"}</Button>
           </Card>
           <Card title="Τι να ξέρεις">
             <ul className="list-disc space-y-2 pl-5 text-sm text-ink-300">
               <li>Από εδώ δεν αλλάζει ούτε σβήνεται τίποτα στον υπολογιστή χωρίς το ναι σου εκεί.</li>
               <li>Τα δεδομένα φυλάγονται στο κινητό. Κράτα το με κωδικό ή Face ID.</li>
-              <li>Χάθηκε το κινητό; Στον υπολογιστή, στην ίδια σελίδα, πάτα «Κλείσιμο σύνδεσης»: το GoldSeeker εδώ αδειάζει μόλις ανοίξει με ίντερνετ. Σβήσ&apos; το και από το iCloud (Εύρεση).</li>
+              <li>Χάθηκε το κινητό; Στον υπολογιστή, στην ίδια σελίδα, πάτα πρώτα «Κλείσιμο σύνδεσης»: το GoldSeeker εδώ αδειάζει μόλις ανοίξει με ίντερνετ. Σβήσ&apos; το και από το iCloud (Εύρεση).</li>
               <li>Μόνο στον υπολογιστή αλλάζουν: κωδικός και 2FA, backups, κλειδιά και όρια πληρωμών, Telegram και email, σύνδεση με Revolut X, backtests.</li>
               <li>Έκδοση {v.version}{v.pc_version && v.pc_version !== v.version ? `, ο υπολογιστής έχει την ${v.pc_version}` : ""}.</li>
             </ul>

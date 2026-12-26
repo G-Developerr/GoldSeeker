@@ -352,7 +352,7 @@ def crashed(db: Session, where: str, exc: BaseException, **kw: Any) -> Improveme
 
 
 # A source or the network that does not answer is not a fault of the app, and passes by itself.
-OUTSIDE = ("Provider", "Connect", "Read", "Write", "Timeout", "Remote", "Network", "HTTP", "Channel", "Issues", "OSError", "PermissionError", "SMTP", "gaierror", "Backup")
+OUTSIDE = ("Provider", "Connect", "Read", "Write", "Timeout", "Remote", "Network", "HTTP", "Channel", "Issues", "OSError", "PermissionError", "SMTP", "gaierror", "Backup", "DataRepo", "NoAnswer", "NotThere", "Refused")
 
 
 def watch_jobs(db: Session, factory: channels.ChannelFactory = channels.default_factory) -> int:

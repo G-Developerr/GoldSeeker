@@ -62,14 +62,21 @@ tracking will use public addresses or read-only API keys only.
   * The repository must be private: the app checks before it sends anything. The key that writes there is fine-grained
     (`github_pat_` only), meant for that one repository, and goes to `api.github.com` alone, without following redirects.
   * The pairing code (QR) holds that key and the key of the lock. It is shown only right after password and 2FA, never stored as
-    a picture and never logged. Whoever photographs it can read the copy; closing the link ends that once the GitHub key is deleted.
-  * **The phone cannot change the computer.** What was written there arrives as a list of single changes, is checked, and waits. Only
-    the owner, at the computer, adds it, after a safety backup, one entry at a time, and only where it still fits. A row that
+    a picture and never logged. Whoever photographs it can read the copy, until the link is closed: what is written after
+    that is locked with another key.
+  * **The phone cannot change the computer.** What was written there arrives as a list of single changes, is checked
+    (`services/phone_check.py`), and waits. Only the owner, at the computer, adds it, after a safety backup, one entry at a time, and
+    only where it still fits. The yes counts for exactly what was on the screen. The safety backups are kept apart from the daily ones. A row that
     changed on the computer in the meantime keeps what the computer has. Nothing in the phone's file can name a table or a
     setting outside a fixed list (`phone_data.KINDS`), so a stolen phone or key cannot reach users, passwords, limits of Rule #1 or keys.
   * On the phone the data lies in the storage of that one Home Screen app, closed to other sites and apps and behind the
-    phone's own lock. The app there has no password of its own, and says so. A lost phone: «Κλείσιμο σύνδεσης» on the computer empties it
-    the next time it opens with internet; erasing it from iCloud works without that.
+    phone's own lock. The app there has no password of its own, and says so. Opened in a tab of Safari instead, it shares the storage of
+    its address: only the owner's own GitHub Pages have that address, but the Home Screen is the right place.
+  * The page and the engine may talk only to the addresses in their rules (Content-Security-Policy): GitHub, and the public sources that
+    `phone/boot.py` lists. The key and the data have nowhere else to go.
+  * A lost phone: «Κλείσιμο σύνδεσης» on the computer first. It empties the phone the next time it opens with internet, also after the owner
+    has linked a new one. The key of GitHub is deleted some days later, because the lost phone needs it to learn that the link is over;
+    the new phone gets a new key. Erasing it from iCloud works without any of that.
   * The public page holds the program and nothing else. `tools/publish_phone.py` refuses any file that is not part of the build or
     looks like a key. The phone compares every downloaded file with its SHA-256 before it uses it. The list of those hashes comes from
     the same place, so this protects from a broken download, not from somebody who controls that GitHub account: 2FA there matters.

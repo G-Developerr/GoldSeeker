@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, get } from "./api";
 import { REFRESH } from "./events";
+import { PHONE } from "./where";
 
 /** Fired after notifications are read, so the sidebar badge updates at once. */
 export const NOTIFICATIONS_CHANGED = "gs:notifications-changed";
@@ -17,6 +18,7 @@ const RETURN_TO = "goldseeker.return-to";
 
 /** The session ended in the middle of something: after signing in, the owner is back on the same page. */
 export function toLogin(router: { replace: (href: string) => void }) {
+  if (PHONE) return; // nobody signs in there: the link was closed, and components/phone.tsx says it
   try {
     // A second request that ends after the move must not write the sign-in page itself.
     if (window.location.pathname.startsWith("/login")) return;

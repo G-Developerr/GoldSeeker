@@ -15,6 +15,7 @@ import ssl
 import sys
 import tempfile
 import threading
+import time
 from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -48,12 +49,15 @@ GITHUB_ALLOWS = {
 SOURCE_ALLOWS = {"access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type"}
 
 
-_away = False  # the free host does not answer
+# What a test may do to the world. host: the free host does not answer. sources: the public ones do not. wait: seconds until
+# they do. cut: files of GitHub come down in half.
+WORLD: dict[str, float] = {"host": 1, "sources": 1, "wait": 0, "cut": 0}
+ASKED: set[str] = set()
 
 
 async def page(request: Request) -> Response:
     """As GitHub Pages does it: `/devices` is `devices.html`, what does not exist is `404.html`."""
-    if _away:
+    if not WORLD["host"]:
         return Response(status_code=503)
     path = request.url.path.removeprefix(BASE)
     for name in (path or "index.html", f"{path}.html"):
@@ -70,11 +74,17 @@ def outside(method: str, url: str, auth: str | None, body: bytes) -> tuple[int, 
     """What the phone asked of the world."""
     at = urlsplit(url)
     own = at.hostname == "api.github.com" and at.path.startswith(f"/repos/{REPO}")
+    ASKED.add(at.hostname or "")
     if method == "OPTIONS":
         return 204, GITHUB_ALLOWS if own else SOURCE_ALLOWS, b""
     if own:
         code, answer = HUB.answer(method, at.path, dict(httpx.URL(url).params), auth, body)
+        if WORLD["cut"] and "/git/blobs/" in at.path:
+            answer = answer[: len(answer) // 2]
         return code, {"content-type": "application/json"}, answer
+    time.sleep(WORLD["wait"])
+    if not WORLD["sources"]:
+        return 503, {}, b""
     if at.hostname == "raw.githubusercontent.com":
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "phone"))
         import mirror
@@ -160,17 +170,25 @@ async def code(_: Request) -> Response:
 
 
 async def github(request: Request) -> Response:
-    """`down=1`: GitHub does not answer. Always says who wrote there."""
-    if "down" in request.query_params:
-        HUB.down = request.query_params["down"] == "1"
+    """`down=1`: GitHub does not answer. `key=...`: the owner's key is another one now. `lose=1`: nothing of the phone is there
+    any more. Always says who wrote there."""
+    q = request.query_params
+    if "down" in q:
+        HUB.down = q["down"] == "1"
+    if "key" in q:
+        HUB.token = q["key"]
+    if "lose" in q:
+        HUB.refs = {b: sha for b, sha in HUB.refs.items() if not b.startswith("phone-")}
+        HUB.lose()
     return Response(json.dumps({"branches": sorted(HUB.refs)}))
 
 
-async def free_host(request: Request) -> Response:
-    """`down=1`: the page's own address does not answer."""
-    global _away
-    _away = request.query_params["down"] == "1"
-    return Response()
+async def world(request: Request) -> Response:
+    """Changes WORLD, and says which addresses the phone asked since the last time."""
+    WORLD.update({k: float(v) for k, v in request.query_params.items()})
+    asked = sorted(ASKED)
+    ASKED.clear()
+    return Response(json.dumps({"asked": asked}))
 
 
 def main() -> None:
@@ -186,7 +204,7 @@ def main() -> None:
         user.totp_secret, user.totp_enabled = SECRET, True
         db.commit()
     host = Starlette(routes=[
-        Route("/test/code", code), Route("/test/github", github), Route("/test/host", free_host), Route(BASE + "{path:path}", page),
+        Route("/test/code", code), Route("/test/github", github), Route("/test/world", world), Route(BASE + "{path:path}", page),
     ])  # fmt: skip
     threading.Thread(target=lambda: uvicorn.run(host, host="127.0.0.1", port=PORT, log_level="warning"), daemon=True).start()
     threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", ui_server.PORT - 1), Way).serve_forever, daemon=True).start()

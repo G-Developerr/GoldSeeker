@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { ApiError, get, post } from "@/lib/api";
 import { returnTo } from "@/lib/hooks";
+import { PHONE } from "@/lib/where";
 import { BrandMark } from "@/components/brand";
 import { Alert, Button, Field, Input, Spinner } from "@/components/ui";
 
@@ -27,6 +28,7 @@ export default function LoginPage() {
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
+    if (PHONE) return router.replace("/"); // nobody signs in there
     let timer = 0;
     // Already signed in (remembered session): go straight to the dashboard.
     get("/api/auth/me")

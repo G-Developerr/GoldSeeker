@@ -6,6 +6,7 @@ import { BASE, PHONE } from "./where";
 export interface PhoneEntry {
   at: string;
   lines: string[];
+  fits?: boolean; // false: the computer changed the same thing too
 }
 
 export interface PhoneResult extends PhoneEntry {
@@ -27,23 +28,25 @@ export interface PhoneView {
 }
 
 export interface PhoneState {
-  stage: "off" | "download" | "open" | "running" | "failed";
+  stage: "off" | "download" | "open" | "running" | "failed" | "elsewhere"; // elsewhere: opened later in another tab, which goes on
   step: "engine" | "packages" | "app";
   download: { done: number; total: number } | null;
   problem: string | null; // why it did not open
   view: PhoneView | null;
   syncing: boolean;
   syncError: string | null;
+  refused: boolean; // the key of GitHub is not valid any more, or the computer has another link: the code must be read again
   looked: number | null; // the last time the repository answered
   scanning: boolean;
-  scanFailed: boolean;
+  scanEnd: "taken" | "newer" | "failed" | null; // newer: a copy of the computer came while it ran, and that one stayed
+  full: boolean; // the phone has no room for what is written
   newer: boolean; // another version of the program is on the phone, ready
   over: boolean; // the link was closed on the computer
 }
 
 let state: PhoneState = {
-  stage: "off", step: "engine", download: null, problem: null, view: null, syncing: false, syncError: null, looked: null,
-  scanning: false, scanFailed: false, newer: false, over: false,
+  stage: "off", step: "engine", download: null, problem: null, view: null, syncing: false, syncError: null, refused: false, looked: null,
+  scanning: false, scanEnd: null, full: false, newer: false, over: false,
 };
 const START = state;
 const listeners = new Set<() => void>();
@@ -119,6 +122,14 @@ let pushTimer = 0;
 let again = false;
 let busy: Promise<void> | null = null;
 
+class Said extends Error {
+  kind: string | null;
+  constructor(text: string, kind: string | null) {
+    super(text);
+    this.kind = kind;
+  }
+}
+
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function pushSoon() {
@@ -149,22 +160,22 @@ async function run(always: boolean) {
     if (got !== "same") {
       await look();
       if (got === "over") {
-        set({ over: true, syncError: null });
+        set({ over: true, syncError: null, refused: false });
         return;
       }
       refreshPages();
     }
     await rpc("push", { always: always || got === "taken" });
-    set({ looked: Date.now(), syncError: null });
+    set({ looked: Date.now(), syncError: null, refused: false });
   } catch (e) {
-    set({ syncError: message(e) });
+    set({ syncError: message(e), refused: e instanceof Said && e.kind === "refused" });
   } finally {
     set({ syncing: false });
   }
 }
 
 export async function pair(text: string) {
-  set({ view: await rpc<PhoneView>("do", { what: "pair", value: text }), over: false, syncError: null });
+  set({ view: await rpc<PhoneView>("do", { what: "pair", value: text }), over: false, syncError: null, refused: false });
   await sync(true);
 }
 
@@ -174,14 +185,16 @@ export async function trial() {
 
 export async function wipe() {
   const v = await rpc<PhoneView>("do", { what: "wipe" });
-  set({ view: v, looked: null, syncError: null, over: false });
+  set({ view: v, looked: null, syncError: null, refused: false, over: false, scanEnd: null });
 }
 
-// ---- the scan, in an engine of its own that ends with it
+// ---- the long work, in an engine of its own that ends with it
 
 const CUT = "goldseeker.phone.scan"; // still there when the app opens: the phone closed it in the middle
-const LIMIT = 15 * 60_000;
+const LIMIT = 8 * 60_000; // for each part
 const later: string[] = [];
+let working = false;
+let second: Worker | null = null;
 
 function cutShort(): boolean {
   try {
@@ -199,45 +212,76 @@ const mark = (on: boolean) => {
   } catch {}
 };
 
-export async function work(jobs: string[]): Promise<void> {
-  if (state.scanning) {
-    later.push(...jobs.filter((j) => !later.includes(j) && j !== "due"));
+type Made = { db?: Uint8Array<ArrayBuffer>; pictures?: string; failed?: string; step?: string };
+
+/** `due`, or `scan:` and its number: a scan, and then the pictures of the market. `pictures`, `force`: only those. */
+export async function work(job: string): Promise<void> {
+  if (working) {
+    if (!later.includes(job)) later.push(job);
     return;
   }
-  set({ scanning: true, scanFailed: false });
-  mark(true);
-  let db: Uint8Array<ArrayBuffer> | null = null;
-  const from = await rpc<{ files: Record<string, Uint8Array>; upto: number; base: string | null }>("copy").catch(() => null);
-  if (from) {
-    const second = newWorker();
-    db = await new Promise((ok) => {
+  working = true;
+  const scan = job === "due" || job.startsWith("scan:");
+  let awake: WakeLockSentinel | null = null;
+  if (scan) {
+    set({ scanning: true, scanEnd: null });
+    mark(true);
+    awake = await navigator.wakeLock?.request("screen").catch(() => null) ?? null; // a phone that sleeps stops everything
+  }
+  const from = await rpc<{ files: Record<string, Uint8Array<ArrayBuffer>>; upto: number; base: string | null }>("copy").catch(() => null);
+  second = from && state.stage === "running" ? newWorker() : null;
+  /** What the second engine hands over next. Null: it failed or took too long. */
+  const next = () =>
+    new Promise<Made | null>((ok) => {
+      if (!second) return ok(null);
       const stop = window.setTimeout(() => ok(null), LIMIT);
-      const end = (v: Uint8Array<ArrayBuffer> | null) => {
+      const end = (made: Made | null) => {
         window.clearTimeout(stop);
-        ok(v);
+        ok(made);
       };
-      second.onmessage = ({ data }: MessageEvent<{ db?: Uint8Array<ArrayBuffer>; failed?: string }>) => {
-        if (data.db) end(data.db);
+      second.onerror = () => end(null);
+      second.onmessage = ({ data }: MessageEvent<Made>) => {
+        if (data.db || data.pictures) end(data);
         else if (data.failed) {
           console.error(data.failed);
           end(null);
         }
       };
-      second.onerror = () => end(null);
-      second.postMessage({ work: jobs, files: from.files, compiled });
     });
-    second.terminate();
-    await rpc("take", { db, upto: from.upto, base: from.base }).catch(() => undefined);
+  let made = next();
+  second?.postMessage(
+    { work: true, scan: scan ? job : null, pictures: job === "force" ? "force" : "due", files: from?.files, compiled },
+    Object.values(from?.files ?? {}).map((f) => f.buffer),
+  );
+  if (scan) {
+    const got = await made;
+    made = got ? next() : Promise.resolve(null);
+    const scanEnd = await rpc<PhoneState["scanEnd"]>("take", { db: got?.db ?? null, upto: from?.upto ?? 0, base: from?.base ?? null }).catch(() => "failed" as const);
+    mark(false);
+    void awake?.release().catch(() => undefined);
+    set({ scanning: false, scanEnd });
+    refreshPages();
+    void tick();
   }
-  mark(false);
-  set({ scanning: false, scanFailed: db === null });
+  await rpc("pictures", { text: (await made)?.pictures ?? null }).catch(() => undefined);
+  second?.terminate();
+  second = null;
+  working = false;
+  if (scan && later.includes("pictures")) later.splice(later.indexOf("pictures"), 1); // they have just come
   refreshPages();
-  if (later.length) void work(later.splice(0));
+  const following = later.shift();
+  if (following) void work(following);
 }
 
 async function scanIfDue() {
-  if (state.scanning || !state.view?.ready || document.hidden || !navigator.onLine || cutShort()) return;
-  if (await rpc<boolean>("due")) await work(["due"]);
+  if (working || !state.view?.ready || document.hidden || !navigator.onLine || cutShort()) return;
+  if (await rpc<boolean>("due").catch(() => false)) await work("due");
+}
+
+/** The owner's stops, reminders, prices. Not during a scan: what it brings back takes the place of what is here. */
+async function tick() {
+  if (document.hidden || state.scanning) return;
+  await rpc("tick", { online: navigator.onLine }).catch(() => undefined);
 }
 
 // ---- the program itself: kept on the phone, newer versions
@@ -276,11 +320,44 @@ export function takeNewer() {
   worker.waiting.postMessage("take-over");
 }
 
+type Message = {
+  id?: number; value?: unknown; error?: string; kind?: string | null; // the answer to a question
+  step?: PhoneState["step"]; opened?: PhoneView; compiled?: unknown; failed?: string; heavy?: string[]; full?: boolean; elsewhere?: boolean;
+};
+
 let begun = false;
+
+/** The app opened later in another tab, and that one goes on. Nothing of this one may write any more. */
+function stop() {
+  engine?.terminate();
+  second?.terminate();
+  engine = second = null;
+  if (state.scanning) mark(false); // the other one may look at the market
+  set({ stage: "elsewhere", scanning: false });
+}
+
+/** The first page is `<folder>/`. Next.js writes its address without the last slash, and that one is outside the app: opened
+ * again there without internet (iOS does it when it needed the memory) it would not come. */
+function wholeAddress() {
+  for (const write of ["pushState", "replaceState"] as const) {
+    const real = window.history[write].bind(window.history);
+    window.history[write] = (data, unused, url) => {
+      const to = url == null ? null : new URL(url, window.location.href);
+      real(data, unused, to?.pathname === BASE ? `${BASE}/${to.search}${to.hash}` : url);
+    };
+  }
+  window.history.replaceState(window.history.state, "", window.location.href); // it may have come here from another page
+}
 
 export async function open() {
   if (!PHONE || begun) return;
   begun = true;
+  wholeAddress();
+  if ("BroadcastChannel" in window) {
+    const tabs = new BroadcastChannel("goldseeker");
+    tabs.onmessage = stop;
+    tabs.postMessage("open");
+  }
   try {
     await keepProgram();
   } catch (e) {
@@ -290,14 +367,16 @@ export async function open() {
   void navigator.storage?.persist?.().catch(() => false);
   engine = newWorker();
   engine.onerror = (e) => set({ stage: "failed", problem: e.message || null });
-  engine.onmessage = ({ data }: MessageEvent<{ id?: number; value?: unknown; error?: string; step?: PhoneState["step"]; opened?: PhoneView; compiled?: unknown; failed?: string; heavy?: string[] }>) => {
+  engine.onmessage = ({ data }: MessageEvent<Message>) => {
     if (data.id !== undefined) {
       const w = waiting.get(data.id);
       waiting.delete(data.id);
-      if (data.error) w?.no(new Error(data.error));
+      if (data.error) w?.no(new Said(data.error, data.kind ?? null));
       else w?.ok(data.value);
     } else if (data.step) set({ step: data.step });
-    else if (data.heavy) void work(data.heavy);
+    else if (data.heavy) data.heavy.forEach((job) => void work(job));
+    else if (data.full !== undefined) set({ full: data.full });
+    else if (data.elsewhere) stop();
     else if (data.compiled) compiled = data.compiled;
     else if (data.failed) set({ stage: "failed", problem: data.failed });
     else if (data.opened) {
@@ -309,7 +388,7 @@ export async function open() {
   engine.postMessage({ open: true });
 
   window.setInterval(() => {
-    if (!document.hidden && state.stage === "running") void rpc("tick").catch(() => undefined);
+    if (state.stage === "running") void tick();
   }, 60_000);
   window.setInterval(() => {
     if (!document.hidden && state.stage === "running") void sync().then(scanIfDue);
@@ -317,6 +396,7 @@ export async function open() {
   window.setInterval(() => void worker?.update().catch(() => undefined), 3600_000);
   document.addEventListener("visibilitychange", () => {
     if (state.stage !== "running") return;
+    if (document.hidden) void rpc("keep").catch(() => undefined);
     void sync().then(scanIfDue); // leaving: what was written goes now, coming back: what is new comes
     if (!document.hidden) void worker?.update().catch(() => undefined);
   });
